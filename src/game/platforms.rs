@@ -216,7 +216,24 @@ pub struct Generator {
     pub ghost_bounces: u8,
     /// Busy Bee: single Shard crystals become pairs (arcs of 1 or 2 become 2).
     pub busy_bee: bool,
+    /// Teaching pads still to place on the first screen (owner request): a one-time
+    /// Ghost Ping pad, then a glass decoy, each beside the guaranteed path.
+    intro: IntroPads,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IntroPads {
+    Ghost,
+    Glass,
+    Done,
+}
+
+/// Highest world y (lowest on screen) where each teaching pad may go; both stay well
+/// inside the first screen (camera top 0, HUD below y 58).
+const INTRO_GHOST_MAX_Y: f32 = 590.0;
+const INTRO_GLASS_MAX_Y: f32 = 470.0;
+/// Horizontal distance from the path pad, so the teaching pad never overlaps it.
+const INTRO_SIDE_DX: f32 = 190.0;
 
 impl Generator {
     pub fn new(seed: u64, ghost_bounces: u8) -> Self {
@@ -230,6 +247,7 @@ impl Generator {
             recent,
             ghost_bounces,
             busy_bee: false,
+            intro: IntroPads::Ghost,
         }
     }
 
@@ -345,6 +363,7 @@ impl Generator {
             out.platforms
                 .push(Platform::new(PlatformKind::Breakable, dx, dy));
         }
+        self.intro_pad(&p, out);
         self.prev_x = (kind != PlatformKind::Moving).then_some(p.x);
         self.prev_y = y;
         self.recent.push_back(p.center());
@@ -352,6 +371,30 @@ impl Generator {
             self.recent.pop_front();
         }
         out.platforms.push(p);
+    }
+
+    /// Off-path extras (not `guaranteed`) at the height of path pad `p`, on the far side.
+    fn intro_pad(&mut self, p: &Platform, out: &mut Spawns) {
+        let (kind, max_y, next) = match self.intro {
+            IntroPads::Ghost => (PlatformKind::Ghost, INTRO_GHOST_MAX_Y, IntroPads::Glass),
+            IntroPads::Glass => (PlatformKind::Breakable, INTRO_GLASS_MAX_Y, IntroPads::Done),
+            IntroPads::Done => return,
+        };
+        if p.y > max_y || p.kind == PlatformKind::Moving {
+            return;
+        }
+        let x = if p.x < 240.0 {
+            p.x + INTRO_SIDE_DX
+        } else {
+            p.x - INTRO_SIDE_DX
+        };
+        let mut pad = Platform::new(kind, x.clamp(STATIC_MIN_X, STATIC_MAX_X), p.y);
+        pad.guaranteed = false;
+        if kind == PlatformKind::Ghost {
+            pad.bounces_left = self.ghost_bounces;
+        }
+        out.platforms.push(pad);
+        self.intro = next;
     }
 
     fn shard_arc(&mut self, cx: f32, top: f32, out: &mut Spawns) {
@@ -443,10 +486,7 @@ mod tests {
     fn guaranteed_path_never_exceeds_max_gap_over_20km() {
         for seed in [1, 7, 42, 1337, 0xDEAD_BEEF] {
             let (platforms, _) = generate_to(seed, 20_000.0);
-            let mut path: Vec<&Platform> = platforms
-                .iter()
-                .filter(|p| p.kind != PlatformKind::Breakable)
-                .collect();
+            let mut path: Vec<&Platform> = platforms.iter().filter(|p| p.guaranteed).collect();
             path.sort_by(|a, b| b.y.total_cmp(&a.y));
             assert!(height_m_at(path.last().unwrap().y) >= 20_000.0);
             for w in path.windows(2) {
@@ -463,6 +503,25 @@ mod tests {
                     .iter()
                     .all(|p| !(p.guaranteed && p.kind == PlatformKind::Breakable))
             );
+        }
+    }
+
+    #[test]
+    fn first_screen_always_teaches_a_ghost_pad_and_a_glass_decoy() {
+        for seed in 0..200 {
+            let (platforms, _) = generate_to(seed, 80.0);
+            for kind in [PlatformKind::Ghost, PlatformKind::Breakable] {
+                let pad = platforms
+                    .iter()
+                    .find(|p| p.kind == kind && p.y > 100.0 && p.y <= INTRO_GHOST_MAX_Y)
+                    .unwrap_or_else(|| panic!("seed {seed}: no {kind:?} on the first screen"));
+                for other in platforms.iter().filter(|o| o.guaranteed) {
+                    let clear = (other.y - pad.y).abs() >= PAD_H
+                        || other.kind == PlatformKind::Moving
+                        || (other.x - pad.x).abs() >= PAD_W + 8.0;
+                    assert!(clear, "seed {seed}: {kind:?} overlaps a path pad");
+                }
+            }
         }
     }
 

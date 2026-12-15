@@ -108,7 +108,7 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 | `1800 - 3500m` | `84 - 130` | 24% | 38% (`140 px/s`) | 28% | 10% | 20% | 8% | 3.5% | 55% (All) |
 | `3500m+` | `92 - 136` | 18% | 44% (`155 px/s`) | 30% | 8% | 22% | 7% | 3.5% | 65% (All) |
 
-*Note*: Starting floor at `y = 740` always has 5 evenly spaced Sketch Pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly.
+*Note*: Starting floor at `y = 740` always has 5 evenly spaced Sketch Pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Ghost Ping one-time pad (`y <= 590`) and one Copium Glass decoy (`y <= 470`), so players meet both before they matter (owner request).
 
 ---
 
