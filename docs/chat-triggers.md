@@ -34,10 +34,10 @@ window_s: 10.0            # optional, for rate triggers (money rush): rolling wi
 threshold: 10             # optional, value that fires the trigger inside the window
 ---
 
-One comment per list item, pure ASCII, 28 characters max.
+One comment per line, as-is (no list markers), pure ASCII, 28 characters max. Blank lines are ignored.
 
-- BONKED
-- the slime got you
+BONKED
+the slime got you
 ```
 
 `default.md` is the ambient chat and also holds the global volume settings (the
