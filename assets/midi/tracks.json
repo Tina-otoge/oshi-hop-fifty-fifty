@@ -12,6 +12,8 @@
       "title": "Umapyoi Densetsu",
       "credit": "Umamusume: Pretty Derby - MIDI arrangement supplied by owner",
       "composer": ""
-    }
+    },
+    { "file": "hologram_tubers.mid", "id": "hologram_tubers", "title": "Hologram Tubers", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" },
+    { "file": "ninja.mid", "id": "ninja", "title": "PLACEHOLDER_NINJA_TITLE", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" }
   ]
 }

@@ -193,6 +193,7 @@ impl Registry {
 #[serde(default)]
 struct ManifestEntry {
     file: String,
+    id: Option<String>,
     replaces: Option<String>,
     title: Option<String>,
     credit: Option<String>,
@@ -300,7 +301,11 @@ pub fn build(
                     &imported,
                 );
                 let source = entry.map_or(Source::Gacha(Rarity::B), source_for);
-                let id = unique_id(&format!("midi_{}", snake(stem_of(file))), &mut used);
+                let base = match entry.and_then(|e| e.id.as_deref()).map(str::trim) {
+                    Some(id) if !id.is_empty() => id.to_owned(),
+                    _ => format!("midi_{}", snake(stem_of(file))),
+                };
+                let id = unique_id(&base, &mut used);
                 let def = leak_bgm(id, title, imported.bpm);
                 let item = leak_item(id, title, source);
                 let song = Box::leak(Box::new(imported.song));
@@ -735,6 +740,48 @@ mod tests {
     }
 
     #[test]
+    fn explicit_manifest_id_replaces_the_derived_one() {
+        let files = as_pairs(vec![
+            bundled("a_tune.mid", midi(None, None)),
+            bundled("b_tune.mid", midi(None, None)),
+        ]);
+        let json = r#"{"tracks":[{"file":"a_tune.mid","id":"a_song","rarity":"A"}]}"#;
+        let reg = build(&files, manifest(json), Vec::new());
+        let ids: Vec<_> = reg.bundled.iter().map(|t| t.def.id).collect();
+        assert!(ids.contains(&"a_song"));
+        assert!(ids.contains(&"midi_b_tune"));
+        let a = reg.track("a_song").unwrap();
+        assert_eq!(a.item.source, Source::Gacha(Rarity::A));
+    }
+
+    #[test]
+    fn bundled_manifest_overrides_follow_file_presence() {
+        let reg = build(bundled::BUNDLED, bundled::MANIFEST, Vec::new());
+        for id in ["schale_coffee_break", "turf_final_spurt"] {
+            let file = format!("{id}.mid");
+            let present = bundled::BUNDLED
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(&file));
+            assert_eq!(reg.song(id).is_some(), present, "{id}");
+            assert_eq!(reg.display_title(id).is_some(), present, "{id}");
+        }
+        for (file, id) in [
+            ("hologram_tubers.mid", "hologram_tubers"),
+            ("ninja.mid", "ninja"),
+        ] {
+            let present = bundled::BUNDLED
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(file));
+            let track = reg.track(id);
+            assert_eq!(track.is_some(), present, "{id}");
+            if let Some(track) = track {
+                assert_eq!(track.item.source, Source::Gacha(Rarity::A));
+            }
+        }
+        assert!(reg.broken.is_empty());
+    }
+
+    #[test]
     fn missing_override_file_keeps_the_original() {
         let json = r#"{"tracks":[{"file":"turf.mid","replaces":"turf_final_spurt",
             "title":"Umapyoi Densetsu","credit":"Someone"}]}"#;
@@ -896,7 +943,7 @@ mod tests {
 
     #[test]
     fn overlong_custom_file_is_too_long() {
-        // One note held for ~1000 bars at 120 BPM -> well past 4 minutes.
+        // One note held for ~1000 bars at 120 BPM -> well past 5 minutes.
         let track = vec![
             meta(0, MetaMessage::Tempo(u24::new(500_000))),
             note_on(0, 60, 0),

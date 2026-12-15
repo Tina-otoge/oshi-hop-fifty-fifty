@@ -13,7 +13,7 @@ use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use super::synth::{Adsr, Channel, Filter, Instrument, NoteEvent, Pitch, Song, Wave};
 
 pub const MAX_FILE_BYTES: usize = 1 << 20;
-pub const MAX_LOOP_SECONDS: f32 = 240.0;
+pub const MAX_LOOP_SECONDS: f32 = 300.0;
 
 const STEPS_PER_BAR_DEFAULT: u32 = 16;
 /// MIDI default tempo, 120 bpm.
@@ -45,7 +45,7 @@ impl MidiError {
     pub fn user_message(&self) -> &'static str {
         match self {
             MidiError::TooLarge => "File too large (max 1 MB)",
-            MidiError::TooLong => "Too long (max 4 min)",
+            MidiError::TooLong => "Too long (max 5 min)",
             MidiError::NoNotes => "No notes found",
             MidiError::Parse(_) => "Could not read this file",
         }
@@ -1200,7 +1200,7 @@ mod tests {
         let mut long = vec![
             note_on(0, 60, 100, 0),
             note_off(0, 60, 24),
-            note_on(0, 67, 100, 46440),
+            note_on(0, 67, 100, 62000),
             note_off(0, 67, 24),
             end(),
         ];
@@ -1234,7 +1234,7 @@ mod tests {
             MidiError::TooLarge.user_message(),
             "File too large (max 1 MB)"
         );
-        assert_eq!(MidiError::TooLong.user_message(), "Too long (max 4 min)");
+        assert_eq!(MidiError::TooLong.user_message(), "Too long (max 5 min)");
         assert_eq!(MidiError::NoNotes.user_message(), "No notes found");
         assert_eq!(
             MidiError::Parse(String::new()).user_message(),
