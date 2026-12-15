@@ -3,6 +3,9 @@
 //! simulation so lane allocation, bursts and anti-repetition are unit-testable.
 //! `ChatMemory` (recently used lines per pool) outlives a run: the app hands it to each
 //! new `GameState` so the same milestone does not replay the same lines.
+//!
+//! MAINTAIN docs/chat-triggers.md: the owner follows chat behavior there. Any change to a
+//! trigger, pool, cooldown, burst size or the activity curve must update that file too.
 
 use std::collections::VecDeque;
 
