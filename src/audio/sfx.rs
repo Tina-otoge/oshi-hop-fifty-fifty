@@ -170,13 +170,14 @@ fn recipe_more(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             0.65
         }
         Sfx::Superchat => {
-            let lo = square(0.5, note("E6"), 0.033, held(0.003));
-            let hi = square(0.5, note("B6"), 0.07, pluck(0.005));
-            let coin = Voice::new(Wave::Triangle, note("G6"), 0.05, pluck(0.004), 0.7);
-            v.push((0.0, lo));
-            v.push((0.035, decaying(hi)));
-            v.push((0.09, decaying(coin)));
-            0.55
+            // Small fanfare: quick major arpeggio up, then the coin ping.
+            for (i, n) in ["E6", "G6", "B6", "E7"].iter().enumerate() {
+                let s = square(0.25, note(n), 0.06, held(0.004));
+                v.push((i as f32 * 0.05, s.filter(Filter::Low(7000.0))));
+            }
+            let coin = Voice::new(Wave::Triangle, note("G6"), 0.08, pluck(0.005), 0.7);
+            v.push((0.2, decaying(coin)));
+            0.6
         }
         Sfx::GameOver => {
             let notes = ["E4", "Eb4", "D4", "C4"];

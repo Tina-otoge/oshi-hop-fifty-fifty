@@ -70,8 +70,10 @@ superchats. On every in-run comment spawn, roll
 New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opacity (`30%` alpha)
 colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
 Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`
-(`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` SFX on spawn, and the `+N`
-flying into the HUD shard counter. After death, colored comments are cosmetic only (no roll,
+(`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` fanfare SFX on spawn, the `+N`
+flying into the HUD shard counter, and the amount pinned at the top of the screen with a `4 s`
+countdown timer and a hype train (`HYPE xN` per consecutive superchat inside the window, capped
+`x9`). After death, colored comments are cosmetic only (no roll,
 no sound, no payout). Full visual spec: DESIGN §7.3.1.
 
 ## In-run triggers

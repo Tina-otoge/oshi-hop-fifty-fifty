@@ -589,8 +589,12 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     (cap `0.70`). A superchat renders as a rounded-rect pill behind the text in one of Gold
     `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
-    amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` SFX and the `+N`
-    flies into the HUD money counter (`x = 305..416`, §13.4); the amount is
+    amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` fanfare SFX, the `+N`
+    flies into the HUD money counter (`x = 305..416`, §13.4), and the amount is pinned at the
+    top of the screen in a banner just under the HUD bar with a `4 s` countdown timer
+    (bar + seconds label, fading out over the last `0.5 s`); consecutive superchats inside
+    the window refresh the timer and build a hype train on the banner (`HYPE xN`, capped
+    `x9`). The amount is
     `N = rand(4..10) + floor(height_m / 500)` money. After death (§7.3.4) colored comments stay
     cosmetic: no roll, no sound, no payout.
 
@@ -843,7 +847,7 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `enemy_pop` | Enemy stomped/shot | Noise pop (`40 ms`) + happy square chirp `440 Hz -> 880 Hz` (`90 ms`). |
 | `shield_break` | Whale Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
 | `powerup_start` | Spurt / Echo Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
-| `superchat` | Superchat lands in chat | Bright dual-tone square chime `E6` (`35 ms`) -> `B6` (`75 ms`) plus a short metallic coin ping (triangle `G6`, `50 ms`). |
+| `superchat` | Superchat lands in chat | Small square fanfare: ascending major arpeggio `E6 -> G6 -> B6 -> E7` (`50 ms` steps, `60 ms` each) plus a short metallic coin ping (triangle `G6`, `80 ms`). |
 | `game_over` | Run ended | Descending sad square notes `E4 -> Eb4 -> D4 -> C4` with slow slide, `520 ms`. |
 | `ui_move` | Menu cursor move | Tiny crisp square tick `720 Hz`, `22 ms`, low volume (`0.4`). |
 | `ui_confirm` | Menu select/equip | Clean two-step blip `520 Hz -> 780 Hz`, `70 ms`. |

@@ -1,8 +1,9 @@
 //! In-game HUD (DESIGN §5.2, §13.4) and touch overlay (§13.2, §13.3).
 
+use macroquad::color::Color;
 use macroquad::math::Rect;
 
-use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState};
+use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState, HYPE_WINDOW_S};
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::v2;
 use crate::render::{self, Align, Fonts};
@@ -147,6 +148,73 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         c,
         Align::Center,
         outline,
+    );
+}
+
+/// Pinned superchat banner (DESIGN §7.3.1): the latest payout plus the hype train,
+/// pinned at the top of the screen just under the HUD bar, with a countdown timer bar.
+/// Fades out over the last half second of the window.
+pub fn draw_hype(g: &GameState, fonts: &Fonts) {
+    let Some(h) = g.hype() else {
+        return;
+    };
+    let fade = (h.t_left / 0.5).clamp(0.0, 1.0);
+    let a = |c: Color| pal::with_alpha(c, fade);
+    let pink = rgb(0xDB2777);
+    let gold = rgb(0xCA8A04);
+    let amount = format!("+{}", h.amount);
+    let hype = (h.level > 1).then(|| format!("HYPE x{}", h.level));
+    let aw = render::text_width(&fonts.bold, &amount, 15.0);
+    let hw = hype
+        .as_ref()
+        .map_or(0.0, |s| 10.0 + render::text_width(&fonts.bold, s, 12.0));
+    let w = 12.0 + 18.0 + 6.0 + aw + hw + 12.0;
+    let r = Rect::new(240.0 - w / 2.0, BAR_H + 4.0, w, 26.0);
+    render::rounded_rect(r, 13.0, a(pal::CARD), Some((a(pal::INK), 1.5)));
+    let mut x = r.x + 12.0;
+    render::money_icon(&fonts.bold, v2(x + 9.0, r.y + r.h / 2.0), 16.0, a(pink));
+    x += 20.0;
+    render::draw_text(
+        &fonts.bold,
+        &amount,
+        15.0,
+        v2(x, r.y + 6.0),
+        a(pink),
+        Align::Left,
+        None,
+    );
+    if let Some(s) = hype {
+        render::draw_text(
+            &fonts.bold,
+            &s,
+            12.0,
+            v2(x + aw + 10.0, r.y + 8.0),
+            a(gold),
+            Align::Left,
+            None,
+        );
+    }
+    let bw = 64.0;
+    let br = Rect::new(240.0 - bw / 2.0, r.y + r.h + 4.0, bw, 5.0);
+    render::rounded_rect(br, 2.5, a(pal::with_alpha(pal::INK, 0.25)), None);
+    let frac = (h.t_left / HYPE_WINDOW_S).clamp(0.0, 1.0);
+    if frac > 0.0 {
+        render::rounded_rect(
+            Rect::new(br.x, br.y, br.w * frac, br.h),
+            2.5,
+            a(pal::MONEY),
+            None,
+        );
+    }
+    let secs = format!("{:.1}s", h.t_left.max(0.0));
+    render::draw_text(
+        &fonts.bold,
+        &secs,
+        10.0,
+        v2(br.x + br.w + 5.0, br.y - 1.0),
+        a(pal::MUTED),
+        Align::Left,
+        None,
     );
 }
 

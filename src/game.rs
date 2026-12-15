@@ -47,6 +47,11 @@ pub const COMBO_MIN_SHOW: u32 = 5;
 /// Fresh-pad combo cap: 100 is the max.
 pub const COMBO_MAX: u32 = 100;
 
+/// Pinned superchat banner: seconds it stays on screen after the latest superchat.
+pub const HYPE_WINDOW_S: f32 = 4.0;
+/// Hype-train level cap shown on the pinned banner.
+pub const HYPE_MAX: u32 = 9;
+
 /// Fraction of the gap to the viewer goal closed per 1/60 s step (rubber band).
 const VIEWER_SPRING: f32 = 0.08;
 /// Fluctuation amplitude as a fraction of the target; the walk is smoothed so the
@@ -103,6 +108,15 @@ pub struct Loadout {
     pub level: u32,
     /// Selected outfit (0 = default; 1/2 need levels 2/5).
     pub outfit: u8,
+}
+
+/// Pinned superchat banner + hype train (DESIGN §7.3.1): latest payout, train level,
+/// seconds left on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hype {
+    pub amount: u32,
+    pub level: u32,
+    pub t_left: f32,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -166,6 +180,8 @@ pub struct GameState {
     event_cooldown_until_m: u32,
     /// Money Rush event: time accumulator for the forced-superchat ticks.
     money_rush_t: f32,
+    /// Pinned superchat banner + hype train, if a superchat paid out recently.
+    hype: Option<Hype>,
 }
 
 impl GameState {
@@ -218,6 +234,7 @@ impl GameState {
             event_roll_m: EVENT_MIN_M,
             event_cooldown_until_m: 0,
             money_rush_t: 0.0,
+            hype: None,
         };
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
@@ -251,6 +268,40 @@ impl GameState {
     /// After-death chat keeps ticking while the game-over screen is up.
     pub fn chat_update_after_death(&mut self, dt: f32) {
         self.chat.update(dt, self.height_m(), self.best_m);
+        self.tick_hype(dt);
+    }
+
+    /// Pinned superchat banner (amount, hype-train level, seconds left), if on screen.
+    pub fn hype(&self) -> Option<Hype> {
+        self.hype
+    }
+
+    /// A superchat paid out: pin/refresh the banner and grow the hype train.
+    fn note_superchat(&mut self, n: u32) {
+        match &mut self.hype {
+            Some(h) => {
+                h.amount = n;
+                h.level = (h.level + 1).min(HYPE_MAX);
+                h.t_left = HYPE_WINDOW_S;
+            }
+            None => {
+                self.hype = Some(Hype {
+                    amount: n,
+                    level: 1,
+                    t_left: HYPE_WINDOW_S,
+                });
+            }
+        }
+    }
+
+    /// Count the banner timer down; unpin it once the window lapses.
+    fn tick_hype(&mut self, dt: f32) {
+        if let Some(h) = &mut self.hype {
+            h.t_left -= dt;
+            if h.t_left <= 0.0 {
+                self.hype = None;
+            }
+        }
     }
 
     /// Draw only the danmaku band (the app redraws it over the dimmed playfield).
@@ -323,6 +374,7 @@ impl GameState {
         let mut ev = Vec::new();
         self.time += DT;
         self.particles.update();
+        self.tick_hype(DT);
         if self.over {
             return ev;
         }
@@ -365,6 +417,7 @@ impl GameState {
             self.stats.top_superchat = self.stats.top_superchat.max(n);
             ev.push(GameEvent::Sfx(Sfx::Superchat));
             self.gain_money(n, Vec2::new(466.0, y), &mut ev);
+            self.note_superchat(n);
         }
         self.spawn_trail();
         self.update_event(&mut ev);
@@ -934,6 +987,7 @@ impl GameState {
     pub fn draw(&self, fonts: &Fonts, show_touch_hud: bool) {
         sprites::draw_world(self, fonts);
         hud::draw_hud(self, fonts);
+        hud::draw_hype(self, fonts);
         if show_touch_hud {
             hud::draw_touch_hud(self);
         }
@@ -1483,6 +1537,48 @@ mod tests {
         assert!(s.top_superchat >= 6);
         assert!(s.top_superchat <= s.superchat_money);
         assert!(s.chat_messages >= s.superchats);
+    }
+
+    #[test]
+    fn superchat_payout_pins_the_hype_banner() {
+        let mut g = with_char("mochi_tan");
+        g.chat.superchat_surge(3);
+        let mut pinned = None;
+        for _ in 0..600 {
+            g.update(&GameInput::default());
+            if pinned.is_none() {
+                pinned = g.hype();
+            } else if g.hype().is_some_and(|h| h.level > pinned.unwrap().level) {
+                pinned = g.hype(); // keep the latest: the surge keeps the train growing
+            }
+        }
+        let h = pinned.expect("a paid superchat pins the banner");
+        assert!(h.amount >= 4, "banner shows the payout amount");
+        assert!(h.level >= 2, "surge superchats build the hype train");
+        assert!(h.t_left > 0.0 && h.t_left <= HYPE_WINDOW_S);
+    }
+
+    #[test]
+    fn hype_banner_train_caps_and_expires_after_the_window() {
+        let mut g = with_char("mochi_tan");
+        g.note_superchat(12);
+        let h = g.hype().unwrap();
+        assert_eq!((h.amount, h.level), (12, 1));
+        assert!((h.t_left - HYPE_WINDOW_S).abs() < 1e-6);
+        // A new superchat refreshes the timer, shows the latest amount, grows the train.
+        g.note_superchat(30);
+        let h = g.hype().unwrap();
+        assert_eq!((h.amount, h.level), (30, 2));
+        assert!((h.t_left - HYPE_WINDOW_S).abs() < 1e-6);
+        for _ in 0..20 {
+            g.note_superchat(5);
+        }
+        assert_eq!(g.hype().unwrap().level, HYPE_MAX, "train level is capped");
+        // The update loop ticks the timer; with no new superchats the banner unpins.
+        for _ in 0..((HYPE_WINDOW_S / DT) as usize + 2) {
+            g.update(&GameInput::default());
+        }
+        assert!(g.hype().is_none(), "banner unpins once the window lapses");
     }
 
     #[test]
