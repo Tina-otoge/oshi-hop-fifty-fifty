@@ -1,4 +1,4 @@
-//! One run of the jumper: physics, generator, power-ups, enemies, pellets, particles and
+//! One run of the jumper: physics, generator, power-ups, enemies, particles and
 //! the in-game HUD (DESIGN §2, §5.2, §6.3, §13). `update` is one fixed 1/60 s step and is
 //! free of drawing; `draw` renders the playfield + HUD into the current logical camera.
 
@@ -20,8 +20,7 @@ use crate::render::palette::{self as pal, rgb};
 use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
 use entities::{
-    Enemy, EnemyKind, MAX_PELLETS, Pellet, Pickup, PickupKind, SHIELD_DUP_SHARDS, SHIELD_INVULN,
-    SHIELD_KNOCK_SHARDS,
+    Enemy, EnemyKind, Pickup, PickupKind, SHIELD_DUP_SHARDS, SHIELD_INVULN, SHIELD_KNOCK_SHARDS,
 };
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
@@ -89,10 +88,6 @@ pub struct GameInput {
     pub steer: f32,
     /// Logical x when DRAG steering is active (game eases toward it).
     pub drag_target_x: Option<f32>,
-    /// Edge-triggered this step (Space/Up/W, SHOOT button, upper-playfield tap).
-    pub shoot: bool,
-    /// Logical tap position if aimed, else straight up.
-    pub shoot_target: Option<Vec2>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,7 +106,6 @@ pub struct GameState {
     pub platforms: Vec<Platform>,
     pub pickups: Vec<Pickup>,
     pub enemies: Vec<Enemy>,
-    pub pellets: Vec<Pellet>,
     pub particles: Particles,
     generator: Generator,
     rng: Rng,
@@ -125,7 +119,6 @@ pub struct GameState {
     shield_regen_used: bool,
     safe_mode_used: bool,
     best_m: u32,
-    shoot_cd: f32,
     trail_t: f32,
     chat: Danmaku,
     hint_t: f32,
@@ -158,7 +151,6 @@ impl GameState {
             platforms: Generator::initial_platforms(),
             pickups: Vec::new(),
             enemies: Vec::new(),
-            pellets: Vec::new(),
             particles: Particles::default(),
             generator: {
                 let mut generator = Generator::new(seed, tune.ghost_bounces);
@@ -176,7 +168,6 @@ impl GameState {
             shield_regen_used: false,
             safe_mode_used: false,
             best_m: 0,
-            shoot_cd: 0.0,
             trail_t: 0.0,
             chat: Danmaku::new(seed ^ 0xC4A7_D4A3),
             hint_t: 0.0,
@@ -255,11 +246,6 @@ impl GameState {
         self.stats.pickup_shards + self.stats.enemy_shards
     }
 
-    /// 0..1 remaining pellet cooldown (touch SHOOT button dim).
-    pub fn shoot_cooldown01(&self) -> f32 {
-        (self.shoot_cd / self.tune.pellet_cooldown).clamp(0.0, 1.0)
-    }
-
     fn seed(&mut self) -> u32 {
         self.rng.next_u32()
     }
@@ -282,7 +268,6 @@ impl GameState {
             return ev;
         }
         self.hint_t += DT;
-        self.shoot_cd = (self.shoot_cd - DT).max(0.0);
         if input.steer.abs() > 0.05 || input.drag_target_x.is_some() {
             self.steered = true;
         }
@@ -306,11 +291,7 @@ impl GameState {
         if alive {
             self.enemy_contacts(prev_feet, &mut ev);
             self.collect_pickups(&mut ev);
-            if input.shoot {
-                self.shoot(input.shoot_target, &mut ev);
-            }
         }
-        self.update_pellets(&mut ev);
         self.power_fx();
         self.update_shield_regen();
         self.update_camera();
@@ -500,10 +481,10 @@ impl GameState {
         self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
     }
 
-    /// Pop enemy `j` (stomp or pellets): rewards + particles; removed by `cull`.
+    /// Pop enemy `j` (stomp or a perk): rewards + particles; removed by `cull`.
     fn defeat(&mut self, j: usize, ev: &mut Vec<GameEvent>) {
         let (kind, at) = (self.enemies[j].kind, self.enemies[j].center());
-        self.enemies[j].hp = 0;
+        self.enemies[j].dead = true;
         self.stats.enemies_defeated += 1;
         self.chat.event(ChatEvent::EnemyPop);
         let reward = self.tune.enemy_reward(kind.base_reward());
@@ -540,13 +521,14 @@ impl GameState {
         let prect = self.player_rect();
         for j in 0..self.enemies.len() {
             let e = &self.enemies[j];
-            if !e.collidable() || e.hp == 0 || !overlaps(prect, e.hit_rect()) {
+            if !e.collidable() || e.dead || !overlaps(prect, e.hit_rect()) {
                 continue;
             }
             let c = e.center();
             if e.kind.stompable() && self.player.vel.y > 0.0 && prev_feet <= c.y {
                 self.player.bounce(self.tune.stomp_vy);
                 ev.push(GameEvent::Shake(4.0, 0.14));
+                self.stats.enemies_stomped += 1;
                 self.defeat(j, ev);
             } else if self.player.invulnerable() {
                 continue;
@@ -648,49 +630,6 @@ impl GameState {
         }
     }
 
-    fn shoot(&mut self, target: Option<Vec2>, ev: &mut Vec<GameEvent>) {
-        if self.shoot_cd > 0.0 || self.pellets.len() >= MAX_PELLETS {
-            return;
-        }
-        let from = Vec2::new(self.player.pos.x, self.player.top() - 4.0);
-        let target = target.map(|t| Vec2::new(t.x, t.y + self.cam_top));
-        self.pellets.push(Pellet::new(from, target));
-        self.shoot_cd = self.tune.pellet_cooldown;
-        self.stats.pellets_fired += 1;
-        ev.push(GameEvent::Sfx(Sfx::Shoot));
-    }
-
-    fn update_pellets(&mut self, ev: &mut Vec<GameEvent>) {
-        let mut i = 0;
-        while i < self.pellets.len() {
-            self.pellets[i].update();
-            let r = self.pellets[i].hit_rect();
-            let hit = self
-                .enemies
-                .iter()
-                .position(|e| e.collidable() && e.hp > 0 && overlaps(r, e.hit_rect()));
-            if let Some(j) = hit {
-                self.pellets.swap_remove(i);
-                if self.enemies[j].hp > 1 {
-                    self.enemies[j].hp -= 1;
-                    self.enemies[j].flash = 0.2;
-                } else {
-                    self.defeat(j, ev);
-                }
-                continue;
-            }
-            let p = self.pellets[i].pos;
-            let off = p.y < self.cam_top - 20.0
-                || p.y > self.cam_top + 820.0
-                || !(-20.0..=500.0).contains(&p.x);
-            if off {
-                self.pellets.swap_remove(i);
-            } else {
-                i += 1;
-            }
-        }
-    }
-
     /// Flight power-up particles: golden speed lines/sparks or cyan rings every 0.15 s.
     fn power_fx(&mut self) {
         let Some(power) = self.player.power else {
@@ -753,7 +692,7 @@ impl GameState {
         let limit = self.cam_top + CULL_BELOW;
         self.platforms.retain(|p| p.y < limit && !p.finished());
         self.pickups.retain(|p| p.pos.y < limit);
-        self.enemies.retain(|e| e.hp > 0 && e.pos.y < limit);
+        self.enemies.retain(|e| !e.dead && e.pos.y < limit);
     }
 
     fn check_death(&mut self, ev: &mut Vec<GameEvent>) {
@@ -863,7 +802,7 @@ impl GameState {
         sprites::draw_world(self, fonts);
         hud::draw_hud(self, fonts);
         if show_touch_hud {
-            hud::draw_touch_hud(self, fonts);
+            hud::draw_touch_hud(self);
         }
     }
 }
@@ -959,7 +898,7 @@ mod tests {
         let mut g = with_char("twin_wan");
         single_pad(&mut g, PlatformKind::Zipline, false);
         let boosted = apex_after_bounce(&mut g);
-        assert!((boosted / base - 1.12).abs() < 0.02, "{boosted} vs {base}");
+        assert!((boosted / base - 1.15).abs() < 0.02, "{boosted} vs {base}");
     }
 
     #[test]
@@ -1081,10 +1020,11 @@ mod tests {
         assert_eq!(base.enemy_reward(8), 8);
         assert!(t(Perk::BlueEnvelopeDodge).start_shield);
         assert!(with_char("sensei_chan").player.shield);
-        assert_eq!(t(Perk::DoubleBark).pellet_cooldown, 0.21);
         let db = t(Perk::DoubleBark);
         let ratio = (db.spring_vy / base.spring_vy).powi(2);
-        assert!((ratio - 1.12).abs() < 1e-4);
+        assert!((ratio - 1.15).abs() < 1e-4);
+        let zl = (db.zipline_vy / base.zipline_vy).powi(2);
+        assert!((zl - 1.15).abs() < 1e-4);
         assert!((t(Perk::FlashFreezeDash).accel - 2990.0).abs() < 0.1);
         assert!((t(Perk::FinalSpurt).spurt_time - 3.25).abs() < 1e-4);
         assert!((t(Perk::FinalSpurt).halo_time - 2.0).abs() < 1e-4);
@@ -1332,27 +1272,6 @@ mod tests {
     }
 
     #[test]
-    fn shooting_respects_cooldown_and_cap() {
-        let mut g = with_char("mochi_tan");
-        let fire = GameInput {
-            shoot: true,
-            ..Default::default()
-        };
-        let mut shots = 0;
-        for _ in 0..120 {
-            let ev = g.update(&fire);
-            shots += ev
-                .iter()
-                .filter(|e| **e == GameEvent::Sfx(Sfx::Shoot))
-                .count();
-            assert!(g.pellets.len() <= MAX_PELLETS);
-        }
-        // 2 s at a 0.28 s cooldown, capped by on-screen pellets.
-        assert!((4..=8).contains(&shots), "{shots}");
-        assert_eq!(g.stats().pellets_fired as usize, shots);
-    }
-
-    #[test]
     fn stomp_pops_slime_and_shield_absorbs_hit() {
         let mut g = with_char("pebbo");
         single_pad(&mut g, PlatformKind::Normal, false);
@@ -1371,6 +1290,7 @@ mod tests {
         assert!(ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)));
         assert_eq!(g.stats().enemy_shards, 8);
         assert_eq!(g.stats().enemies_defeated, 1);
+        assert_eq!(g.stats().enemies_stomped, 1);
 
         let mut g = with_char("sensei_chan");
         single_pad(&mut g, PlatformKind::Normal, false);
@@ -1388,6 +1308,11 @@ mod tests {
         }
         assert!(ev.contains(&GameEvent::Sfx(Sfx::ShieldBreak)));
         assert!(!g.player.shield && g.player.tumble.is_none());
+        assert_eq!(
+            g.stats().enemies_stomped,
+            0,
+            "a shield break is not a stomp"
+        );
     }
 
     #[test]

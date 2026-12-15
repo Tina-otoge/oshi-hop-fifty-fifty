@@ -484,6 +484,16 @@ mod tests {
     }
 
     #[test]
+    fn unknown_fields_in_a_save_are_ignored() {
+        let path = temp_path("unknown_fields");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // `pellets_fired` lived on the old run-only RunStats (never serialized); a save
+        // written by a future/older build must still load rather than fail.
+        fs::write(&path, br#"{"shards": 7, "pellets_fired": 12}"#).unwrap();
+        assert_eq!(SaveData::load(&path).shards, 7);
+    }
+
+    #[test]
     fn unknown_or_locked_background_falls_back_to_default() {
         let path = temp_path("bad_bg");
         fs::create_dir_all(path.parent().unwrap()).unwrap();

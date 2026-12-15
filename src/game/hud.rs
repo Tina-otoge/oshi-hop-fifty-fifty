@@ -15,8 +15,6 @@ pub const PAUSE_RECT: Rect = Rect {
     w: 52.0,
     h: 48.0,
 };
-pub const SHOOT_CENTER: (f32, f32) = (436.0, 700.0);
-pub const SHOOT_RADIUS: f32 = 32.0;
 
 /// `1240` -> `"1,240"`.
 pub fn fmt_thousands(n: u32) -> String {
@@ -122,31 +120,7 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
     }
 }
 
-pub fn draw_touch_hud(g: &GameState, _fonts: &Fonts) {
-    let c = v2(SHOOT_CENTER.0, SHOOT_CENTER.1);
-    let cd = g.shoot_cooldown01();
-    render::circle(
-        c,
-        SHOOT_RADIUS,
-        pal::with_alpha(pal::DANGER, 0.72),
-        Some((pal::INK, 2.0)),
-    );
-    let icon = [
-        c + v2(0.0, -9.0),
-        c + v2(7.0, 0.0),
-        c + v2(0.0, 9.0),
-        c + v2(-7.0, 0.0),
-    ];
-    render::polygon(&icon, pal::WHITE, Some((pal::INK, 1.5)));
-    if cd > 0.0 {
-        render::circle(
-            c,
-            (SHOOT_RADIUS - 2.0) * cd,
-            pal::with_alpha(pal::INK, 0.3),
-            None,
-        );
-    }
-
+pub fn draw_touch_hud(g: &GameState) {
     let a = g.touch_hint_alpha();
     if a > 0.0 {
         for (x, dir) in [(18.0, -1.0), (406.0, 1.0)] {

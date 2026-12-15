@@ -108,7 +108,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         archetype: "Chaotic twin-hound VTuber",
         perk: Perk::DoubleBark,
         perk_name: "Double Bark",
-        perk_desc: "Springs & Ziplines launch +12% higher; Pellet cooldown -25% (0.21 s).",
+        perk_desc: "Springs & Ziplines launch +15% higher.",
         reveal: "",
     },
     CharacterDef {
@@ -713,7 +713,7 @@ pub static ACHIEVEMENTS: &[AchievementDef] = &[
     AchievementDef {
         id: "zero_cycle",
         name: "Zero Cycle",
-        desc: "Reach 1,000m in a run without firing a single Pellet.",
+        desc: "Reach 1,000m in a run without stomping a single enemy.",
         reward_shards: 250,
         reward_item: Some("trashcan_lid_hat"),
     },

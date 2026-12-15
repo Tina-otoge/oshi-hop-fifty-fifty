@@ -41,8 +41,9 @@ pub struct RunStats {
     pub pickup_shards: u32,
     pub enemy_shards: u32,
     pub enemies_defeated: u32,
+    /// Enemies popped by landing on them; Zero Cycle needs this to stay at 0.
+    pub enemies_stomped: u32,
     pub springs_hit: u32,
-    pub pellets_fired: u32,
     /// Whole seconds the run lasted (Clocked In).
     pub run_seconds: u32,
 }
@@ -375,7 +376,7 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunRewar
 fn meets(a: &AchievementDef, save: &SaveData, stats: Option<&RunStats>) -> bool {
     // Cumulative totals are read from the save (finish_run folds the run's
     // stats into them before calling). `stats` is only needed for per-run
-    // height and the "no pellets" condition.
+    // height and the "no stomps" condition.
     let height = stats.map_or(0, |s| s.height_m).max(save.best_height_m);
     match a.id {
         "debut_stream" => height >= 250,
@@ -384,7 +385,7 @@ fn meets(a: &AchievementDef, save: &SaveData, stats: Option<&RunStats>) -> bool 
         "whale_ascent_5000" => height >= 5000,
         "first_blood" => save.total_enemies_defeated >= 10,
         "bouncy_castle" => save.total_springs_hit >= 25,
-        "zero_cycle" => stats.is_some_and(|s| s.height_m >= 1000 && s.pellets_fired == 0),
+        "zero_cycle" => stats.is_some_and(|s| s.height_m >= 1000 && s.enemies_stomped == 0),
         "gacha_addict" => save.total_pulls >= 30,
         "rate_up_regular" => save.total_pulls >= 100,
         _ => false,
@@ -765,7 +766,7 @@ mod tests {
         let mut save = SaveData::default();
         let s = RunStats {
             height_m: 2500,
-            pellets_fired: 1,
+            enemies_stomped: 1,
             ..RunStats::default()
         };
         let r = finish_run(&mut save, &s, Perk::ComfyVibes);
@@ -800,7 +801,7 @@ mod tests {
     }
 
     #[test]
-    fn zero_cycle_requires_no_pellets() {
+    fn zero_cycle_requires_no_stomps() {
         let mut save = SaveData::default();
         let mut s = stats(1000);
         assert!(
@@ -811,7 +812,7 @@ mod tests {
         assert!(save.is_unlocked("trashcan_lid_hat"));
 
         let mut save2 = SaveData::default();
-        s.pellets_fired = 1;
+        s.enemies_stomped = 1;
         let got = check_achievements(&mut save2, Some(&s));
         assert!(!got.iter().any(|a| a.id == "zero_cycle"));
     }

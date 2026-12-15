@@ -1,4 +1,4 @@
-//! Pickups, enemies and Superchat pellets (DESIGN §2.4, §2.5): data + pure updates.
+//! Pickups and enemies (DESIGN §2.4, §2.5): data + pure updates.
 
 use macroquad::math::{Rect, Vec2};
 
@@ -13,11 +13,6 @@ pub const MAGNET_SPEED: f32 = 640.0;
 pub const SHIELD_DUP_SHARDS: u32 = 15;
 pub const SHIELD_KNOCK_SHARDS: u32 = 15;
 pub const SHIELD_INVULN: f32 = 0.8;
-
-pub const PELLET_SPEED: f32 = 900.0;
-pub const PELLET_W: f32 = 10.0;
-pub const PELLET_H: f32 = 14.0;
-pub const MAX_PELLETS: usize = 3;
 
 pub const SLIME_BOB: f32 = 8.0;
 pub const CLOUD_SPEED: f32 = 95.0;
@@ -88,12 +83,9 @@ impl EnemyKind {
         }
     }
 
+    /// Lag Spikes are pure hazards: no stomp pops them, only dodging (or flying) clears one.
     pub fn stompable(self) -> bool {
         self != EnemyKind::Lag
-    }
-
-    pub fn hp(self) -> u8 {
-        if self == EnemyKind::Lag { 2 } else { 1 }
     }
 }
 
@@ -104,9 +96,8 @@ pub struct Enemy {
     pub kind: EnemyKind,
     pub t: f32,
     pub dir: f32,
-    pub hp: u8,
-    /// White hit flash timer (Lag Spike after the first pellet).
-    pub flash: f32,
+    /// Popped by a stomp (or a perk): `cull` drops it.
+    pub dead: bool,
     /// Knocked away by a Whale Shield: flies off, no longer collides.
     pub knock: Option<Vec2>,
 }
@@ -118,8 +109,7 @@ impl Enemy {
             kind,
             t: phase,
             dir,
-            hp: kind.hp(),
-            flash: 0.0,
+            dead: false,
             knock: None,
         }
     }
@@ -145,7 +135,6 @@ impl Enemy {
 
     pub fn update(&mut self) {
         self.t += DT;
-        self.flash = (self.flash - DT).max(0.0);
         if let Some(v) = &mut self.knock {
             v.y += 1400.0 * DT;
             self.pos += *v * DT;
@@ -175,39 +164,6 @@ impl Enemy {
             (None, EnemyKind::Lag) => self.t * LAG_SPIN,
             _ => 0.0,
         }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct Pellet {
-    pub pos: Vec2,
-    pub vel: Vec2,
-}
-
-impl Pellet {
-    /// Fired from `from`; aims at `target` (world space) if given, else straight up.
-    pub fn new(from: Vec2, target: Option<Vec2>) -> Self {
-        let dir = target
-            .map(|t| t - from)
-            .filter(|d| d.length_squared() > 1.0)
-            .map(|d| d.normalize())
-            .unwrap_or(Vec2::new(0.0, -1.0));
-        Pellet {
-            pos: from,
-            vel: dir * PELLET_SPEED,
-        }
-    }
-
-    pub fn update(&mut self) {
-        self.pos += self.vel * DT;
-    }
-
-    pub fn hit_rect(&self) -> Rect {
-        rect_around(self.pos, Vec2::new(PELLET_W, PELLET_H))
-    }
-
-    pub fn angle(&self) -> f32 {
-        self.vel.x.atan2(-self.vel.y).to_degrees()
     }
 }
 

@@ -143,7 +143,7 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     let label = if done {
         "DONE!".to_string()
     } else if a.id == "zero_cycle" {
-        "NO PELLETS".to_string()
+        "NO STOMPS".to_string()
     } else {
         format!("{}/{}", fmt_thousands(cur), fmt_thousands(target))
     };
