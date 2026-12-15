@@ -86,6 +86,8 @@ fn build(t: &Track) -> Song {
         bpm: t.bpm,
         steps_per_bar: STEPS,
         bars: 8,
+        loop_start: 0,
+        loop_end: 0,
         channels: vec![lead1, lead2, echo, bass, perc],
     }
 }

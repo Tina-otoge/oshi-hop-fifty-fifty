@@ -627,6 +627,25 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// A save written before the bundled MIDI tracks existed still loads: the
+    /// MIDI ids it cannot resolve are dropped, everything else is kept.
+    #[test]
+    fn pre_midi_save_still_loads() {
+        let path = temp_path("pre_midi");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"shards": 42, "equipped_bgm": "schale_coffee_break",
+                "unlocked_bgms": ["sketchbook_debut", "schale_coffee_break"],
+                "some_future_field": true}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.shards, 42);
+        assert!(s.unlocked_bgms.contains(&"sketchbook_debut".to_string()));
+        assert_eq!(s, SaveData::load(&path), "loading is stable");
+    }
+
     #[test]
     fn midi_dir_honours_the_env_override() {
         // Env vars are process-wide; only assert the shape when unset.

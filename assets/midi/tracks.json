@@ -13,7 +13,8 @@
       "credit": "Umamusume: Pretty Derby - MIDI arrangement supplied by owner",
       "composer": ""
     },
-    { "file": "hologram_tubers.mid", "id": "hologram_tubers", "title": "Hologram Tubers", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" },
-    { "file": "ninja.mid", "id": "ninja", "title": "PLACEHOLDER_NINJA_TITLE", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" }
+    { "file": "hologram_tubers.mid", "id": "hologram_tubers", "title": "Hologram Tubers", "mood": "Glittery idol-stage synthpop for a hologram debut", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" },
+    { "file": "unpaid_overtime.mid", "id": "unpaid_overtime", "title": "Unpaid Overtime", "mood": "Tired-but-wired late-shift groove that never clocks out", "credit": "Arrangement supplied by owner", "rarity": "A", "unlock": "gacha" },
+    { "file": "ninja.mid", "id": "ninja", "title": "Kunai Commute", "mood": "Rooftop-dash ninja chase, late for the morning train", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" }
   ]
 }
