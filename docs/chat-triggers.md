@@ -6,6 +6,45 @@ and the game calls them from `src/game.rs`. Detailed volume formulas are in DESI
 
 Status: **live** = in the game, **planned** = specified here, not implemented yet.
 
+## Data files: `assets/comments/` (planned)
+
+Each trigger is one Markdown file in `assets/comments/`, named after the trigger
+(`default.md`, `almost_game_over.md`, `enemy_kill.md`, `fresh_streak.md`, ...). The game reads
+them; editing a file changes the chat without touching code. They are embedded at build time
+(like `assets/midi/`), so a rebuild picks up changes and Android/web need no file access.
+A test loads every file and fails on an unknown key, a missing field, a bad value or a line
+over 28 characters.
+
+```markdown
+---
+trigger: enemy_kill       # game event this file reacts to (must match a known trigger)
+enabled: true
+cooldown_s: 5.0           # minimum time between two reactions
+chance: activity          # number 0..1, or "activity" = 0.15 + 0.85 * activity(height)
+loud: false               # true = ignores the quiet-stream budget below 1,000 m
+burst:
+  min: 1                  # lines per reaction at activity 0 (or below the first step)
+  max: 2                  # lines per reaction at activity 1
+  scale: activity         # "activity" (lerp min..max by activity), "steps" or "fixed"
+steps:                    # optional, for "steps": value thresholds -> burst size
+  - at: 20                # e.g. streak length, meters, shards in the window
+    burst: 6
+colored_share: 0.18       # share of lines drawn colored / gold
+window_s: 10.0            # optional, for rate triggers (money rush): rolling window
+threshold: 10             # optional, value that fires the trigger inside the window
+---
+
+One comment per list item, pure ASCII, 28 characters max.
+
+- BONKED
+- the slime got you
+```
+
+`default.md` is the ambient chat and also holds the global volume settings (the
+`activity(height)` curve breakpoints, the quiet-stream budget, the on-screen guard and hard
+cap). The game over pools live in files too (`death_glass.md`, `death_lament.md`, ...), with
+the pacing table in `death.md`'s frontmatter. Each table row below names its file.
+
 ## How volume works
 
 One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst

@@ -61,7 +61,7 @@ checkpoint owner-queue is merged into master (normal merge) and both are pushed.
 
 | S | Remove shooting (owner 2026-12-15): pellets, SHOOT button, quick-tap fire, Shoot sfx, shoot input; Lag Spikes dodge-only + generator keeps 56 px clear of the reachable chain; Zero Cycle = no stomps; Twin-Wan +15% springs only; roster perks Overclock->Safe Mode, Hotfix, Foxfire rewritten (DESIGN-ROSTER) | pending (after wave 1 merges) | |
 | 11 | Item icons: hats/accessories on a neutral silhouette, not Mochi-tan | done | f6894e2 |
-| C2 | Chat triggers from docs/chat-triggers.md (planned rows): fresh-pad streak + frenzy at 20, money/whale rush, loop, combo, clutch glass, wrap frenzy; maintenance comment in danmaku.rs pointing at the doc; flip rows to live | pending (after oq/chat merges) | |
+| C2 | Data-driven chat: one Markdown file per trigger in assets/comments/ (YAML frontmatter: cooldown, chance, burst min/max/scale/steps, loud, colored share, window/threshold; body = lines), embedded via build.rs, validated by tests; move all pools out of copy.rs; then the planned triggers in docs/chat-triggers.md (fresh-pad streak + frenzy, money/whale rush, loop, combo, clutch, wrap); maintenance comment in danmaku.rs; flip doc rows to live | pending (after oq/chat merges) | |
 | 9 | README (PLAN task 7): MIDI folder/manifest/credits, new content | pending | |
 | 10 | Final: merge to master, push, Build workflow green on all targets, notify owner | pending | |
 
