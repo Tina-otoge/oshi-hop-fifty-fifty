@@ -37,7 +37,7 @@ fn main() {
     }
     if let Some(i) = args.iter().position(|a| a == "--shot-screen") {
         let (Some(screen), Some(png)) = (args.get(i + 1), args.get(i + 2)) else {
-            eprintln!("usage: --shot-screen <screen> <file.png>");
+            eprintln!("usage: --shot-screen <screen> <file.png> [--skin <id>]");
             std::process::exit(2);
         };
         if !app::SHOT_SCREENS.contains(&screen.as_str()) {
@@ -47,7 +47,15 @@ fn main() {
             );
             std::process::exit(2);
         }
-        Window::from_config(window_conf(), app::run_shot(screen.clone(), png.clone()));
+        let skin = args
+            .iter()
+            .position(|a| a == "--skin")
+            .and_then(|j| args.get(j + 1))
+            .cloned();
+        Window::from_config(
+            window_conf(),
+            app::run_shot(screen.clone(), png.clone(), skin),
+        );
         return;
     }
     if let Some(i) = args.iter().position(|a| a == "--gallery-shot") {

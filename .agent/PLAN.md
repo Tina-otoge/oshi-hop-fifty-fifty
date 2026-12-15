@@ -397,13 +397,41 @@ at the end (release tails folded, no click). Tests use generated original MIDI o
 | C1 | Char select locked art + wardrobe check + QA shot `char_select_locked` | src/ui/char_select.rs, src/app.rs shot bits | done (f0f6d79) |
 | M4 | Owner MIDI files: verify RE Aoharu / Umapyoi render (currently rejected as TooLong > 240 s → fallback), add hologram_tubers (8th), unpaid_overtime (9th, loop markers), ninja (10th) with explicit ids | assets/midi/tracks.json, src/content/tracks.rs, src/audio/midi.rs | pending (see HANDOFF.md) |
 
-Full queue of owner requests and their specifics: `.agent/HANDOFF.md` (not committed).
+Full queue of owner requests and their specifics: `.agent/HANDOFF.md` (not committed). Status since session 4: `.agent/QUEUE.md`.
+G1 committed on master as b01046e, Racco/Sensei hair as 1560555; M4 ids + loop cap 300 s as 1cdc223.
+
+## Owner queue (session 4) — engineering decisions
+Task list and status: `.agent/QUEUE.md`. Taste: DESIGN.md (rules box at the top, §4.8 tracks 8-10, §7.3.3 activity curve,
+§7.3.4-5 after-death chat, §7.5 renames, §7.6 controls hint, §7.7 preview copy, §15 icon set),
+`.agent/DESIGN-BACKGROUNDS.md`, `.agent/DESIGN-ROSTER.md` (§3.4, 30 characters).
+- **Icons** (`src/render/icons.rs`): pure fns `pub fn <name>(c: Vec2, size: f32, color: Color)` built on `Mesh`/`Sketch`, 2 px ink
+  outline (`sketch::OUTLINE`), no font glyphs. Widgets: `widgets::icon_button(cx, r, icon: Icon, style, focused) -> bool` and an
+  icon+label variant for BACK. B/A/S letters inside the drawn rank badge are allowed (rank names, not symbol stand-ins). "+N" number
+  gains are numbers, not icons; "1x/10x" multipliers become words. Reuse char_select's `draw_lock_badge` padlock via icons.rs.
+- **Death cause**: `Game` exposes `death_cause() -> DeathCause { Fell, Enemy, Glass }`; Glass = fell within 3 s of breaking a decoy.
+- **Hidden tracks**: an owner MIDI whose file is missing is hidden from Jukebox/gacha/shop, but save ownership is never dropped.
+- **Intro + loop** (6b): `ImportedSong` carries `loop_start_seconds` (0 when no markers). Read `loopStart`/`loopEnd` Marker meta
+  events (manifest `loop_start`/`loop_end` ticks override). The rendered PCM = intro + one loop body; playback plays it once and then
+  loops [loop_start, end). macroquad's looped Sound can't loop a sub-range, so render two Sounds (intro-only and loop body) and start
+  the loop Sound when the intro ends (polled in the audio update) or, if a gap is audible, pre-render intro + N bodies. Keep it
+  behind `audio.rs` functions (web-port merges this).
+- **Backgrounds** (task 7, answers to DESIGN-BACKGROUNDS open questions): static layers are cached as prebuilt `Mesh` vertex lists
+  per background (built once, re-drawn each frame; no render targets, to keep Android/web simple). Draw API takes a target `Rect`
+  and camera height so the Wardrobe/shop preview can draw it in a panel (use a scissor/viewport). Old saves that already hold a
+  milestone that now grants a background get it on load (one-time reconciliation, idempotent). Pad top-edge highlight on dark
+  backgrounds only if QA shows weak pads.
+- **Roster** (task 8, answers to DESIGN-ROSTER open questions): 12 B / 11 A / 7 S accepted (11 S total, as the owner asked).
+  `face()`/`head()` get eye/skin color via new `_with` variants; existing call sites unchanged. Custom-body characters must keep
+  the same hitbox/feet anchor (no physics change). All listed perk state (run duration, milestone count, shield hit counter,
+  shield regrow timer, seeded dodge roll, per-pad doodle flag) is accepted; keep it in `Game`/perk modules, deterministic with the
+  run RNG. Hats stay anchored on big headwear; hide per character only if gallery QA shows it looks wrong.
+- **Concurrency**: implementers share one worktree, so only one implementer that builds runs at a time.
 
 ## Git & CI
 - Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. **User explicitly authorized pushing to GitHub and
   triggering workflow runs** ("pushing to github and running workflows is part of your task. You have my authorization"). Commit after every completed task
   (only the files that task owns + `.agent/`). Message style: short imperative subject, then
-  `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` trailer. Never commit `scripts/discord.json`.
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer. Never commit `scripts/discord.json`.
 - Notification: `scripts/send_to_owner.sh "<message>"` (Discord; creds in git-ignored `scripts/discord.json`).
 - CI: single manual workflow `.github/workflows/build.yml` modelled on `../artisanat@tina/.github/workflows/{desktop,android-apk}.yml`:
   ```yaml

@@ -14,6 +14,7 @@ use crate::audio::Sfx;
 use crate::content::{self, Perk, copy};
 use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
+use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, palette as pal, v2};
 use touch::{FingerEvent, Phase, TouchControls};
@@ -101,6 +102,33 @@ impl Play {
     /// Hand the session's recently used chat lines back before the run is dropped.
     pub fn take_chat_memory(&mut self) -> ChatMemory {
         self.game.take_chat_memory()
+    }
+
+    /// Debug capture (`--shot-screen play --skin <id>`): replace the generated field with a
+    /// fixed row of normal, glass decoy and Ghost Ping pads at one height, the camera pinned
+    /// at the floor, so the looks can be compared at real in-game scale.
+    pub fn shot_glass_row(&mut self) {
+        self.state = State::Running;
+        let g = &mut self.game;
+        g.platforms.clear();
+        g.pickups.clear();
+        g.enemies.clear();
+        g.pellets.clear();
+        g.cam_top = 0.0;
+        let row = [
+            PlatformKind::Normal,
+            PlatformKind::Normal,
+            PlatformKind::Breakable,
+            PlatformKind::Ghost,
+        ];
+        for (i, kind) in row.into_iter().enumerate() {
+            g.platforms
+                .push(Platform::new(kind, 87.0 + 102.0 * i as f32, 520.0));
+        }
+        g.platforms
+            .push(Platform::new(PlatformKind::Normal, 240.0, 740.0));
+        g.player.pos = Vec2::new(240.0, 740.0);
+        g.player.vel = Vec2::ZERO;
     }
 
     /// Debug capture: fill the danmaku band so screenshots show the chat.

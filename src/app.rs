@@ -155,9 +155,15 @@ impl App {
         }
     }
 
-    /// Jump straight to a `SHOT_SCREENS` entry with deterministic state.
-    fn enter_shot(&mut self, cx: &mut Ctx, name: &str) {
+    /// Jump straight to a `SHOT_SCREENS` entry with deterministic state. `skin` (from
+    /// `--skin <id>`) equips that platform skin for the capture and, for `play`, swaps in
+    /// the fixed glass-comparison pad row.
+    fn enter_shot(&mut self, cx: &mut Ctx, name: &str, skin: Option<&str>) {
         cx.rng = Rng::new(0x0511_4057);
+        if let Some(id) = skin {
+            cx.save.unlock(id);
+            cx.save.equip(id);
+        }
         match name {
             "main_menu" => self.go(cx, Dest::MainMenu),
             "char_select" => self.go(cx, Dest::CharSelect),
@@ -183,7 +189,10 @@ impl App {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
                     // The remaining capture frames add another second of play.
-                    if name == "play" {
+                    if name == "play" && skin.is_some() {
+                        play.shot_glass_row();
+                        play.shot_chat();
+                    } else if name == "play" {
                         play.simulate(cx, 90, false);
                         play.shot_chat();
                         play.simulate(cx, 30, false);
@@ -242,11 +251,12 @@ pub async fn run() {
 /// Debug capture: boot with a throwaway save (`OSHI_HOP_SAVE` if set, else a fresh
 /// save written next to the real one as `shot-save.json`), jump to `screen` (one of
 /// `SHOT_SCREENS`), render a fixed number of 1/60 s frames, export `png` and exit.
-pub async fn run_shot(screen: String, png: String) {
-    run_app(Some((screen, png))).await;
+/// `skin` (`--skin <id>`) equips a platform skin for the capture.
+pub async fn run_shot(screen: String, png: String, skin: Option<String>) {
+    run_app(Some((screen, png, skin))).await;
 }
 
-async fn run_app(shot: Option<(String, String)>) {
+async fn run_app(shot: Option<(String, String, Option<String>)>) {
     prevent_quit();
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -285,8 +295,8 @@ async fn run_app(shot: Option<(String, String)>) {
     };
     cx.play_menu_bgm();
     let mut shot_left = 0;
-    if let Some((name, _)) = &shot {
-        app.enter_shot(&mut cx, name);
+    if let Some((name, _, skin)) = &shot {
+        app.enter_shot(&mut cx, name, skin.as_deref());
         shot_left = if name == "gacha_results" {
             SHOT_FRAMES_GACHA
         } else {
@@ -328,7 +338,7 @@ async fn run_app(shot: Option<(String, String)>) {
         if !cx.input.pointer.down {
             cx.flush();
         }
-        if let Some((_, png)) = &shot {
+        if let Some((_, png, _)) = &shot {
             shot_left -= 1;
             if shot_left == 0 {
                 get_screen_data().export_png(png);
