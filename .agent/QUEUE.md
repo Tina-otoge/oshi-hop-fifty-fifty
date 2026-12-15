@@ -59,6 +59,7 @@ checkpoint owner-queue is merged into master (normal merge) and both are pushed.
 | 7 | Unlockable backgrounds as a cosmetic category | pending | |
 | 8 | 30 new characters (batches of ~10) + char-select scrolling | pending | |
 
+| NP | Now-playing chip (owner): drawn above all elements (result screen incl.) on main menu + all play states, tap toggles master mute (`save.muted`, sliders preserved, struck-note icon) | done | b672e67 |
 | S | Remove shooting (owner 2026-12-15): pellets, SHOOT button, quick-tap fire, Shoot sfx, shoot input; Lag Spikes dodge-only + generator keeps 56 px clear of the reachable chain; Zero Cycle = no stomps; Twin-Wan +15% springs only; roster perks Overclock->Safe Mode, Hotfix, Foxfire rewritten (DESIGN-ROSTER) | pending (after wave 1 merges) | |
 | 11 | Item icons: hats/accessories on a neutral silhouette, not Mochi-tan | done | f6894e2 |
 | C2 | Data-driven chat: one Markdown file per trigger in assets/comments/ (YAML frontmatter: cooldown, chance, burst min/max/scale/steps, loud, colored share, window/threshold; body = one comment per line, no list markers), embedded via build.rs, validated by tests; move all pools out of copy.rs; then the planned triggers in docs/chat-triggers.md (fresh-pad streak + frenzy, money/whale rush, loop, combo, clutch, wrap); maintenance comment in danmaku.rs; flip doc rows to live | pending (after oq/chat merges) | |
