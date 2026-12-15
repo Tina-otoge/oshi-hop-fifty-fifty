@@ -1,6 +1,7 @@
 //! MIDI track registry (PLAN M2): bundled `assets/midi/*.mid` (embedded by
 //! `build.rs`) plus runtime `<data dir>/midi/*.mid`, with an optional manifest
-//! that can retitle/credit a track or make it replace a built-in BGM slot.
+//! that can retitle/credit a track. Bundled files only ever add new tracks;
+//! they never replace a built-in BGM slot.
 //!
 //! [`build`] is pure (no globals, no I/O) so it is fully unit-testable;
 //! [`install`] stores the result in a [`OnceLock`] once at startup, before the
@@ -65,21 +66,12 @@ pub struct RegisteredTrack {
     order: usize,
 }
 
-#[derive(Clone, Copy)]
-struct SlotOverride {
-    id: &'static str,
-    title: &'static str,
-    credit: &'static str,
-    song: &'static Song,
-}
-
 #[derive(Default)]
 pub struct Registry {
     /// Manifest order.
     bundled: Vec<RegisteredTrack>,
     /// Sorted by filename, so custom tracks keep the alphabetical order.
     custom: Vec<RegisteredTrack>,
-    overrides: Vec<SlotOverride>,
     broken: Vec<BrokenMidi>,
 }
 
@@ -100,22 +92,12 @@ impl Registry {
         self.tracks().find(|t| t.def.id == id).map(|t| t.def)
     }
 
-    /// Only override/registry audio; built-in synth songs are not here.
+    /// Registry audio only; built-in synth songs are not here.
     pub fn song(&self, id: &str) -> Option<&'static Song> {
-        if let Some(o) = self.overrides.iter().find(|o| o.id == id) {
-            return Some(o.song);
-        }
         self.tracks().find(|t| t.def.id == id).map(|t| t.song)
     }
 
-    pub fn display_title(&self, id: &str) -> Option<&'static str> {
-        self.overrides.iter().find(|o| o.id == id).map(|o| o.title)
-    }
-
     pub fn credit(&self, id: &str) -> Option<&'static str> {
-        if let Some(o) = self.overrides.iter().find(|o| o.id == id) {
-            return Some(o.credit);
-        }
         self.tracks().find(|t| t.def.id == id).map(|t| t.credit)
     }
 
@@ -164,11 +146,6 @@ impl Registry {
         &self.broken
     }
 
-    /// Number of built-in slots currently playing a bundled override.
-    pub fn override_count(&self) -> usize {
-        self.overrides.len()
-    }
-
     /// Push a synthetic bundled track so other modules can test registry-driven
     /// grants without the global `OnceLock`.
     #[cfg(test)]
@@ -201,7 +178,6 @@ impl Registry {
 struct ManifestEntry {
     file: String,
     id: Option<String>,
-    replaces: Option<String>,
     title: Option<String>,
     credit: Option<String>,
     composer: Option<String>,
@@ -244,61 +220,10 @@ pub fn build(
     let entries = parse_manifest(manifest);
     let mut reg = Registry::default();
     let mut used: HashSet<String> = content::BGMS.iter().map(|b| b.id.to_owned()).collect();
-    let mut consumed: HashSet<String> = HashSet::new();
     let mut total_seconds = 0.0f32;
 
-    for entry in entries.iter().filter(|e| e.replaces.is_some()) {
-        let replaces = entry.replaces.as_deref().unwrap_or_default();
-        let Some(slot) = content::BGMS.iter().find(|b| b.id == replaces) else {
-            eprintln!(
-                "midi: {} replaces unknown track {replaces:?}; ignored",
-                entry.file
-            );
-            continue;
-        };
-        let Some((file, bytes)) = bundled
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(&entry.file))
-            .map(|(name, bytes)| (*name, *bytes))
-        else {
-            eprintln!(
-                "midi: {} is in the manifest but missing from assets/midi; keeping {}",
-                entry.file, slot.title
-            );
-            continue;
-        };
-        match midi::import(bytes, &options(Some(entry))) {
-            Ok(imported) => {
-                total_seconds += imported.loop_seconds;
-                let title = resolve_title(entry.title.as_deref(), &imported, file);
-                let credit = resolve_credit(
-                    entry.credit.as_deref(),
-                    entry.composer.as_deref(),
-                    &imported,
-                );
-                let song: &'static Song = Box::leak(Box::new(imported.song));
-                reg.overrides.push(SlotOverride {
-                    id: slot.id,
-                    title,
-                    credit,
-                    song,
-                });
-                consumed.insert(file.to_owned());
-            }
-            Err(e) => eprintln!(
-                "midi: could not use {} for {} ({e:?}); keeping the original",
-                entry.file, slot.title
-            ),
-        }
-    }
-
     for (file, bytes) in bundled {
-        if consumed.contains(*file) {
-            continue;
-        }
-        let entry = entries
-            .iter()
-            .find(|e| e.replaces.is_none() && same_file(&e.file, file));
+        let entry = entries.iter().find(|e| same_file(&e.file, file));
         match midi::import(bytes, &options(entry)) {
             Ok(imported) => {
                 if total_seconds + imported.loop_seconds > MAX_TOTAL_SECONDS {
@@ -327,7 +252,7 @@ pub fn build(
                 let song = Box::leak(Box::new(imported.song));
                 let order = entries
                     .iter()
-                    .position(|it| it.replaces.is_none() && same_file(&it.file, file))
+                    .position(|it| same_file(&it.file, file))
                     .unwrap_or(usize::MAX);
                 reg.bundled.push(RegisteredTrack {
                     def,
@@ -439,10 +364,10 @@ pub fn credit(id: &str) -> &'static str {
     }
 }
 
-/// Displayed title for any BGM id, including slot-overridden built-ins.
+/// Displayed title for any BGM id, built-in or registry track.
 pub fn display_title(id: &str) -> &'static str {
-    if let Some(t) = registry().and_then(|r| r.display_title(id)) {
-        return t;
+    if let Some(t) = registry().and_then(|r| r.track(id)) {
+        return t.def.title;
     }
     content::BGMS
         .iter()
@@ -450,7 +375,7 @@ pub fn display_title(id: &str) -> &'static str {
         .map_or("", |b| b.title)
 }
 
-/// Override or registry audio; built-in synth songs are looked up separately.
+/// Registry audio; built-in synth songs are looked up separately.
 pub fn song(id: &str) -> Option<&'static Song> {
     registry().and_then(|r| r.song(id))
 }
@@ -752,28 +677,23 @@ mod tests {
     }
 
     #[test]
-    fn slot_override_keeps_the_built_in_slot() {
+    fn bundled_files_never_replace_built_in_slots() {
+        // Even with a `replaces` key, a bundled .mid only adds a new track;
+        // the built-in slot keeps its id and its synth audio.
         let files = as_pairs(vec![bundled("coffee.mid", midi(None, None))]);
         let json = r#"{"tracks":[{"file":"coffee.mid","replaces":"schale_coffee_break",
             "title":"RE Aoharu","credit":"Owner Arrangement"}]}"#;
         let reg = build(&files, manifest(json), Vec::new());
-        assert_eq!(reg.display_title("schale_coffee_break"), Some("RE Aoharu"));
-        assert_eq!(reg.credit("schale_coffee_break"), Some("Owner Arrangement"));
-        assert!(reg.song("schale_coffee_break").is_some());
-        // The slot keeps its item, rarity, source.
-        let item = content::ITEMS
-            .iter()
-            .find(|i| i.id == "schale_coffee_break")
-            .unwrap();
-        assert_eq!(item.source, Source::Gacha(Rarity::A));
-        // Ownership is untouched: still locked on a fresh save, unlocked by id.
-        let mut save = crate::save::SaveData::default();
-        assert!(!save.is_unlocked("schale_coffee_break"));
-        assert!(save.unlock("schale_coffee_break"));
-        assert!(save.is_unlocked("schale_coffee_break"));
+        assert_eq!(reg.bundled.len(), 1, "the file must add a row");
+        assert_eq!(reg.bundled[0].def.title, "RE Aoharu");
+        assert!(reg.song("schale_coffee_break").is_none());
+        assert_eq!(reg.credit("schale_coffee_break"), None);
         assert_eq!(reg.origin("schale_coffee_break"), None);
-        assert_eq!(reg.all_bgms().len(), content::BGMS.len());
-        assert!(reg.bundled.is_empty(), "override must not add a row");
+        assert_eq!(reg.all_bgms().len(), content::BGMS.len() + 1);
+        assert!(
+            content::BGMS.iter().all(|b| reg.song(b.id).is_none()),
+            "no built-in slot may carry bundled audio"
+        );
     }
 
     #[test]
@@ -792,16 +712,8 @@ mod tests {
     }
 
     #[test]
-    fn bundled_manifest_overrides_follow_file_presence() {
+    fn bundled_tracks_follow_file_presence() {
         let reg = build(bundled::BUNDLED, bundled::MANIFEST, Vec::new());
-        for id in ["schale_coffee_break", "turf_final_spurt"] {
-            let file = format!("{id}.mid");
-            let present = bundled::BUNDLED
-                .iter()
-                .any(|(name, _)| name.eq_ignore_ascii_case(&file));
-            assert_eq!(reg.song(id).is_some(), present, "{id}");
-            assert_eq!(reg.display_title(id).is_some(), present, "{id}");
-        }
         for (file, id) in [
             ("hologram_tubers.mid", "hologram_tubers"),
             ("ninja.mid", "ninja"),
@@ -816,26 +728,11 @@ mod tests {
             }
         }
         assert!(reg.broken.is_empty());
-    }
-
-    #[test]
-    fn missing_override_file_keeps_the_original() {
-        let json = r#"{"tracks":[{"file":"turf.mid","replaces":"turf_final_spurt",
-            "title":"Umapyoi Densetsu","credit":"Someone"}]}"#;
-        let reg = build(&[], manifest(json), Vec::new());
-        assert_eq!(reg.override_count(), 0);
-        assert_eq!(reg.display_title("turf_final_spurt"), None);
-        assert!(reg.song("turf_final_spurt").is_none());
-    }
-
-    #[test]
-    fn broken_override_file_keeps_the_original() {
-        let files = as_pairs(vec![bundled("broken.mid", b"not a midi".to_vec())]);
-        let json =
-            r#"{"tracks":[{"file":"broken.mid","replaces":"schale_coffee_break","title":"X"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
-        assert_eq!(reg.override_count(), 0);
-        assert!(reg.broken.is_empty(), "bundled failures are not listed");
+        // Bundled files only add tracks; built-in slots keep their synth audio.
+        assert!(
+            content::BGMS.iter().all(|b| reg.song(b.id).is_none()),
+            "no built-in slot may carry bundled audio"
+        );
     }
 
     #[test]

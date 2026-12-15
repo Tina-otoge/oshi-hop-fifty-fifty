@@ -46,7 +46,7 @@ pub struct AudioSystem {
 }
 
 /// Progress for the loading screen: `total` is the number of MIDI-backed BGM
-/// slots (overrides + bundled + custom), `done` how many finished. Built-in
+/// slots (bundled + custom), `done` how many finished. Built-in
 /// synth songs are rendered too but are not counted here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoadProgress {
