@@ -1,5 +1,6 @@
-//! Wardrobe (DESIGN §5.2, §13.5): live preview stage, HATS / TRAILS / PLATFORMS tabs and a
-//! drag-scrollable list. Unlocked rows equip on tap; locked rows only preview.
+//! Wardrobe (DESIGN §5.2, §13.5 + DESIGN-BACKGROUNDS §4): live preview stage, the
+//! HATS / TRAILS / PLATFORMS / BACKGROUNDS tabs and a drag-scrollable list. Unlocked rows
+//! equip on tap; locked rows preview at full look and only buzz.
 
 use macroquad::math::Rect;
 
@@ -7,14 +8,25 @@ use super::nav::wrap;
 use super::widgets;
 use super::{Ctx, Dest, Nav, Scroll, item_rarity, lock_text, rarity_char};
 use crate::audio::Sfx;
+use crate::content::backgrounds;
 use crate::content::{self, ItemDef, ItemKind, Source};
 use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
 
-const TABS: [(&str, ItemKind); 3] = [
+const TABS: [(&str, ItemKind); 4] = [
     ("HATS", ItemKind::Hat),
     ("TRAILS", ItemKind::Trail),
     ("PLATFORMS", ItemKind::PlatformSkin),
+    ("BACKGROUNDS", ItemKind::Background),
 ];
+const STAGE: Rect = Rect {
+    x: 12.0,
+    y: 64.0,
+    w: 456.0,
+    h: 156.0,
+};
+const TAB_Y: f32 = 232.0;
+const TAB_H: f32 = 48.0;
+const TAB_GAP: f32 = 6.0;
 const VIEW: Rect = Rect {
     x: 0.0,
     y: 290.0,
@@ -23,6 +35,12 @@ const VIEW: Rect = Rect {
 };
 const ROW_H: f32 = 56.0;
 const ROW_GAP: f32 = 8.0;
+
+/// Preview band cycle: hold 2.4 s, lerp 0.6 s (DESIGN-BACKGROUNDS §4).
+const BAND_HOLD: f32 = 2.4;
+const BAND_LERP: f32 = 0.6;
+/// Stage scroll speed (parallax visible).
+const STAGE_SCROLL: f32 = 40.0;
 
 #[derive(Default)]
 pub struct Wardrobe {
@@ -40,11 +58,87 @@ fn equipped(cx: &Ctx, kind: ItemKind) -> &str {
     match kind {
         ItemKind::Hat => &cx.save.equipped_hat,
         ItemKind::Trail => &cx.save.equipped_trail,
-        _ => &cx.save.equipped_platform,
+        ItemKind::PlatformSkin => &cx.save.equipped_platform,
+        _ => &cx.save.equipped_background,
     }
 }
 
+fn tab_rects(cx: &Ctx) -> Vec<Rect> {
+    let widths: Vec<f32> = TABS
+        .iter()
+        .map(|(label, _)| render::text_width(&cx.fonts.bold, label, 16.0) + 24.0)
+        .collect();
+    let total: f32 = widths.iter().sum::<f32>() + TAB_GAP * (widths.len() - 1) as f32;
+    let mut x = 240.0 - total / 2.0;
+    widths
+        .into_iter()
+        .map(|w| {
+            let r = Rect::new(x, TAB_Y, w, TAB_H);
+            x += w + TAB_GAP;
+            r
+        })
+        .collect()
+}
+
+/// Locked backgrounds at full look plus a padlock at the swatch's bottom-right.
+fn draw_lock(c: macroquad::math::Vec2, s: f32) {
+    render::circle(
+        v2(c.x, c.y - 0.18 * s),
+        0.26 * s,
+        pal::with_alpha(pal::WHITE, 0.0),
+        Some((pal::rgb(0xCBD5E1), 0.10 * s)),
+    );
+    let body = Rect::new(c.x - 0.36 * s, c.y - 0.04 * s, 0.72 * s, 0.50 * s);
+    render::fill_rounded_rect(body, 0.08 * s, pal::rgb(0x94A3B8));
+    render::fill_rect(
+        Rect::new(c.x - 0.06 * s, c.y + 0.16 * s, 0.12 * s, 0.12 * s),
+        pal::INK,
+    );
+    render::polygon(
+        &[
+            v2(c.x - 0.04 * s, c.y + 0.18 * s),
+            v2(c.x + 0.04 * s, c.y + 0.18 * s),
+            v2(c.x, c.y + 0.32 * s),
+        ],
+        pal::INK,
+        None,
+    );
+}
+
+/// 40x40 swatch: four 10 px stripes of the band-0..3 base colors, ink outline.
+fn draw_swatch(r: Rect, bg_id: &str) {
+    render::rounded_rect(r, 6.0, pal::CARD, Some((pal::INK, 2.0)));
+    let inner = Rect::new(r.x + 2.0, r.y + 2.0, r.w - 4.0, r.h - 4.0);
+    for band in 0..4 {
+        let heights = [0.0, 1500.0, 3000.0, 5000.0];
+        let id = backgrounds::static_id(bg_id);
+        let base = bg_base(id, heights[band]);
+        let y = inner.y + band as f32 * inner.h / 4.0;
+        render::fill_rect(Rect::new(inner.x, y, inner.w, inner.h / 4.0), base);
+    }
+}
+
+fn bg_base(id: &str, height: f32) -> macroquad::color::Color {
+    render::background::base_color(id, height)
+}
+
 impl Wardrobe {
+    /// QA capture (`--shot-screen wardrobe_backgrounds`): open the BACKGROUNDS tab.
+    pub fn focus_tab(&mut self, save: &crate::save::SaveData, tab: usize) {
+        self.init = true;
+        self.tab = tab.min(TABS.len() - 1);
+        let list = items(self.tab);
+        let eq = TABS[self.tab].1;
+        let equipped = match eq {
+            ItemKind::Hat => &save.equipped_hat,
+            ItemKind::Trail => &save.equipped_trail,
+            ItemKind::PlatformSkin => &save.equipped_platform,
+            _ => &save.equipped_background,
+        };
+        self.focus = list.iter().position(|d| d.id == equipped).unwrap_or(0);
+        self.scroll = Scroll::default();
+    }
+
     fn set_tab(&mut self, cx: &Ctx, tab: usize) {
         self.tab = tab;
         let list = items(tab);
@@ -65,10 +159,10 @@ impl Wardrobe {
             return Nav::To(Dest::MainMenu);
         }
         if keys.tab_prev || keys.left {
-            self.set_tab(cx, wrap(self.tab, 3, -1));
+            self.set_tab(cx, wrap(self.tab, TABS.len(), -1));
             cx.sfx(Sfx::UiMove);
         } else if keys.tab_next || keys.right {
-            self.set_tab(cx, wrap(self.tab, 3, 1));
+            self.set_tab(cx, wrap(self.tab, TABS.len(), 1));
             cx.sfx(Sfx::UiMove);
         }
         let list = items(self.tab);
@@ -79,7 +173,7 @@ impl Wardrobe {
                 .ensure_visible(self.focus as f32 * (ROW_H + ROW_GAP), ROW_H, VIEW.h);
             cx.sfx(Sfx::UiMove);
         }
-        if keys.confirm() {
+        if keys.confirm() && n > 0 {
             cx.try_equip(list[self.focus].id);
         }
         let content_h = n as f32 * (ROW_H + ROW_GAP);
@@ -105,14 +199,16 @@ impl Wardrobe {
             if cx.save.is_unlocked(list[i].id) {
                 cx.try_equip(list[i].id);
             } else {
-                cx.sfx(Sfx::UiMove);
+                cx.sfx(Sfx::UiDenied);
             }
         }
 
-        self.draw_stage(cx, list[self.focus]);
-        let rects: Vec<Rect> = (0..3)
-            .map(|i| Rect::new(12.0 + i as f32 * 154.0, 232.0, 148.0, 48.0))
-            .collect();
+        if list.is_empty() {
+            widgets::header(cx, TABS[self.tab].0, 22.0);
+        } else {
+            self.draw_stage(cx, list[self.focus]);
+        }
+        let rects = tab_rects(cx);
         let labels: Vec<&str> = TABS.iter().map(|t| t.0).collect();
         if let Some(t) = widgets::tabs(cx, &rects, &labels, self.tab)
             && t != self.tab
@@ -141,12 +237,24 @@ impl Wardrobe {
             pal::rgb(0xE2E8F0)
         };
         render::panel_colored(rr, fill, border);
+        if def.kind == ItemKind::Background {
+            draw_swatch(Rect::new(rr.x + 8.0, rr.y + 8.0, 40.0, 40.0), def.id);
+            if !unlocked {
+                draw_lock(v2(rr.x + 48.0, rr.y + 48.0), 16.0);
+            }
+        }
+        // Background rows carry a swatch, so their text shifts right by 48 px.
+        let text_x = if def.kind == ItemKind::Background {
+            rr.x + 56.0
+        } else {
+            rr.x + 14.0
+        };
         let tc = if unlocked { pal::INK } else { pal::MUTED };
         render::draw_text(
             &cx.fonts.bold,
             def.name,
             16.0,
-            v2(rr.x + 14.0, rr.y + 12.0),
+            v2(text_x, rr.y + 12.0),
             tc,
             Align::Left,
             None,
@@ -160,7 +268,7 @@ impl Wardrobe {
             &cx.fonts.bold,
             &sub,
             11.0,
-            v2(rr.x + 14.0, rr.y + 34.0),
+            v2(text_x, rr.y + 34.0),
             pal::MUTED,
             Align::Left,
             None,
@@ -189,9 +297,12 @@ impl Wardrobe {
     }
 
     fn draw_stage(&self, cx: &Ctx, sel: &ItemDef) {
-        let stage = Rect::new(12.0, 64.0, 456.0, 156.0);
-        render::panel(stage);
         let s = &cx.save;
+        if sel.kind == ItemKind::Background {
+            self.draw_background_stage(cx, sel);
+            return;
+        }
+        render::panel(STAGE);
         let pick = |kind: ItemKind, cur: &str| -> String {
             if sel.kind == kind {
                 sel.id.to_string()
@@ -253,6 +364,77 @@ impl Wardrobe {
             }
         }
     }
+
+    /// Background stage: the focused background clipped to the stage with the chibi on
+    /// three sample pads using the equipped skin, cycling the four bands.
+    fn draw_background_stage(&self, cx: &Ctx, sel: &ItemDef) {
+        render::panel(STAGE);
+        let inner = Rect::new(STAGE.x + 3.0, STAGE.y + 3.0, STAGE.w - 6.0, STAGE.h - 6.0);
+        let (band, height) = band_cycle(cx.time);
+        let scroll = cx.time * STAGE_SCROLL;
+        render::draw_background_in(inner, scroll, height, cx.time, sel.id);
+        // Three sample pads on the equipped skin: normal, moving, intact glass decoy.
+        let skin = &cx.save.equipped_platform;
+        let base_y = inner.y + inner.h - 26.0;
+        let bob = (cx.time * 2.0).sin() * 2.0;
+        let looks = [
+            (PlatformLook::SketchPad, inner.x + 74.0),
+            (PlatformLook::Conveyor { dir: 1.0 }, inner.x + 226.0),
+            (PlatformLook::CopiumGlass { shatter: 0.0 }, inner.x + 382.0),
+        ];
+        for (look, x) in looks {
+            render::draw_platform(look, skin, v2(x, base_y + bob), 64.0, cx.time);
+        }
+        let mut pose = Pose::new(v2(inner.x + 226.0, base_y + bob - 14.0));
+        pose.scale = v2(1.3, 1.3);
+        pose.time = cx.time;
+        pose.rising = ((cx.time * 1.1) % 1.1) < 0.55;
+        render::draw_character(&cx.save.equipped_character, &cx.save.equipped_hat, &pose);
+
+        let f = &cx.fonts;
+        let name = backgrounds::band_name(sel.id, band);
+        let w = render::text_width(&f.bold, name, 11.0) + 16.0;
+        let pill = Rect::new(inner.x + 8.0, inner.y + inner.h - 26.0, w, 20.0);
+        render::pill(pill, pal::CARD, Some((pal::INK, 1.5)));
+        render::text_in_rect(&f.bold, name, 11.0, pill, pal::INK);
+
+        if !cx.save.is_unlocked(sel.id) {
+            let lw = render::text_width(&f.bold, content::copy::STAGE_LOCKED, 16.0) + 40.0;
+            let lr = Rect::new(inner.x + inner.w - lw - 8.0, inner.y + 8.0, lw, 28.0);
+            render::pill(lr, pal::CARD, Some((pal::INK, 2.0)));
+            draw_lock(v2(lr.x + 16.0, lr.y + 14.0), 14.0);
+            render::draw_text(
+                &f.bold,
+                content::copy::STAGE_LOCKED,
+                16.0,
+                v2(lr.x + 28.0, lr.y + 7.0),
+                pal::INK,
+                Align::Left,
+                None,
+            );
+        }
+    }
+}
+
+/// `(band, height_m)` for the stage cycle: hold each band, then lerp to the next.
+fn band_cycle(time: f32) -> (usize, f32) {
+    let period = BAND_HOLD + BAND_LERP;
+    let total = period * 4.0;
+    let t = time.rem_euclid(total);
+    let step = (t / period).floor() as usize;
+    let local = t - step as f32 * period;
+    let starts = backgrounds::BAND_STARTS;
+    let band = step.min(3);
+    let next = (band + 1).min(3);
+    if band == 3 {
+        return (3, starts[3]);
+    }
+    if local < BAND_HOLD {
+        (band, starts[band])
+    } else {
+        let k = (local - BAND_HOLD) / BAND_LERP;
+        (band, starts[band] + (starts[next] - starts[band]) * k)
+    }
 }
 
 /// Chibi jumping on a sample pad with trail particles (feet rest on `base`).
@@ -308,4 +490,34 @@ pub fn preview(
     pose.time = t;
     pose.rising = rising;
     render::draw_character(char_id, hat, &pose);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn band_cycle_holds_then_lerps_each_band() {
+        let (b, h) = band_cycle(0.0);
+        assert_eq!((b, h), (0, 0.0));
+        let (b, h) = band_cycle(BAND_HOLD - 0.01);
+        assert_eq!((b, h), (0, 0.0));
+        let (b, h) = band_cycle(BAND_HOLD + BAND_LERP / 2.0);
+        assert_eq!(b, 0);
+        assert!((h - 750.0).abs() < 1.0, "{h}");
+        let (b, h) = band_cycle((BAND_HOLD + BAND_LERP) + 0.5);
+        assert_eq!((b, h), (1, 1500.0));
+        // Last band holds forever (never wraps to a brighter band).
+        let (b, h) = band_cycle((BAND_HOLD + BAND_LERP) * 3.0 + 1.0);
+        assert_eq!((b, h), (3, 5000.0));
+        assert_eq!(band_cycle((BAND_HOLD + BAND_LERP) * 4.0 + 0.5), (0, 0.0));
+    }
+
+    #[test]
+    fn four_tabs_in_the_documented_order() {
+        let ids: Vec<ItemKind> = TABS.iter().map(|t| t.1).collect();
+        assert_eq!(ids[3], ItemKind::Background);
+        assert_eq!(TABS[3].0, "BACKGROUNDS");
+        assert_eq!(TABS.len(), 4);
+    }
 }

@@ -26,6 +26,15 @@ pub const LOCKED_MILESTONE: &str = "LOCKED - Complete Milestone";
 pub const NOT_ENOUGH_SHARDS: &str = "NOT ENOUGH SHARDS! CLIMB HIGHER!";
 pub const ALL_OWNED: &str = "WHALE STATUS ACHIEVED! EVERYTHING OWNED.";
 
+// Unlockable backgrounds (DESIGN-BACKGROUNDS §6).
+pub const BACKGROUND_TAB: &str = "BACKGROUNDS";
+pub const STAGE_LOCKED: &str = "LOCKED";
+pub const LOCKED_BG_PARTNER: &str = "LOCKED - Milestone: Partner Verified (1,000m)";
+pub const LOCKED_BG_RATE_UP: &str = "LOCKED - Milestone: Rate-Up Regular (100 pulls)";
+pub const PULL_BACKGROUND: &str = "NEW STREAM SET! Chat says it looks expensive.";
+pub const NEW_BG_PARTNER: &str = "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.";
+pub const NEW_BG_RATE_UP: &str = "NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.";
+
 /// 16 randomized game-over lines (DESIGN 7.2).
 pub const GAME_OVER_QUIPS: &[&str] = &[
     "Lost the 50/50 to gravity.",
@@ -231,6 +240,14 @@ pub const CHAT_ENEMY_POP: &[&str] = &[
     "rip bozo www",
 ];
 
+/// Two extra ambient lines per equipped background (DESIGN-BACKGROUNDS §6, optional).
+pub const BG_CHAT_SHRINE: &[&str] = &["how many stairs is this", "rate-up prayer sent"];
+pub const BG_CHAT_CITY: &[&str] = &["city pop on loop", "skyline is so lofi"];
+pub const BG_CHAT_MANGA: &[&str] = &["this is the final chapter", "screentone budget huge"];
+pub const BG_CHAT_DOME: &[&str] = &["penlights UP", "encore encore encore"];
+pub const BG_CHAT_BEDROOM: &[&str] = &["room tour when", "cute plushies www"];
+pub const BG_CHAT_FARM: &[&str] = &["the RNG is listening", "hi server-chan"];
+
 pub const CHAT_NEAR_DEATH: &[&str] = &[
     "WHOA!!",
     "HEART ATTACK www",
@@ -260,7 +277,26 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_POWER_UP,
     CHAT_ENEMY_POP,
     CHAT_NEAR_DEATH,
+    BG_CHAT_SHRINE,
+    BG_CHAT_CITY,
+    BG_CHAT_MANGA,
+    BG_CHAT_DOME,
+    BG_CHAT_BEDROOM,
+    BG_CHAT_FARM,
 ];
+
+/// Ambient lines added while a specific background is equipped.
+pub fn background_chat(bg_id: &str) -> &'static [&'static str] {
+    match bg_id {
+        "shrine_stairs" => BG_CHAT_SHRINE,
+        "city_pop_rooftop" => BG_CHAT_CITY,
+        "manga_final_chapter" => BG_CHAT_MANGA,
+        "dome_tour_finale" => BG_CHAT_DOME,
+        "streamer_bedroom" => BG_CHAT_BEDROOM,
+        "server_farm" => BG_CHAT_FARM,
+        _ => &[],
+    }
+}
 
 // Gacha pull result lines (DESIGN 7.4).
 pub const PULL_S_WON: &str = "50/50 WON!! GOLD METEOR CAME HOME!";
@@ -299,6 +335,13 @@ pub fn all() -> Vec<&'static str> {
         PULL_A_BEST,
         PULL_B_ONLY,
         PULL_DUPLICATE,
+        BACKGROUND_TAB,
+        STAGE_LOCKED,
+        LOCKED_BG_PARTNER,
+        LOCKED_BG_RATE_UP,
+        PULL_BACKGROUND,
+        NEW_BG_PARTNER,
+        NEW_BG_RATE_UP,
     ];
     out.extend_from_slice(MENU_ITEMS);
     out.extend_from_slice(PAUSE_ITEMS);
@@ -336,6 +379,19 @@ mod tests {
             for (i, line) in pool.iter().enumerate() {
                 assert!(line.len() <= 28, "too long: {line}");
                 assert!(!pool[..i].contains(line), "duplicate: {line}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_unlockable_background_has_two_chat_lines() {
+        use crate::content::backgrounds;
+        for def in backgrounds::BACKGROUNDS {
+            let lines = background_chat(def.id);
+            if def.id == backgrounds::DEFAULT_ID {
+                assert!(lines.is_empty(), "the default has no extra lines");
+            } else {
+                assert_eq!(lines.len(), 2, "{}", def.id);
             }
         }
     }

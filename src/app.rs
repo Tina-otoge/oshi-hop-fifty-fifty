@@ -34,7 +34,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 12] = [
+pub const SHOT_SCREENS: [&str; 13] = [
     "title",
     "main_menu",
     "char_select",
@@ -47,6 +47,7 @@ pub const SHOT_SCREENS: [&str; 12] = [
     "settings",
     "play",
     "game_over",
+    "wardrobe_backgrounds",
 ];
 /// Frames rendered before a capture (the 10-pull flip needs ~1.8 s to settle).
 const SHOT_FRAMES: u32 = 60;
@@ -157,10 +158,21 @@ impl App {
 
     /// Jump straight to a `SHOT_SCREENS` entry with deterministic state. `skin` (from
     /// `--skin <id>`) equips that platform skin for the capture and, for `play`, swaps in
-    /// the fixed glass-comparison pad row.
-    fn enter_shot(&mut self, cx: &mut Ctx, name: &str, skin: Option<&str>) {
+    /// the fixed glass-comparison pad row. `background` (from `--background <id>`) equips
+    /// that background for run captures.
+    fn enter_shot(
+        &mut self,
+        cx: &mut Ctx,
+        name: &str,
+        skin: Option<&str>,
+        background: Option<&str>,
+    ) {
         cx.rng = Rng::new(0x0511_4057);
         if let Some(id) = skin {
+            cx.save.unlock(id);
+            cx.save.equip(id);
+        }
+        if let Some(id) = background {
             cx.save.unlock(id);
             cx.save.equip(id);
         }
@@ -182,6 +194,12 @@ impl App {
                 }
             }
             "wardrobe" => self.go(cx, Dest::Wardrobe),
+            "wardrobe_backgrounds" => {
+                self.go(cx, Dest::Wardrobe);
+                if let Screen::Wardrobe(s) = &mut self.screen {
+                    s.focus_tab(&cx.save, 3);
+                }
+            }
             "jukebox" => self.go(cx, Dest::Jukebox),
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
@@ -252,11 +270,20 @@ pub async fn run() {
 /// save written next to the real one as `shot-save.json`), jump to `screen` (one of
 /// `SHOT_SCREENS`), render a fixed number of 1/60 s frames, export `png` and exit.
 /// `skin` (`--skin <id>`) equips a platform skin for the capture.
-pub async fn run_shot(screen: String, png: String, skin: Option<String>) {
-    run_app(Some((screen, png, skin))).await;
+pub async fn run_shot(
+    screen: String,
+    png: String,
+    skin: Option<String>,
+    background: Option<String>,
+    height: Option<f32>,
+) {
+    run_app(Some((screen, png, skin, background, height))).await;
 }
 
-async fn run_app(shot: Option<(String, String, Option<String>)>) {
+/// (`screen`, `png`, `--skin`, `--background`, `--height`).
+type ShotRequest = (String, String, Option<String>, Option<String>, Option<f32>);
+
+async fn run_app(shot: Option<ShotRequest>) {
     prevent_quit();
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -285,8 +312,9 @@ async fn run_app(shot: Option<(String, String, Option<String>)>) {
         }
         Some(_) => shot_save(),
     };
-    // Older saves predate a bundled track's achievement; grant those now.
+    // Older saves predate a bundled track's or a milestone background's reward.
     economy::grant_registry_achievement_tracks(&mut data);
+    economy::grant_missing_achievement_items(&mut data);
     let mut cx = Ctx::new(fonts, audio, data, path);
     let mut app = App {
         screen: Screen::Title(Title),
@@ -295,8 +323,12 @@ async fn run_app(shot: Option<(String, String, Option<String>)>) {
     };
     cx.play_menu_bgm();
     let mut shot_left = 0;
-    if let Some((name, _, skin)) = &shot {
-        app.enter_shot(&mut cx, name, skin.as_deref());
+    if let Some((name, _, skin, background, height)) = &shot {
+        app.enter_shot(&mut cx, name, skin.as_deref(), background.as_deref());
+        // Background QA: show a band's look while the capture stays at the floor.
+        if let Some(h) = height {
+            render::background::set_height_override(Some(*h));
+        }
         shot_left = if name == "gacha_results" {
             SHOT_FRAMES_GACHA
         } else {
@@ -338,7 +370,7 @@ async fn run_app(shot: Option<(String, String, Option<String>)>) {
         if !cx.input.pointer.down {
             cx.flush();
         }
-        if let Some((_, png, _)) = &shot {
+        if let Some((_, png, _, _, _)) = &shot {
             shot_left -= 1;
             if shot_left == 0 {
                 get_screen_data().export_png(png);

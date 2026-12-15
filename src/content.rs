@@ -1,6 +1,7 @@
 //! Static content tables from DESIGN.md (characters, BGMs, cosmetics,
 //! achievements) plus all player-facing copy in `copy`.
 
+pub mod backgrounds;
 pub mod copy;
 pub mod tracks;
 
@@ -11,6 +12,7 @@ pub enum ItemKind {
     Hat,
     Trail,
     PlatformSkin,
+    Background,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -225,6 +227,13 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Default,
         blurb: "Mint and sky-blue sketch pad platforms.",
     },
+    ItemDef {
+        id: "sketchbook_page",
+        name: "Sketchbook Page",
+        kind: ItemKind::Background,
+        source: Source::Default,
+        blurb: "Where every debut starts: graph paper and big dreams.",
+    },
     // S-Rank (4 characters).
     ItemDef {
         id: "twin_wan",
@@ -325,6 +334,20 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Gacha(Rarity::A),
         blurb: "Charcoal platforms with thick glowing neon trim.",
     },
+    ItemDef {
+        id: "manga_final_chapter",
+        name: "Final Chapter Panel",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::A),
+        blurb: "Drawn in screentone and pure dramatic tension.",
+    },
+    ItemDef {
+        id: "dome_tour_finale",
+        name: "Dome Tour Finale",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::A),
+        blurb: "Ten thousand penlights, one oshi, zero chill.",
+    },
     // B-Rank (9).
     ItemDef {
         id: "turf_final_spurt",
@@ -389,6 +412,20 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Gacha(Rarity::B),
         blurb: "Strawberry and sky pastel platforms with a gold star.",
     },
+    ItemDef {
+        id: "shrine_stairs",
+        name: "Thousand-Step Shrine",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Every step up is a prayer for a rate-up.",
+    },
+    ItemDef {
+        id: "city_pop_rooftop",
+        name: "City Pop Rooftop",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Lo-fi skyline, synths on, homework off.",
+    },
     // Achievement-exclusive items.
     ItemDef {
         id: "pulling_at_3am",
@@ -418,6 +455,20 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Achievement("gacha_addict"),
         blurb: "Crisp white envelopes with blue flap lines and wax seals.",
     },
+    ItemDef {
+        id: "streamer_bedroom",
+        name: "Just Chatting Corner",
+        kind: ItemKind::Background,
+        source: Source::Achievement("partner_verified"),
+        blurb: "A comfy room stream that becomes a 4 AM endurance stream.",
+    },
+    ItemDef {
+        id: "server_farm",
+        name: "Rate-Up Server Farm",
+        kind: ItemKind::Background,
+        source: Source::Achievement("rate_up_regular"),
+        blurb: "Where your pulls are decided. The fans hum in 50/50 time.",
+    },
 ];
 
 pub static ACHIEVEMENTS: &[AchievementDef] = &[
@@ -433,7 +484,7 @@ pub static ACHIEVEMENTS: &[AchievementDef] = &[
         name: "Partner Verified",
         desc: "Reach 1,000m in a single run.",
         reward_shards: 200,
-        reward_item: None,
+        reward_item: Some("streamer_bedroom"),
     },
     AchievementDef {
         id: "front_page_trending",
@@ -476,6 +527,13 @@ pub static ACHIEVEMENTS: &[AchievementDef] = &[
         desc: "Perform 30 total pulls on the Banner.",
         reward_shards: 200,
         reward_item: Some("blue_envelope_stack"),
+    },
+    AchievementDef {
+        id: "rate_up_regular",
+        name: "Rate-Up Regular",
+        desc: "Perform 100 total pulls on the Banner.",
+        reward_shards: 300,
+        reward_item: Some("server_farm"),
     },
 ];
 
@@ -574,8 +632,34 @@ mod tests {
     #[test]
     fn pool_counts() {
         assert_eq!(gacha_pool(Rarity::S).len(), 4);
-        assert_eq!(gacha_pool(Rarity::A).len(), 10);
-        assert_eq!(gacha_pool(Rarity::B).len(), 9);
+        assert_eq!(gacha_pool(Rarity::A).len(), 12);
+        assert_eq!(gacha_pool(Rarity::B).len(), 11);
+    }
+
+    #[test]
+    fn six_unlockable_backgrounds_plus_default() {
+        let all: Vec<&'static ItemDef> = items_of_kind(ItemKind::Background).collect();
+        assert_eq!(all.len(), 7);
+        assert_eq!(all[0].id, "sketchbook_page");
+        assert_eq!(all[0].source, Source::Default);
+        let unlocked = all.iter().filter(|i| i.source != Source::Default).count();
+        assert_eq!(unlocked, 6);
+        let by_source = |s: Source| all.iter().filter(|i| i.source == s).count();
+        assert_eq!(by_source(Source::Gacha(Rarity::B)), 2);
+        assert_eq!(by_source(Source::Gacha(Rarity::A)), 2);
+        assert_eq!(by_source(Source::Achievement("partner_verified")), 1);
+        assert_eq!(by_source(Source::Achievement("rate_up_regular")), 1);
+        for id in [
+            "shrine_stairs",
+            "city_pop_rooftop",
+            "manga_final_chapter",
+            "dome_tour_finale",
+            "streamer_bedroom",
+            "server_farm",
+        ] {
+            assert_eq!(item(id).map(|i| i.kind), Some(ItemKind::Background));
+            assert!(backgrounds::def(id).is_some(), "missing bands for {id}");
+        }
     }
 
     #[test]
@@ -633,6 +717,7 @@ mod tests {
             "bouncy_castle",
             "zero_cycle",
             "gacha_addict",
+            "rate_up_regular",
         ] {
             assert!(achievement(id).is_some(), "missing achievement {id}");
         }
@@ -693,7 +778,8 @@ mod tests {
         assert!(defaults.contains(&"none"));
         assert!(defaults.contains(&"ink_dust"));
         assert!(defaults.contains(&"sketchbook_mint"));
-        assert_eq!(defaults.len(), 5);
+        assert!(defaults.contains(&"sketchbook_page"));
+        assert_eq!(defaults.len(), 6);
     }
 
     #[test]
@@ -711,5 +797,6 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
         assert_eq!(items_of_kind(ItemKind::Character).count(), 8);
+        assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
     }
 }

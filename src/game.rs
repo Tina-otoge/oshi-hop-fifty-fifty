@@ -43,6 +43,7 @@ pub struct Loadout {
     pub hat: &'static str,
     pub trail: &'static str,
     pub skin: &'static str,
+    pub background: &'static str,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -123,6 +124,8 @@ impl GameState {
             over: false,
         };
         g.generate();
+        crate::render::background::begin_run(loadout.background, g.cam_top);
+        g.chat.set_background(loadout.background);
         g
     }
 
@@ -618,6 +621,7 @@ mod tests {
         hat: "none",
         trail: "ink_dust",
         skin: "sketchbook_mint",
+        background: "sketchbook_page",
     };
 
     fn with_char(character: &'static str) -> GameState {

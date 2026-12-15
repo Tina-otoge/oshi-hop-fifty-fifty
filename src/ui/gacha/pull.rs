@@ -8,7 +8,7 @@ use super::super::widgets::{self, Style};
 use super::super::{Ctx, rarity_char};
 use super::{item_icon, kind_label, result_line};
 use crate::audio::Sfx;
-use crate::content::{self, Rarity, copy};
+use crate::content::{self, ItemKind, Rarity, copy};
 use crate::economy::PullResult;
 use crate::render::{self, Align, palette as pal, v2};
 
@@ -215,6 +215,17 @@ impl PullAnim {
                 Align::Center,
                 Some((pal::INK, 1.0)),
             );
+            if def.kind == ItemKind::Background && res.is_new {
+                render::draw_text(
+                    &f.regular,
+                    copy::PULL_BACKGROUND,
+                    11.0,
+                    v2(cxp, y + 22.0),
+                    pal::MUTED,
+                    Align::Center,
+                    None,
+                );
+            }
         }
         let tag_y = if big {
             r.y + r.h - 34.0

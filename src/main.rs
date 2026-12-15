@@ -2,6 +2,7 @@
 use macroquad::Window;
 use macroquad::window::Conf;
 use slop_doodlejump::app;
+use slop_doodlejump::content;
 #[cfg(not(target_os = "android"))]
 use slop_doodlejump::render;
 
@@ -37,7 +38,7 @@ fn main() {
     }
     if let Some(i) = args.iter().position(|a| a == "--shot-screen") {
         let (Some(screen), Some(png)) = (args.get(i + 1), args.get(i + 2)) else {
-            eprintln!("usage: --shot-screen <screen> <file.png> [--skin <id>]");
+            eprintln!("usage: --shot-screen <screen> <file.png> [--skin <id>] [--background <id>]");
             std::process::exit(2);
         };
         if !app::SHOT_SCREENS.contains(&screen.as_str()) {
@@ -47,14 +48,13 @@ fn main() {
             );
             std::process::exit(2);
         }
-        let skin = args
-            .iter()
-            .position(|a| a == "--skin")
-            .and_then(|j| args.get(j + 1))
-            .cloned();
+        let skin = arg_string(&args, "--skin");
+        let background = arg_string(&args, "--background")
+            .and_then(|id| content::backgrounds::def(&id).map(|d| d.id.to_string()));
+        let height = arg_value(&args, "--height");
         Window::from_config(
             window_conf(),
-            app::run_shot(screen.clone(), png.clone(), skin),
+            app::run_shot(screen.clone(), png.clone(), skin, background, height),
         );
         return;
     }
@@ -82,6 +82,12 @@ fn main() {
         return;
     }
     Window::from_config(window_conf(), app::run());
+}
+
+#[cfg(not(target_os = "android"))]
+fn arg_string(args: &[String], name: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == name)?;
+    args.get(i + 1).cloned()
 }
 
 #[cfg(not(target_os = "android"))]

@@ -8,7 +8,7 @@ use super::super::widgets::{self, Style};
 use super::super::{Ctx, Scroll, rarity_char};
 use super::{item_icon, kind_label};
 use crate::audio::Sfx;
-use crate::content::{self, ItemDef, Rarity, Source, copy};
+use crate::content::{self, ItemDef, ItemKind, Rarity, Source, copy};
 use crate::economy::{self, Currency, ShopError};
 use crate::render::{self, Align, palette as pal, v2};
 
@@ -175,7 +175,11 @@ impl Shop {
             );
             y += 16.0;
         }
-        let sub = format!("{}-RANK {}", rarity_char(rank), kind_label(def.kind));
+        let sub = if def.kind == ItemKind::Background {
+            format!("Background - {}", def.blurb)
+        } else {
+            format!("{}-RANK {}", rarity_char(rank), kind_label(def.kind))
+        };
         render::draw_text(
             &f.bold,
             &sub,
