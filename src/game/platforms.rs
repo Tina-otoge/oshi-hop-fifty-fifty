@@ -290,14 +290,16 @@ impl Generator {
     }
 
     /// Generate until the highest pad is `GEN_AHEAD` px above the camera top.
-    pub fn fill(&mut self, cam_top: f32, out: &mut Spawns) {
+    /// While `boost` is true (a flight power-up is active) enemy bands are consumed
+    /// but no enemies spawn.
+    pub fn fill(&mut self, cam_top: f32, boost: bool, out: &mut Spawns) {
         while self.prev_y > cam_top - GEN_AHEAD {
             self.step(out);
             // Wait until the pads just above the band exist too, for the clearance check.
             // The band lands `ENEMY_BAND + 80` px below the frontier; GEN_AHEAD is large
             // enough that this stays above the camera top, so enemies never spawn on screen.
             while self.prev_y < self.next_band_bottom - ENEMY_BAND - 80.0 {
-                self.enemy_band(out);
+                self.enemy_band(out, boost);
                 self.next_band_bottom -= ENEMY_BAND;
             }
         }
@@ -487,10 +489,12 @@ impl Generator {
         self.intro = next;
     }
 
-    fn enemy_band(&mut self, out: &mut Spawns) {
+    fn enemy_band(&mut self, out: &mut Spawns, boost: bool) {
         let bottom = self.next_band_bottom;
         let m = height_m_at(bottom - ENEMY_BAND / 2.0);
-        if m < ENEMY_MIN_M || !self.rng.chance(band_for(m).enemy) {
+        // No enemies while a flight boost is active (owner request): the band is
+        // still consumed by the caller, it just spawns nothing.
+        if boost || m < ENEMY_MIN_M || !self.rng.chance(band_for(m).enemy) {
             return;
         }
         // Enemy Swarm event: several enemies per band instead of one.
@@ -569,7 +573,7 @@ mod tests {
             pickups: &mut pickups,
             enemies: &mut enemies,
         };
-        g.fill(FLOOR_Y - top_m * 10.0, &mut out);
+        g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
         (platforms, pickups, enemies)
     }
 
@@ -661,7 +665,7 @@ mod tests {
                         pickups: &mut pickups,
                         enemies: &mut enemies,
                     };
-                    g.fill(cam_top, &mut out);
+                    g.fill(cam_top, false, &mut out);
                 }
                 for e in &enemies[before..] {
                     assert!(
@@ -714,7 +718,7 @@ mod tests {
             pickups: &mut pickups,
             enemies: &mut enemies,
         };
-        g.fill(FLOOR_Y - top_m * 10.0, &mut out);
+        g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
         (platforms, pickups, enemies)
     }
 
@@ -796,6 +800,33 @@ mod tests {
             normal.len()
         );
         assert!(swarm.len() >= 10, "swarm should be dense: {}", swarm.len());
+    }
+
+    #[test]
+    fn no_enemies_spawn_while_boost_active() {
+        // Same seed, same height: with boost on, not a single enemy may spawn.
+        for seed in [1, 7, 42, 1337, 0xDEAD_BEEF] {
+            let mut platforms = Generator::initial_platforms();
+            let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+            let mut g = Generator::new(seed, 1);
+            let mut out = Spawns {
+                platforms: &mut platforms,
+                pickups: &mut pickups,
+                enemies: &mut enemies,
+            };
+            g.fill(FLOOR_Y - 6000.0, true, &mut out);
+            assert!(
+                enemies.is_empty(),
+                "seed {seed}: {} enemies spawned during boost",
+                enemies.len()
+            );
+            // Sanity: without the boost the same seed does produce enemies.
+            let (_, _, normal) = generate_full_to(seed, 6000.0);
+            assert!(
+                !normal.is_empty(),
+                "seed {seed}: expected enemies without boost"
+            );
+        }
     }
 
     #[test]
