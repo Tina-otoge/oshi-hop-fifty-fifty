@@ -31,9 +31,9 @@ pub(crate) fn mochi_tan(sk: &mut Sketch, cx: &Ctx) {
         14,
     );
     sk.detail(cap, pink);
-    bangs(sk, pink, -9.5, 9.5, -31.0, 4, 2.6);
-    sk.ellipse(v2(-9.0, -24.5), 2.4, 5.0, 8.0, pink);
-    sk.ellipse(v2(9.0, -24.5), 2.4, 5.0, -8.0, pink);
+    bangs(sk, pink, -10.4, 10.4, -31.0, 5, 1.4);
+    sk.ellipse(v2(-10.9, -25.5), 1.8, 4.0, 8.0, pink);
+    sk.ellipse(v2(10.9, -25.5), 1.8, 4.0, -8.0, pink);
     sk.sil(
         pts(&[(2.0, -16.5), (6.5, -16.5), (8.0, -9.5), (4.0, -9.0)]),
         mint,

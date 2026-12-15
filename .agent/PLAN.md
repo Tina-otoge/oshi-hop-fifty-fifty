@@ -290,9 +290,9 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 | 9 | Android integration of the real game (cdylib main, touch per DESIGN §13, save path) | Cargo.toml, src/main.rs/src/lib.rs entry | pending (after 6, 8) |
 | 10 | CI workflow `.github/workflows/build.yml` + `scripts/build-desktop.sh` (Linux/Windows/macOS) | .github/, scripts/build-desktop.sh | pending |
 | 11 | Run Android pipeline once, notify owner via `scripts/send_to_owner.sh` | - | pending |
-| 12 | Checkpoint: danmaku chat + cracked one-time platforms verified (build/test/lint/screenshots), wardrobe.rs:39 clippy fix, .gitignore (dist/, .android-scratch/, .audio-check/), delete abandoned vendor/ + android Gradle leftovers, commit+push | src/ui/wardrobe.rs, .gitignore | in progress |
-| 13 | Real game APK: `make android` on root crate in container, fix compile issues (JNI save path in src/save.rs, entry in src/main.rs) | Cargo.toml, src/main.rs, src/save.rs, scripts/build-android.sh, Containerfile.android | pending (after 12) |
-| 14 | MIDI pipeline = task 3c; UX per DESIGN (MIDI section, pending designer) | see 3c | pending |
+| 12 | Checkpoint: danmaku chat + cracked one-time platforms verified (build/test/lint/screenshots), wardrobe.rs:39 clippy fix, .gitignore, delete abandoned vendor/ + android Gradle leftovers | src/ui/wardrobe.rs, .gitignore | done (23790f1, ace1d36) |
+| 13 | Real game APK in container | scripts/build-android.sh | done (a6aac3a); device runtime unverified |
+| 14 | MIDI pipeline = task 3c; UX per DESIGN §14 | see M-rows below | M1/M1b/M2 done, M3/M4 pending |
 | 15 | CI run on pushed commit (all targets), notify owner | - | pending |
 
 ## Session 3 notes (2026-12-15)
@@ -300,6 +300,104 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 - Never commit: scripts/discord.json, .local/, dist/, target/, android/dist, .android-scratch/, .audio-check/.
 - Android save data: `Context.getFilesDir()` via JNI (src/save.rs `android_files_dir`) → `/data/user/0/dev.tinaotoge.oshihop/files/save.json`; fallback hardcoded `/data/data/dev.tinaotoge.oshihop/files`. Custom MIDI folder = `data_dir()/midi/`.
 - Lint baseline: `make lint` = clippy `--all-targets -D warnings` + `cargo fmt --check`. Tests: 131 passing before task 12.
+- Task 12 done: commits 23790f1, ace1d36 (pushed). Task 13 done: a6aac3a (root APK builds for arm64/armv7/x86_64, 3.7 MiB,
+  `android/dist/oshi-hop.apk`; script picks `<bin>.apk` newer than a marker). Device/emulator runtime NOT verified
+  (a stale emulator container `jovial_davinci` holds the AVD lock; stopping it was denied — owner must clean it up).
+- Ignore `/.android/` (adb/emulator state that appears in the repo root).
+
+## MIDI pipeline (tasks 3c/14) — engineering decisions
+UX/taste: DESIGN §14 (MIDI Tracks). Answers to DESIGN §14.8:
+1. No rescan while running: tracks are loaded once at startup. Keep the line "Restart the game after adding files."
+2. Limits (these override the numbers in §14.6): file ≤ 1 MiB, loop ≤ 4 min, ≤ 32 custom files, and a total budget of
+   20 min of rendered custom+bundled audio (≈106 MB i16); files beyond a limit are listed as broken with the matching message.
+3. Yes: title/credit fallbacks read midly meta events (TrackName of first track, Copyright, first Text).
+4. No divider rows: grouping by order + BUNDLED/CUSTOM pill only.
+
+Sub-tasks (sequential): **M1** parser (`src/audio/midi.rs`), **M2** registry + loading + unlock/gacha/save/audio wiring + build.rs,
+**M3** UI (jukebox rows/pills/credit/empty state/broken rows, deck credit, in-run NOW PLAYING toast, gacha reveal credit) + README.
+
+M1 contract (pure, no macroquad; `midly` crate):
+```rust
+pub const MAX_FILE_BYTES: usize = 1 << 20;
+pub const MAX_LOOP_SECONDS: f32 = 240.0;
+pub enum MidiError { TooLarge, TooLong, NoNotes, Parse(String) }   // Debug, Clone, PartialEq
+impl MidiError { pub fn user_message(&self) -> &'static str }        // copy from DESIGN §14.6
+pub enum InstrumentPreset { Square12, Square25, Square50, Triangle, Saw, Sine, Drums, Mute } // Copy; from_name("square12"|"square25"|"square50"|"triangle"|"saw"|"sine"|"drums"|"mute")
+pub struct MidiOptions { pub bpm_scale: f32 /*Default 1.0*/, pub channel_overrides: Vec<(u8 /*0-based MIDI ch*/, InstrumentPreset)> }
+pub struct MidiMeta { pub track_name: Option<String>, pub copyright: Option<String>, pub text: Option<String> }
+pub struct ImportedSong { pub song: crate::audio::synth::Song, pub meta: MidiMeta, pub bpm: u32, pub loop_seconds: f32 }
+pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiError>;
+pub fn title_from_filename(stem: &str) -> String;   // DESIGN §14.1 ("my_cool-song_v2" -> "My Cool Song V2")
+pub fn credit_fallback(meta: &MidiMeta) -> Option<String>; pub fn title_fallback(meta: &MidiMeta) -> Option<String>;
+```
+Quantize ticks → 16th steps (ticks_per_beat/4), first tempo only (later tempo changes ignored), steps_per_bar from first time
+signature (default 16), trim leading silence, round length up to a whole bar. Polyphonic MIDI channels are split into several
+monophonic synth channels if the synth is monophonic per channel; cap total synth channels at 12 (drop quietest/least-used voices).
+GM program → preset: 0-7 Square25, 8-15 Square12, 16-23 Square50, 24-31 Square25, 32-39 Triangle (bass), 40-55 Saw (low-pass),
+56-63 Saw, 64-79 Triangle, 80-87 Square50, 88-95 Saw (low-pass), else Square25. MIDI ch 10 (index 9) → Drums:
+35/36 kick, 38/40/39 snare, 42/44/46/49/51/57 hat, toms 41/43/45 kick, 47/48/50 snare, others hat. SMPTE timing → Parse error.
+
+M2 contract: new `src/content/tracks.rs` registry (OnceLock, filled once at startup BEFORE `SaveData::load`):
+```rust
+pub enum TrackOrigin { BuiltIn, Bundled, Custom }
+pub struct BrokenMidi { pub file_name: String, pub message: &'static str }
+pub fn install(tracks: Vec<RegisteredTrack>, broken: Vec<BrokenMidi>);  // leaked &'static BgmDef/ItemDef; ignored if called twice
+pub fn all_bgms() -> Vec<&'static BgmDef>;     // built-ins (static order), then bundled, then custom (each alphabetical by title)
+pub fn origin(id: &str) -> TrackOrigin; pub fn credit(id: &str) -> &'static str;  // built-ins: "OSHI HOP Studio"
+pub fn song(id: &str) -> Option<&'static Song>; pub fn broken() -> &'static [BrokenMidi];
+```
+IDs: bundled `midi_<snake stem>`, custom `custom_<snake stem>` (dedupe with `_2`…). `content::item/bgm/gacha_pool/items_of_kind`
+also consult the registry. Bundled `unlock`: `gacha` → `Source::Gacha(rarity)`, `default` → `Source::Default`, achievement id →
+`Source::Achievement(id)` (granted when that achievement is granted, and on load if already earned). Custom → `Source::Default`, never
+in gacha/shop. `economy::pick_s_target` must only pick characters. Bundled assets: `build.rs` embeds `assets/midi/*.mid` +
+optional `assets/midi/tracks.json` into `$OUT_DIR/bundled_midi.rs` (folder ships empty with `.gitkeep`). Manifest:
+`{ "<file>.mid": { "title", "credit", "rarity": "B|A|S", "unlock": "gacha|default|<achievement id>", "bpm_scale", "channels": { "<0-15>": "<preset>" } } }`.
+Custom folder: `save::midi_dir()` = env `OSHI_HOP_MIDI_DIR` or `data_dir()/midi`; optional same-name `.json` sidecar `{ "title", "credit" }`.
+Audio: `AudioSystem` renders registry songs at the loading screen with progress text (DESIGN §14.6); smoke mode renders them too.
+
+**Manifest format (final, supersedes the object form above):** `assets/midi/tracks.json`
+`{ "tracks": [ { "file": "x.mid", "replaces"?: "<built-in bgm id>", "title"?, "credit"?, "composer"?, "rarity"?: "B|A|S",
+"unlock"?: "gacha|default|<achievement id>", "bpm_scale"?, "channels"?: { "<0-15>": "<preset>" } } ] }`.
+- **Slot override** (`replaces`): the BGM slot keeps its id, rarity, unlock source, ownership and save data; only the audio and the
+  displayed title + credit change (`tracks::display_title(id)`, `tracks::credit(id)`, `tracks::song(id)`). If the file is missing from
+  the build or fails to parse → log a warning (eprintln/`macroquad::logging::warn`) and keep the original synth song. build.rs only
+  embeds files that exist; a missing file never fails the build. `composer` (optional) is appended to the credit as " - <composer>" if non-empty.
+- Registry construction is a pure, testable fn (no OnceLock): `tracks::build(bundled: &[(&str, &[u8])], manifest: Option<&str>,
+  custom: Vec<CustomFile>) -> Registry`; `install(Registry)` stores it.
+- **Owner-supplied third-party arrangements:** `assets/midi/schale_coffee_break.mid` (replaces `schale_coffee_break`, "RE Aoharu",
+  Blue Archive OST) and `assets/midi/turf_final_spurt.mid` (replaces `turf_final_spurt`, "Umapyoi Densetsu", Umamusume) are MIDI
+  arrangements the OWNER supplies; the repo is private. Agents never transcribe, compose from memory, download or commit these songs;
+  only the manifest entries are committed. Until the files are dropped in, the original synth songs play.
+
+**M1b — chiptune reduction (user request):** fan arrangements have many channels; by default reduce to NES-style roles:
+lead (channel with the highest velocity-weighted activity in the upper register; keep only its top voice per instant = skyline),
+bass (lowest mean pitch channel; bottom voice per instant), one harmony/arp channel (next most active melodic channel, ≤ 2 simultaneous
+notes), and drums (MIDI ch 10 → noise kit). Explicit `channels` overrides in the manifest win over auto roles. Loop = whole song, clean
+at the end (release tails folded, no click). Tests use generated original MIDI only.
+
+## UI requests (session 3, from the owner)
+- **Glass decoy pad** (`PlatformLook::CopiumGlass` / `PlatformKind::Breakable`, src/render/platforms.rs): translucent pale cyan-blue
+  body (low-alpha fill, background shows through), thin bright rim, one or two diagonal white specular streaks, a small glint; keep
+  the deep crack as a thin white fracture line. Shatter = translucent angular triangle shards catching light (not solid chunks).
+  Must stay distinct from Ghost Ping pads, readable on every background/skin; glass treatment drawn on top of any skin tint.
+- **Char select locked characters**: full-opacity animated art in grid + preview stage; "not owned" shown via LOCKED card fill + corner
+  padlock/"LOCKED" tag (spot of the "ON" tag) + "LOCKED" label next to lock_text on stage; selecting still buzzes and never equips.
+  Wardrobe preview must not hide/fade anything either.
+- **Jukebox locked previews** (folded into M3): preview plays every track, owned or not; USE stays disabled and `try_equip` refuses;
+  deck card shows "PREVIEW - not owned" for a locked track; leaving the Jukebox while a locked track plays → back to the equipped BGM;
+  shuffle / run BGM only pick owned tracks. Same for bundled MIDI tracks; custom MIDI always owned.
+
+| # | Task | Owns | Status |
+|---|------|------|--------|
+| M1 | MIDI parser | src/audio/midi.rs | done (672c4e9, 145 tests) |
+| M1b | Role reduction (lead/bass/harmony/drums) | src/audio/midi.rs | done (a62b949; GM program mapping now only via manual overrides) |
+| M2 | Registry, build.rs, manifest, slot override, loading, unlock/gacha/save/audio wiring | build.rs, assets/midi/, src/content.rs, src/content/tracks.rs, src/save.rs, src/economy.rs, src/audio.rs, src/app.rs (loading) | done (e038353; API pasted in HANDOFF.md) |
+| M3 | Jukebox/deck/toast/gacha-reveal UI for MIDI + locked previews, README | src/ui/jukebox.rs, src/ui/play.rs, src/ui/gacha*.rs, README.md | pending |
+| G1 | Glass decoy pad + shard particles + gallery QA | src/render/platforms.rs, shatter particle code, src/render/gallery.rs, `--shatter` flag in src/main.rs | in progress, UNCOMMITTED (agent died mid-task; 2 clippy errors in platforms.rs; must also be retuned per owner feedback in HANDOFF.md) |
+| C1 | Char select locked art + wardrobe check + QA shot `char_select_locked` | src/ui/char_select.rs, src/app.rs shot bits | done (f0f6d79) |
+| M4 | Owner MIDI files: verify RE Aoharu / Umapyoi render (currently rejected as TooLong > 240 s → fallback), add hologram_tubers (8th), unpaid_overtime (9th, loop markers), ninja (10th) with explicit ids | assets/midi/tracks.json, src/content/tracks.rs, src/audio/midi.rs | pending (see HANDOFF.md) |
+
+Full queue of owner requests and their specifics: `.agent/HANDOFF.md` (not committed).
 
 ## Git & CI
 - Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. **User explicitly authorized pushing to GitHub and
