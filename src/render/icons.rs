@@ -215,9 +215,9 @@ pub fn shield(c: Vec2, s: f32, color: Color) {
         let a0 = 0.2158_f32;
         let mut p = vec![at(c, s, -w, top), at(c, s, w, top), at(c, s, w, side)];
         p.extend(arc_pts(
-            v2(c.x, c.y + 0.05 * k),
-            0.43 * k,
-            0.43 * k,
+            v2(c.x, c.y + 0.05 * k * s),
+            0.43 * k * s,
+            0.43 * k * s,
             a0,
             PI - a0,
             24,
