@@ -1,0 +1,465 @@
+//! Gameplay screen: wraps `GameState`, maps keyboard/mouse/touch to `GameInput`, runs the
+//! fixed steps the app hands it, shows chat toasts, the pause overlay and game over
+//! (DESIGN §5.2, §13). Runs pay out via `economy::finish_run` and are saved immediately.
+
+pub mod touch;
+
+use macroquad::input::{self as mq, KeyCode, MouseButton, TouchPhase};
+use macroquad::math::{Rect, Vec2};
+
+use super::nav::wrap;
+use super::widgets::{self, Style};
+use super::{Ctx, Dest, Nav, fmt_thousands};
+use crate::audio::Sfx;
+use crate::content::{self, Perk, copy};
+use crate::economy::{self, RunReward, RunStats};
+use crate::game::{GameEvent, GameInput, GameState};
+use crate::render::{self, Align, palette as pal, v2};
+use touch::{FingerEvent, Phase, TouchControls};
+
+enum State {
+    Running,
+    Paused { focus: usize },
+    Over(Box<GameOver>),
+}
+
+struct GameOver {
+    reward: RunReward,
+    stats: RunStats,
+    viewers: u32,
+    quip: &'static str,
+    focus: usize,
+}
+
+pub struct Play {
+    game: GameState,
+    state: State,
+    touch: TouchControls,
+    /// Edge-triggered shot waiting for the next fixed step (`Some(target)`).
+    pending_shoot: Option<Option<Vec2>>,
+    shoot_held: bool,
+    steer: f32,
+    drag_x: Option<f32>,
+    mouse_was_down: bool,
+    chat: Option<(String, f32)>,
+}
+
+/// Pick the run BGM: a random unlocked track when shuffle is on, else the equipped one.
+fn start_run_bgm(cx: &mut Ctx) {
+    if cx.save.bgm_shuffle {
+        let owned: Vec<&str> = content::BGMS
+            .iter()
+            .filter(|b| cx.save.is_unlocked(b.id))
+            .map(|b| b.id)
+            .collect();
+        if !owned.is_empty() {
+            let id = *cx.rng.pick(&owned);
+            cx.audio.play_bgm(id);
+            return;
+        }
+    }
+    cx.play_menu_bgm();
+}
+
+impl Play {
+    pub fn new(cx: &mut Ctx) -> Play {
+        let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
+        let mut game = GameState::new(cx.loadout(), seed);
+        game.set_best_m(cx.save.best_height_m);
+        start_run_bgm(cx);
+        Play {
+            game,
+            state: State::Running,
+            touch: TouchControls::default(),
+            pending_shoot: None,
+            shoot_held: false,
+            steer: 0.0,
+            drag_x: None,
+            mouse_was_down: false,
+            chat: None,
+        }
+    }
+
+    /// True while the simulation should advance (not paused, not over).
+    pub fn is_running(&self) -> bool {
+        matches!(self.state, State::Running)
+    }
+
+    /// Enter the pause overlay (Escape, `[||]`, focus loss).
+    pub fn pause(&mut self) {
+        if self.is_running() {
+            self.state = State::Paused { focus: 0 };
+            self.touch.clear();
+            self.pending_shoot = None;
+            self.shoot_held = false;
+        }
+    }
+
+    /// Debug capture (`--shot-screen`): run `steps` input-free fixed steps, then
+    /// optionally end the run as if the player had died.
+    pub fn simulate(&mut self, cx: &mut Ctx, steps: u32, end_run: bool) {
+        for _ in 0..steps {
+            if !self.is_running() {
+                return;
+            }
+            self.step(cx);
+            if self.game.is_over() {
+                self.finish(cx);
+            }
+        }
+        if end_run && self.is_running() {
+            self.finish(cx);
+        }
+    }
+
+    /// Collect this frame's fingers: real touches, or the mouse when no touch is active.
+    fn finger_events(&mut self) -> Vec<FingerEvent> {
+        let touches = mq::touches();
+        let mut out = Vec::new();
+        if !touches.is_empty() {
+            for t in touches {
+                let phase = match t.phase {
+                    TouchPhase::Started => Phase::Began,
+                    TouchPhase::Stationary | TouchPhase::Moved => Phase::Moved,
+                    TouchPhase::Ended => Phase::Ended,
+                    TouchPhase::Cancelled => Phase::Cancelled,
+                };
+                let pos = render::screen_to_logical(t.position);
+                out.push(FingerEvent {
+                    id: t.id,
+                    phase,
+                    pos,
+                });
+            }
+            self.mouse_was_down = false;
+            return out;
+        }
+        let down = mq::is_mouse_button_down(MouseButton::Left);
+        let (mx, my) = mq::mouse_position();
+        let pos = render::screen_to_logical(Vec2::new(mx, my));
+        let phase = match (self.mouse_was_down, down) {
+            (false, true) => Some(Phase::Began),
+            (true, true) => Some(Phase::Moved),
+            (true, false) => Some(Phase::Ended),
+            (false, false) => None,
+        };
+        self.mouse_was_down = down;
+        if let Some(phase) = phase {
+            out.push(FingerEvent {
+                id: touch::MOUSE_ID,
+                phase,
+                pos,
+            });
+        }
+        out
+    }
+
+    /// Map keyboard + pointer input while running.
+    fn read_input(&mut self, cx: &mut Ctx) {
+        let keys = cx.input.keys;
+        if keys.back || keys.p {
+            cx.sfx(Sfx::UiMove);
+            self.pause();
+            return;
+        }
+        let events = self.finger_events();
+        let out = self
+            .touch
+            .update(&events, cx.time, cx.steering(), cx.touch_hud_visible());
+        if out.pause {
+            cx.sfx(Sfx::UiMove);
+            self.pause();
+            return;
+        }
+        let kd = mq::is_key_down;
+        let mut steer = 0.0;
+        if kd(KeyCode::Left) || kd(KeyCode::A) {
+            steer -= 1.0;
+        }
+        if kd(KeyCode::Right) || kd(KeyCode::D) {
+            steer += 1.0;
+        }
+        if steer != 0.0 {
+            self.steer = steer;
+            self.drag_x = None;
+        } else {
+            self.steer = out.steer;
+            self.drag_x = out.drag_x;
+        }
+        let kp = mq::is_key_pressed;
+        if kp(KeyCode::Space) || kp(KeyCode::Up) || kp(KeyCode::W) {
+            self.pending_shoot = Some(None);
+        }
+        if let Some(target) = out.shoot_tap {
+            self.pending_shoot = Some(Some(target));
+        }
+        self.shoot_held = out.shoot_held;
+    }
+
+    fn step(&mut self, cx: &mut Ctx) {
+        let shot = self.pending_shoot.take();
+        let input = GameInput {
+            steer: self.steer,
+            drag_target_x: self.drag_x,
+            shoot: shot.is_some() || self.shoot_held,
+            shoot_target: shot.flatten(),
+        };
+        for e in self.game.update(&input) {
+            match e {
+                GameEvent::Sfx(s) => cx.sfx(s),
+                GameEvent::Toast(text) => {
+                    if cx.save.show_chat_toasts {
+                        self.chat = Some((text, super::TOAST_SECS));
+                    }
+                }
+                GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
+                GameEvent::ShardsGained(_) | GameEvent::Died => {}
+            }
+        }
+    }
+
+    fn finish(&mut self, cx: &mut Ctx) {
+        let stats = self.game.stats();
+        let perk =
+            content::character(self.game.loadout.character).map_or(Perk::ComfyVibes, |c| c.perk);
+        let before = cx.save.unlocked_achievements.len();
+        let reward = economy::finish_run(&mut cx.save, &stats, perk);
+        cx.persist();
+        cx.announce_achievements(before);
+        let quip = *cx.rng.pick(copy::GAME_OVER_QUIPS);
+        self.state = State::Over(Box::new(GameOver {
+            reward,
+            stats,
+            viewers: self.game.viewers(),
+            quip,
+            focus: 0,
+        }));
+        self.touch.clear();
+        cx.input.pointer.consume();
+    }
+}
+
+fn overlay_button(i: usize, top: f32) -> Rect {
+    Rect::new(110.0, top + i as f32 * 64.0, 260.0, 52.0)
+}
+
+impl Play {
+    /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
+    pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
+        if self.is_running() {
+            self.read_input(cx);
+            for _ in 0..steps {
+                if !self.is_running() {
+                    break;
+                }
+                self.step(cx);
+                if self.game.is_over() {
+                    self.finish(cx);
+                }
+            }
+        }
+        if let Some((_, t)) = &mut self.chat {
+            *t -= cx.dt;
+            if *t <= 0.0 {
+                self.chat = None;
+            }
+        }
+        self.game.draw(&cx.fonts, cx.touch_hud_visible());
+        self.draw_chat(cx);
+        match &self.state {
+            State::Running => Nav::Stay,
+            State::Paused { .. } => self.pause_frame(cx),
+            State::Over(_) => self.over_frame(cx),
+        }
+    }
+
+    fn draw_chat(&self, cx: &Ctx) {
+        let Some((text, left)) = &self.chat else {
+            return;
+        };
+        let a = (left / 0.3).clamp(0.0, 1.0);
+        let f = &cx.fonts;
+        let w = (render::text_width(&f.regular, text, 13.0) + 28.0).min(456.0);
+        let r = Rect::new(240.0 - w / 2.0, 66.0, w, 28.0);
+        render::pill(
+            r,
+            pal::with_alpha(pal::INK, 0.78 * a),
+            Some((pal::with_alpha(pal::SHARD, a), 1.5)),
+        );
+        render::text_in_rect(&f.regular, text, 13.0, r, pal::with_alpha(pal::WHITE, a));
+    }
+
+    fn pause_frame(&mut self, cx: &mut Ctx) -> Nav {
+        let State::Paused { focus } = &mut self.state else {
+            return Nav::Stay;
+        };
+        let keys = cx.input.keys;
+        let n = copy::PAUSE_ITEMS.len();
+        if keys.up || keys.down {
+            *focus = wrap(*focus, n, if keys.up { -1 } else { 1 });
+            cx.sfx(Sfx::UiMove);
+        }
+        let mut choice = if keys.confirm() { Some(*focus) } else { None };
+        if keys.back || keys.p {
+            choice = Some(0);
+        }
+        widgets::dim(0.55);
+        let card = Rect::new(70.0, 210.0, 340.0, 380.0);
+        render::panel(card);
+        widgets::header(cx, copy::PAUSE_TITLE, 236.0);
+        let h = format!("{}m", fmt_thousands(self.game.height_m()));
+        super::caption(&cx.fonts, &h, 240.0, 270.0);
+        let cur = *focus;
+        for (i, label) in copy::PAUSE_ITEMS.iter().enumerate() {
+            let style = if i == 0 {
+                Style::Primary
+            } else {
+                Style::Normal
+            };
+            if widgets::button(cx, overlay_button(i, 310.0), label, style, i == cur) {
+                choice = Some(i);
+            }
+        }
+        let Some(c) = choice else {
+            return Nav::Stay;
+        };
+        if let State::Paused { focus } = &mut self.state {
+            *focus = c;
+        }
+        cx.sfx(Sfx::UiConfirm);
+        cx.input.pointer.consume();
+        match c {
+            0 => {
+                self.state = State::Running;
+                self.mouse_was_down = mq::is_mouse_button_down(MouseButton::Left);
+                Nav::Stay
+            }
+            1 => Nav::To(Dest::NewRun),
+            2 => Nav::To(Dest::Settings { from_pause: true }),
+            _ => Nav::To(Dest::MainMenu),
+        }
+    }
+
+    fn over_frame(&mut self, cx: &mut Ctx) -> Nav {
+        let State::Over(go) = &mut self.state else {
+            return Nav::Stay;
+        };
+        let keys = cx.input.keys;
+        if keys.up || keys.down {
+            go.focus = wrap(go.focus, 3, if keys.up { -1 } else { 1 });
+            cx.sfx(Sfx::UiMove);
+        }
+        let mut choice = if keys.confirm() { Some(go.focus) } else { None };
+        if keys.r {
+            choice = Some(0);
+        }
+        if keys.back {
+            choice = Some(2);
+        }
+        let go = &**go;
+        widgets::dim(0.5);
+        let card = Rect::new(50.0, 116.0, 380.0, 624.0);
+        let border = if go.reward.new_best {
+            pal::RARITY_S
+        } else {
+            pal::INK
+        };
+        render::panel_colored(card, pal::CARD, border);
+        let f = cx.fonts.clone();
+        let (title, tc) = if go.reward.new_best {
+            ("NEW PERSONAL BEST!", pal::rgb(0xCA8A04))
+        } else {
+            ("STREAM ENDED!", pal::INK)
+        };
+        render::draw_text(
+            &f.bold,
+            title,
+            22.0,
+            v2(240.0, 144.0),
+            tc,
+            Align::Center,
+            None,
+        );
+        let h = format!("{} m", fmt_thousands(go.stats.height_m));
+        render::draw_text(
+            &f.bold,
+            &h,
+            34.0,
+            v2(240.0, 186.0),
+            pal::INK,
+            Align::Center,
+            None,
+        );
+        let viewers = format!("Peak Viewers: {}", fmt_thousands(go.viewers));
+        super::caption(&f, &viewers, 240.0, 236.0);
+
+        let pickups = go.stats.pickup_shards + go.stats.enemy_shards;
+        let height_sh = go.reward.shards.saturating_sub(pickups);
+        let row = |label: &str, value: String, y: f32, c| {
+            render::draw_text(&f.bold, label, 16.0, v2(84.0, y), c, Align::Left, None);
+            render::draw_text(&f.bold, &value, 16.0, v2(396.0, y), c, Align::Right, None);
+        };
+        row("Height Shards:", format!("+{height_sh}"), 272.0, pal::INK);
+        row("Pickups & Pops:", format!("+{pickups}"), 300.0, pal::INK);
+        render::fill_rect(Rect::new(84.0, 326.0, 312.0, 2.0), pal::CARD_SHADOW);
+        row(
+            "TOTAL EARNED:",
+            format!("+{}", go.reward.shards),
+            338.0,
+            pal::SHARD,
+        );
+        let mut y = 372.0;
+        for a in go.reward.achievements.iter().take(3) {
+            let t = format!("MILESTONE: {} +{}", a.name, a.reward_shards);
+            render::draw_text(
+                &f.bold,
+                &t,
+                13.0,
+                v2(240.0, y),
+                pal::rgb(0xCA8A04),
+                Align::Center,
+                None,
+            );
+            y += 20.0;
+        }
+        let quip = format!("\"{}\"", go.quip);
+        let mut qy = y.max(380.0) + 10.0;
+        for line in render::wrap_text(&f.regular, &quip, 13.0, 300.0)
+            .iter()
+            .take(3)
+        {
+            super::caption(&f, line, 240.0, qy);
+            qy += 18.0;
+        }
+
+        let shards = cx.save.shards;
+        let pull_style = if shards >= economy::SINGLE_PULL_PRICE {
+            Style::Gold
+        } else {
+            Style::Normal
+        };
+        let labels = [
+            ("RUN IT BACK (R)".to_string(), Style::Primary),
+            (
+                format!("PULL GACHA ({})", fmt_thousands(shards)),
+                pull_style,
+            ),
+            ("MAIN MENU".to_string(), Style::Normal),
+        ];
+        for (i, (label, style)) in labels.iter().enumerate() {
+            if widgets::button(cx, overlay_button(i, 520.0), label, *style, i == go.focus) {
+                choice = Some(i);
+            }
+        }
+        let Some(c) = choice else {
+            return Nav::Stay;
+        };
+        cx.sfx(Sfx::UiConfirm);
+        cx.input.pointer.consume();
+        match c {
+            0 => Nav::To(Dest::NewRun),
+            1 => Nav::To(Dest::Gacha),
+            _ => Nav::To(Dest::MainMenu),
+        }
+    }
+}

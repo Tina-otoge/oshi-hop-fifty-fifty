@@ -81,6 +81,12 @@ names, copy, visuals, economy). This file is the engineering plan.
     `--device /dev/dri`, optionally `--device nvidia.com/gpu=all`.
 - Headless smoke test: binary supports `--smoke` flag → runs N simulated frames of
   game logic + audio synthesis without opening a window and exits 0. Run in container.
+- Screenshot QA: `--shot-screen <screen> <file.png>` opens the real window, jumps to one
+  `app::SHOT_SCREENS` entry (`title`, `main_menu`, `char_select`, `gacha`, `gacha_results`,
+  `wardrobe`, `jukebox`, `achievements`, `settings`, `play`, `game_over`) with a deterministic
+  RNG + throwaway save, waits a few frames for layout/animations to settle, writes the PNG and
+  exits 0. `--gallery-shot <file.png>` does the same for the render gallery. Both run on the
+  host (or a container with `DISPLAY`) and are how menu/gameplay visuals are eyeballed.
 
 ## Assets
 - Font: `assets/fonts/LiberationSans-Regular.ttf` (+ `assets/fonts/LICENSE-OFL.txt`),
@@ -273,12 +279,12 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 | # | Task | Owns | Status |
 |---|------|------|--------|
 | 1 | Containerfile, devcontainer, Makefile, Cargo skeleton, embedded font, `--smoke` | infra, src/main.rs | done |
-| 2 | Core logic: rng, content tables, save, economy + unit tests | src/rng.rs, src/content.rs, src/save.rs, src/economy.rs | in progress |
-| 3 | Audio: synth, 7 songs, 18 SFX, AudioSystem + unit tests | src/audio/* | in progress |
+| 2 | Core logic: rng, content tables, save, economy + unit tests | src/rng.rs, src/content.rs, src/save.rs, src/economy.rs | done |
+| 3 | Audio: synth, 7 songs, 18 SFX, AudioSystem + unit tests | src/audio/* | done |
 | 3c | MIDI chiptune pipeline: `midly` parse → synth render, bundled `assets/midi/` + manifest (build.rs embed), runtime `<data>/midi/` scan, content/gacha integration | src/audio/midi.rs, build.rs, assets/midi/ | pending (after 2, 3) |
-| 4 | Render: palette, fonts, text/panel helpers, letterbox, 8 characters, 6 hats, trails, skins, background, `--gallery` preview | src/render/*, assets/fonts/LiberationSans-Bold.ttf | in progress |
-| 5 | Game: player physics, wrap+ghost, platforms+generator, power-ups, enemies, pellets, particles, HUD, toasts | src/game/* | pending (after 2-4) |
-| 6 | App + UI: state machine, all screens (DESIGN §5), save/economy/audio wiring, main loop, `--smoke` full sim | src/app.rs, src/ui/*, src/main.rs | pending (after 2-4) |
+| 4 | Render: palette, fonts, text/panel helpers, letterbox, 8 characters, 6 hats, trails, skins, background, `--gallery` preview | src/render/*, assets/fonts/LiberationSans-Bold.ttf | done |
+| 5 | Game: player physics, wrap+ghost, platforms+generator, power-ups, enemies, pellets, particles, HUD, toasts | src/game/* | done |
+| 6 | App + UI: state machine, all screens (DESIGN §5), save/economy/audio wiring, main loop, `--smoke` full sim, `--shot-screen` QA | src/app.rs, src/ui/*, src/main.rs | done |
 | 7 | README + final verification | README.md | pending |
 | 8 | Android spike: vendored patched sfml, Containerfile.android, android/ Gradle NativeActivity, spike crate proves window+text+sound APK builds | vendor/sfml, android/, Containerfile.android, scripts/build-android.sh | in progress |
 | 9 | Android integration of the real game (cdylib main, touch per DESIGN §13, save path) | Cargo.toml, src/main.rs/src/lib.rs entry | pending (after 6, 8) |
@@ -286,7 +292,8 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 | 11 | Run Android pipeline once, notify owner via `scripts/send_to_owner.sh` | - | pending |
 
 ## Git & CI
-- Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. Commit after every completed task
+- Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. **User explicitly authorized pushing to GitHub and
+  triggering workflow runs** ("pushing to github and running workflows is part of your task. You have my authorization"). Commit after every completed task
   (only the files that task owns + `.agent/`). Message style: short imperative subject, then
   `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` trailer. Never commit `scripts/discord.json`.
 - Notification: `scripts/send_to_owner.sh "<message>"` (Discord; creds in git-ignored `scripts/discord.json`).

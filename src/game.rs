@@ -1,0 +1,919 @@
+//! One run of the jumper: physics, generator, power-ups, enemies, pellets, particles and
+//! the in-game HUD (DESIGN §2, §5.2, §6.3, §13). `update` is one fixed 1/60 s step and is
+//! free of drawing; `draw` renders the playfield + HUD into the current logical camera.
+
+pub mod entities;
+pub mod hud;
+pub mod particles;
+pub mod platforms;
+pub mod player;
+pub mod sprites;
+
+use macroquad::math::{Rect, Vec2};
+
+use crate::audio::sfx::Sfx;
+use crate::content::{self, Perk};
+use crate::economy::RunStats;
+use crate::render::Fonts;
+use crate::render::palette::{self as pal, rgb};
+use crate::rng::Rng;
+use entities::{
+    Enemy, EnemyKind, MAX_PELLETS, Pellet, Pickup, PickupKind, SHIELD_DUP_SHARDS, SHIELD_INVULN,
+    SHIELD_KNOCK_SHARDS,
+};
+use particles::{Particles, Shape, TRAIL_INTERVAL};
+use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
+use player::{DT, FLIP_TIME, Flight, HITBOX_H, HITBOX_W, Player, Power, STOMP_VY, Tuning};
+
+/// Camera keeps the player top this far below the screen top (upward-only tracking).
+pub const CAMERA_LEAD: f32 = 340.0;
+/// Run ends when the player top drops below `camera_top + FALL_LINE`.
+pub const FALL_LINE: f32 = 830.0;
+pub const LANDING_SLACK: f32 = 4.0;
+pub const CULL_BELOW: f32 = 900.0;
+pub const TOUCH_HINT_TIME: f32 = 3.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Loadout {
+    pub character: &'static str,
+    pub hat: &'static str,
+    pub trail: &'static str,
+    pub skin: &'static str,
+}
+
+#[derive(Default, Clone, Debug)]
+pub struct GameInput {
+    /// -1..1 (keyboard: left/right; touch zones/drag/tilt resolved by app per DESIGN §13).
+    pub steer: f32,
+    /// Logical x when DRAG steering is active (game eases toward it).
+    pub drag_target_x: Option<f32>,
+    /// Edge-triggered this step (Space/Up/W, SHOOT button, upper-playfield tap).
+    pub shoot: bool,
+    /// Logical tap position if aimed, else straight up.
+    pub shoot_target: Option<Vec2>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GameEvent {
+    Sfx(Sfx),
+    Toast(String),
+    ShardsGained(u32),
+    Shake(f32, f32),
+    Died,
+}
+
+pub struct GameState {
+    pub loadout: Loadout,
+    pub perk: Perk,
+    pub tune: Tuning,
+    pub player: Player,
+    pub platforms: Vec<Platform>,
+    pub pickups: Vec<Pickup>,
+    pub enemies: Vec<Enemy>,
+    pub pellets: Vec<Pellet>,
+    pub particles: Particles,
+    generator: Generator,
+    rng: Rng,
+    pub cam_top: f32,
+    pub time: f32,
+    max_climb: f32,
+    stats: RunStats,
+    best_m: u32,
+    shoot_cd: f32,
+    trail_t: f32,
+    next_toast: usize,
+    hint_t: f32,
+    steered: bool,
+    over: bool,
+}
+
+impl GameState {
+    pub fn new(loadout: Loadout, seed: u64) -> Self {
+        let perk = content::character(loadout.character)
+            .map(|c| c.perk)
+            .unwrap_or(Perk::ComfyVibes);
+        let tune = Tuning::for_perk(perk);
+        let mut player = Player::new(Vec2::new(240.0, FLOOR_Y));
+        player.shield = tune.start_shield;
+        let mut g = GameState {
+            loadout,
+            perk,
+            tune,
+            player,
+            platforms: Generator::initial_platforms(),
+            pickups: Vec::new(),
+            enemies: Vec::new(),
+            pellets: Vec::new(),
+            particles: Particles::default(),
+            generator: Generator::new(seed, tune.ghost_bounces),
+            rng: Rng::new(seed ^ 0x5EED_F00D),
+            cam_top: 0.0,
+            time: 0.0,
+            max_climb: 0.0,
+            stats: RunStats::default(),
+            best_m: 0,
+            shoot_cd: 0.0,
+            trail_t: 0.0,
+            next_toast: 0,
+            hint_t: 0.0,
+            steered: false,
+            over: false,
+        };
+        g.generate();
+        g
+    }
+
+    /// Optional: personal best shown under the distance in the HUD.
+    pub fn set_best_m(&mut self, best: u32) {
+        self.best_m = best;
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.over
+    }
+
+    pub fn stats(&self) -> RunStats {
+        let mut s = self.stats;
+        s.height_m = self.height_m();
+        s
+    }
+
+    pub fn height_m(&self) -> u32 {
+        (self.max_climb / 10.0).floor() as u32
+    }
+
+    pub fn viewers(&self) -> u32 {
+        12 + (self.height_m() as f32 * 1.7).floor() as u32 + self.stats.enemies_defeated * 15
+    }
+
+    pub fn shards(&self) -> u32 {
+        self.stats.pickup_shards + self.stats.enemy_shards
+    }
+
+    /// 0..1 remaining pellet cooldown (touch SHOOT button dim).
+    pub fn shoot_cooldown01(&self) -> f32 {
+        (self.shoot_cd / self.tune.pellet_cooldown).clamp(0.0, 1.0)
+    }
+
+    fn seed(&mut self) -> u32 {
+        self.rng.next_u32()
+    }
+
+    fn generate(&mut self) {
+        let mut out = Spawns {
+            platforms: &mut self.platforms,
+            pickups: &mut self.pickups,
+            enemies: &mut self.enemies,
+        };
+        self.generator.fill(self.cam_top, &mut out);
+    }
+
+    /// Exactly one fixed 1/60 s step.
+    pub fn update(&mut self, input: &GameInput) -> Vec<GameEvent> {
+        let mut ev = Vec::new();
+        self.time += DT;
+        self.particles.update();
+        if self.over {
+            return ev;
+        }
+        self.hint_t += DT;
+        self.shoot_cd = (self.shoot_cd - DT).max(0.0);
+        if input.steer.abs() > 0.05 || input.drag_target_x.is_some() {
+            self.steered = true;
+        }
+
+        let steer = self.player.steer_input(input.steer, input.drag_target_x);
+        self.player.step_horizontal(steer, &self.tune);
+        let prev_feet = self.player.pos.y;
+        self.player.step_vertical();
+        self.player.step_visuals();
+
+        for p in &mut self.platforms {
+            p.update();
+        }
+        let alive = self.player.tumble.is_none();
+        if alive && self.player.power.is_none() && self.player.vel.y > 0.0 {
+            self.land(prev_feet, &mut ev);
+        }
+        for e in &mut self.enemies {
+            e.update();
+        }
+        if alive {
+            self.enemy_contacts(prev_feet, &mut ev);
+            self.collect_pickups(&mut ev);
+            if input.shoot {
+                self.shoot(input.shoot_target, &mut ev);
+            }
+        }
+        self.update_pellets(&mut ev);
+        self.power_fx();
+        self.update_camera(&mut ev);
+        self.spawn_trail();
+        self.generate();
+        self.cull();
+        self.check_death(&mut ev);
+        ev
+    }
+}
+
+fn crosses(prev_feet: f32, feet: f32, top: f32) -> bool {
+    prev_feet <= top + LANDING_SLACK && feet >= top
+}
+
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+impl GameState {
+    fn player_rect(&self) -> Rect {
+        let p = &self.player;
+        Rect::new(p.pos.x - HITBOX_W / 2.0, p.top(), HITBOX_W, HITBOX_H)
+    }
+
+    /// Does the hitbox (or its wrap ghost) overlap the horizontal span `lo..hi`?
+    fn overlaps_x(&self, lo: f32, hi: f32) -> bool {
+        let x = self.player.pos.x;
+        [x, x + 480.0, x - 480.0]
+            .iter()
+            .any(|cx| cx + HITBOX_W / 2.0 > lo && cx - HITBOX_W / 2.0 < hi)
+    }
+
+    fn land(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
+        let feet = self.player.pos.y;
+        let mut hits: Vec<(f32, usize, bool)> = Vec::new();
+        for (i, p) in self.platforms.iter().enumerate() {
+            if !p.solid() {
+                continue;
+            }
+            if let Some(sx) = p.spring_x() {
+                let top = p.y - SPRING_H;
+                if crosses(prev_feet, feet, top)
+                    && self.overlaps_x(sx - SPRING_HALF_W, sx + SPRING_HALF_W)
+                {
+                    hits.push((top, i, true));
+                }
+            }
+            let half = platforms::PAD_W / 2.0;
+            if crosses(prev_feet, feet, p.y) && self.overlaps_x(p.x - half, p.x + half) {
+                hits.push((p.y, i, false));
+            }
+        }
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (top, i, spring) in hits {
+            let kind = self.platforms[i].kind;
+            if !spring && kind == PlatformKind::Breakable {
+                self.platforms[i].shatter = Some(0.0);
+                ev.push(GameEvent::Sfx(Sfx::BreakPad));
+                continue;
+            }
+            self.player.pos.y = top;
+            let feet_pos = self.player.pos;
+            let seed = self.seed();
+            self.particles.jump_dust(feet_pos, seed);
+            if spring {
+                self.player.bounce(self.tune.spring_vy);
+                if let Some(s) = &mut self.platforms[i].spring {
+                    s.anim = 0.0;
+                }
+                self.stats.springs_hit += 1;
+                ev.push(GameEvent::Sfx(Sfx::Spring));
+                ev.push(GameEvent::Shake(3.0, 0.10));
+                self.particles
+                    .burst(feet_pos, 8, 220.0, 9.0, pal::LIME, Shape::Star, 0.5, seed);
+                self.particles
+                    .popup(feet_pos - Vec2::new(0.0, 50.0), "BOING!", rgb(0x65A30D));
+                return;
+            }
+            match kind {
+                PlatformKind::Zipline => {
+                    self.player.bounce(self.tune.zipline_vy);
+                    self.player.flip = FLIP_TIME;
+                    ev.push(GameEvent::Sfx(Sfx::Zipline));
+                    ev.push(GameEvent::Shake(3.0, 0.10));
+                }
+                PlatformKind::Ghost => {
+                    self.player.bounce(self.tune.jump_vy);
+                    ev.push(GameEvent::Sfx(Sfx::Jump));
+                    let p = &mut self.platforms[i];
+                    p.bounces_left = p.bounces_left.saturating_sub(1);
+                    if p.bounces_left == 0 {
+                        p.vanish = Some(0.0);
+                        ev.push(GameEvent::Sfx(Sfx::GhostPad));
+                    }
+                }
+                _ => {
+                    self.player.bounce(self.tune.jump_vy);
+                    ev.push(GameEvent::Sfx(Sfx::Jump));
+                }
+            }
+            return;
+        }
+    }
+
+    fn gain_shards(&mut self, n: u32, from_enemy: bool, at: Vec2, ev: &mut Vec<GameEvent>) {
+        if from_enemy {
+            self.stats.enemy_shards += n;
+        } else {
+            self.stats.pickup_shards += n;
+        }
+        ev.push(GameEvent::ShardsGained(n));
+        self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
+    }
+
+    /// Pop enemy `j` (stomp or pellets): rewards + particles; removed by `cull`.
+    fn defeat(&mut self, j: usize, ev: &mut Vec<GameEvent>) {
+        let (kind, at) = (self.enemies[j].kind, self.enemies[j].center());
+        self.enemies[j].hp = 0;
+        self.stats.enemies_defeated += 1;
+        let reward = self.tune.enemy_reward(kind.base_reward());
+        ev.push(GameEvent::Sfx(Sfx::EnemyPop));
+        let color = match kind {
+            EnemyKind::Slime => rgb(0xA78BFA),
+            EnemyKind::Cloud => rgb(0x94A3B8),
+            EnemyKind::Lag => pal::DANGER,
+        };
+        let seed = self.seed();
+        self.particles
+            .burst(at, 10, 200.0, 6.0, color, Shape::Square, 0.45, seed);
+        self.gain_shards(reward, true, at - Vec2::new(0.0, 24.0), ev);
+    }
+
+    fn enemy_contacts(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
+        let prect = self.player_rect();
+        for j in 0..self.enemies.len() {
+            let e = &self.enemies[j];
+            if !e.collidable() || e.hp == 0 || !overlaps(prect, e.hit_rect()) {
+                continue;
+            }
+            let c = e.center();
+            if e.kind.stompable() && self.player.vel.y > 0.0 && prev_feet <= c.y {
+                self.player.bounce(STOMP_VY);
+                ev.push(GameEvent::Shake(4.0, 0.14));
+                self.defeat(j, ev);
+            } else if self.player.invulnerable() {
+                continue;
+            } else if self.player.shield {
+                self.player.shield = false;
+                self.player.invuln = SHIELD_INVULN;
+                self.enemies[j].knock_away(self.player.pos.x);
+                self.stats.enemies_defeated += 1;
+                ev.push(GameEvent::Sfx(Sfx::ShieldBreak));
+                ev.push(GameEvent::Shake(4.0, 0.15));
+                let at = self.player.center();
+                let seed = self.seed();
+                self.particles
+                    .burst(at, 12, 240.0, 7.0, pal::GOLD, Shape::Diamond, 0.5, seed);
+                self.particles
+                    .popup(at - Vec2::new(0.0, 40.0), "SHIELD!", rgb(0xCA8A04));
+                self.gain_shards(SHIELD_KNOCK_SHARDS, true, at - Vec2::new(0.0, 24.0), ev);
+            } else {
+                self.player.start_tumble();
+                ev.push(GameEvent::Sfx(Sfx::GameOver));
+                ev.push(GameEvent::Shake(4.0, 0.14));
+                return;
+            }
+        }
+    }
+}
+
+impl GameState {
+    fn collect_pickups(&mut self, ev: &mut Vec<GameEvent>) {
+        let spurting = matches!(
+            self.player.power,
+            Some(Power {
+                kind: Flight::Spurt,
+                ..
+            })
+        );
+        let center = self.player.center();
+        let prect = self.player_rect();
+        let mut got = Vec::new();
+        for (i, p) in self.pickups.iter_mut().enumerate() {
+            if spurting {
+                p.magnetize(center);
+            }
+            if overlaps(prect, p.hit_rect(self.time)) {
+                got.push(i);
+            }
+        }
+        for &i in got.iter().rev() {
+            let p = self.pickups.swap_remove(i);
+            let at = p.center(self.time);
+            match p.kind {
+                PickupKind::Shard => {
+                    ev.push(GameEvent::Sfx(Sfx::ShardPickup));
+                    let seed = self.seed();
+                    self.particles
+                        .burst(at, 5, 120.0, 5.0, pal::SHARD, Shape::Diamond, 0.35, seed);
+                    self.gain_shards(self.tune.shard_value, false, at - Vec2::new(0.0, 16.0), ev);
+                }
+                PickupKind::Shield if self.player.shield => {
+                    ev.push(GameEvent::Sfx(Sfx::ShardPickup));
+                    self.gain_shards(SHIELD_DUP_SHARDS, false, at - Vec2::new(0.0, 16.0), ev);
+                }
+                PickupKind::Shield => {
+                    self.player.shield = true;
+                    ev.push(GameEvent::Sfx(Sfx::PowerupStart));
+                    self.particles
+                        .popup(at - Vec2::new(0.0, 20.0), "SHIELD!", rgb(0xCA8A04));
+                }
+                PickupKind::Spurt | PickupKind::Halo => {
+                    let (kind, total, label) = if p.kind == PickupKind::Spurt {
+                        (Flight::Spurt, self.tune.spurt_time, "FINAL SPURT!")
+                    } else {
+                        (Flight::Halo, self.tune.halo_time, "ECHO HALO!")
+                    };
+                    self.player.power = Some(Power {
+                        kind,
+                        left: total,
+                        total,
+                    });
+                    ev.push(GameEvent::Sfx(Sfx::PowerupStart));
+                    self.particles
+                        .popup(at - Vec2::new(0.0, 20.0), label, rgb(0x0E7490));
+                }
+            }
+        }
+    }
+
+    fn shoot(&mut self, target: Option<Vec2>, ev: &mut Vec<GameEvent>) {
+        if self.shoot_cd > 0.0 || self.pellets.len() >= MAX_PELLETS {
+            return;
+        }
+        let from = Vec2::new(self.player.pos.x, self.player.top() - 4.0);
+        let target = target.map(|t| Vec2::new(t.x, t.y + self.cam_top));
+        self.pellets.push(Pellet::new(from, target));
+        self.shoot_cd = self.tune.pellet_cooldown;
+        self.stats.pellets_fired += 1;
+        ev.push(GameEvent::Sfx(Sfx::Shoot));
+    }
+
+    fn update_pellets(&mut self, ev: &mut Vec<GameEvent>) {
+        let mut i = 0;
+        while i < self.pellets.len() {
+            self.pellets[i].update();
+            let r = self.pellets[i].hit_rect();
+            let hit = self
+                .enemies
+                .iter()
+                .position(|e| e.collidable() && e.hp > 0 && overlaps(r, e.hit_rect()));
+            if let Some(j) = hit {
+                self.pellets.swap_remove(i);
+                if self.enemies[j].hp > 1 {
+                    self.enemies[j].hp -= 1;
+                    self.enemies[j].flash = 0.2;
+                } else {
+                    self.defeat(j, ev);
+                }
+                continue;
+            }
+            let p = self.pellets[i].pos;
+            let off = p.y < self.cam_top - 20.0
+                || p.y > self.cam_top + 820.0
+                || !(-20.0..=500.0).contains(&p.x);
+            if off {
+                self.pellets.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Flight power-up particles: golden speed lines/sparks or cyan rings every 0.15 s.
+    fn power_fx(&mut self) {
+        let Some(power) = self.player.power else {
+            return;
+        };
+        let c = self.player.center();
+        let seed = self.seed();
+        match power.kind {
+            Flight::Spurt => {
+                let x = c.x + (particles::hash01(seed, 1) - 0.5) * 50.0;
+                let y = c.y + (particles::hash01(seed, 2) - 0.2) * 40.0;
+                self.particles
+                    .streak(Vec2::new(x, y), Vec2::new(0.0, 700.0), pal::GOLD);
+                if seed.is_multiple_of(3) {
+                    let feet = self.player.pos;
+                    self.particles.burst(
+                        feet,
+                        1,
+                        120.0,
+                        6.0,
+                        pal::GOLD_LIGHT,
+                        Shape::Star,
+                        0.35,
+                        seed,
+                    );
+                }
+            }
+            Flight::Halo => {
+                let k = (self.time / 0.15).floor();
+                if k != ((self.time - DT) / 0.15).floor() {
+                    self.particles
+                        .ring(c, 34.0, pal::with_alpha(pal::CYAN, 0.9), 0.45);
+                }
+            }
+        }
+    }
+
+    fn update_camera(&mut self, ev: &mut Vec<GameEvent>) {
+        self.cam_top = self.cam_top.min(self.player.top() - CAMERA_LEAD);
+        if self.player.tumble.is_none() {
+            self.max_climb = self.max_climb.max(FLOOR_Y - self.player.pos.y);
+        }
+        let toasts = content::copy::CHAT_TOASTS;
+        let h = self.height_m();
+        while self.next_toast < toasts.len() && h >= toasts[self.next_toast].0 {
+            ev.push(GameEvent::Toast(toasts[self.next_toast].1.to_string()));
+            self.next_toast += 1;
+        }
+    }
+
+    fn spawn_trail(&mut self) {
+        if self.player.vel.y < -150.0 && self.player.tumble.is_none() {
+            self.trail_t += DT;
+            while self.trail_t >= TRAIL_INTERVAL {
+                self.trail_t -= TRAIL_INTERVAL;
+                let seed = self.seed();
+                let at = self.player.pos - Vec2::new(0.0, 6.0);
+                self.particles.push_trail(at, seed);
+            }
+        } else {
+            self.trail_t = TRAIL_INTERVAL;
+        }
+    }
+
+    fn cull(&mut self) {
+        let limit = self.cam_top + CULL_BELOW;
+        self.platforms.retain(|p| p.y < limit && !p.finished());
+        self.pickups.retain(|p| p.pos.y < limit);
+        self.enemies.retain(|e| e.hp > 0 && e.pos.y < limit);
+    }
+
+    fn check_death(&mut self, ev: &mut Vec<GameEvent>) {
+        if self.player.top() > self.cam_top + FALL_LINE {
+            if self.player.tumble.is_none() {
+                ev.push(GameEvent::Sfx(Sfx::GameOver));
+            }
+            ev.push(GameEvent::Died);
+            self.over = true;
+        }
+    }
+
+    pub fn touch_hint_alpha(&self) -> f32 {
+        if self.steered {
+            return 0.0;
+        }
+        (1.0 - (self.hint_t / TOUCH_HINT_TIME)).clamp(0.0, 1.0)
+    }
+
+    pub fn best_m(&self) -> u32 {
+        self.best_m.max(self.height_m())
+    }
+
+    /// Playfield + in-game HUD (no pause / game-over overlays).
+    pub fn draw(&self, fonts: &Fonts, show_touch_hud: bool) {
+        sprites::draw_world(self, fonts);
+        hud::draw_hud(self, fonts);
+        if show_touch_hud {
+            hud::draw_touch_hud(self, fonts);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOADOUT: Loadout = Loadout {
+        character: "mochi_tan",
+        hat: "none",
+        trail: "ink_dust",
+        skin: "sketchbook_mint",
+    };
+
+    fn with_char(character: &'static str) -> GameState {
+        GameState::new(
+            Loadout {
+                character,
+                ..LOADOUT
+            },
+            3,
+        )
+    }
+
+    /// Clear the world and put one pad (optionally with a spring) under the player.
+    fn single_pad(g: &mut GameState, kind: PlatformKind, spring: bool) {
+        g.platforms.clear();
+        g.pickups.clear();
+        g.enemies.clear();
+        let mut p = Platform::new(kind, 240.0, FLOOR_Y);
+        if spring {
+            p.spring = Some(platforms::Spring {
+                offset: 0.0,
+                anim: 1.0,
+            });
+        }
+        g.platforms.push(p);
+        g.player.pos = Vec2::new(240.0, FLOOR_Y - 30.0);
+        g.player.vel = Vec2::ZERO;
+    }
+
+    /// Climb (px) from the first bounce to the apex.
+    fn apex_after_bounce(g: &mut GameState) -> f32 {
+        let input = GameInput::default();
+        for _ in 0..120 {
+            g.update(&input);
+            if g.player.vel.y < 0.0 {
+                break;
+            }
+        }
+        let start = g.player.pos.y;
+        let mut min = start;
+        while g.player.vel.y < 0.0 {
+            g.update(&input);
+            min = min.min(g.player.pos.y);
+        }
+        start - min
+    }
+
+    #[test]
+    fn normal_bounce_reaches_design_apex() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        let h = apex_after_bounce(&mut g);
+        assert!((h - 152.3).abs() < 3.0, "apex {h}");
+    }
+
+    #[test]
+    fn first_step_bounces_off_starting_floor() {
+        let mut g = with_char("mochi_tan");
+        let ev = g.update(&GameInput::default());
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Jump)));
+        assert_eq!(g.player.vel.y, -730.0);
+    }
+
+    #[test]
+    fn spring_launches_higher_than_normal() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, true);
+        let h = apex_after_bounce(&mut g);
+        assert!((h - 453.6).abs() < 6.0, "spring apex {h}");
+        assert_eq!(g.stats().springs_hit, 1);
+    }
+
+    #[test]
+    fn zipline_and_double_bark() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Zipline, false);
+        let base = apex_after_bounce(&mut g);
+        assert!((base - 315.0).abs() < 6.0, "zipline apex {base}");
+        let mut g = with_char("twin_wan");
+        single_pad(&mut g, PlatformKind::Zipline, false);
+        let boosted = apex_after_bounce(&mut g);
+        assert!((boosted / base - 1.12).abs() < 0.02, "{boosted} vs {base}");
+    }
+
+    #[test]
+    fn breakable_does_not_bounce() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Breakable, false);
+        let mut broke = false;
+        for _ in 0..30 {
+            broke |= g
+                .update(&GameInput::default())
+                .contains(&GameEvent::Sfx(Sfx::BreakPad));
+        }
+        assert!(broke);
+        assert!(g.player.vel.y > 0.0 && g.player.pos.y > FLOOR_Y);
+    }
+
+    #[test]
+    fn ghost_pad_vanishes_after_bounce_budget() {
+        for (character, budget) in [("mochi_tan", 1), ("shore_echo", 2)] {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Ghost, false);
+            g.platforms[0].bounces_left = g.tune.ghost_bounces;
+            let mut bounces = 0;
+            for _ in 0..400 {
+                let ev = g.update(&GameInput::default());
+                bounces += ev
+                    .iter()
+                    .filter(|e| **e == GameEvent::Sfx(Sfx::Jump))
+                    .count();
+            }
+            assert_eq!(bounces, budget, "{character}");
+        }
+    }
+
+    #[test]
+    fn player_wraps_horizontally() {
+        let mut g = with_char("mochi_tan");
+        g.player.pos.x = -15.9;
+        g.player.vel.x = -380.0;
+        g.update(&GameInput {
+            steer: -1.0,
+            ..Default::default()
+        });
+        assert_eq!(g.player.pos.x, player::WRAP_MAX);
+        g.player.pos.x = 495.9;
+        g.player.vel.x = 380.0;
+        g.update(&GameInput {
+            steer: 1.0,
+            ..Default::default()
+        });
+        assert_eq!(g.player.pos.x, player::WRAP_MIN);
+        assert_eq!(g.player.ghost_offset(), Some(480.0));
+    }
+
+    #[test]
+    fn steering_respects_max_speed_and_perk() {
+        for (character, max) in [("mochi_tan", 380.0), ("gnomie_roo", 425.6)] {
+            let mut g = with_char(character);
+            for _ in 0..60 {
+                g.update(&GameInput {
+                    steer: 1.0,
+                    ..Default::default()
+                });
+            }
+            assert!(
+                (g.player.vel.x - max).abs() < 0.5,
+                "{character}: {}",
+                g.player.vel.x
+            );
+        }
+    }
+
+    #[test]
+    fn drag_deadzone_stops_steering() {
+        let g = with_char("mochi_tan");
+        let x = g.player.pos.x;
+        assert_eq!(g.player.steer_input(0.0, Some(x + 10.0)), 0.0);
+        assert_eq!(g.player.steer_input(0.0, Some(x + 30.0)), 0.5);
+        assert_eq!(g.player.steer_input(0.0, Some(x - 200.0)), -1.0);
+    }
+
+    #[test]
+    fn falling_below_camera_ends_run() {
+        let mut g = with_char("mochi_tan");
+        g.platforms.clear();
+        g.cam_top = -2000.0;
+        let mut died = false;
+        for _ in 0..10 {
+            died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
+        }
+        assert!(died && g.is_over());
+        assert!(g.update(&GameInput::default()).is_empty());
+    }
+
+    #[test]
+    fn camera_only_moves_up_and_height_tracks_climb() {
+        let mut g = with_char("mochi_tan");
+        let input = GameInput::default();
+        let mut last = g.cam_top;
+        for _ in 0..600 {
+            g.update(&input);
+            assert!(g.cam_top <= last);
+            last = g.cam_top;
+        }
+        assert!(g.height_m() >= 8);
+        assert_eq!(g.stats().height_m, g.height_m());
+    }
+
+    #[test]
+    fn perks_change_documented_numbers() {
+        let t = |p| Tuning::for_perk(p);
+        let base = t(Perk::ComfyVibes);
+        assert_eq!(base.jump_vy, -730.0);
+        assert_eq!(t(Perk::EchoResonance).jump_vy, -752.0);
+        assert_eq!(t(Perk::EchoResonance).ghost_bounces, 2);
+        assert_eq!(t(Perk::TrashcanDiver).shard_value, 4);
+        assert_eq!(t(Perk::PebbleTax).enemy_reward(5), 8);
+        assert_eq!(t(Perk::PebbleTax).enemy_reward(12), 18);
+        assert_eq!(base.enemy_reward(8), 8);
+        assert!(t(Perk::BlueEnvelopeDodge).start_shield);
+        assert!(with_char("sensei_chan").player.shield);
+        assert_eq!(t(Perk::DoubleBark).pellet_cooldown, 0.21);
+        let db = t(Perk::DoubleBark);
+        let ratio = (db.spring_vy / base.spring_vy).powi(2);
+        assert!((ratio - 1.12).abs() < 1e-4);
+        assert!((t(Perk::FlashFreezeDash).accel - 2990.0).abs() < 0.1);
+        assert!((t(Perk::FinalSpurt).spurt_time - 3.25).abs() < 1e-4);
+        assert!((t(Perk::FinalSpurt).halo_time - 2.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn shooting_respects_cooldown_and_cap() {
+        let mut g = with_char("mochi_tan");
+        let fire = GameInput {
+            shoot: true,
+            ..Default::default()
+        };
+        let mut shots = 0;
+        for _ in 0..120 {
+            let ev = g.update(&fire);
+            shots += ev
+                .iter()
+                .filter(|e| **e == GameEvent::Sfx(Sfx::Shoot))
+                .count();
+            assert!(g.pellets.len() <= MAX_PELLETS);
+        }
+        // 2 s at a 0.28 s cooldown, capped by on-screen pellets.
+        assert!((4..=8).contains(&shots), "{shots}");
+        assert_eq!(g.stats().pellets_fired as usize, shots);
+    }
+
+    #[test]
+    fn stomp_pops_slime_and_shield_absorbs_hit() {
+        let mut g = with_char("pebbo");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.pos = Vec2::new(240.0, 400.0);
+        g.player.vel = Vec2::new(0.0, 300.0);
+        g.enemies.push(Enemy::new(
+            EnemyKind::Slime,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        let mut ev = Vec::new();
+        for _ in 0..10 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)));
+        assert_eq!(g.stats().enemy_shards, 8);
+        assert_eq!(g.stats().enemies_defeated, 1);
+
+        let mut g = with_char("sensei_chan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        g.enemies.push(Enemy::new(
+            EnemyKind::Lag,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        let mut ev = Vec::new();
+        for _ in 0..10 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::ShieldBreak)));
+        assert!(!g.player.shield && g.player.tumble.is_none());
+    }
+
+    #[test]
+    fn unshielded_hit_tumbles_then_dies() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        g.enemies.push(Enemy::new(
+            EnemyKind::Lag,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        g.update(&GameInput::default());
+        assert!(g.player.tumble.is_some() && !g.is_over());
+        let mut died = false;
+        for _ in 0..300 {
+            died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
+        }
+        assert!(died && g.is_over());
+    }
+
+    #[test]
+    fn spurt_flies_and_toasts_fire_once() {
+        let mut g = with_char("gold_sprint");
+        g.player.power = Some(Power {
+            kind: Flight::Spurt,
+            left: g.tune.spurt_time,
+            total: g.tune.spurt_time,
+        });
+        let mut toasts = 0;
+        let mut steps: usize = 0;
+        while g.player.power.is_some() {
+            g.pickups.clear();
+            let ev = g.update(&GameInput::default());
+            toasts += ev
+                .iter()
+                .filter(|e| matches!(e, GameEvent::Toast(_)))
+                .count();
+            steps += 1;
+        }
+        assert!(
+            steps.abs_diff((3.25_f32 / DT).round() as usize) <= 1,
+            "{steps}"
+        );
+        assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
+        assert!(g.height_m() >= 300, "{}", g.height_m());
+        assert_eq!(toasts, 1);
+    }
+
+    #[test]
+    fn thousands_format() {
+        assert_eq!(hud::fmt_thousands(0), "0");
+        assert_eq!(hud::fmt_thousands(1240), "1,240");
+        assert_eq!(hud::fmt_thousands(1_234_567), "1,234,567");
+    }
+}

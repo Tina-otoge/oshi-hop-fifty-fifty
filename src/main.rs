@@ -1,6 +1,6 @@
 use macroquad::Window;
 use macroquad::window::Conf;
-use slop_doodlejump::render;
+use slop_doodlejump::{app, render};
 
 fn window_conf() -> Conf {
     Conf {
@@ -21,6 +21,21 @@ fn main() {
         println!("smoke ok ({samples} audio samples rendered)");
         return;
     }
+    if let Some(i) = args.iter().position(|a| a == "--shot-screen") {
+        let (Some(screen), Some(png)) = (args.get(i + 1), args.get(i + 2)) else {
+            eprintln!("usage: --shot-screen <screen> <file.png>");
+            std::process::exit(2);
+        };
+        if !app::SHOT_SCREENS.contains(&screen.as_str()) {
+            eprintln!(
+                "unknown screen {screen:?}; one of: {}",
+                app::SHOT_SCREENS.join(", ")
+            );
+            std::process::exit(2);
+        }
+        Window::from_config(window_conf(), app::run_shot(screen.clone(), png.clone()));
+        return;
+    }
     if let Some(i) = args.iter().position(|a| a == "--gallery-shot") {
         let Some(path) = args.get(i + 1).cloned() else {
             eprintln!("usage: --gallery-shot <file.png>");
@@ -39,8 +54,11 @@ fn main() {
         );
         return;
     }
-    // Until the app state machine lands, the default entry (and `--gallery`) shows the gallery.
-    Window::from_config(window_conf(), render::gallery::run(None, 0.0, 1.0, 0));
+    if args.iter().any(|a| a == "--gallery") {
+        Window::from_config(window_conf(), render::gallery::run(None, 0.0, 1.0, 0));
+        return;
+    }
+    Window::from_config(window_conf(), app::run());
 }
 
 fn arg_value(args: &[String], name: &str) -> Option<f32> {

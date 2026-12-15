@@ -45,7 +45,11 @@ pub fn arc_pts(c: Vec2, rx: f32, ry: f32, a0: f32, a1: f32, n: usize) -> Vec<Vec
 
 pub fn rounded_rect_pts(r: Rect, radius: f32) -> Vec<Vec2> {
     let rad = radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0);
-    let n = (rad as usize / 2).clamp(3, 10);
+    rounded_rect_pts_n(r, rad, (rad as usize / 2).clamp(3, 10))
+}
+
+fn rounded_rect_pts_n(r: Rect, radius: f32, n: usize) -> Vec<Vec2> {
+    let rad = radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0);
     let corners = [
         (r.x + r.w - rad, r.y + rad, -0.25),
         (r.x + r.w - rad, r.y + r.h - rad, 0.0),
@@ -239,9 +243,30 @@ impl Mesh {
 }
 
 /// Rounded rectangle with an optional border drawn fully inside `rect`.
+/// Band between two closed outlines with matching point counts.
+fn ring(m: &mut Mesh, outer: &[Vec2], inner: &[Vec2], color: Color) {
+    let n = outer.len().min(inner.len());
+    for i in 0..n {
+        let j = (i + 1) % n;
+        m.tri(outer[i], outer[j], inner[i], color);
+        m.tri(inner[i], outer[j], inner[j], color);
+    }
+}
+
 pub fn rounded_rect(rect: Rect, radius: f32, fill: Color, outline: Option<(Color, f32)>) {
     let mut m = Mesh::new();
     match outline {
+        // A translucent fill would show the outline underlay through it: draw a real ring.
+        Some((oc, t)) if t > 0.0 && fill.a < 1.0 => {
+            let rad = radius.min(rect.w / 2.0).min(rect.h / 2.0).max(0.0);
+            let n = (rad as usize / 2).clamp(3, 10);
+            let inner = Rect::new(rect.x + t, rect.y + t, rect.w - 2.0 * t, rect.h - 2.0 * t);
+            let inner_pts = rounded_rect_pts_n(inner, (rad - t).max(0.0), n);
+            if fill.a > 0.0 {
+                m.poly(&inner_pts, fill);
+            }
+            ring(&mut m, &rounded_rect_pts_n(rect, rad, n), &inner_pts, oc);
+        }
         Some((oc, t)) if t > 0.0 => {
             m.poly(&rounded_rect_pts(rect, radius), oc);
             let inner = Rect::new(rect.x + t, rect.y + t, rect.w - 2.0 * t, rect.h - 2.0 * t);
@@ -276,6 +301,14 @@ pub fn pill(rect: Rect, fill: Color, outline: Option<(Color, f32)>) {
 pub fn circle(c: Vec2, r: f32, fill: Color, outline: Option<(Color, f32)>) {
     let mut m = Mesh::new();
     match outline {
+        Some((oc, t)) if t > 0.0 && fill.a < 1.0 => {
+            let n = seg_count(r);
+            let inner = ellipse_pts(c, (r - t).max(0.0), (r - t).max(0.0), 0.0, n);
+            if fill.a > 0.0 {
+                m.poly(&inner, fill);
+            }
+            ring(&mut m, &ellipse_pts(c, r, r, 0.0, n), &inner, oc);
+        }
         Some((oc, t)) if t > 0.0 => {
             m.disc(c, r, oc);
             m.disc(c, (r - t).max(0.0), fill);

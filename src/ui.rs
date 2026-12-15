@@ -1,0 +1,422 @@
+//! Menu UI: shared per-frame context, navigation results, toasts and widgets, plus one
+//! submodule per screen (DESIGN §5). Every screen is immediate-mode: `frame(&mut Ctx)`
+//! reads input, mutates state and draws in one pass, returning a `Nav`.
+
+pub mod achievements;
+pub mod char_select;
+pub mod gacha;
+pub mod input;
+pub mod jukebox;
+pub mod main_menu;
+pub mod nav;
+pub mod play;
+pub mod settings;
+pub mod title;
+pub mod wardrobe;
+pub mod widgets;
+
+use std::path::PathBuf;
+
+use macroquad::color::Color;
+use macroquad::math::Rect;
+
+use crate::audio::{AudioSystem, Sfx};
+use crate::content::{self, ItemDef, Rarity, Source};
+use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
+use crate::rng::Rng;
+use crate::save::{self, SaveData};
+
+pub use input::{Input, Keys, Pointer};
+pub use nav::{Dir, Scroll};
+
+/// Where a screen wants to go next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nav {
+    Stay,
+    To(Dest),
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dest {
+    Title,
+    MainMenu,
+    /// Start a fresh run (PLAY, RESTART, RUN IT BACK).
+    NewRun,
+    /// Return to the run in progress (kept paused).
+    ResumeRun,
+    CharSelect,
+    Gacha,
+    Jukebox,
+    Wardrobe,
+    Achievements,
+    /// `from_pause`: BACK returns to the paused run instead of the main menu.
+    Settings {
+        from_pause: bool,
+    },
+}
+
+/// Shared resources and per-frame state handed to every screen.
+pub struct Ctx {
+    pub fonts: Fonts,
+    pub audio: AudioSystem,
+    pub save: SaveData,
+    pub save_path: PathBuf,
+    pub rng: Rng,
+    pub input: Input,
+    /// Seconds since start / since last frame.
+    pub time: f32,
+    pub dt: f32,
+    /// Any touch seen this session (Touch HUD `AUTO`, DESIGN §13.3).
+    pub touch_seen: bool,
+    pub shake: Shake,
+    pub toasts: Toasts,
+    dirty: bool,
+}
+
+impl Ctx {
+    pub fn new(fonts: Fonts, audio: AudioSystem, save: SaveData, save_path: PathBuf) -> Ctx {
+        let mut cx = Ctx {
+            fonts,
+            audio,
+            save,
+            save_path,
+            rng: Rng::from_time(),
+            input: Input::default(),
+            time: 0.0,
+            dt: 0.0,
+            touch_seen: false,
+            shake: Shake::default(),
+            toasts: Toasts::default(),
+            dirty: false,
+        };
+        cx.apply_volumes();
+        cx
+    }
+
+    pub fn sfx(&mut self, s: Sfx) {
+        self.audio.play_sfx(s);
+    }
+
+    /// Request a save at the next `flush` (cheap; used while dragging sliders).
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    /// Write the save now if anything changed. Errors are logged, never fatal.
+    pub fn flush(&mut self) {
+        if !self.dirty {
+            return;
+        }
+        self.dirty = false;
+        if let Err(e) = self.save.save(&self.save_path) {
+            eprintln!("save: could not write {}: {e}", self.save_path.display());
+        }
+    }
+
+    /// Mark dirty and write immediately (pulls, purchases, equips, run end).
+    pub fn persist(&mut self) {
+        self.dirty = true;
+        self.flush();
+    }
+
+    pub fn apply_volumes(&mut self) {
+        let s = &self.save;
+        self.audio
+            .set_volumes(s.master_volume, s.bgm_volume, s.sfx_volume);
+    }
+
+    /// Menus loop the equipped BGM (no-op if it is already playing).
+    pub fn play_menu_bgm(&mut self) {
+        let id = self.save.equipped_bgm.clone();
+        self.audio.play_bgm(&id);
+    }
+
+    /// Equip an unlocked item with chime + save; locked items buzz. Returns success.
+    pub fn try_equip(&mut self, id: &str) -> bool {
+        if self.save.equip(id) {
+            self.sfx(Sfx::UiConfirm);
+            self.persist();
+            true
+        } else {
+            self.sfx(Sfx::UiDenied);
+            false
+        }
+    }
+
+    /// Toast every achievement granted since `before` (count of unlocked achievements).
+    pub fn announce_achievements(&mut self, before: usize) {
+        let new: Vec<String> = self.save.unlocked_achievements
+            [before.min(self.save.unlocked_achievements.len())..]
+            .to_vec();
+        for id in new {
+            if let Some(a) = content::achievement(&id) {
+                let text = format!("MILESTONE: {} +{} SHARDS", a.name, a.reward_shards);
+                self.toasts.push(text, pal::RARITY_S);
+            }
+        }
+    }
+}
+
+/// Short banner notifications (achievements, errors) stacked above the bottom safe margin.
+#[derive(Default)]
+pub struct Toasts {
+    items: Vec<(String, Color, f32)>,
+}
+
+pub const TOAST_SECS: f32 = 2.4;
+
+impl Toasts {
+    pub fn push(&mut self, text: impl Into<String>, accent: Color) {
+        self.items.push((text.into(), accent, TOAST_SECS));
+        if self.items.len() > 3 {
+            self.items.remove(0);
+        }
+    }
+
+    pub fn update(&mut self, dt: f32) {
+        for t in &mut self.items {
+            t.2 -= dt;
+        }
+        self.items.retain(|t| t.2 > 0.0);
+    }
+
+    pub fn draw(&self, fonts: &Fonts) {
+        let mut y = 724.0;
+        for (text, accent, left) in self.items.iter().rev() {
+            let a = (left / 0.3).clamp(0.0, 1.0);
+            let w = (render::text_width(&fonts.bold, text, 13.0) + 36.0).clamp(160.0, 456.0);
+            let r = Rect::new(240.0 - w / 2.0, y, w, 40.0);
+            render::pill(
+                r,
+                pal::fade(pal::INK, 0.92 * a),
+                Some((pal::fade(*accent, a), 2.0)),
+            );
+            let c = pal::fade(pal::WHITE, a);
+            render::text_in_rect(&fonts.bold, text, 13.0, r, c);
+            y -= 48.0;
+        }
+    }
+}
+
+/// `1420` -> `"1,420"`.
+pub fn fmt_thousands(n: u32) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Rarity letter for coloring/pills; `None` for default and milestone items.
+pub fn item_rarity(def: &ItemDef) -> Option<Rarity> {
+    match def.source {
+        Source::Gacha(r) => Some(r),
+        _ => None,
+    }
+}
+
+pub fn rarity_char(r: Rarity) -> char {
+    match r {
+        Rarity::B => 'B',
+        Rarity::A => 'A',
+        Rarity::S => 'S',
+    }
+}
+
+/// Lock hint for an item the player does not own (DESIGN §7.1).
+pub fn lock_text(def: &ItemDef) -> &'static str {
+    use content::copy;
+    match (def.kind, def.source) {
+        (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE,
+        (content::ItemKind::Character, Source::Gacha(Rarity::S)) => copy::LOCKED_CHARACTER_S,
+        (content::ItemKind::Character, _) => copy::LOCKED_CHARACTER_A,
+        _ => copy::LOCKED_COSMETIC,
+    }
+}
+
+/// Resolve a saved id to the `'static` content id (falls back to `default`).
+pub fn static_id(id: &str, default: &'static str) -> &'static str {
+    content::item(id).map_or(default, |d| d.id)
+}
+
+/// Touch steering mode (DESIGN §13.2), stored as `"zones" | "drag" | "tilt"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steering {
+    Zones,
+    Drag,
+    Tilt,
+}
+
+impl Steering {
+    pub fn from_id(s: &str) -> Steering {
+        match s {
+            "drag" => Steering::Drag,
+            "tilt" if tilt_available() => Steering::Tilt,
+            _ => Steering::Zones,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Steering::Zones => "zones",
+            Steering::Drag => "drag",
+            Steering::Tilt => "tilt",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Steering::Zones => "ZONES",
+            Steering::Drag => "DRAG",
+            Steering::Tilt => "TILT",
+        }
+    }
+
+    /// Next selectable mode; TILT is skipped when the sensor is unavailable.
+    pub fn next(self, tilt: bool) -> Steering {
+        match self {
+            Steering::Zones => Steering::Drag,
+            Steering::Drag if tilt => Steering::Tilt,
+            _ => Steering::Zones,
+        }
+    }
+}
+
+/// macroquad exposes no accelerometer, so TILT is shown as unavailable (DESIGN §12 Q1).
+pub fn tilt_available() -> bool {
+    false
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TouchHud {
+    Auto,
+    On,
+    Off,
+}
+
+impl TouchHud {
+    pub fn from_id(s: &str) -> TouchHud {
+        match s {
+            "on" => TouchHud::On,
+            "off" => TouchHud::Off,
+            _ => TouchHud::Auto,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            TouchHud::Auto => "auto",
+            TouchHud::On => "on",
+            TouchHud::Off => "off",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TouchHud::Auto => "AUTO",
+            TouchHud::On => "ON",
+            TouchHud::Off => "OFF",
+        }
+    }
+
+    pub fn next(self) -> TouchHud {
+        match self {
+            TouchHud::Auto => TouchHud::On,
+            TouchHud::On => TouchHud::Off,
+            TouchHud::Off => TouchHud::Auto,
+        }
+    }
+}
+
+impl Ctx {
+    pub fn steering(&self) -> Steering {
+        Steering::from_id(&self.save.touch_control_mode)
+    }
+
+    pub fn touch_hud(&self) -> TouchHud {
+        TouchHud::from_id(&self.save.touch_hud_mode)
+    }
+
+    /// SHOOT button + zone hints: Android or after any touch in `AUTO` (DESIGN §13.3).
+    pub fn touch_hud_visible(&self) -> bool {
+        match self.touch_hud() {
+            TouchHud::On => true,
+            TouchHud::Off => false,
+            TouchHud::Auto => cfg!(target_os = "android") || self.touch_seen,
+        }
+    }
+
+    /// Fresh starter save (Settings > RESET SAVE DATA), written immediately.
+    pub fn wipe_save(&mut self) {
+        self.save = SaveData::default();
+        self.apply_volumes();
+        self.persist();
+        self.audio.stop_bgm();
+        self.play_menu_bgm();
+    }
+
+    /// Loadout for a new run from the equipped items.
+    pub fn loadout(&self) -> crate::game::Loadout {
+        let s = &self.save;
+        crate::game::Loadout {
+            character: static_id(&s.equipped_character, save::DEFAULT_CHARACTER),
+            hat: static_id(&s.equipped_hat, save::DEFAULT_HAT),
+            trail: static_id(&s.equipped_trail, save::DEFAULT_TRAIL),
+            skin: static_id(&s.equipped_platform, save::DEFAULT_PLATFORM),
+        }
+    }
+}
+
+/// Small helper: draw a muted centered caption line.
+pub fn caption(fonts: &Fonts, s: &str, x: f32, y: f32) {
+    render::draw_text(
+        &fonts.regular,
+        s,
+        13.0,
+        v2(x, y),
+        pal::MUTED,
+        Align::Center,
+        None,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thousands_separators() {
+        assert_eq!(fmt_thousands(0), "0");
+        assert_eq!(fmt_thousands(999), "999");
+        assert_eq!(fmt_thousands(1420), "1,420");
+        assert_eq!(fmt_thousands(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn steering_cycle_skips_unavailable_tilt() {
+        assert_eq!(Steering::Zones.next(false), Steering::Drag);
+        assert_eq!(Steering::Drag.next(false), Steering::Zones);
+        assert_eq!(Steering::Drag.next(true), Steering::Tilt);
+        assert_eq!(Steering::Tilt.next(true), Steering::Zones);
+        assert_eq!(Steering::from_id("bogus"), Steering::Zones);
+        assert_eq!(TouchHud::from_id(TouchHud::Off.id()), TouchHud::Off);
+    }
+
+    #[test]
+    fn lock_text_by_source() {
+        use content::copy;
+        let s = content::item("twin_wan").unwrap();
+        assert_eq!(lock_text(s), copy::LOCKED_CHARACTER_S);
+        let a = content::item("racco").unwrap();
+        assert_eq!(lock_text(a), copy::LOCKED_CHARACTER_A);
+        let m = content::item("golden_whale_crown").unwrap();
+        assert_eq!(lock_text(m), copy::LOCKED_MILESTONE);
+        let b = content::item("sakura_petals").unwrap();
+        assert_eq!(lock_text(b), copy::LOCKED_COSMETIC);
+    }
+}

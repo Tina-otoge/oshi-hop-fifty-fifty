@@ -1,0 +1,351 @@
+//! App entry: loading screen while audio pre-renders, then the main loop (variable-rate
+//! rendering, fixed 60 Hz gameplay steps) driving the screen state machine (DESIGN §5.1).
+//! Saves per DESIGN §9: screens persist on pulls/purchases/equips/run end; settings sliders
+//! are flushed once the pointer is released; everything is flushed on quit.
+
+use macroquad::input::{is_quit_requested, prevent_quit};
+use macroquad::time::get_time;
+use macroquad::window::next_frame;
+
+use std::path::PathBuf;
+
+use macroquad::texture::get_screen_data;
+
+use crate::audio::AudioSystem;
+use crate::economy;
+use crate::render::{self, Align, Fonts, palette as pal, v2};
+use crate::rng::Rng;
+use crate::save::{self, SaveData};
+use crate::ui::achievements::Achievements;
+use crate::ui::char_select::CharSelect;
+use crate::ui::gacha::Gacha;
+use crate::ui::jukebox::Jukebox;
+use crate::ui::main_menu::MainMenu;
+use crate::ui::play::Play;
+use crate::ui::settings::Settings;
+use crate::ui::title::Title;
+use crate::ui::wardrobe::Wardrobe;
+use crate::ui::{Ctx, Dest, Nav};
+
+pub const STEP: f32 = 1.0 / 60.0;
+/// Most fixed steps per rendered frame (avoids a spiral of death after a hitch).
+pub const MAX_STEPS: u32 = 5;
+/// A frame gap this long means the app was suspended / lost focus: auto-pause the run.
+const SUSPEND_GAP: f32 = 0.5;
+
+/// Screens `--shot-screen <name> <png>` can capture.
+pub const SHOT_SCREENS: [&str; 11] = [
+    "title",
+    "main_menu",
+    "char_select",
+    "gacha",
+    "gacha_results",
+    "wardrobe",
+    "jukebox",
+    "achievements",
+    "settings",
+    "play",
+    "game_over",
+];
+/// Frames rendered before a capture (the 10-pull flip needs ~1.8 s to settle).
+const SHOT_FRAMES: u32 = 60;
+const SHOT_FRAMES_GACHA: u32 = 150;
+
+/// Fixed-timestep accumulator.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FixedStep {
+    acc: f32,
+}
+
+impl FixedStep {
+    /// Add frame time; returns how many `STEP`s to simulate now.
+    pub fn advance(&mut self, dt: f32) -> u32 {
+        self.acc += dt.max(0.0);
+        let mut steps = (self.acc / STEP).floor() as u32;
+        if steps > MAX_STEPS {
+            steps = MAX_STEPS;
+            self.acc = 0.0;
+        } else {
+            self.acc -= steps as f32 * STEP;
+        }
+        steps
+    }
+
+    pub fn reset(&mut self) {
+        self.acc = 0.0;
+    }
+}
+
+enum Screen {
+    Title(Title),
+    MainMenu(MainMenu),
+    Play,
+    CharSelect(CharSelect),
+    Gacha(Box<Gacha>),
+    Jukebox(Jukebox),
+    Wardrobe(Wardrobe),
+    Achievements(Achievements),
+    Settings(Settings),
+}
+
+struct App {
+    screen: Screen,
+    /// The run in progress; kept while visiting Settings from the pause menu.
+    play: Option<Play>,
+    fixed: FixedStep,
+}
+
+impl App {
+    fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        match &mut self.screen {
+            Screen::Title(s) => s.frame(cx),
+            Screen::MainMenu(s) => s.frame(cx),
+            Screen::Play => {
+                let Some(play) = &mut self.play else {
+                    return Nav::To(Dest::MainMenu);
+                };
+                let steps = if play.is_running() {
+                    self.fixed.advance(cx.dt)
+                } else {
+                    self.fixed.reset();
+                    0
+                };
+                play.frame(cx, steps)
+            }
+            Screen::CharSelect(s) => s.frame(cx),
+            Screen::Gacha(s) => s.frame(cx),
+            Screen::Jukebox(s) => s.frame(cx),
+            Screen::Wardrobe(s) => s.frame(cx),
+            Screen::Achievements(s) => s.frame(cx),
+            Screen::Settings(s) => s.frame(cx),
+        }
+    }
+
+    fn go(&mut self, cx: &mut Ctx, dest: Dest) {
+        cx.flush();
+        cx.input.pointer.consume();
+        let keep_run = matches!(dest, Dest::ResumeRun | Dest::Settings { from_pause: true });
+        if !keep_run {
+            self.play = None;
+        }
+        self.screen = match dest {
+            Dest::NewRun => {
+                self.fixed.reset();
+                self.play = Some(Play::new(cx));
+                Screen::Play
+            }
+            Dest::ResumeRun if self.play.is_some() => {
+                self.fixed.reset();
+                Screen::Play
+            }
+            Dest::Settings { from_pause } => {
+                Screen::Settings(Settings::new(from_pause && self.play.is_some()))
+            }
+            Dest::Title => Screen::Title(Title),
+            Dest::CharSelect => Screen::CharSelect(CharSelect::default()),
+            Dest::Gacha => Screen::Gacha(Box::default()),
+            Dest::Jukebox => Screen::Jukebox(Jukebox::default()),
+            Dest::Wardrobe => Screen::Wardrobe(Wardrobe::default()),
+            Dest::Achievements => Screen::Achievements(Achievements::default()),
+            Dest::MainMenu | Dest::ResumeRun => Screen::MainMenu(MainMenu::default()),
+        };
+        if self.play.is_none() {
+            cx.play_menu_bgm();
+        }
+    }
+
+    /// Jump straight to a `SHOT_SCREENS` entry with deterministic state.
+    fn enter_shot(&mut self, cx: &mut Ctx, name: &str) {
+        cx.rng = Rng::new(0x0511_4057);
+        match name {
+            "main_menu" => self.go(cx, Dest::MainMenu),
+            "char_select" => self.go(cx, Dest::CharSelect),
+            "gacha" => self.go(cx, Dest::Gacha),
+            "gacha_results" => {
+                self.go(cx, Dest::Gacha);
+                cx.save.shards = cx.save.shards.max(economy::TEN_PULL_PRICE);
+                if let Screen::Gacha(g) = &mut self.screen {
+                    g.do_pull(cx, 10);
+                }
+            }
+            "wardrobe" => self.go(cx, Dest::Wardrobe),
+            "jukebox" => self.go(cx, Dest::Jukebox),
+            "achievements" => self.go(cx, Dest::Achievements),
+            "settings" => self.go(cx, Dest::Settings { from_pause: false }),
+            "play" | "game_over" => {
+                self.go(cx, Dest::NewRun);
+                if let Some(play) = &mut self.play {
+                    // The remaining capture frames add another second of play.
+                    play.simulate(cx, 120, name == "game_over");
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn draw_loading(fonts: &Fonts, t: f32) {
+    render::begin_logical(v2(0.0, 0.0));
+    render::draw_background(0.0, 0.0, t);
+    render::draw_text(
+        &fonts.bold,
+        crate::content::copy::TITLE,
+        34.0,
+        v2(240.0, 340.0),
+        pal::INK,
+        Align::Center,
+        Some((pal::SHARD, 2.0)),
+    );
+    render::draw_text(
+        &fonts.bold,
+        "TUNING THE CHIPTUNES...",
+        13.0,
+        v2(240.0, 400.0),
+        pal::MUTED,
+        Align::Center,
+        None,
+    );
+}
+
+/// The game. Desktop: `Window::from_config(conf, app::run())`.
+pub async fn run() {
+    run_app(None).await;
+}
+
+/// Debug capture: boot with a throwaway save (`OSHI_HOP_SAVE` if set, else a fresh
+/// save written next to the real one as `shot-save.json`), jump to `screen` (one of
+/// `SHOT_SCREENS`), render a fixed number of 1/60 s frames, export `png` and exit.
+pub async fn run_shot(screen: String, png: String) {
+    run_app(Some((screen, png))).await;
+}
+
+async fn run_app(shot: Option<(String, String)>) {
+    prevent_quit();
+    let fonts = match Fonts::load() {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("font load failed: {e}");
+            return;
+        }
+    };
+    for _ in 0..2 {
+        draw_loading(&fonts, 0.0);
+        next_frame().await;
+    }
+    let audio = AudioSystem::load().await;
+    let (path, data) = match &shot {
+        None => {
+            let path = save::default_path();
+            let data = SaveData::load(&path);
+            (path, data)
+        }
+        Some(_) => shot_save(),
+    };
+    let mut cx = Ctx::new(fonts, audio, data, path);
+    let mut app = App {
+        screen: Screen::Title(Title),
+        play: None,
+        fixed: FixedStep::default(),
+    };
+    cx.play_menu_bgm();
+    let mut shot_left = 0;
+    if let Some((name, _)) = &shot {
+        app.enter_shot(&mut cx, name);
+        shot_left = if name == "gacha_results" {
+            SHOT_FRAMES_GACHA
+        } else {
+            SHOT_FRAMES
+        };
+    }
+
+    let mut last = get_time();
+    loop {
+        let now = get_time();
+        let raw_dt = if shot.is_some() {
+            STEP
+        } else {
+            (now - last) as f32
+        };
+        last = now;
+        let dt = raw_dt.clamp(0.0, 0.1);
+        cx.dt = dt;
+        cx.time += dt;
+        if cx.input.poll(cx.time) {
+            cx.touch_seen = true;
+        }
+        if is_quit_requested() {
+            cx.flush();
+            break;
+        }
+        if raw_dt > SUSPEND_GAP
+            && let Some(play) = &mut app.play
+        {
+            play.pause();
+        }
+        cx.shake.update(dt);
+        cx.toasts.update(dt);
+        cx.audio.update();
+
+        render::begin_logical(cx.shake.offset());
+        let nav = app.frame(&mut cx);
+        cx.toasts.draw(&cx.fonts);
+        if !cx.input.pointer.down {
+            cx.flush();
+        }
+        if let Some((_, png)) = &shot {
+            shot_left -= 1;
+            if shot_left == 0 {
+                get_screen_data().export_png(png);
+                println!("saved {png}");
+                break;
+            }
+        }
+        match nav {
+            Nav::Stay => {}
+            Nav::Quit => {
+                cx.flush();
+                break;
+            }
+            Nav::To(dest) => app.go(&mut cx, dest),
+        }
+        next_frame().await;
+    }
+}
+
+fn shot_save() -> (PathBuf, SaveData) {
+    if let Some(p) = std::env::var_os("OSHI_HOP_SAVE").filter(|p| !p.is_empty()) {
+        let path = PathBuf::from(p);
+        let data = SaveData::load(&path);
+        return (path, data);
+    }
+    let path = save::default_path().with_file_name("shot-save.json");
+    (path, SaveData::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fixed_step_accumulates_partial_frames() {
+        let mut f = FixedStep::default();
+        assert_eq!(f.advance(STEP * 0.6), 0);
+        assert_eq!(f.advance(STEP * 0.6), 1);
+        assert_eq!(f.advance(STEP * 2.0), 2);
+        let mut total = 0;
+        for _ in 0..144 {
+            total += f.advance(1.0 / 144.0);
+        }
+        assert!((59..=61).contains(&total), "{total}");
+    }
+
+    #[test]
+    fn fixed_step_caps_after_a_hitch() {
+        let mut f = FixedStep::default();
+        assert_eq!(f.advance(1.0), MAX_STEPS);
+        assert_eq!(f.advance(0.0), 0);
+        f.advance(STEP * 0.9);
+        f.reset();
+        assert_eq!(f.advance(STEP * 0.5), 0);
+    }
+}

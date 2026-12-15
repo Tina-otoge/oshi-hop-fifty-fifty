@@ -1,0 +1,175 @@
+//! Milestones (DESIGN §3.6, §13.5): read-only drag-scrollable progress cards.
+
+use macroquad::math::Rect;
+
+use super::widgets;
+use super::{Ctx, Dest, Nav, Scroll, fmt_thousands};
+use crate::content::{self, ACHIEVEMENTS, AchievementDef};
+use crate::render::{self, Align, palette as pal, v2};
+use crate::save::SaveData;
+
+const VIEW: Rect = Rect {
+    x: 0.0,
+    y: 104.0,
+    w: 480.0,
+    h: 668.0,
+};
+const CARD_H: f32 = 72.0;
+const GAP: f32 = 10.0;
+
+/// `(current, target)` progress for a milestone, from the save's cumulative stats.
+/// Zero Cycle has no cumulative counter: it shows 0/1 until unlocked.
+pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
+    let done = save.unlocked_achievements.iter().any(|id| id == a.id);
+    let (cur, target) = match a.id {
+        "debut_stream" => (save.best_height_m, 250),
+        "partner_verified" => (save.best_height_m, 1000),
+        "front_page_trending" => (save.best_height_m, 2500),
+        "whale_ascent_5000" => (save.best_height_m, 5000),
+        "first_blood" => (save.total_enemies_defeated, 10),
+        "bouncy_castle" => (save.total_springs_hit, 25),
+        "gacha_addict" => (save.total_pulls, 30),
+        _ => (0, 1),
+    };
+    if done {
+        (target, target)
+    } else {
+        (cur.min(target), target)
+    }
+}
+
+#[derive(Default)]
+pub struct Achievements {
+    scroll: Scroll,
+}
+
+impl Achievements {
+    pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        let keys = cx.input.keys;
+        if keys.back {
+            return Nav::To(Dest::MainMenu);
+        }
+        let content_h = ACHIEVEMENTS.len() as f32 * (CARD_H + GAP) + 8.0;
+        if keys.up {
+            self.scroll.offset -= CARD_H + GAP;
+        } else if keys.down {
+            self.scroll.offset += CARD_H + GAP;
+        }
+        let (input, dt) = (cx.input, cx.dt);
+        self.scroll.update(&input, VIEW, content_h, dt);
+
+        widgets::screen_bg(cx);
+        for (i, a) in ACHIEVEMENTS.iter().enumerate() {
+            let y = VIEW.y + 6.0 + i as f32 * (CARD_H + GAP) - self.scroll.offset;
+            if y + CARD_H < VIEW.y || y > VIEW.y + VIEW.h {
+                continue;
+            }
+            draw_card(cx, a, Rect::new(18.0, y, 444.0, CARD_H));
+        }
+        widgets::mask_outside(VIEW);
+        widgets::scrollbar(VIEW, self.scroll.offset, content_h);
+        let done = cx.save.unlocked_achievements.len();
+        widgets::header(cx, "MILESTONES", 22.0);
+        let sub = format!("{done}/{} UNLOCKED", ACHIEVEMENTS.len());
+        render::draw_text(
+            &cx.fonts.bold,
+            &sub,
+            11.0,
+            v2(240.0, 74.0),
+            pal::MUTED,
+            Align::Center,
+            None,
+        );
+        if widgets::back_button(cx) {
+            return Nav::To(Dest::MainMenu);
+        }
+        Nav::Stay
+    }
+}
+
+fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
+    let (cur, target) = progress(a, &cx.save);
+    let done = cur >= target && cx.save.unlocked_achievements.iter().any(|id| id == a.id);
+    let border = if done { pal::RARITY_S } else { pal::INK };
+    let fill = if done { pal::rgb(0xFFFBEB) } else { pal::CARD };
+    render::panel_colored(r, fill, border);
+    let f = &cx.fonts;
+    render::draw_text(
+        &f.bold,
+        a.name,
+        16.0,
+        v2(r.x + 14.0, r.y + 10.0),
+        pal::INK,
+        Align::Left,
+        None,
+    );
+    render::draw_text(
+        &f.regular,
+        a.desc,
+        13.0,
+        v2(r.x + 14.0, r.y + 31.0),
+        pal::MUTED,
+        Align::Left,
+        None,
+    );
+    let mut reward = format!("+{} SHARDS", fmt_thousands(a.reward_shards));
+    if let Some(item) = a.reward_item.and_then(content::item) {
+        reward = format!("{reward} + {}", item.name);
+    }
+    let rc = if done { pal::MUTED } else { pal::SHARD };
+    render::draw_text(
+        &f.bold,
+        &reward,
+        11.0,
+        v2(r.x + r.w - 12.0, r.y + 12.0),
+        rc,
+        Align::Right,
+        None,
+    );
+
+    let bar = Rect::new(r.x + 14.0, r.y + 52.0, r.w - 120.0, 10.0);
+    render::pill(bar, pal::rgb(0xE2E8F0), Some((pal::INK, 1.0)));
+    let frac = cur as f32 / target.max(1) as f32;
+    if frac > 0.0 {
+        let fr = Rect::new(bar.x, bar.y, (bar.w * frac).max(bar.h), bar.h);
+        let c = if done { pal::RARITY_S } else { pal::MINT };
+        render::pill(fr, c, None);
+    }
+    let label = if done {
+        "DONE!".to_string()
+    } else if a.id == "zero_cycle" {
+        "NO PELLETS".to_string()
+    } else {
+        format!("{}/{}", fmt_thousands(cur), fmt_thousands(target))
+    };
+    render::draw_text(
+        &f.bold,
+        &label,
+        11.0,
+        v2(r.x + r.w - 12.0, r.y + 51.0),
+        pal::INK,
+        Align::Right,
+        None,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_clamps_and_completes() {
+        let mut s = SaveData {
+            best_height_m: 400,
+            total_pulls: 12,
+            ..SaveData::default()
+        };
+        let get = |id: &str, s: &SaveData| progress(content::achievement(id).unwrap(), s);
+        assert_eq!(get("debut_stream", &s), (250, 250));
+        assert_eq!(get("partner_verified", &s), (400, 1000));
+        assert_eq!(get("gacha_addict", &s), (12, 30));
+        assert_eq!(get("zero_cycle", &s), (0, 1));
+        s.unlocked_achievements.push("zero_cycle".into());
+        assert_eq!(get("zero_cycle", &s), (1, 1));
+    }
+}

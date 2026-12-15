@@ -1,0 +1,77 @@
+//! Title screen: logo, bouncing chibi, blinking prompt. Tap/any key -> Main Menu;
+//! Escape / Android Back quits (DESIGN §5.1, §13.6).
+
+use super::{Ctx, Dest, Nav, widgets};
+use crate::content::copy;
+use crate::render::{self, Align, palette as pal, v2};
+
+#[derive(Default)]
+pub struct Title;
+
+impl Title {
+    pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        let keys = cx.input.keys;
+        let nav = if keys.back {
+            Nav::Quit
+        } else if keys.any() || cx.input.pointer.tapped_anywhere() {
+            cx.sfx(crate::audio::Sfx::UiConfirm);
+            Nav::To(Dest::MainMenu)
+        } else {
+            Nav::Stay
+        };
+        self.draw(cx);
+        nav
+    }
+
+    fn draw(&self, cx: &Ctx) {
+        widgets::screen_bg(cx);
+        let f = &cx.fonts;
+        let bob = (cx.time * 2.0).sin() * 4.0;
+        render::draw_text(
+            &f.bold,
+            copy::TITLE,
+            40.0,
+            v2(240.0, 170.0 + bob),
+            pal::INK,
+            Align::Center,
+            Some((pal::SHARD, 3.0)),
+        );
+        render::draw_text(
+            &f.regular,
+            copy::SUBTITLE,
+            16.0,
+            v2(240.0, 226.0),
+            pal::MUTED,
+            Align::Center,
+            None,
+        );
+        let s = &cx.save;
+        widgets::bouncing_chibi(
+            &s.equipped_character,
+            &s.equipped_hat,
+            &s.equipped_platform,
+            v2(240.0, 470.0),
+            2.4,
+            cx.time,
+        );
+        let a = 0.55 + 0.45 * (cx.time * 3.2).sin().abs();
+        render::draw_text(
+            &f.bold,
+            copy::TITLE_PROMPT,
+            16.0,
+            v2(240.0, 590.0),
+            pal::with_alpha(pal::INK, a),
+            Align::Center,
+            None,
+        );
+        render::draw_text(
+            &f.bold,
+            "TAP ANYWHERE",
+            11.0,
+            v2(240.0, 618.0),
+            pal::MUTED,
+            Align::Center,
+            None,
+        );
+    }
+}
