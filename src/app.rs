@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use macroquad::texture::get_screen_data;
 
-use crate::audio::AudioSystem;
+use crate::audio::{AudioSystem, LoadProgress};
 use crate::economy;
 use crate::render::{self, Align, Fonts, palette as pal, v2};
 use crate::rng::Rng;
@@ -197,7 +197,7 @@ impl App {
     }
 }
 
-fn draw_loading(fonts: &Fonts, t: f32) {
+fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
     render::begin_logical(v2(0.0, 0.0));
     render::draw_background(0.0, 0.0, t);
     render::draw_text(
@@ -209,15 +209,29 @@ fn draw_loading(fonts: &Fonts, t: f32) {
         Align::Center,
         Some((pal::SHARD, 2.0)),
     );
-    render::draw_text(
-        &fonts.bold,
-        "TUNING THE CHIPTUNES...",
-        13.0,
-        v2(240.0, 400.0),
-        pal::MUTED,
-        Align::Center,
-        None,
-    );
+    if let Some(p) = progress {
+        // DESIGN §14.6, only while MIDI tracks are queued.
+        let line = format!("Rendering MIDI tracks... {}/{}", p.done, p.total);
+        render::draw_text(
+            &fonts.bold,
+            &line,
+            13.0,
+            v2(240.0, 400.0),
+            pal::MUTED,
+            Align::Center,
+            None,
+        );
+    } else {
+        render::draw_text(
+            &fonts.bold,
+            "TUNING THE CHIPTUNES...",
+            13.0,
+            v2(240.0, 400.0),
+            pal::MUTED,
+            Align::Center,
+            None,
+        );
+    }
 }
 
 /// The game. Desktop: `Window::from_config(conf, app::run())`.
@@ -242,11 +256,18 @@ async fn run_app(shot: Option<(String, String)>) {
         }
     };
     for _ in 0..2 {
-        draw_loading(&fonts, 0.0);
+        draw_loading(&fonts, 0.0, None);
         next_frame().await;
     }
-    let audio = AudioSystem::load().await;
-    let (path, data) = match &shot {
+    // The registry must exist before SaveData::load → sanitize resolves ids.
+    crate::content::tracks::install_default();
+    let mut t = 0.0f32;
+    let audio = AudioSystem::load_with(|progress| {
+        draw_loading(&fonts, t, Some(progress));
+        t += STEP;
+    })
+    .await;
+    let (path, mut data) = match &shot {
         None => {
             let path = save::default_path();
             let data = SaveData::load(&path);
@@ -254,6 +275,8 @@ async fn run_app(shot: Option<(String, String)>) {
         }
         Some(_) => shot_save(),
     };
+    // Older saves predate a bundled track's achievement; grant those now.
+    economy::grant_registry_achievement_tracks(&mut data);
     let mut cx = Ctx::new(fonts, audio, data, path);
     let mut app = App {
         screen: Screen::Title(Title),

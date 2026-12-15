@@ -2,6 +2,7 @@
 //! achievements) plus all player-facing copy in `copy`.
 
 pub mod copy;
+pub mod tracks;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
@@ -479,7 +480,10 @@ pub static ACHIEVEMENTS: &[AchievementDef] = &[
 ];
 
 pub fn item(id: &str) -> Option<&'static ItemDef> {
-    ITEMS.iter().find(|i| i.id == id)
+    ITEMS
+        .iter()
+        .find(|i| i.id == id)
+        .or_else(|| tracks::registry().and_then(|r| r.item(id)))
 }
 
 pub fn character(id: &str) -> Option<&'static CharacterDef> {
@@ -487,7 +491,9 @@ pub fn character(id: &str) -> Option<&'static CharacterDef> {
 }
 
 pub fn bgm(id: &str) -> Option<&'static BgmDef> {
-    BGMS.iter().find(|b| b.id == id)
+    BGMS.iter()
+        .find(|b| b.id == id)
+        .or_else(|| tracks::registry().and_then(|r| r.bgm(id)))
 }
 
 pub fn achievement(id: &str) -> Option<&'static AchievementDef> {
@@ -495,18 +501,27 @@ pub fn achievement(id: &str) -> Option<&'static AchievementDef> {
 }
 
 pub fn items_of_kind(kind: ItemKind) -> impl Iterator<Item = &'static ItemDef> {
-    ITEMS.iter().filter(move |i| i.kind == kind)
+    let midi = tracks::registry()
+        .map(|reg| reg.items_of_kind(kind))
+        .unwrap_or_default();
+    ITEMS.iter().filter(move |i| i.kind == kind).chain(midi)
 }
 
 /// Gacha-eligible items of a rarity (achievement/default items excluded).
 pub fn gacha_pool(r: Rarity) -> Vec<&'static ItemDef> {
+    let midi = tracks::registry()
+        .map(|reg| reg.gacha_items(r))
+        .unwrap_or_default();
     ITEMS
         .iter()
         .filter(|i| i.source == Source::Gacha(r))
+        .chain(midi)
         .collect()
 }
 
-/// Starter items that are always unlocked on a fresh save.
+/// Starter items that are always unlocked on a fresh save. Registry tracks
+/// with `Source::Default` (bundled defaults, every custom file) count as
+/// unlocked without being stored in the save, so they are not listed here.
 pub fn default_items() -> impl Iterator<Item = &'static ItemDef> {
     ITEMS.iter().filter(|i| i.source == Source::Default)
 }

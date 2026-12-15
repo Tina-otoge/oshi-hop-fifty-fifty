@@ -12,6 +12,8 @@ use std::collections::HashMap;
 
 use macroquad::audio::{PlaySoundParams, Sound};
 
+use crate::content::tracks;
+
 pub use sfx::Sfx;
 
 pub struct AudioSystem {
@@ -27,9 +29,27 @@ pub struct AudioSystem {
     sfx_vol: f32,
 }
 
+/// Progress for the loading screen: `total` is the number of MIDI-backed BGM
+/// slots (overrides + bundled + custom), `done` how many finished. Built-in
+/// synth songs are rendered too but are not counted here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LoadProgress {
+    pub done: usize,
+    pub total: usize,
+}
+
 impl AudioSystem {
-    /// Pre-renders every SFX and built-in BGM and uploads them to macroquad.
+    /// Pre-renders every SFX, every built-in BGM (using a registry slot
+    /// override when one exists) and every bundled/custom MIDI track, then
+    /// uploads them to macroquad.
     pub async fn load() -> AudioSystem {
+        Self::load_with(|_| {}).await
+    }
+
+    /// Like [`AudioSystem::load`], calling `on_progress` after each MIDI-backed
+    /// track so the caller can redraw the loading screen. Never called when
+    /// there is no MIDI. The caller yields frames.
+    pub async fn load_with(mut on_progress: impl FnMut(LoadProgress)) -> AudioSystem {
         let mut sys = Self::disabled();
         sys.enabled = true;
         for &s in sfx::ALL {
@@ -41,15 +61,35 @@ impl AudioSystem {
                 None => return sys,
             }
         }
-        for id in songs::IDS {
-            let pcm = songs::song(id)
+        let ids: Vec<&'static str> = crate::content::tracks::all_bgms()
+            .iter()
+            .map(|b| b.id)
+            .collect();
+        // DESIGN §14.6 counts MIDI tracks only; built-in synth songs are not
+        // part of the "Rendering MIDI tracks... n/total" line.
+        let total = ids.iter().filter(|id| tracks::song(id).is_some()).count();
+        let mut done = 0usize;
+        if total > 0 {
+            on_progress(LoadProgress { done, total });
+            macroquad::window::next_frame().await;
+        }
+        for id in ids {
+            let is_midi = tracks::song(id).is_some();
+            let pcm = tracks::song(id)
+                .cloned()
+                .or_else(|| songs::song(id))
                 .map(|s| synth::render_song(&s, synth::SAMPLE_RATE))
                 .unwrap_or_default();
             match sys.upload(&pcm).await {
                 Some(sound) => {
-                    sys.bgms.insert((*id).to_owned(), sound);
+                    sys.bgms.insert(id.to_owned(), sound);
                 }
                 None => return sys,
+            }
+            if is_midi {
+                done += 1;
+                on_progress(LoadProgress { done, total });
+                macroquad::window::next_frame().await;
             }
         }
         sys
@@ -194,11 +234,25 @@ impl AudioSystem {
 /// Renders every song and SFX without touching macroquad; returns the total sample
 /// count. Used by `--smoke` to exercise the synth headlessly.
 pub fn render_all_for_smoke() -> usize {
-    let music: usize = songs::IDS
+    let mut music: usize = songs::IDS
         .iter()
-        .filter_map(|id| songs::song(id))
-        .map(|s| synth::render_song(&s, synth::SAMPLE_RATE).len())
+        .filter_map(|id| {
+            tracks::song(id)
+                .cloned()
+                .or_else(|| songs::song(id))
+                .map(|s| synth::render_song(&s, synth::SAMPLE_RATE).len())
+        })
         .sum();
+    if let Some(reg) = tracks::registry() {
+        music += reg
+            .all_bgms()
+            .into_iter()
+            .filter(|b| !songs::IDS.contains(&b.id))
+            .map(|b| {
+                tracks::song(b.id).map_or(0, |s| synth::render_song(s, synth::SAMPLE_RATE).len())
+            })
+            .sum::<usize>();
+    }
     let effects: usize = sfx::ALL
         .iter()
         .map(|&s| sfx::render_sfx(s, synth::SAMPLE_RATE).len())
