@@ -34,10 +34,11 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 11] = [
+pub const SHOT_SCREENS: [&str; 12] = [
     "title",
     "main_menu",
     "char_select",
+    "char_select_locked",
     "gacha",
     "gacha_results",
     "wardrobe",
@@ -160,6 +161,12 @@ impl App {
         match name {
             "main_menu" => self.go(cx, Dest::MainMenu),
             "char_select" => self.go(cx, Dest::CharSelect),
+            "char_select_locked" => {
+                self.go(cx, Dest::CharSelect);
+                if let Screen::CharSelect(s) = &mut self.screen {
+                    s.focus_locked(&cx.save);
+                }
+            }
             "gacha" => self.go(cx, Dest::Gacha),
             "gacha_results" => {
                 self.go(cx, Dest::Gacha);

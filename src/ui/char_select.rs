@@ -1,5 +1,5 @@
 //! Character Select (DESIGN §5.2, §13.5): live preview stage + 2x4 portrait cards.
-//! Tapping/confirming an unlocked card equips it; locked cards preview + buzz.
+//! Tapping/confirming an unlocked card equips it; locked cards browse at full art + buzz.
 
 use macroquad::math::Rect;
 
@@ -9,6 +9,7 @@ use super::{Ctx, Dest, Nav, item_rarity, lock_text, rarity_char};
 use crate::audio::Sfx;
 use crate::content::{self, CHARACTERS};
 use crate::render::{self, Align, Pose, palette as pal, v2};
+use crate::save::SaveData;
 
 const ROWS: [usize; 2] = [4, 4];
 
@@ -23,7 +24,57 @@ fn card_rect(i: usize) -> Rect {
     Rect::new(14.0 + col * 116.0, 262.0 + row * 116.0, 104.0, 104.0)
 }
 
+/// Locked cards can be browsed but never equipped.
+fn can_equip(save: &SaveData, id: &str) -> bool {
+    save.is_unlocked(id)
+}
+
+const LOCK_LABEL: &str = "LOCKED";
+
+fn lock_badge_width(cx: &Ctx) -> f32 {
+    render::text_width(&cx.fonts.bold, LOCK_LABEL, 11.0) + 25.0
+}
+
+/// Dark "LOCKED" pill with a procedurally drawn padlock (no image asset), left edge at `x`.
+fn draw_lock_badge(cx: &Ctx, x: f32, y: f32) -> Rect {
+    let r = Rect::new(x, y, lock_badge_width(cx), 18.0);
+    render::pill(r, pal::INK, Some((pal::DANGER, 1.5)));
+    let bx = r.x + 10.0;
+    let by = r.y + 10.0;
+    render::circle(
+        v2(bx, by - 3.5),
+        2.7,
+        pal::with_alpha(pal::WHITE, 0.0),
+        Some((pal::WHITE, 1.2)),
+    );
+    render::rounded_rect(
+        Rect::new(bx - 4.0, by - 2.0, 8.0, 6.5),
+        1.5,
+        pal::WHITE,
+        None,
+    );
+    render::circle(v2(bx, by + 1.0), 0.9, pal::INK, None);
+    render::draw_text(
+        &cx.fonts.bold,
+        LOCK_LABEL,
+        11.0,
+        v2(r.x + 18.0, r.y + 5.0),
+        pal::WHITE,
+        Align::Left,
+        None,
+    );
+    r
+}
+
 impl CharSelect {
+    /// QA capture (`--shot-screen char_select_locked`): focus a character the save lacks.
+    pub fn focus_locked(&mut self, save: &SaveData) {
+        self.init = true;
+        if let Some(i) = CHARACTERS.iter().position(|c| !can_equip(save, c.id)) {
+            self.focus = i;
+        }
+    }
+
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         if !self.init {
             self.init = true;
@@ -52,7 +103,12 @@ impl CharSelect {
             }
         }
         if activate {
-            cx.try_equip(CHARACTERS[self.focus].id);
+            let id = CHARACTERS[self.focus].id;
+            if can_equip(&cx.save, id) {
+                cx.try_equip(id);
+            } else {
+                cx.sfx(Sfx::UiDenied);
+            }
         }
         self.draw_stage(cx);
         if widgets::back_button(cx) {
@@ -74,15 +130,10 @@ impl CharSelect {
         let border = rank.map_or(pal::INK, render::rarity_color);
         let fill = if unlocked { pal::CARD } else { pal::LOCKED };
         render::panel_colored(rr, fill, border);
-        if unlocked {
-            let mut pose = Pose::new(v2(rr.x + 52.0, rr.y + 80.0));
-            pose.scale = v2(1.25, 1.25);
-            pose.time = cx.time + i as f32 * 0.4;
-            render::draw_character(c.id, "none", &pose);
-        } else {
-            let q = Rect::new(rr.x, rr.y + 10.0, rr.w, 60.0);
-            render::text_in_rect(&cx.fonts.bold, "?", 34.0, q, pal::MUTED);
-        }
+        let mut pose = Pose::new(v2(rr.x + 52.0, rr.y + 80.0));
+        pose.scale = v2(1.25, 1.25);
+        pose.time = cx.time + i as f32 * 0.4;
+        render::draw_character(c.id, "none", &pose);
         let tc = if unlocked { pal::INK } else { pal::CARD_SHADOW };
         render::draw_text(
             &cx.fonts.bold,
@@ -102,6 +153,8 @@ impl CharSelect {
                 pal::INK,
                 Align::Right,
             );
+        } else if !unlocked {
+            draw_lock_badge(cx, rr.x + rr.w - 6.0 - lock_badge_width(cx), rr.y + 6.0);
         }
         if i == self.focus {
             widgets::focus_ring(rr, cx.time);
@@ -118,9 +171,6 @@ impl CharSelect {
         pose.scale = v2(2.0, 2.0);
         pose.time = cx.time;
         pose.rising = true;
-        if !unlocked {
-            pose.alpha = 0.3;
-        }
         render::draw_platform(
             render::PlatformLook::SketchPad,
             &cx.save.equipped_platform,
@@ -177,23 +227,38 @@ impl CharSelect {
             y += 17.0;
         }
 
-        let status = if !unlocked {
-            def.map_or("", lock_text)
-        } else if cx.save.equipped_character == c.id {
-            "EQUIPPED - ready to go live"
+        if !unlocked {
+            let how = def.map_or("", lock_text);
+            let how = how.strip_prefix("LOCKED - ").unwrap_or(how);
+            let bw = lock_badge_width(cx);
+            let tw = render::text_width(&f.bold, how, 13.0);
+            let start = 240.0 - (bw + 8.0 + tw) / 2.0;
+            draw_lock_badge(cx, start, 502.0);
+            render::draw_text(
+                &f.bold,
+                how,
+                13.0,
+                v2(start + bw + 8.0, 506.0),
+                pal::DANGER,
+                Align::Left,
+                None,
+            );
         } else {
-            "TAP OR ENTER TO EQUIP"
-        };
-        let col = if unlocked { pal::MUTED } else { pal::DANGER };
-        render::draw_text(
-            &f.bold,
-            status,
-            13.0,
-            v2(240.0, 506.0),
-            col,
-            Align::Center,
-            None,
-        );
+            let status = if cx.save.equipped_character == c.id {
+                "EQUIPPED - ready to go live"
+            } else {
+                "TAP OR ENTER TO EQUIP"
+            };
+            render::draw_text(
+                &f.bold,
+                status,
+                13.0,
+                v2(240.0, 506.0),
+                pal::MUTED,
+                Align::Center,
+                None,
+            );
+        }
         if let Some(d) = def {
             let mut y = 532.0;
             for line in render::wrap_text(&f.regular, d.blurb, 13.0, 420.0) {
@@ -201,5 +266,18 @@ impl CharSelect {
                 y += 18.0;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_owned_characters_can_equip() {
+        let save = SaveData::default();
+        assert!(can_equip(&save, "mochi_tan"));
+        assert!(!can_equip(&save, "twin_wan"));
+        assert!(!can_equip(&save, "racco"));
     }
 }
