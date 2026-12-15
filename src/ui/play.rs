@@ -138,6 +138,22 @@ impl Play {
         }
     }
 
+    /// Debug capture (`--shot-screen game_over[_pb]`): end the run at `m` meters, with a
+    /// new PB when asked, and let the death burst reach mid-scroll before the capture.
+    pub fn shot_game_over(&mut self, cx: &mut Ctx, m: u32, pb: bool) {
+        self.game.shot_height(m);
+        let prior = if pb { 100 } else { m + 500 };
+        self.game.set_best_m(prior);
+        cx.save.best_height_m = prior;
+        self.game.end_chat();
+        // Scroll the burst away from the right edge so the capture shows it behind the
+        // panel, plus the 60 capture frames that follow.
+        for _ in 0..130 {
+            self.game.chat_update_after_death(1.0 / 60.0);
+        }
+        self.finish(cx);
+    }
+
     /// Debug capture (`--shot-screen`): run `steps` input-free fixed steps, then
     /// optionally end the run as if the player had died.
     pub fn simulate(&mut self, cx: &mut Ctx, steps: u32, end_run: bool) {
@@ -372,8 +388,10 @@ impl Play {
         if keys.back {
             choice = Some(2);
         }
+        self.game.chat_update_after_death(cx.dt);
         let go = &**go;
         widgets::dim(0.5);
+        self.game.draw_chat(&cx.fonts);
         let card = Rect::new(50.0, 116.0, 380.0, 624.0);
         let border = if go.reward.new_best {
             pal::RARITY_S
@@ -473,7 +491,10 @@ impl Play {
         cx.sfx(Sfx::UiConfirm);
         cx.input.pointer.consume();
         match c {
-            0 => Nav::To(Dest::NewRun),
+            0 => {
+                self.game.clear_chat();
+                Nav::To(Dest::NewRun)
+            }
             1 => Nav::To(Dest::Gacha),
             _ => Nav::To(Dest::MainMenu),
         }

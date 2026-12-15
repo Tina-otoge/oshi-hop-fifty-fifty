@@ -37,6 +37,39 @@ pub const TOUCH_HINT_TIME: f32 = 3.0;
 /// A pad caught this low on screen counts as a near-death save for chat.
 const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
 
+/// What ended the run (DESIGN §7.3.4); exactly one applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeathCause {
+    /// Fell within 3 s of a Copium Glass decoy pad, or onto one that shattered.
+    Glass,
+    /// The run ended by an enemy hit (tumble-out).
+    Enemy,
+    Fell,
+}
+
+impl DeathCause {
+    pub fn pool(self) -> danmaku::Pool {
+        match self {
+            DeathCause::Glass => danmaku::Pool::CauseGlass,
+            DeathCause::Enemy => danmaku::Pool::CauseEnemy,
+            DeathCause::Fell => danmaku::Pool::CauseFell,
+        }
+    }
+}
+
+/// Death context for the after-death chat; several flags can apply.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DeathContext {
+    pub height_m: u32,
+    /// New personal best this run with a prior best of at least 100 m.
+    pub pb: bool,
+    /// Final height below 150 m.
+    pub short: bool,
+    /// Final height of at least 2,500 m and not a PB.
+    pub high: bool,
+    pub cause: DeathCause,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Loadout {
     pub character: &'static str,
@@ -88,6 +121,10 @@ pub struct GameState {
     hint_t: f32,
     steered: bool,
     over: bool,
+    /// Last pad kind touched and when (DESIGN §7.3.4 Glass cause).
+    last_touch: Option<(PlatformKind, f32)>,
+    enemy_death: bool,
+    death: Option<DeathContext>,
 }
 
 impl GameState {
@@ -121,6 +158,9 @@ impl GameState {
             hint_t: 0.0,
             steered: false,
             over: false,
+            last_touch: None,
+            enemy_death: false,
+            death: None,
         };
         g.generate();
         g
@@ -148,7 +188,22 @@ impl GameState {
 
     /// Queue a chat burst right away (debug screenshots).
     pub fn chat_burst(&mut self, pool: danmaku::Pool) {
-        self.chat.burst(pool);
+        self.chat.burst_direct(pool);
+    }
+
+    /// After-death chat keeps ticking while the game-over screen is up.
+    pub fn chat_update_after_death(&mut self, dt: f32) {
+        self.chat.update(dt, self.height_m(), self.best_m);
+    }
+
+    /// Draw only the danmaku band (the app redraws it over the dimmed playfield).
+    pub fn draw_chat(&self, fonts: &Fonts) {
+        danmaku::draw(&self.chat, fonts);
+    }
+
+    /// `RUN IT BACK`: the death chat is cleared instantly.
+    pub fn clear_chat(&mut self) {
+        self.chat.clear();
     }
 
     pub fn is_over(&self) -> bool {
@@ -231,8 +286,7 @@ impl GameState {
         self.update_pellets(&mut ev);
         self.power_fx();
         self.update_camera();
-        let (h, viewers) = (self.height_m(), self.viewers());
-        self.chat.update(DT, h, self.best_m, viewers);
+        self.chat.update(DT, self.height_m(), self.best_m);
         self.spawn_trail();
         self.generate();
         self.cull();
@@ -288,10 +342,12 @@ impl GameState {
             let kind = self.platforms[i].kind;
             if !spring && kind == PlatformKind::Breakable {
                 self.platforms[i].shatter = Some(0.0);
+                self.last_touch = Some((kind, self.time));
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 continue;
             }
             self.player.pos.y = top;
+            self.last_touch = Some((kind, self.time));
             if top < FLOOR_Y && top - self.cam_top > NEAR_DEATH_SCREEN_Y {
                 self.chat.event(ChatEvent::NearDeath);
             }
@@ -400,6 +456,7 @@ impl GameState {
                 self.gain_shards(SHIELD_KNOCK_SHARDS, true, at - Vec2::new(0.0, 24.0), ev);
             } else {
                 self.player.start_tumble();
+                self.enemy_death = true;
                 ev.push(GameEvent::Sfx(Sfx::GameOver));
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 return;
@@ -585,7 +642,50 @@ impl GameState {
             }
             ev.push(GameEvent::Died);
             self.over = true;
+            self.end_chat();
         }
+    }
+
+    /// Start the after-death stream exactly once (also used by `--shot-screen`).
+    pub fn end_chat(&mut self) {
+        if self.death.is_some() {
+            return;
+        }
+        let ctx = self.context();
+        self.death = Some(ctx);
+        self.chat.end_run(ctx);
+    }
+
+    /// `--shot-screen` helper: pretend the run reached `m` meters.
+    pub fn shot_height(&mut self, m: u32) {
+        self.max_climb = m as f32 * 10.0;
+    }
+
+    /// Death context for the after-death chat (DESIGN §7.3.4), computed once.
+    pub fn context(&self) -> DeathContext {
+        let height_m = self.height_m();
+        let pb = self.best_m >= 100 && height_m > self.best_m;
+        let glass = self
+            .last_touch
+            .is_some_and(|(k, t)| k == PlatformKind::Breakable && self.time - t <= 3.0);
+        let cause = if glass {
+            DeathCause::Glass
+        } else if self.enemy_death {
+            DeathCause::Enemy
+        } else {
+            DeathCause::Fell
+        };
+        DeathContext {
+            height_m,
+            pb,
+            short: height_m < 150,
+            high: height_m >= 2500 && !pb,
+            cause,
+        }
+    }
+
+    pub fn death_context(&self) -> Option<DeathContext> {
+        self.death
     }
 
     pub fn touch_hint_alpha(&self) -> f32 {
@@ -937,12 +1037,82 @@ mod tests {
             let memory = g.take_chat_memory();
             let used = memory.recent(danmaku::Pool::M250).len();
             if enabled {
-                assert_eq!(used, danmaku::Pool::M250.burst_size());
-                assert!(seen >= 2);
+                // Quiet stream: the 250 m milestone is a 35% roll for one line.
+                assert!(used <= 1, "{used} 250m lines");
+                assert!(seen <= 2, "{seen} comments while climbing to 300 m");
             } else {
                 assert_eq!((used, seen), (0, 0));
             }
         }
+    }
+
+    #[test]
+    fn death_context_flags_and_cause() {
+        let mut g = with_char("mochi_tan");
+        g.shot_height(420);
+        g.set_best_m(100);
+        let ctx = g.context();
+        assert!(ctx.pb && !ctx.short && !ctx.high && ctx.cause == DeathCause::Fell);
+        assert!(g.death_context().is_none(), "computed at game over only");
+        g.end_chat();
+        assert_eq!(g.death_context(), Some(ctx));
+
+        let mut short = with_char("mochi_tan");
+        short.shot_height(80);
+        assert!(short.context().short && !short.context().pb);
+
+        let mut high = with_char("mochi_tan");
+        high.shot_height(3000);
+        assert!(high.context().high && !high.context().pb);
+        let pb_high = {
+            let mut g = with_char("mochi_tan");
+            g.shot_height(3000);
+            g.set_best_m(1000);
+            g.context()
+        };
+        assert!(pb_high.pb && !pb_high.high, "PB wins over High");
+    }
+
+    #[test]
+    fn glass_cause_needs_a_decoy_touch_within_three_seconds() {
+        let mut g = with_char("mochi_tan");
+        g.shot_height(400);
+        g.last_touch = Some((PlatformKind::Breakable, g.time));
+        assert_eq!(g.context().cause, DeathCause::Glass);
+        g.last_touch = Some((PlatformKind::Breakable, g.time - 3.1));
+        assert_eq!(g.context().cause, DeathCause::Fell);
+        g.last_touch = Some((PlatformKind::Normal, g.time));
+        assert_eq!(
+            g.context().cause,
+            DeathCause::Fell,
+            "solid pad is not Glass"
+        );
+    }
+
+    #[test]
+    fn enemy_death_cause_wins_over_fell() {
+        let mut g = with_char("mochi_tan");
+        g.shot_height(400);
+        g.enemy_death = true;
+        assert_eq!(g.context().cause, DeathCause::Enemy);
+    }
+
+    #[test]
+    fn danmaku_keeps_going_after_game_over() {
+        let mut g = with_char("mochi_tan");
+        g.set_chat(true, ChatMemory::default());
+        g.shot_height(600);
+        g.end_chat();
+        g.over = true;
+        let mut seen = 0;
+        for _ in 0..60 * 40 {
+            g.chat_update_after_death(DT);
+            seen = seen.max(g.chat.comments().len());
+            assert!(g.chat.comments().len() <= danmaku::MAX_ACTIVE);
+        }
+        assert!(seen >= 1, "after-death chat never appears");
+        g.clear_chat();
+        assert!(g.chat.comments().is_empty());
     }
 
     #[test]
