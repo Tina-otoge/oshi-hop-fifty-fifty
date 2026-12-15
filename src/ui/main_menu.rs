@@ -8,7 +8,7 @@ use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
 use crate::content::{self, ItemKind, copy};
 use crate::economy;
-use crate::render::{self, Align, icons, palette as pal, v2};
+use crate::render::{self, Align, icons, logo, palette as pal, v2};
 
 /// Focus layout: PLAY / 3 rows of 2 / QUIT.
 const ROWS: [usize; 5] = [1, 2, 2, 2, 1];
@@ -109,15 +109,7 @@ impl MainMenu {
             None,
         );
 
-        render::draw_text(
-            &f.bold,
-            copy::TITLE,
-            34.0,
-            v2(240.0, 66.0),
-            pal::INK,
-            Align::Center,
-            Some((pal::CARD_SHADOW, 2.0)),
-        );
+        logo::draw_logo(&f.bold, v2(240.0, 62.0), 0.78, cx.time);
         render::draw_text(
             &f.regular,
             copy::SUBTITLE,

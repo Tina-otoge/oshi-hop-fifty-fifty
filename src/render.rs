@@ -8,6 +8,7 @@ pub mod cosmetics;
 pub mod gallery;
 pub mod hats;
 pub mod icons;
+pub mod logo;
 pub mod palette;
 pub mod platforms;
 pub mod shapes;
@@ -116,6 +117,39 @@ pub fn draw_text(
         }
     }
     draw_text_ex(s, x, base, text_params(font, size, color));
+    Rect::new(x, pos.y, w, size * CAP_HEIGHT)
+}
+
+/// Like [`draw_text`], but centered on `pos` and rotated `rot_deg` around that center
+/// (used by the logo wordmark's per-letter tilt). The outline stamp rotates with the text.
+pub fn draw_text_rot(
+    font: &Font,
+    s: &str,
+    size: f32,
+    pos: Vec2,
+    color: Color,
+    rot_deg: f32,
+    outline: Option<(Color, f32)>,
+) -> Rect {
+    let w = text_width(font, s, size);
+    let x = pos.x - w / 2.0;
+    let base = pos.y + size * CAP_HEIGHT;
+    let rot = rot_deg.to_radians();
+    let mut p = text_params(font, size, color);
+    p.rotation = rot;
+    if let Some((oc, t)) = outline {
+        let steps = if t > 1.5 { 12 } else { 8 };
+        for i in 0..steps {
+            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+            let mut op = text_params(font, size, oc);
+            op.rotation = rot;
+            // Rotate the outline offset around the glyph origin so the stamp follows the tilt.
+            let ox = a.cos() * t * rot.cos() - a.sin() * t * rot.sin();
+            let oy = a.cos() * t * rot.sin() + a.sin() * t * rot.cos();
+            draw_text_ex(s, x + ox, base + oy, op);
+        }
+    }
+    draw_text_ex(s, x, base, p);
     Rect::new(x, pos.y, w, size * CAP_HEIGHT)
 }
 

@@ -19,7 +19,7 @@
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
 - **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji).
-- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count and earns **Pity Shards** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
+- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Pity Shards** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
 
@@ -77,15 +77,14 @@ All platforms are `72 x 14 px` (unless noted) with a `2 px` `#24222E` ink outlin
 | **Zipline Pylon** | Arknights: Endfield | `72 x 16 px`, `#FACC15` body with 3 diagonal `#1E1B2E` hazard stripes, tiny cyan anchor light on center | Mega-bounce: `vy = -1050 px/s` (~`315 px` climb) + player does a quick `360 deg` front flip over `0.35 s`. |
 | **Hop-Boo Spring** *(attachment)* | Zenless Zone Zero | `20 x 14 px` rounded charcoal pod (`#2D2A3E`) with 2 tall bunny-ear polygons and 2 glowing `#A3E635` dot eyes, perched on top of a Sketch Pad or Conveyor Slider | Super-bounce: `vy = -1260 px/s` (~`453 px` climb), Hop-Boo stretches vertically then rebounds, spawns 8 lime star particles (`spring` SFX). |
 
-### 2.4 Power-Ups & Pickups
-Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2.5 Hz`. Hitbox `28 x 28 px`.
+### 2.4 Power-Ups
+Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2.5 Hz`. Hitbox `28 x 28 px`. (There are no collectible sparkles/shards in the playfield anymore -- in-run money comes from Superchats in chat, §7.3.1.)
 
 | Item | Nod (code comment only) | Visual Recipe | Effect |
 |---|---|---|---|
-| **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks, magnetizes Shards within `90 px`. Exit velocity smoothly clamps to `-520 px/s`. |
+| **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
 | **Whale Shield** | Gacha whales | Gold orb (`#FACC15` rim, `#FEF08A` 40% fill) with tiny `$` mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded immediately grants `+15 Shards`. |
-| **Pity Shard** | Primogem / Astrite / Polychrome | `16 x 16 px` rotated diamond (`#F472B6` outer, `#FDE047` inner facet, white glint dot) | Grants `+3 Shards` (`+4` for Racco). Spawns in arcs of `1-3` above platforms. |
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
@@ -98,7 +97,7 @@ First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical ba
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
 The generator maintains `highest_plat_y` and generates upward in steps until `highest_plat_y < camera_top - 250`.
-Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_gap..max_gap)`. Because `max_gap` never exceeds `136 px` (comfortably below the `152.3 px` normal jump apex) and horizontal wrap-around allows reaching any `x` across `480 px` within `0.63 s` (jump duration `0.83 s`), every sequence is guaranteed solvable. Optional Breakable decoys, Power-Ups, Shards, and Enemies are layered on top.
+Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_gap..max_gap)`. Because `max_gap` never exceeds `136 px` (comfortably below the `152.3 px` normal jump apex) and horizontal wrap-around allows reaching any `x` across `480 px` within `0.63 s` (jump duration `0.83 s`), every sequence is guaranteed solvable. Optional Breakable decoys, Power-Ups, and Enemies are layered on top.
 
 | Height Band | Gap (px) | Normal | Moving (Speed) | Ghost | Zipline | Breakable Decoy % | Spring % | Power-Up % | Enemy % (per 420px) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -117,7 +116,7 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 ### 3.1 Currencies
 1. **Pity Shards** (`SHARDS`): Earned every run.
    - Height payout: `floor(height_m / 12)` (min `5` shards if `height_m >= 20`).
-   - In-run pickups (`+3` / `+4` per Shard crystal) + enemy defeats (`+5` / `+8` / `+12`).
+   - In-run **Superchats** from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height) + enemy defeats (`+5` / `+8` / `+12`).
    - Achievement one-time payouts (see Section 3.6).
    - Target pacing: average 2-minute run yields `80 - 170 Shards` (1-2 single pulls per run, 10-pull every ~3 runs).
 2. **Spark Tokens** (`SPARKS`): Earned from duplicate gacha pulls.
@@ -157,7 +156,7 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 | # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
 | 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: `+5%` bonus Shards from run height. |
-| 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Shard crystal pickups give `+4` Shards instead of `+3`. |
+| 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus Shards on top of their amount. |
 | 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: Defeating enemies awards `+50%` extra Shards (rounded up). |
 | 4 | **Sensei-Chan** | A-Rank (Gacha/Shop) | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
 | 5 | **Twin-Wan** | S-Rank (Gacha/Spark) | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
@@ -390,16 +389,18 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 ```
 +------------------------------------------+
 | 1,240m    o LIVE 2,120   <>+42 (S) (||)  |  (58px bar; o = drawn red live dot, <> = drawn shard
-|                                          |   prism, (S) = icon: shield, (||) = icon: pause, 52x48)
+|                                          |   prism Superchat payout toast, (S) = icon: shield, (||) = icon: pause, 52x48)
 | BEST 2,100m                              |
 +------------------------------------------+
 |              888888  <---                |  (Niconico Danmaku Chat band: y=68..398,
 |     <---  wait theyre cooking?!          |   scrolls R->L in 11 non-overlapping lanes,
 |                     kusa  <---           |   rendered BELOW platforms/player/enemies)
 |                (Playfield)               |
-|   ( HOW TO HOP: controls hint pill )     |  (First 10 s of each run, y=592..648, §7.6)
-|  ( chevron L )               ( chevron R)|  (Faint 3s zone cue in ZONES mode; icons)
-+------------------------------------------+  (Bottom 24px kept clear for gesture bar)
+|             [====      ] 4.0s            |  (Flight power-up timer: 48x9 px bar with a
+|   ( HOW TO HOP: controls hint pill )     |   10 px seconds label, 80 px above the
+|  ( chevron L )               ( chevron R)|   character's feet, centered on it)
+| (note) Sketchbook Debut                  |  (OST badge, bottom-left corner, always
++------------------------------------------+  on; bottom 24px kept clear of controls)
 ```
 
 #### Game Over Overlay
@@ -412,7 +413,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |      |      Peak Viewers: 2,120   |      |
 |      |                            |      |
 |      |  Height Shards:      +103  |      |
-|      |  Pickups & Pops:      +42  |      |
+|      |  Superchats & Pops:  +42  |      |
 |      |  ------------------------  |      |
 |      |  TOTAL EARNED:       +145  |      |  (Pink-gold highlight)
 |      |                            |      |
@@ -484,12 +485,17 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 ### 6.2 Typography
 - **Font**: Embedded TTF **`LiberationSans-Bold.ttf`** (headers/buttons/numbers) and **`LiberationSans-Regular.ttf`** (body/quips) bundled directly in the binary/APK -- zero external system font dependency across Desktop and Android.
 - **Sizes**:
-  - Logo / Game Over Distance: `34 px` Bold
   - Screen Headers / HUD Distance: `22 px` Bold
   - Menu Buttons / Item Names: `16 px` Bold
   - Danmaku Chat Comments: `15 px` / `17 px` / `20 px` Bold with `1.8 px` dark outline (see §7.3)
   - Body / Perks / Quips: `13 px` Regular
   - Badges / Pity Counters / Key Hints: `11 px` Bold
+- **Logo (Vket/VTuber sticker wordmark, owner request 2026-12-15)**: drawn in `src/render/logo.rs`,
+  used on the Title screen (`46 px` letters, scale 1.0) and Main Menu (scale 0.78). Per-letter
+  tilt/bob of `OSHI HOP` (mint first word, pink second) with a thick white sticker outline +
+  ink rim; a rotated gold `50/50` plate overlapping the bottom-right; a bunny-ear chibi head
+  with halo peeking at the left; a drawn LIVE pill chip (red live dot + `LIVE` word) top-right;
+  two sparkles. `copy::TITLE` remains the plain-text copy for tests/window title.
 
 ### 6.3 Particles & Juice
 - **Cap**: `180` active simple shapes (squares, diamonds, circles).
@@ -560,8 +566,18 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - Font: Embedded `LiberationSans-Bold.ttf`.
   - Size distribution: `17 px` (`75%`), `15 px` (`15%`), `20 px` (`10%` -- hype/emphasis).
   - Outline: `1.8 px` `#181622` dark ink outline on every comment so text stays crisp on both cream paper (`#FAF7F0`) and dark Night/Cosmic skies (`#1A1D2E` / `#120F24`).
-  - **Regular comments (`82%`)**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
-  - **Colored "Premium / Supa" comments (`18%`, raised to `35%` on major milestones and `50%` on New PB)**: **`74%` alpha** (`alpha = 190`, outline at `82%` alpha), chosen randomly from: Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185`.
+  - **Regular comments**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
+  - **Superchats** (the in-run money; replaces collectible shards): on every comment spawn, roll
+    `p = clamp(0.02 + viewers * 0.00001, 0.02, 0.25)` where `viewers` is the Live Viewers HUD value
+    (`12 + floor(height_m * 1.7) + enemies_defeated * 15`) -- the more viewers, the more regular
+    comments turn into superchats. Milestone bursts roll at `2 x p`, New PB bursts at `3 x p`
+    (cap `0.60`). A superchat renders as a rounded-rect pill behind the text in one of Gold
+    `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
+    opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
+    amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` SFX and the `+N`
+    flies into the HUD shard counter (`x = 305..416`, §13.4); the amount is
+    `N = rand(4..10) + floor(height_m / 500)` Shards. After death (§7.3.4) colored comments stay
+    cosmetic: no roll, no sound, no payout.
 
 #### 7.3.2 Bursts, Ambient Trickle & Anti-Repetition
 - **Recently-Used Anti-Repetition Rule**:
@@ -572,12 +588,13 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
 - **Event triggers and cooldowns** (sizes and chances come from §7.3.3):
   | Trigger | Max Burst | Cooldown / Limit | Pool |
   |---|---|---|---|
-  | Height milestones `250/500/1000/1500/2500/3000/5000/7500m` | see §7.3.3 table | Once per run each | matching milestone pool (`35%` colored from `1000m`) |
-  | **New Personal Best** | see §7.3.3 | Once per run (if prior best `>= 100m`) | `New PB` (`50%` Gold/colored) |
+  | Height milestones `250/500/1000/1500/2500/3000/5000/7500m` | see §7.3.3 table | Once per run each | matching milestone pool (superchat chance x2 from `1000m`) |
+  | **New Personal Best** | see §7.3.3 | Once per run (if prior best `>= 100m`) | `New PB` (superchat chance x3, gold-heavy) |
   | **Spring/Zipline Streak** | `3` | `8.0 s` cooldown (2+ hits within `4.0 s`) | `Spring Streak` |
   | **Power-Up Pickup** | `4` | `6.0 s` cooldown | `Power-Up` |
   | **Enemy Stomp / Pop** | `2` | `5.0 s` cooldown | `Enemy Pop` |
   | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Whale Shield absorb) | `Near-Death` |
+  | **Glass Break** | break count, capped at `5` | none: every shatter reacts (no chance roll); below `1,000 m` it is `1` line | `Glass Break` (breaks 1-2), `Glass Break Hot` (3-5), `Glass Break Frenzy` (6+) |
 - Whenever a milestone/event burst fires, push the ambient timer out to at least `3.0 s` after the burst ends.
 
 #### 7.3.3 Activity Curve (one function drives all chat volume)
@@ -631,8 +648,8 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 | `5,000 m+` | `8` | `0.7 .. 1.5 s` | `x1.04` | `3.5 s` |
 - The trickle never stops while the screen is up; it only slows to its ceiling. Below 1,000 m it is "lurkers": waiting and encouragement lines only.
 - **Burst order**: line 1 = cause pool (`Glass` / `Enemy` / `Fell`) 50%, else `Lament`; then `PB` lines first if `PB` (up to 2), then `Short` or `High` (1 line), then fill with `Lament` / `Encouragement` alternating. Below 1,000 m the single line is: `PB` if PB, else cause, else `Short` (if short).
-- **Trickle mix**: first `10 s` on the screen: `50%` Encouragement, `30%` Lament or cause pool, `20%` Waiting. After `10 s`: `55%` Waiting, `45%` Encouragement. With `PB`, swap half of the Encouragement draws for `PB` lines during the first `10 s`.
-- Colored-comment share: `18%` normally, `50%` for `PB` lines (gold-heavy), `35%` for `High`.
+- **Trickle mix**: waiting/lurker lines never appear in the first `10 s` on the screen (chat only asks "is the stream frozen" once the player has actually sat there). First `10 s`: `62.5%` Encouragement, the rest split evenly between Lament and the cause pool (the `20%` Waiting share is dropped and the rest renormalized); below `1,000 m` it is Encouragement only. After `10 s`: `55%` Waiting, `45%` Encouragement. With `PB`, swap half of the Encouragement draws for `PB` lines during the first `10 s`.
+- Colored-comment share (cosmetic only after death -- no superchat roll, no sound, no payout): `18%` normally, `50%` for `PB` lines (gold-heavy), `35%` for `High`.
 
 #### 7.3.5 After-Death Pools (Pure ASCII, All <= 28 Chars)
 
@@ -706,6 +723,15 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 
 **Event -- Near-Death Save / Shield Clutch (10 lines)**:
 `WHOA!!` | `HEART ATTACK www` | `CLUTCH SAVE!!` | `monkaS` | `not even close kusa` | `MY HEART STOPPED` | `calculated (copium)` | `shield diff!!` | `50/50 SURVIVED` | `almost clipped!!`
+
+**Event -- Glass Break, calm (10 lines; breaks 1-2)**:
+`there it goes` | `glass again?` | `not the glass` | `o7 pad` | `it broke` | `shattered` | `another one bites` | `rip that pad` | `glass pad down` | `saw that coming`
+
+**Event -- Glass Break, hot (10 lines; breaks 3-5)**:
+`THE GLASS AGAIN` | `stop breaking them!!` | `why is it always glass` | `glass magnet oshi` | `ITS ALWAYS GLASS` | `she hates glass pads` | `glass collector` | `all those pads gone??` | `THE SHATTERING` | `glass on glass crime`
+
+**Event -- Glass Break, frenzy (10 lines; breaks 6+)**:
+`GLASS GLASS GLASS` | `SHE KEEPS DOING IT` | `GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` | `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
 
 ### 7.4 Gacha Pull Result Lines
 - **S-Rank Won 50/50**: `"50/50 WON!! GOLD METEOR CAME HOME!"`
@@ -800,7 +826,7 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `enemy_pop` | Enemy stomped/shot | Noise pop (`40 ms`) + happy square chirp `440 Hz -> 880 Hz` (`90 ms`). |
 | `shield_break` | Whale Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
 | `powerup_start` | Spurt / Echo Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
-| `shard_pickup` | Pity Shard | Bright dual-tone square chime `E6` (`35 ms`) -> `B6` (`75 ms`). |
+| `superchat` | Superchat lands in chat | Bright dual-tone square chime `E6` (`35 ms`) -> `B6` (`75 ms`) plus a short metallic coin ping (triangle `G6`, `50 ms`). |
 | `game_over` | Run ended | Descending sad square notes `E4 -> Eb4 -> D4 -> C4` with slow slide, `520 ms`. |
 | `ui_move` | Menu cursor move | Tiny crisp square tick `720 Hz`, `22 ms`, low volume (`0.4`). |
 | `ui_confirm` | Menu select/equip | Clean two-step blip `520 Hz -> 780 Hz`, `70 ms`. |
@@ -833,7 +859,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 3. **Do NOT let breakable Copium Glass replace a guaranteed-path platform** -- breakables are strictly optional decoys.
 4. **Do NOT freeze or lock input during menus** -- menu transitions must be snappy (`<= 0.15 s` or instant) and gacha pull animations must always be skippable with `Space/Enter` or a tap anywhere.
 5. **Do NOT reproduce melodies from real copyrighted songs** -- agents stick strictly to the original chiptune note tables in Section 4 and never transcribe, compose from memory or download songs. The only exception is MIDI files the owner supplies (§4.8, §14), credited as the owner specifies.
-6. **Do NOT clutter the playfield** -- keep Niconico danmaku chat strictly in the `y = 68..398` upper band, rendered **below** platforms/enemies/player at translucent alpha (`62%-74%`), capped at `14` simultaneous non-overlapping comments, and toggleable via `CHAT COMMENTS` in Settings.
+6. **Do NOT clutter the playfield** -- keep Niconico danmaku chat strictly in the `y = 68..398` upper band, rendered **below** platforms/enemies/player at translucent alpha (`62%` regular text, low-opacity superchat pills), capped at `14` simultaneous non-overlapping comments, and toggleable via `CHAT COMMENTS` in Settings.
 7. **Do NOT forget wrap-around ghost rendering** -- popping from `x = 0` to `x = 480` without a visible edge copy feels jarring.
 8. **Do NOT make interactive tap/click targets smaller than `48 x 48` logical px** -- undersized buttons ruin portrait phone ergonomics.
 9. **Do NOT use text characters as icons or markers** -- no `[!]`, `<`, `>`, `<-`, `->`, `-`/`+` buttons, `?` for unknown/locked, `[S]`, `[||]`, `*`, `x2`-style multipliers, stars or check marks typed as text, and no bracketed tags like `[EQUIPPED]`. Draw them with the icon set in §15 (`src/render/icons.rs`). Real words (`LOCKED`, `BACK`, `USE`, `OWNED`) and numbers (`+3`, `50/50`) are fine. Chat comments are prose and exempt (`www`, `888888`).
@@ -900,8 +926,9 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 - **Top HUD Bar**: `58 px` tall (`y = 0..58`), translucent `#FAF7F0` (`88%` alpha), bottom `2 px` `#CBD5E1` border:
   - `x = 12..155`: Distance `1,240m` (`22 px` Bold) + `BEST 2,100m` (`11 px` Bold).
   - `x = 160..300`: Drawn red live dot + `LIVE 2,120` (`12 px` Bold).
-  - `x = 305..416`: Pink Shard prism + `+42` (`14 px` Bold) + (icon: shield, 18 px, gold) when Whale Shield is active.
+  - `x = 305..416`: Pink Shard prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, gold) when Whale Shield is active.
   - `x = 424..476, y = 5..53`: **Pause Button** (`52 x 48 px` tap target, `#FFFFFF` fill, `2 px` `#24222E` border, icon: pause 22 px).
+  - **Bottom-left OST badge** (owner request): a pill at `x = 12, y = 772, h = 26 px` -- inside the bottom gesture margin, which stays free of *interactive* controls -- with (icon: music note, `14 px`) + the playing track's display title (`11 px` Bold, `...`-truncated to fit, pill right edge `<= 396`). `#FAF7F0` at `85%` alpha fill, `1.5 px` `#24222E` outline. Shown at all times during a run (running, paused, game over) for every track (built-in, bundled, custom; slot-override titles included); source is `audio.current_bgm()` with the equipped BGM as fallback.
 - **Bottom Safe Margin**: Keep `y = 776..800` (`24 px`) free of interactive controls so Android bottom swipe-up gesture navigation never clashes with taps.
 
 ### 13.5 Menu Tap Navigation Rules (All Screens)
@@ -954,8 +981,8 @@ Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a qui
 - **Deck card**: title (existing), then second line mood for built-ins or `by <credit>` for MIDI tracks (same slot, 12 px). Equalizer bars use the track's bpm after `bpm_scale`.
 - Custom tracks are always unlocked, never cost anything, never appear in Spark Shop or gacha, and can be set with `[ USE ]` like any other. Shuffle includes them (only unlocked tracks).
 
-### 14.3 In-Run "Now Playing" Toast
-- Shown only for MIDI tracks (bundled or custom), not built-ins. On run start, a pill under the HUD at `y = 66`, centered, `300 x 30`, `#FFFFFF` at 90% alpha, `2 px` `#24222E` border, text 12 px Bold: `NOW PLAYING: <title> - <credit>` (truncate with `...`). Slides in from above `0.2 s`, holds `2.5 s`, fades out `0.3 s`. Never blocks input. Not repeated on loop; shown again only if shuffle switches track.
+### 14.3 In-Run OST Name
+- The playing track's name is always displayed in the bottom-left corner of the play screen next to a drawn music note icon (spec in §13.4): every track (built-in, bundled, custom), for the whole run. This replaces the earlier temporary `NOW PLAYING:` toast; the `by <credit>` attribution stays in the Jukebox rows and deck card only.
 
 ### 14.4 Gacha / Pity
 - Bundled tracks with unlock `gacha` join the pool exactly like built-in BGMs of the same tier: uniform within the tier, counted in pool totals, covered by pity and duplicate Spark payouts. Rates text on the banner is unchanged; no special banner for MIDI.
