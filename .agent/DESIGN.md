@@ -32,7 +32,6 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 |---|---|---|---|---|
 | Move Left | `Left Arrow` | `A` | Hold left half (`ZONES`) / drag left / tilt | Smooth air accel, screen wrap-around |
 | Move Right | `Right Arrow` | `D` | Hold right half (`ZONES`) / drag right / tilt | Smooth air accel, screen wrap-around |
-| Shoot Superchat Pellet | `Space` | `Up Arrow` / `W` | Tap `SHOOT` button or quick-tap upper playfield | Optional offense; fires straight up |
 | Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / Android Back | Opens Pause overlay or returns |
 | Quick Restart (Game Over) | `R` | `Space` / `Enter` | Tap `RUN IT BACK` | Instant new run |
 | Menu Navigate | `Arrow Keys` | `W / A / S / D` | Tap any button/card; drag vertically to scroll lists | Keyboard + pointer always stay in sync |
@@ -54,11 +53,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 - **Horizontal Wrap-Around**:
   - If `player.center_x < -16.0`, wrap to `496.0`; if `player.center_x > 496.0`, wrap to `-16.0`.
   - When `center_x < 24.0` or `center_x > 456.0`, render a wrap ghost copy shifted by `+480` or `-480` px for seamless crossing.
-- **Superchat Pellet (Shooting)**:
-  - Speed: `vx = 0, vy = -900 px/s`, size `10 x 14 px` glowing diamond (`#F43F5E` fill, `#FFF1F2` core, 2px `#24222E` outline).
-  - Cooldown: `0.28 s`, max `3` active pellets on screen.
-  - Despawns when leaving top of camera.
-  - Playing purely without shooting is 100% viable (all enemies except Lag Spikes can be stomped; Lag Spikes can be dodged).
+- **No shooting** (owner decision, 2026-12-15): the player has no attack. Enemies are stomped from above or dodged; Lag Spikes are dodge-only (except Vela-Vex's perk). Space / Up / W do nothing in play.
 - **Camera**:
   - Upward-only tracking: `camera_top = min(camera_top, player_y - 340.0)`. Never scrolls downward.
 - **Scoring & Height**:
@@ -97,9 +92,9 @@ First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical ba
 
 | Enemy | Nod (code comment only) | Visual Recipe | Behavior & Defeat |
 |---|---|---|---|
-| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops (`+5 Shards`). Or **1 Pellet** to pop. |
-| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`) or **1 Pellet** (`+8 Shards`). |
-| **Lag Spike** *(1200m+)* | VTuber scuff | `34 x 34 px` broken red buffering ring (3 thick `#F43F5E` arc wedges rotating at `240 deg/s`, dark center dot) | Static hazard. **NOT stompable** (hurts from any angle unless invincible). Destroyed by **2 Pellets** (flashes white on hit 1) for `+12 Shards`, or dodged/bypassed with flight power-ups. |
+| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops (`+5 Shards`). |
+| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`, `+8 Shards`). |
+| **Lag Spike** *(1200m+)* | VTuber scuff | `34 x 34 px` broken red buffering ring (3 thick `#F43F5E` arc wedges rotating at `240 deg/s`, dark center dot) | Static hazard. **NOT stompable** (hurts from any angle unless invincible). Dodge only (or bypass with flight power-ups). The generator never places one within `56 px` horizontally of the guaranteed-reachable platform chain, so a clear path always exists. |
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
 The generator maintains `highest_plat_y` and generates upward in steps until `highest_plat_y < camera_top - 250`.
@@ -165,7 +160,7 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 | 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Shard crystal pickups give `+4` Shards instead of `+3`. |
 | 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: Defeating enemies awards `+50%` extra Shards (rounded up). |
 | 4 | **Sensei-Chan** | A-Rank (Gacha/Shop) | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
-| 5 | **Twin-Wan** | S-Rank (Gacha/Spark) | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+12%` higher; Pellet cooldown `-25%` (`0.21 s`). |
+| 5 | **Twin-Wan** | S-Rank (Gacha/Spark) | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
 | 6 | **Gnomie-Roo** | S-Rank (Gacha/Spark) | Shark-tailed maid agent | Jet-black hair (`#1E1B2E`) with crimson tips (`#E11D48`); white frilly maid headband (3 small `#FFFFFF` circles across crown); black-and-white apron dress; chunky dark-navy shark tail (`#1E293B` + `#E11D48` fin stripe) behind. | **Flash Freeze Dash**: `+12%` max horizontal speed (`425 px/s`) and `+15%` air acceleration. |
 | 7 | **Gold-Sprint** | S-Rank (Gacha/Spark) | Chaotic turf-racing horse-girl | Flowing silver-white hair (`#F1F5F9`); 2 tall pointed white horse ears (`#E2E8F0` outer, `#FCA5A5` inner); bright red racing ribbon (`#DC2626`) tied on right ear; crimson-and-gold jockey jacket (`#B91C1C` + `#FACC15` sash). | **Final Spurt**: **Final Spurt Shoes** & **Echo Halo** power-ups last `+25%` longer (`3.25 s` / `2.0 s`). |
 | 8 | **Shore-Echo** | S-Rank (Gacha/Spark) | Ethereal tide-singer | Long icy-teal hair (`#99F6E4`) trailing behind; 2 small golden-teal butterfly wing pins (`#FACC15` + `#2DD4BF`); white-and-teal dress (`#ECFEFF` + `#14B8A6`) with glowing cyan diamond mark on chest. | **Echo Resonance**: Normal jump `+6%` higher (`vy = -752 px/s`, ~`161 px` apex) and Ghost Ping pads survive `2` bounces. |
@@ -209,7 +204,7 @@ Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast bann
 | **5000m Whale Ascent** | Reach `5,000m` in a single run | `+600 Shards` + Hat **Golden Whale Crown** |
 | **First Blood** | Defeat `10` enemies total | `+120 Shards` |
 | **Bouncy Castle** | Bounce on `25` Hop-Boo Springs total | `+150 Shards` |
-| **Zero Cycle** | Reach `1,000m` in a run without firing a single Pellet | `+250 Shards` + Hat **Trashcan Lid Hat** |
+| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 Shards` + Hat **Trashcan Lid Hat** |
 | **Gacha Addict** | Perform `30` total pulls on the Banner | `+200 Shards` + Platform Skin **Blue Envelope Stack** |
 
 ---
@@ -403,7 +398,6 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |                     kusa  <---           |   rendered BELOW platforms/player/enemies)
 |                (Playfield)               |
 |   ( HOW TO HOP: controls hint pill )     |  (First 10 s of each run, y=592..648, §7.6)
-|                                   ( * )  |  (Touch HUD: 64x64 SHOOT @ y=668..732)
 |  ( chevron L )               ( chevron R)|  (Faint 3s zone cue in ZONES mode; icons)
 +------------------------------------------+  (Bottom 24px kept clear for gesture bar)
 ```
@@ -551,7 +545,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
 
 #### 7.3.1 Visual, Layering & Motion Spec
 - **Scroll Band**: `y = 68..398` logical px (starts `10 px` below the `58 px` top HUD bar, ends at vertical mid-screen so the lower landing & thumb zones stay 100% clear).
-- **Render Layer (Z-Order)**: Drawn **above** the background paper/grid/stars and **below** platforms, power-ups, enemies, pellets, particles, player chibi, and top HUD bar. This keeps comments clearly readable while guaranteeing zero gameplay occlusion.
+- **Render Layer (Z-Order)**: Drawn **above** the background paper/grid/stars and **below** platforms, power-ups, enemies, particles, player chibi, and top HUD bar. This keeps comments clearly readable while guaranteeing zero gameplay occlusion.
 - **Direction & Niconico Speed Rule**:
   - Comments enter off the right edge (`x = 486.0`) and travel straight left until fully offscreen (`x + text_width < -12.0`).
   - **Constant-Duration Crossing**: Each comment picks a crossing duration `dur = rand(3.55 .. 4.45)` seconds, giving `speed = (498.0 + text_width) / dur` (`~125..225 px/s`). Just like real Niconico, longer comments scroll slightly faster than short ones like `www`.
@@ -750,22 +744,21 @@ Ids above match `src/content.rs`. Generic words that are not proper nouns (`Holl
 ### 7.6 Controls Hint (first 10 s of every run)
 Clear first, tone second. Copy lives in `copy.rs`; icons from §15.
 
-**Layout**: one pill, centered `x = 240`, `y = 592..648` (`56 px` tall, width = content + `2 x 16 px` padding, max `440 px`), radius `16 px`, fill `#FFFFFF` at `90%` alpha, `2 px` `#24222E` border, `3 px` `#CBD5E1` drop shadow. It sits above the touch HUD (`SHOOT` at `y = 668`) and the spawn chibi (head at `y ~ 654`), below the chat band.
+**Layout**: one pill, centered `x = 240`, `y = 592..648` (`56 px` tall, width = content + `2 x 16 px` padding, max `440 px`), radius `16 px`, fill `#FFFFFF` at `90%` alpha, `2 px` `#24222E` border, `3 px` `#CBD5E1` drop shadow. It sits above the touch zone cues and the spawn chibi (head at `y ~ 654`), below the chat band.
 - Small tab on the pill's top-left edge (overlapping the border by `8 px`): `HOW TO HOP` (10 px Bold, `#FFFFFF` on `#F472B6`, `6 px` horizontal padding, radius `6 px`).
-- Main row (vertically centered, `8 px` gaps between icon and word, `18 px` gap between the move group and the shoot group, separated by a drawn `4 px` `#CBD5E1` dot): words 14 px Bold `#24222E`.
+- Main row (vertically centered, `8 px` gaps between icon and word, one group only (move); no shoot group): words 14 px Bold `#24222E`.
 - Optional secondary line under the main row: 10 px Regular `#64748B`.
 - If the player's hitbox overlaps the pill, draw the pill at `35%` alpha (the player is never hidden).
 
 **Desktop / keyboard variant** (keycaps `30 x 30`, SPACE keycap `72 x 30`):
-- Main row: `(keycap left)(keycap right) move` -- dot -- `(keycap up) or (keycap SPACE) shoot`
+- Main row: `(keycap left)(keycap right) move`
 - Secondary: `WASD works too`
 
 **Touch variant** (follows the steering mode in Settings):
-- `ZONES`: `(icon: tap zone left)(icon: tap zone right) hold a side to move` -- dot -- `(icon: mini SHOOT button) tap to shoot`
-- `DRAG`: `(icon: tap ripple) drag to steer` -- dot -- `(icon: mini SHOOT button) tap to shoot`
-- `TILT`: `tilt to steer` -- dot -- `(icon: tap ripple) tap anywhere to shoot`
+- `ZONES`: `(icon: tap zone left)(icon: tap zone right) hold a side to move`
+- `DRAG`: `(icon: tap ripple) drag to steer`
+- `TILT`: `tilt to steer`
 - Secondary (all touch modes): `steering mode is in Settings`
-- The mini SHOOT button icon is a `26 px` copy of the HUD SHOOT circle (`#F43F5E`, ink outline, white diamond).
 
 **Behavior**: picks the variant by the last input type used (touch vs keyboard/mouse) and switches live. Timeline uses run time (pause freezes it): fade in `0.0 .. 0.25 s`, hold, fade out `9.5 .. 10.0 s`. Never blocks input. Settings toggle `CONTROLS HINT: ON/OFF` (default `ON`) only if trivial.
 
@@ -804,7 +797,6 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `zipline` | Zipline Pylon | Sawtooth + Triangle, zip sweep `350 Hz -> 1180 Hz`, `180 ms`. |
 | `break_pad` | Copium Glass | Band-limited white noise burst + low triangle thud (`140 -> 60 Hz`), `110 ms`. |
 | `ghost_pad` | Ghost Ping fade | Soft triangle downward shimmer `660 Hz -> 330 Hz`, `140 ms`. |
-| `shoot` | Superchat Pellet | Square 12.5%, sharp laser blip `980 Hz -> 420 Hz`, `65 ms`. |
 | `enemy_pop` | Enemy stomped/shot | Noise pop (`40 ms`) + happy square chirp `440 Hz -> 880 Hz` (`90 ms`). |
 | `shield_break` | Whale Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
 | `powerup_start` | Spurt / Echo Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
@@ -888,27 +880,21 @@ Android is a **portrait, touch-only** experience with zero keyboard assumption. 
 Players can switch steering mode anytime in **Settings** (including from the Pause menu mid-run):
 
 1. **`ZONES` (Default -- Left/Right Hold)**:
-   - Playfield below the top HUD (`y > 58`, excluding the `SHOOT` button hitbox) is split down the middle at `x = 240`.
+   - Playfield below the top HUD (`y > 58`) is split down the middle at `x = 240`.
    - Holding a finger in `x < 240` applies full Left acceleration (`2600 px/s^2`, max `380 px/s`); holding in `x >= 240` applies full Right acceleration.
    - **Multi-touch thumb roll**: Track active steering finger IDs in press order; if both left and right halves are held simultaneously (e.g., rolling thumbs quickly), the **most recently pressed** steering finger wins! Releasing it seamlessly falls back to any other still-held steering finger.
    - **Onboarding Cue**: At the start of each run (when Touch HUD is visible), display two faint translucent pills (`x = 18..74, y = 730..770` with (icon: chevron left, 22 px) and `x = 406..462, y = 730..770` with (icon: chevron right, 22 px), pill and icon `#24222E` at `16%` alpha) that fade smoothly to `0%` after `3.0 s` or on first steering hold.
 2. **`DRAG` (Direct Finger Follow)**:
-   - Holding and dragging horizontally anywhere below the top HUD (`y > 58`, outside `SHOOT`) steers the chibi toward the finger's logical `x`:
+   - Holding and dragging horizontally anywhere below the top HUD (`y > 58`) steers the chibi toward the finger's logical `x`:
      - Deadzone: `|finger_x - player_center_x| < 12 px` -> apply deceleration (`0` steering input).
      - Outside deadzone: steer smoothly at `clamp((finger_x - player_center_x) / 60.0, -1.0, 1.0) * max_speed` using normal horizontal acceleration (`2600 px/s^2`) so physics remain fair and non-teleporting.
 3. **`TILT` (Optional Accelerometer Toggle)**:
    - Only selectable when SFML reports `Sensor::is_available(Accelerometer) == true`; otherwise displayed as `TILT (UNAVAILABLE)` and skipped.
    - Maps portrait lateral tilt (`accel_x`, clamped to `[-1, 1]`) with a `0.06 g` deadzone and full max horizontal speed at `0.32 g / tilt_sensitivity` (`tilt_sensitivity` stepped `0.6..1.6`, default `1.0`).
 
-### 13.3 Shooting Superchat Pellets on Touch
-- **Dedicated `SHOOT` Button**: Positioned in the natural right-thumb arc above the Android gesture bar: circle/rounded pill `64 x 64 px` at `x = 404..468, y = 668..732` (center `(436, 700)`).
-  - Visual: `#F43F5E` fill at `72%` alpha (`95%` while pressed, scale `0.92`), `2 px` `#24222E` outline, white `14 x 18 px` Superchat diamond icon inside, tiny cooldown radial/bar dim while on `0.28 s` cooldown.
-  - Multi-touch independent: pressing/holding `SHOOT` fires pellets on cooldown **without** hijacking or canceling steering fingers.
-- **Playfield Quick-Tap Fire** (classic mobile Doodle Jump feel):
-  - In `ZONES` mode, a **quick tap** (`duration < 160 ms`, movement `< 18 px`) in the upper playfield (`y = 60..540`) also fires a Pellet on release.
-  - In `TILT` mode, tapping anywhere below the HUD (`y > 58`) fires a Pellet immediately on `TouchBegan`.
+### 13.3 Touch HUD (no shooting)
 - **Touch HUD Visibility (`TOUCH HUD: AUTO / ON / OFF`)**:
-  - Default `AUTO`: `SHOOT` button and 3-second zone hints are shown on Android builds OR after any touch event; hidden on Desktop when playing purely with keyboard (the pause button, icon: pause, stays visible in the top HUD on all platforms for mouse/touch access).
+  - Default `AUTO`: 3-second zone hints are shown on Android builds OR after any touch event; hidden on Desktop when playing purely with keyboard (the pause button, icon: pause, stays visible in the top HUD on all platforms for mouse/touch access).
 
 ### 13.4 Gameplay HUD & Safe Thumb Zones
 - **Top HUD Bar**: `58 px` tall (`y = 0..58`), translucent `#FAF7F0` (`88%` alpha), bottom `2 px` `#CBD5E1` border:
@@ -1026,7 +1012,6 @@ Every symbol that is not a real word is drawn from this set (rule §10.9). Each 
 | `keycap(Space)` | face `#FFFFFF` | Same as `keycap` but `72 x 30` (width `2.4 s`); word `SPACE` 11 px Bold ink centered instead of an arrow. | Controls hint |
 | `tap_ripple` | `#24222E` | Dot r `0.14`; ring r `0.30` (2 px, 60% alpha); ring r `0.46` (2 px, 30% alpha). Rings expand by `+0.08` and fade over a `1.2 s` loop. | Touch hint (DRAG / TILT) |
 | `tap_zone(Left/Right)` | `#F472B6` | Phone outline: rounded rect `0.7 x 1.0`, radius `0.1`, ink 2 px, white fill; its left (or right) half filled with the color at 35% alpha; a `tap_ripple` at `0.4 s` centered in that half. | Touch hint (ZONES) |
-| `mini_shoot` | `#F43F5E` | Circle r `0.5`, ink outline; white diamond `0.28 x 0.36` centered (the HUD SHOOT button in miniature). | Touch hint |
 | `pause` | `#24222E` | Two rounded rects `x -0.26..-0.08` and `x 0.08..0.26`, `y -0.30..0.30`, radius `0.05`. | HUD pause button 22 px (`[||]`) |
 | `check` | `#34D399` | Polyline `(-0.32,0.02) -> (-0.08,0.28) -> (0.34,-0.26)`, stroke `0.16 s`, round caps, on an ink stroke `3 px` wider. | `EQUIPPED` / `OWNED` pills (12 px, before the word) |
 | `shield` | `#FACC15` | Circle r `0.46`: fill `#FEF08A` at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..250 deg`, radius `0.30`, 2 px). | HUD Whale Shield indicator (`[S]`) |

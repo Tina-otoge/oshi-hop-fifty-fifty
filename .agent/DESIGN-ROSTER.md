@@ -485,8 +485,10 @@ Fields per character:
   5. `face(Normal)`, drawn on the screen.
   6. Visor band: `detail rounded_rect(-12,-40, 24, 4, r 2)` `#F97316`.
 - **Hat anchor**: `(0, -41.5)`.
-- **Perk: Overclock**. UI: `Up to 5 Pellets on screen (was 3) and Pellets fly 20% faster.`
-  Pellet max 5, pellet `vy = -1080`. Hook: the pellet limit and speed (new `Tuning` fields).
+- **Perk: Safe Mode**. UI: `Once per run, your first fall off the bottom reboots you with a
+  spring bounce.` The first fall that would end the run relaunches the player from the bottom
+  edge at spring `vy`, with ~1 s of invulnerability and a particle burst. Hook: the fall-death
+  check. (Replaces the pellet perk Overclock: shooting was removed.)
 - **Blurb**: `Hobby robot who learned to stream from tutorials. Beeps when happy.`
 - **Reveal**: `BOOT COMPLETE. OSHI MODE: ON. Hello, operator!`
 
@@ -641,8 +643,8 @@ Fields per character:
      `sil_front`, `oval((s*4.5,-35.5), 3.0, 3.0, 0)` `#F59E0B` (bottom -32.5); glare
      `circle((s*4.5 - 0.8, -36.3), 1.2, #FDE68A)`.
 - **Hat anchor**: `(0, -44)`.
-- **Perk: Hotfix**. UI: `Lag Spikes break with 1 Pellet (was 2) and pay +15 Shards (was
-  +12).` Hook: Lag Spike hit points and reward.
+- **Perk: Hotfix**. UI: `Lag Spikes spin 40% slower and their hitbox is 25% smaller.`
+  Hook: Lag Spike spin rate and hit rect. (Lag Spikes are dodge-only since shooting was removed.)
 - **Blurb**: `Mad scientist of the patch notes. Every bug is a feature until she fixes it.`
 - **Reveal**: `Eureka! The experiment worked! ...Which experiment? Yes.`
 
@@ -753,9 +755,9 @@ Twin-Wan's or Shore-Echo's.
   6. `extra` foxfire: two wisps, `sil_ellipse(r 2.0 x 3.0)` `#A5F3FC` with an inner
      `#FFFFFF` dot, at (b*17,-40) and (f*16,-46), bobbing ±1.5 with offset phases.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Foxfire**. UI: `Your Pellets curve toward the nearest enemy within 140 px.` Each
-  frame a pellet turns at up to 300 deg/s toward the nearest enemy or Lag Spike within 140 px
-  that is above the player; with no target it flies straight. Hook: the pellet update.
+- **Perk: Foxfire**. UI: `Your foxfire pops a Slime or Salt Cloud you pass within 40 px,
+  once every 8 s.` Counts as a stomp pop (same Shards and chat event, no bounce). The two
+  `extra` wisps dim while recharging. Hook: enemy update + a perk timer.
 - **Blurb**: `Shrine fox who answers every prayer with a stream schedule.`
 - **Reveal**: `Your offering was accepted! ...Next time, bring fried tofu.`
 
@@ -957,17 +959,17 @@ Twin-Wan's or Shore-Echo's.
 | Stuffed Cheeks | B | economy (flat) | `finish_run` | +0 to 4 flat |
 | Wrap Tech | B | movement (situational) | wrap branch | only after wraps; Gnomie is always on |
 | Bulwark | A | defense (after shield) | shield break, second pickup | needs a shield first |
-| Overclock | A | offense (volume) | pellet max and speed | Twin-Wan has the faster cooldown instead |
+| Safe Mode | A | defense (one fall) | fall-death check | once per run, early falls only matter once |
 | Parasol Drift | A | movement (falling) | `TERMINAL_VY` | only on drops |
 | Boo-Through | A | defense (one enemy kind) | enemy collision filter | Salt Clouds only |
 | Substitution | A | defense (chance) | enemy-hit handler | random vs Sensei's guaranteed shield |
 | Riptide | A | movement (one pad kind) | per-pad bounce vy | Conveyor Sliders only |
 | Big Stomp | A | movement (stomps) | `STOMP_VY` | Vela trades stomp height for Lag stomps |
-| Hotfix | A | offense (Lag Spikes) | Lag Spike HP and reward | Pebbo pays more; Hotfix kills faster |
+| Hotfix | A | defense (Lag Spikes) | Lag Spike spin + hit rect | Lag Spikes only; Vela can stomp them instead |
 | Crowd Surf | A | movement (springs) | `spring_vy` | Twin-Wan adds Ziplines and cooldown |
 | Regenerate | A | defense (late) | shield state + timer | needs a shield; once per run |
 | Early Bird | A | movement (start) | Halo flight | about 60 m once |
-| Foxfire | S | offense (aim) | pellet update | shooting is optional |
+| Foxfire | S | offense (auto pop) | enemy update + timer | 8 s recharge, Slimes/Clouds only |
 | Hoard Sense | S | power-up frequency | generator power-up roll | random, can't be planned around |
 | Moonwalk | S | movement (global) | gravity | about +5% everywhere vs Shore's +6% jump plus Ghost |
 | Bow Before Me | S | hazard / stomp | stompable flag, `stomp_vy` | Oni stomps higher |
