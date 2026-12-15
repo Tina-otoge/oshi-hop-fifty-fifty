@@ -19,6 +19,7 @@ PODMAN_RUN := $(PODMAN) run --rm --userns=keep-id \
 	-w /work
 
 .PHONY: image build test lint fmt run run-container smoke clean
+.PHONY: web-image web web-serve
 
 image:
 	$(PODMAN) build -t $(IMAGE) -f Containerfile .
@@ -59,6 +60,22 @@ smoke: build
 
 clean:
 	rm -rf target
+
+# --- Web (wasm32) ------------------------------------------------------------
+# Output: dist/web/. `make web-serve` serves it on http://localhost:$(WEB_PORT)
+# after `make web`.
+WEB_IMAGE := slop-doodlejump-web
+WEB_PORT  ?= 8080
+
+web-image:
+	$(PODMAN) build -t $(WEB_IMAGE) -f Containerfile.web .
+
+web: web-image
+	$(PODMAN_RUN) $(WEB_IMAGE) ./scripts/build-web.sh
+
+web-serve:
+	$(PODMAN) run --rm -it -p $(WEB_PORT):8080 -v $(PWD)/dist/web:/srv:ro,z -w /srv $(WEB_IMAGE) python3 -m http.server 8080
+	@echo "Serving dist/web on http://localhost:$(WEB_PORT)/"
 
 # --- Android (APK) -----------------------------------------------------------
 # Separate image with JDK 17, Android SDK/NDK, Rust android targets and

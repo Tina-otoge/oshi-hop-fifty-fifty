@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OSHI HOP: 50/50</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0B0A12;
+}
+#glcanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+}
+</style>
+</head>
+<body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<script src="mq_js_bundle.js"></script>
+<script src="oshi_storage.js"></script>
+<script>load("oshi-hop.wasm");</script>
+<script>
+document.getElementById('glcanvas').focus();
+for (const type of ['contextmenu', 'gesturestart']) {
+    document.addEventListener(type, (e) => e.preventDefault());
+}
+for (const type of ['touchmove', 'wheel']) {
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+</script>
+</body>
+</html>

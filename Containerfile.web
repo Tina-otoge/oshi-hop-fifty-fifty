@@ -1,0 +1,22 @@
+# Web (wasm32) build image for slop-doodlejump. Output is dist/web/, served by
+# `make web-serve`. Mirrors the dev image's toolchain layout.
+FROM fedora:45
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+        gcc make git curl ca-certificates binaryen python3 \
+    && dnf clean all
+
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+    | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+        --component clippy --component rustfmt \
+        --target wasm32-unknown-unknown
+
+# Builds run with --userns=keep-id (container uid == host uid), so the toolchain
+# dirs must be writable by that non-root uid.
+RUN chmod -R a+rwX /usr/local/cargo /usr/local/rustup
+
+WORKDIR /work
