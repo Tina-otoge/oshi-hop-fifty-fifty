@@ -276,10 +276,10 @@ impl Play {
         let stats = self.game.stats();
         let perk =
             content::character(self.game.loadout.character).map_or(Perk::ComfyVibes, |c| c.perk);
-        let before = cx.save.unlocked_achievements.len();
+        // No milestone toasts here: the game over panel lists them, and toasts would
+        // stack over its buttons.
         let reward = economy::finish_run(&mut cx.save, &stats, perk);
         cx.persist();
-        cx.announce_achievements(before);
         let quip = *cx.rng.pick(copy::GAME_OVER_QUIPS);
         self.state = State::Over(Box::new(GameOver {
             reward,
@@ -455,6 +455,20 @@ impl Play {
                 None,
             );
             y += 20.0;
+        }
+        let extra = go.reward.achievements.len().saturating_sub(3);
+        if extra > 0 {
+            let t = format!("+{extra} MORE MILESTONES");
+            render::draw_text(
+                &f.bold,
+                &t,
+                11.0,
+                v2(240.0, y),
+                pal::rgb(0xCA8A04),
+                Align::Center,
+                None,
+            );
+            y += 18.0;
         }
         let quip = format!("\"{}\"", go.quip);
         let mut qy = y.max(380.0) + 10.0;
