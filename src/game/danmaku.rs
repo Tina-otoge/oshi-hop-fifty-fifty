@@ -342,7 +342,6 @@ struct Pending {
 
 /// One run's danmaku stream.
 pub struct Danmaku {
-    enabled: bool,
     memory: ChatMemory,
     comments: Vec<Comment>,
     queue: Vec<Pending>,
@@ -403,7 +402,6 @@ impl Danmaku {
         let mut rng = Rng::new(seed);
         let ambient_t = rng.range_f32(HELLO_DELAY_MIN, HELLO_DELAY_MAX);
         Danmaku {
-            enabled: true,
             memory: ChatMemory::default(),
             comments: Vec::new(),
             queue: Vec::new(),
@@ -460,15 +458,6 @@ impl Danmaku {
         self.bg_ambient = crate::content::copy::background_chat(bg_id).to_vec();
     }
 
-    /// Turning chat off clears everything on screen and in the queue.
-    pub fn set_enabled(&mut self, on: bool) {
-        self.enabled = on;
-        if !on {
-            self.comments.clear();
-            self.queue.clear();
-        }
-    }
-
     pub fn set_memory(&mut self, memory: ChatMemory) {
         self.memory = memory;
     }
@@ -506,10 +495,6 @@ impl Danmaku {
                 self.new_pb(height_m);
             }
         }
-        if !self.enabled {
-            return;
-        }
-
         let mut queue = std::mem::take(&mut self.queue);
         queue.retain_mut(|p| {
             p.delay -= dt;
@@ -578,7 +563,7 @@ impl Danmaku {
     /// Report a gameplay trigger; cooldowns and chances follow the trigger table and
     /// scale by the activity curve.
     pub fn event(&mut self, ev: ChatEvent) {
-        if !self.enabled || self.death.is_some() {
+        if self.death.is_some() {
             return;
         }
         if ev == ChatEvent::GlassBreak {
@@ -646,9 +631,6 @@ impl Danmaku {
     }
 
     fn milestone(&mut self, pool: Pool, height_m: u32) {
-        if !self.enabled {
-            return;
-        }
         if height_m < QUIET_MAX_M {
             let n = milestone_size(pool, self.activity_total(), &mut self.rng);
             if n > 0 && self.quiet_allows(false) {
@@ -664,9 +646,6 @@ impl Danmaku {
     }
 
     fn new_pb(&mut self, height_m: u32) {
-        if !self.enabled {
-            return;
-        }
         if height_m < QUIET_MAX_M {
             let n = pb_size(height_m, self.activity_total());
             if self.quiet_allows(true) {
@@ -682,7 +661,7 @@ impl Danmaku {
     /// Queue `n` distinct lines from `pool`, interlaced with `extras` (cycles of the same
     /// pools so it can fill a large death burst). Staggers like viewers reacting in waves.
     fn burst_mixed(&mut self, pool: Pool, n: usize, extras: &[Pool]) {
-        if !self.enabled || n == 0 {
+        if n == 0 {
             return;
         }
         let mut picks: Vec<(Pool, &'static str, f32)> = Vec::new();
@@ -771,9 +750,6 @@ impl Danmaku {
     pub fn end_run(&mut self, context: DeathContext) {
         let pacing = death_pacing(context.height_m, &mut self.rng);
         self.death = Some(DeathState::new(context, pacing, 0.0));
-        if !self.enabled {
-            return;
-        }
         let n = pacing.burst as usize;
         if n == 0 {
             return;
@@ -1688,20 +1664,6 @@ mod tests {
     }
 
     #[test]
-    fn disabled_spawns_nothing() {
-        let mut d = Danmaku::new(7);
-        d.set_enabled(false);
-        d.burst_direct(Pool::M1000);
-        d.event(ChatEvent::PowerUp);
-        d.event(ChatEvent::EnemyPop);
-        for h in (0..8000).step_by(10) {
-            d.update(DT, h, 100);
-        }
-        assert!(d.comments.is_empty() && d.queue.is_empty());
-        assert!(d.memory.recent(Pool::M250).is_empty());
-    }
-
-    #[test]
     fn after_death_burst_sizes_follow_the_table() {
         let ctx = |h| DeathContext {
             height_m: h,
@@ -1891,9 +1853,8 @@ mod tests {
     }
 
     #[test]
-    fn death_chat_off_spawns_nothing_and_clear_resets() {
+    fn clear_resets_death_pacing() {
         let mut d = Danmaku::new(14);
-        d.set_enabled(false);
         d.end_run(DeathContext {
             height_m: 5000,
             pb: false,
@@ -1904,8 +1865,6 @@ mod tests {
         for _ in 0..600 {
             d.update(DT, 5000, 0);
         }
-        assert!(d.comments.is_empty() && d.queue.is_empty());
-        d.set_enabled(true);
         d.clear();
         assert!(d.death.is_none(), "clear drops the death pacing");
     }

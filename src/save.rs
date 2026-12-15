@@ -61,7 +61,6 @@ pub struct SaveData {
     pub master_volume: f32,
     pub bgm_volume: f32,
     pub sfx_volume: f32,
-    pub show_chat_toasts: bool,
     /// `"zones"` | `"drag"` | `"tilt"` (DESIGN §13.2).
     pub touch_control_mode: String,
     /// Tilt steering sensitivity, stepped `0.6..=1.6`.
@@ -104,7 +103,6 @@ impl Default for SaveData {
             master_volume: 0.8,
             bgm_volume: 0.7,
             sfx_volume: 0.8,
-            show_chat_toasts: true,
             touch_control_mode: DEFAULT_TOUCH_CONTROL_MODE.to_string(),
             tilt_sensitivity: DEFAULT_TILT_SENSITIVITY,
             touch_hud_mode: DEFAULT_TOUCH_HUD_MODE.to_string(),

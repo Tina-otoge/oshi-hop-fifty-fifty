@@ -214,15 +214,10 @@ impl GameState {
         self.best_m = best;
     }
 
-    /// Danmaku chat on/off (Settings `CHAT COMMENTS`) plus the session's recently used
-    /// lines, which the app takes back with `take_chat_memory` when the run is dropped.
-    pub fn set_chat(&mut self, enabled: bool, memory: ChatMemory) {
-        self.chat.set_enabled(enabled);
+    /// Danmaku chat plus the session's recently used lines, which the app takes back
+    /// with `take_chat_memory` when the run is dropped.
+    pub fn set_chat(&mut self, memory: ChatMemory) {
         self.chat.set_memory(memory);
-    }
-
-    pub fn set_chat_enabled(&mut self, enabled: bool) {
-        self.chat.set_enabled(enabled);
     }
 
     pub fn take_chat_memory(&mut self) -> ChatMemory {
@@ -1470,38 +1465,32 @@ mod tests {
 
     #[test]
     fn spurt_flies_and_chat_fires_once() {
-        for enabled in [true, false] {
-            let mut g = with_char("gold_sprint");
-            g.set_chat(enabled, ChatMemory::default());
-            g.player.power = Some(Power {
-                kind: Flight::Spurt,
-                left: g.tune.spurt_time,
-                total: g.tune.spurt_time,
-            });
-            let mut steps: usize = 0;
-            let mut seen = 0;
-            while g.player.power.is_some() {
-                g.pickups.clear();
-                g.update(&GameInput::default());
-                seen = seen.max(g.chat.comments().len());
-                steps += 1;
-            }
-            assert!(
-                steps.abs_diff((3.25_f32 / DT).round() as usize) <= 1,
-                "{steps}"
-            );
-            assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
-            assert!(g.height_m() >= 300, "{}", g.height_m());
-            let memory = g.take_chat_memory();
-            let used = memory.recent(danmaku::Pool::M250).len();
-            if enabled {
-                // Quiet stream: the 250 m milestone is a 35% roll for one line.
-                assert!(used <= 1, "{used} 250m lines");
-                assert!(seen <= 2, "{seen} comments while climbing to 300 m");
-            } else {
-                assert_eq!((used, seen), (0, 0));
-            }
+        let mut g = with_char("gold_sprint");
+        g.set_chat(ChatMemory::default());
+        g.player.power = Some(Power {
+            kind: Flight::Spurt,
+            left: g.tune.spurt_time,
+            total: g.tune.spurt_time,
+        });
+        let mut steps: usize = 0;
+        let mut seen = 0;
+        while g.player.power.is_some() {
+            g.pickups.clear();
+            g.update(&GameInput::default());
+            seen = seen.max(g.chat.comments().len());
+            steps += 1;
         }
+        assert!(
+            steps.abs_diff((3.25_f32 / DT).round() as usize) <= 1,
+            "{steps}"
+        );
+        assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
+        assert!(g.height_m() >= 300, "{}", g.height_m());
+        let memory = g.take_chat_memory();
+        let used = memory.recent(danmaku::Pool::M250).len();
+        // Quiet stream: the 250 m milestone is a 35% roll for one line.
+        assert!(used <= 1, "{used} 250m lines");
+        assert!(seen <= 2, "{seen} comments while climbing to 300 m");
     }
 
     #[test]
@@ -1558,7 +1547,7 @@ mod tests {
     #[test]
     fn danmaku_keeps_going_after_game_over() {
         let mut g = with_char("mochi_tan");
-        g.set_chat(true, ChatMemory::default());
+        g.set_chat(ChatMemory::default());
         g.shot_height(600);
         g.end_chat();
         g.over = true;

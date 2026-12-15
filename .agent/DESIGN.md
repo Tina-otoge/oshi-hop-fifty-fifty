@@ -455,7 +455,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 - **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + perk text) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin, over the highlighted Background). Middle tab row of 4 tabs `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` (`105 x 48 px` each, `8 px` gaps, labels 13 px Bold, `Q/E` or tap; details in `.agent/DESIGN-BACKGROUNDS.md`). Bottom drag-scrollable list of `444 x 56 px` rows whose right side shows a word tag in a drawn rounded pill: `EQUIPPED` (mint `#34D399` pill, icon: check 12 px before the word), `OWNED` (white pill), or (icon: padlock 12 px) + `LOCKED - GACHA` / `LOCKED - MILESTONE` (slate `#E2E8F0` pill). No bracket characters.
 - **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 10 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
-- **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `CHAT COMMENTS: ON/OFF`, `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
+- **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
 
 ---
 
@@ -547,7 +547,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 16. `"Time to blame the ping and run it back."`
 
 ### 7.3 Niconico Danmaku Chat (Scrolling Stream Comments)
-Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream comments across the upper playfield. Controlled by the existing `show_chat_toasts` boolean in `save.json` (displayed in Settings as **`CHAT COMMENTS: ON/OFF`**, default `ON`).
+Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream comments across the upper playfield. Always on; there is no setting to disable it.
 
 #### 7.3.1 Visual, Layering & Motion Spec
 - **Scroll Band**: `y = 68..398` logical px (starts `10 px` below the `58 px` top HUD bar, ends at vertical mid-screen so the lower landing & thumb zones stay 100% clear).
@@ -633,7 +633,7 @@ Derived values (for `h >= 1000`; jitter every interval by a uniform `x0.75 .. x1
 - Acceptance: a simulated `0 -> 900 m` climb with a typical event rate spawns `<= 3` comments; total comments per 60 s of climbing rise monotonically across `500 / 1,000 / 2,500 / 5,000 m`; on-screen count never exceeds `14`. The `shot_chat` debug fill for screenshots is unaffected.
 
 #### 7.3.4 After-Death Chat (Game Over)
-Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, in its normal band `y = 68..398`, **over** the Game Over panel and buttons (owner request; chat takes no input, so the buttons stay tappable). Respects `CHAT COMMENTS: OFF`. Uses the same lane, size, color and anti-repetition rules. `RUN IT BACK` clears it instantly; `MAIN MENU` drops it.
+Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, in its normal band `y = 68..398`, **over** the Game Over panel and buttons (owner request; chat takes no input, so the buttons stay tappable). Uses the same lane, size, color and anti-repetition rules. `RUN IT BACK` clears it instantly; `MAIN MENU` drops it.
 
 **Context of the death** (computed once at game over; several can apply):
 - `PB`: new personal best this run and prior best `>= 100 m`.
@@ -848,7 +848,7 @@ Data persisted:
 - `pity_s`, `pity_a`, `guaranteed_target`, `target_s_character`
 - `unlocked_characters`, `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
 - `equipped_character`, `equipped_hat`, `equipped_trail`, `equipped_platform`, `equipped_bgm`, `bgm_shuffle`
-- `master_volume`, `bgm_volume`, `sfx_volume`, `show_chat_toasts` (controls Niconico `CHAT COMMENTS: ON/OFF`), `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
+- `master_volume`, `bgm_volume`, `sfx_volume`, `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
 
 - Backgrounds (unlocked + `equipped_background`) per `.agent/DESIGN-BACKGROUNDS.md`; new characters reuse `unlocked_characters`. Old saves must load unchanged.
 
@@ -862,7 +862,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 3. **Do NOT let breakable Copium Glass replace a guaranteed-path platform** -- breakables are strictly optional decoys.
 4. **Do NOT freeze or lock input during menus** -- menu transitions must be snappy (`<= 0.15 s` or instant) and gacha pull animations must always be skippable with `Space/Enter` or a tap anywhere.
 5. **Do NOT reproduce melodies from real copyrighted songs** -- agents stick strictly to the original chiptune note tables in Section 4 and never transcribe, compose from memory or download songs. The only exception is MIDI files the owner supplies (§4.8, §14), credited as the owner specifies.
-6. **Do NOT clutter the playfield** -- keep Niconico danmaku chat strictly in the `y = 68..398` upper band, rendered **below** platforms/enemies/player at translucent alpha (`62%` regular text, low-opacity superchat pills), capped at `14` simultaneous non-overlapping comments, and toggleable via `CHAT COMMENTS` in Settings.
+6. **Do NOT clutter the playfield** -- keep Niconico danmaku chat strictly in the `y = 68..398` upper band, rendered **below** platforms/enemies/player at translucent alpha (`62%` regular text, low-opacity superchat pills), capped at `14` simultaneous non-overlapping comments.
 7. **Do NOT forget wrap-around ghost rendering** -- popping from `x = 0` to `x = 480` without a visible edge copy feels jarring.
 8. **Do NOT make interactive tap/click targets smaller than `48 x 48` logical px** -- undersized buttons ruin portrait phone ergonomics.
 9. **Do NOT use text characters as icons or markers** -- no `[!]`, `<`, `>`, `<-`, `->`, `-`/`+` buttons, `?` for unknown/locked, `[S]`, `[||]`, `*`, `x2`-style multipliers, stars or check marks typed as text, and no bracketed tags like `[EQUIPPED]`. Draw them with the icon set in §15 (`src/render/icons.rs`). Real words (`LOCKED`, `BACK`, `USE`, `OWNED`) and numbers (`+3`, `50/50`) are fine. Chat comments are prose and exempt (`www`, `888888`).

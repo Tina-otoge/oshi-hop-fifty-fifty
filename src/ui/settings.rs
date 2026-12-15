@@ -12,7 +12,6 @@ use crate::render::{self, Align, palette as pal, v2};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Item {
     Volume(usize),
-    ChatToasts,
     Steering,
     TiltSens,
     TouchHud,
@@ -62,7 +61,6 @@ impl Settings {
             Item::Volume(0),
             Item::Volume(1),
             Item::Volume(2),
-            Item::ChatToasts,
             Item::Steering,
         ];
         if cx.steering() == Steering::Tilt {
@@ -106,11 +104,6 @@ impl Settings {
                     cur + d
                 };
                 Self::set_volume(cx, i, next);
-            }
-            Item::ChatToasts => {
-                cx.save.show_chat_toasts = !cx.save.show_chat_toasts;
-                cx.sfx(Sfx::UiConfirm);
-                cx.persist();
             }
             Item::Steering => {
                 let next = cx.steering().next(tilt_available());
@@ -251,14 +244,6 @@ impl Settings {
 
     fn toggle_label(&self, cx: &Ctx, item: Item) -> String {
         match item {
-            Item::ChatToasts => {
-                let v = if cx.save.show_chat_toasts {
-                    "ON"
-                } else {
-                    "OFF"
-                };
-                format!("CHAT COMMENTS: {v}")
-            }
             Item::Steering => format!("TOUCH STEERING: {}", cx.steering().label()),
             Item::TiltSens => format!("TILT SENSITIVITY: {:.1}", cx.save.tilt_sensitivity),
             Item::TouchHud => format!("TOUCH HUD: {}", cx.touch_hud().label()),

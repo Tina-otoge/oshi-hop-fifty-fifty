@@ -81,7 +81,7 @@ for reference / review when it merges:
    "Endfield Conveyor" BGM, "Endfield Industrial" skin, "Endfield Zipline Pylons", "Schale Coffee Break" BGM (it's the RE Aoharu MIDI
    slot; only the fallback display title changes), "endfield"/"Endfield" in chat/quips (copy.rs:43, :201). Keep real-song credits in
    assets/midi/tracks.json as attribution. Rule goes in DESIGN.md.
-3. **Chat after death**: danmaku keeps scrolling on game over (over dimmed playfield, behind panel/buttons; respect CHAT COMMENTS);
+3. **Chat after death**: danmaku keeps scrolling on game over (over dimmed playfield, behind panel/buttons);
    new pools in copy.rs (lament, encouragement/oshi support, PB-in-death, short run, high run, cause-specific: fell / enemy / glass
    decoy — expose cause from Game, waiting/lurker pool); burst at death then trickle every 0.7-1.5 s tapering but never stopping;
    session chat memory, no back-to-back repeats; retry resets, menu drops chat. Tests + game-over shots (normal and PB).

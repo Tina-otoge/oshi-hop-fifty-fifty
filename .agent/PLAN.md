@@ -271,7 +271,7 @@ impl GameState {
 ```
 The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse/touch/tilt → GameInput), pause overlay & pause button hit-test
 (HUD layout coordinates from DESIGN §13), game-over screen, calling `economy::finish_run`, playing `GameEvent::Sfx` via AudioSystem, chat toasts display
-(respecting `show_chat_toasts`), screen shake (render::Shake).
+screen shake (render::Shake).
 
 ## Task list
 | # | Task | Owns | Status |

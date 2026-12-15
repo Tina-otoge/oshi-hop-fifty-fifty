@@ -64,10 +64,7 @@ impl Play {
         let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
         let mut game = GameState::new(cx.loadout(), seed);
         game.set_best_m(cx.save.best_height_m);
-        game.set_chat(
-            cx.save.show_chat_toasts,
-            std::mem::take(&mut cx.chat_memory),
-        );
+        game.set_chat(std::mem::take(&mut cx.chat_memory));
         start_run_bgm(cx);
         Play {
             game,
@@ -322,7 +319,6 @@ fn draw_ost_badge(cx: &Ctx) {
 impl Play {
     /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
     pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
-        self.game.set_chat_enabled(cx.save.show_chat_toasts);
         if self.is_running() {
             self.read_input(cx);
             for _ in 0..steps {
