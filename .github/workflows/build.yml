@@ -1,0 +1,109 @@
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit hash to build (empty builds master)
+        type: string
+        required: false
+        default: ''
+      linux:
+        description: Build for Linux (tar.gz)
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
+      windows:
+        description: Build for Windows (zip)
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
+      macos:
+        description: Build for macOS (Apple Silicon and Intel)
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
+      android:
+        description: Build for Android (APK)
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - id: plan
+        env:
+          LINUX: ${{ inputs.linux }}
+          WINDOWS: ${{ inputs.windows }}
+          MACOS: ${{ inputs.macos }}
+        run: |
+          targets=()
+          if [ "$LINUX" = true ]; then targets+=('{"name":"linux","runner":"ubuntu-latest"}'); fi
+          if [ "$WINDOWS" = true ]; then targets+=('{"name":"windows","runner":"windows-latest"}'); fi
+          if [ "$MACOS" = true ]; then
+            targets+=('{"name":"macos-arm64","runner":"macos-latest"}' '{"name":"macos-x64","runner":"macos-26-intel"}')
+          fi
+          echo "targets=[$(IFS=,; echo "${targets[*]}")]" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: plan
+    if: needs.plan.outputs.targets != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || 'master' }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install macroquad build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxi-dev libgl1-mesa-dev libasound2-dev
+
+      - name: Build and package
+        run: scripts/build-desktop.sh ${{ matrix.name }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oshi-hop-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  android:
+    if: inputs.android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || 'master' }}
+
+      - name: Build the Android build image
+        run: docker build -f Containerfile.android -t oshi-android .
+
+      - name: Build the APK in the image
+        run: docker run --rm -v "$PWD:/work" -w /work oshi-android scripts/build-android.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oshi-hop-android
+          path: android/dist/oshi-hop.apk
+          if-no-files-found: error

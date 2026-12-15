@@ -1,0 +1,23 @@
+{
+  "name": "slop-doodlejump",
+  "build": {
+    "dockerfile": "../Containerfile",
+    "context": ".."
+  },
+  "runArgs": ["--userns=keep-id", "--device", "/dev/dri"],
+  "containerEnv": {
+    "DISPLAY": "${localEnv:DISPLAY}",
+    "XAUTHORITY": "/tmp/.Xauthority",
+    "PULSE_SERVER": "unix:/tmp/pulse-native",
+    "CARGO_HOME": "/usr/local/cargo"
+  },
+  "mounts": [
+    "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind",
+    "source=${localEnv:XAUTHORITY},target=/tmp/.Xauthority,type=bind,readonly",
+    "source=${localEnv:XDG_RUNTIME_DIR}/pulse/native,target=/tmp/pulse-native,type=bind",
+    "source=slopdj-cargo,target=/usr/local/cargo/registry,type=volume"
+  ],
+  "remoteUser": "root",
+  "workspaceFolder": "/work",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/work,type=bind"
+}

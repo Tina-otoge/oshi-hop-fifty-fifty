@@ -1,0 +1,63 @@
+# Android build image for oshi-hop (macroquad): JDK 17, Android SDK + NDK,
+# rustup with the Android targets and cargo-quad-apk (miniquad's APK builder).
+# Used by `make android` (scripts/build-android.sh).
+# Debian rather than fedora:45: cargo-quad-apk's locked openssl-sys rejects
+# Fedora's OpenSSL 4; trixie ships OpenSSL 3. The APK doesn't depend on host glibc.
+FROM docker.io/library/debian:trixie-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        gcc g++ libc6-dev make git curl ca-certificates zip unzip pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG TEMURIN_URL=https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse
+RUN mkdir -p /opt/jdk \
+    && curl -sSfL "$TEMURIN_URL" | tar xz -C /opt/jdk --strip-components=1
+
+ENV JAVA_HOME=/opt/jdk \
+    ANDROID_HOME=/opt/android-sdk \
+    NDK_HOME=/opt/android-sdk/ndk/27.2.12479018 \
+    RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo
+ENV ANDROID_NDK_HOME=$NDK_HOME \
+    PATH=/usr/local/cargo/bin:$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/build-tools/36.0.0:$ANDROID_HOME/platform-tools:$PATH
+
+ARG CMDLINE_TOOLS=commandlinetools-linux-13114758_latest.zip
+RUN mkdir -p $ANDROID_HOME/cmdline-tools \
+    && curl -sSfL -o /root/clt.zip https://dl.google.com/android/repository/$CMDLINE_TOOLS \
+    && unzip -q /root/clt.zip -d $ANDROID_HOME/cmdline-tools \
+    && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest \
+    && rm /root/clt.zip \
+    && (yes | sdkmanager --licenses > /dev/null) \
+    && sdkmanager --install \
+        "platform-tools" \
+        "platforms;android-36" \
+        "build-tools;36.0.0" \
+        "ndk;27.2.12479018" \
+        > /dev/null \
+    && chmod -R a+rX $ANDROID_HOME
+
+# Rust + cargo-quad-apk in one layer so the final chmod doesn't duplicate the
+# toolchain. cargo-quad-apk from git (crates.io release is from 2022). The injected
+# `quad_main` glue uses `#[no_mangle]`, which edition-2024 crates reject, so
+# emit `#[unsafe(no_mangle)]` instead (valid in every edition since Rust 1.82).
+ARG QUAD_APK_REV=d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+    | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+        --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android \
+    && git clone https://github.com/not-fl3/cargo-quad-apk /root/cargo-quad-apk \
+    && cd /root/cargo-quad-apk \
+    && git checkout -q $QUAD_APK_REV \
+    && grep -q 'replace("JAVA_CLASS_PATH"' src/ops/build/compile.rs \
+    && sed -i 's|extra_code.replace("JAVA_CLASS_PATH", |extra_code.replace("#[no_mangle]", "#[unsafe(no_mangle)]").replace("JAVA_CLASS_PATH", |' src/ops/build/compile.rs \
+    && grep -q 'unsafe(no_mangle)' src/ops/build/compile.rs \
+    && cargo install --locked --path . \
+    && cd / && rm -rf /root/cargo-quad-apk /usr/local/cargo/registry /usr/local/cargo/git \
+    && mkdir -p -m 1777 /usr/local/cargo/registry /home/builder \
+    && chmod -R a+rwX /usr/local/cargo /usr/local/rustup
+
+# Builds run with --userns=keep-id; HOME is a named volume holding the debug
+# keystore (~/.android/debug.keystore) so APK signatures stay stable.
+ENV HOME=/home/builder
+
+WORKDIR /work

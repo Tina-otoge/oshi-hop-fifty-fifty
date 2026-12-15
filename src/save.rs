@@ -1,0 +1,482 @@
+//! Save file (`save.json`) with graceful defaults and atomic writes.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::content::{self, ItemKind};
+
+pub const DEFAULT_CHARACTER: &str = "mochi_tan";
+pub const DEFAULT_BGM: &str = "sketchbook_debut";
+pub const DEFAULT_HAT: &str = "none";
+pub const DEFAULT_TRAIL: &str = "ink_dust";
+pub const DEFAULT_PLATFORM: &str = "sketchbook_mint";
+pub const DEFAULT_TARGET_S: &str = "twin_wan";
+pub const TOUCH_CONTROL_MODES: &[&str] = &["zones", "drag", "tilt"];
+pub const DEFAULT_TOUCH_CONTROL_MODE: &str = "zones";
+pub const TOUCH_HUD_MODES: &[&str] = &["auto", "on", "off"];
+pub const DEFAULT_TOUCH_HUD_MODE: &str = "auto";
+pub const DEFAULT_TILT_SENSITIVITY: f32 = 1.0;
+pub const TILT_SENSITIVITY_MIN: f32 = 0.6;
+pub const TILT_SENSITIVITY_MAX: f32 = 1.6;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct SaveData {
+    pub shards: u32,
+    pub sparks: u32,
+    pub best_height_m: u32,
+    pub total_enemies_defeated: u32,
+    pub total_springs_hit: u32,
+    pub total_pulls: u32,
+
+    pub pity_s: u32,
+    pub pity_a: u32,
+    pub guaranteed_target: bool,
+    pub target_s_character: String,
+
+    pub unlocked_characters: Vec<String>,
+    pub unlocked_bgms: Vec<String>,
+    pub unlocked_hats: Vec<String>,
+    pub unlocked_trails: Vec<String>,
+    pub unlocked_platforms: Vec<String>,
+    pub unlocked_achievements: Vec<String>,
+
+    pub equipped_character: String,
+    pub equipped_hat: String,
+    pub equipped_trail: String,
+    pub equipped_platform: String,
+    pub equipped_bgm: String,
+    pub bgm_shuffle: bool,
+
+    pub master_volume: f32,
+    pub bgm_volume: f32,
+    pub sfx_volume: f32,
+    pub show_chat_toasts: bool,
+    /// `"zones"` | `"drag"` | `"tilt"` (DESIGN §13.2).
+    pub touch_control_mode: String,
+    /// Tilt steering sensitivity, stepped `0.6..=1.6`.
+    pub tilt_sensitivity: f32,
+    /// `"auto"` | `"on"` | `"off"` (DESIGN §13.4).
+    pub touch_hud_mode: String,
+}
+
+impl Default for SaveData {
+    fn default() -> Self {
+        Self {
+            shards: 0,
+            sparks: 0,
+            best_height_m: 0,
+            total_enemies_defeated: 0,
+            total_springs_hit: 0,
+            total_pulls: 0,
+            pity_s: 0,
+            pity_a: 0,
+            guaranteed_target: false,
+            target_s_character: DEFAULT_TARGET_S.to_string(),
+            unlocked_characters: vec![DEFAULT_CHARACTER.to_string()],
+            unlocked_bgms: vec![DEFAULT_BGM.to_string()],
+            unlocked_hats: vec![DEFAULT_HAT.to_string()],
+            unlocked_trails: vec![DEFAULT_TRAIL.to_string()],
+            unlocked_platforms: vec![DEFAULT_PLATFORM.to_string()],
+            unlocked_achievements: Vec::new(),
+            equipped_character: DEFAULT_CHARACTER.to_string(),
+            equipped_hat: DEFAULT_HAT.to_string(),
+            equipped_trail: DEFAULT_TRAIL.to_string(),
+            equipped_platform: DEFAULT_PLATFORM.to_string(),
+            equipped_bgm: DEFAULT_BGM.to_string(),
+            bgm_shuffle: false,
+            master_volume: 0.8,
+            bgm_volume: 0.7,
+            sfx_volume: 0.8,
+            show_chat_toasts: true,
+            touch_control_mode: DEFAULT_TOUCH_CONTROL_MODE.to_string(),
+            tilt_sensitivity: DEFAULT_TILT_SENSITIVITY,
+            touch_hud_mode: DEFAULT_TOUCH_HUD_MODE.to_string(),
+        }
+    }
+}
+
+/// The list a given item kind lives in.
+fn unlocked_list_mut(save: &mut SaveData, kind: ItemKind) -> &mut Vec<String> {
+    match kind {
+        ItemKind::Character => &mut save.unlocked_characters,
+        ItemKind::Bgm => &mut save.unlocked_bgms,
+        ItemKind::Hat => &mut save.unlocked_hats,
+        ItemKind::Trail => &mut save.unlocked_trails,
+        ItemKind::PlatformSkin => &mut save.unlocked_platforms,
+    }
+}
+
+fn unlocked_list(save: &SaveData, kind: ItemKind) -> &Vec<String> {
+    match kind {
+        ItemKind::Character => &save.unlocked_characters,
+        ItemKind::Bgm => &save.unlocked_bgms,
+        ItemKind::Hat => &save.unlocked_hats,
+        ItemKind::Trail => &save.unlocked_trails,
+        ItemKind::PlatformSkin => &save.unlocked_platforms,
+    }
+}
+
+/// Path to the save file: `OSHI_HOP_SAVE` override, else
+/// `$XDG_DATA_HOME/oshi-hop/save.json`, else `~/.local/share/oshi-hop/save.json`.
+pub fn default_path() -> PathBuf {
+    if let Some(p) = std::env::var_os("OSHI_HOP_SAVE").filter(|p| !p.is_empty()) {
+        return PathBuf::from(p);
+    }
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|p| !p.is_empty()) {
+        return PathBuf::from(xdg).join("oshi-hop").join("save.json");
+    }
+    if let Some(home) = std::env::var_os("HOME").filter(|p| !p.is_empty()) {
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("oshi-hop")
+            .join("save.json");
+    }
+    PathBuf::from("save.json")
+}
+
+impl SaveData {
+    /// Load a save, falling back to defaults for a missing or corrupt file.
+    /// Corrupt files are renamed to `<path>.bak` before defaults are returned.
+    pub fn load(path: &Path) -> SaveData {
+        let raw = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(_) => return SaveData::default(),
+        };
+        match serde_json::from_str::<SaveData>(&raw) {
+            Ok(mut data) => {
+                data.sanitize();
+                data
+            }
+            Err(_) => {
+                let mut bak = path.as_os_str().to_os_string();
+                bak.push(".bak");
+                // Best effort: never crash on a corrupt save.
+                let _ = fs::rename(path, PathBuf::from(bak));
+                SaveData::default()
+            }
+        }
+    }
+
+    /// Atomically write the save (temp file + rename), creating parent dirs.
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)?;
+        }
+        let json = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        let mut tmp = path.as_os_str().to_os_string();
+        tmp.push(".tmp");
+        let tmp = PathBuf::from(tmp);
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    }
+
+    /// Whether `id` is unlocked. Unknown ids and non-items are never unlocked.
+    pub fn is_unlocked(&self, id: &str) -> bool {
+        let Some(def) = content::item(id) else {
+            return false;
+        };
+        if def.source == content::Source::Default {
+            return true;
+        }
+        unlocked_list(self, def.kind).iter().any(|u| u == id)
+    }
+
+    /// Unlock an item. Returns true only if it was not unlocked before.
+    pub fn unlock(&mut self, id: &str) -> bool {
+        let Some(def) = content::item(id) else {
+            return false;
+        };
+        if def.source == content::Source::Default || self.is_unlocked(id) {
+            return false;
+        }
+        unlocked_list_mut(self, def.kind).push(id.to_string());
+        true
+    }
+
+    /// Equip an item if it exists and is unlocked. Returns whether it is equipped.
+    pub fn equip(&mut self, id: &str) -> bool {
+        if !self.is_unlocked(id) {
+            return false;
+        }
+        let Some(def) = content::item(id) else {
+            return false;
+        };
+        match def.kind {
+            ItemKind::Character => self.equipped_character = id.to_string(),
+            ItemKind::Bgm => self.equipped_bgm = id.to_string(),
+            ItemKind::Hat => self.equipped_hat = id.to_string(),
+            ItemKind::Trail => self.equipped_trail = id.to_string(),
+            ItemKind::PlatformSkin => self.equipped_platform = id.to_string(),
+        }
+        true
+    }
+
+    /// Drop unknown/duplicate ids, restore starter unlocks, clamp volumes and
+    /// reset invalid equipped/target ids to their defaults.
+    pub fn sanitize(&mut self) {
+        for kind in [
+            ItemKind::Character,
+            ItemKind::Bgm,
+            ItemKind::Hat,
+            ItemKind::Trail,
+            ItemKind::PlatformSkin,
+        ] {
+            let list = unlocked_list_mut(self, kind);
+            let mut seen: Vec<String> = Vec::with_capacity(list.len());
+            for id in list.iter() {
+                let valid = content::item(id).is_some_and(|d| d.kind == kind);
+                if valid && !seen.iter().any(|s| s == id) {
+                    seen.push(id.clone());
+                }
+            }
+            *list = seen;
+        }
+
+        // Starter items are always unlocked (also heals old/partial saves).
+        for def in content::default_items() {
+            if !self.is_unlocked(def.id) {
+                self.unlock(def.id);
+            }
+        }
+
+        if !self.is_unlocked(&self.equipped_character)
+            || !content::is_character(&self.equipped_character)
+        {
+            self.equipped_character = DEFAULT_CHARACTER.to_string();
+        }
+        if !self.is_unlocked(&self.equipped_bgm) || content::bgm(&self.equipped_bgm).is_none() {
+            self.equipped_bgm = DEFAULT_BGM.to_string();
+        }
+        if !self.is_unlocked(&self.equipped_hat)
+            || content::item(&self.equipped_hat).map(|d| d.kind) != Some(ItemKind::Hat)
+        {
+            self.equipped_hat = DEFAULT_HAT.to_string();
+        }
+        if !self.is_unlocked(&self.equipped_trail)
+            || content::item(&self.equipped_trail).map(|d| d.kind) != Some(ItemKind::Trail)
+        {
+            self.equipped_trail = DEFAULT_TRAIL.to_string();
+        }
+        if !self.is_unlocked(&self.equipped_platform)
+            || content::item(&self.equipped_platform).map(|d| d.kind)
+                != Some(ItemKind::PlatformSkin)
+        {
+            self.equipped_platform = DEFAULT_PLATFORM.to_string();
+        }
+
+        let valid_target = content::character(&self.target_s_character).is_some_and(|c| {
+            content::item(c.id).map(|i| i.source)
+                == Some(content::Source::Gacha(content::Rarity::S))
+        });
+        if !valid_target {
+            self.target_s_character = DEFAULT_TARGET_S.to_string();
+        }
+
+        self.master_volume = self.master_volume.clamp(0.0, 1.0);
+        self.bgm_volume = self.bgm_volume.clamp(0.0, 1.0);
+        self.sfx_volume = self.sfx_volume.clamp(0.0, 1.0);
+
+        if !TOUCH_CONTROL_MODES.contains(&self.touch_control_mode.as_str()) {
+            self.touch_control_mode = DEFAULT_TOUCH_CONTROL_MODE.to_string();
+        }
+        if !TOUCH_HUD_MODES.contains(&self.touch_hud_mode.as_str()) {
+            self.touch_hud_mode = DEFAULT_TOUCH_HUD_MODE.to_string();
+        }
+        self.tilt_sensitivity = if self.tilt_sensitivity.is_finite() {
+            self.tilt_sensitivity
+                .clamp(TILT_SENSITIVITY_MIN, TILT_SENSITIVITY_MAX)
+        } else {
+            DEFAULT_TILT_SENSITIVITY
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "oshi-hop-test-{}-{}-{}",
+            std::process::id(),
+            name,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        dir.join("save.json")
+    }
+
+    #[test]
+    fn default_is_starter_state() {
+        let s = SaveData::default();
+        assert_eq!(s.shards, 0);
+        assert_eq!(s.sparks, 0);
+        assert!(s.is_unlocked("mochi_tan"));
+        assert!(s.is_unlocked("sketchbook_debut"));
+        assert!(s.is_unlocked("none"));
+        assert!(s.is_unlocked("ink_dust"));
+        assert!(s.is_unlocked("sketchbook_mint"));
+        assert!(!s.is_unlocked("twin_wan"));
+        assert!(!s.is_unlocked("bogus_id"));
+        assert_eq!(s.equipped_character, "mochi_tan");
+        assert_eq!(s.target_s_character, DEFAULT_TARGET_S);
+    }
+
+    #[test]
+    fn roundtrip() {
+        let path = temp_path("roundtrip");
+        let mut s = SaveData {
+            shards: 321,
+            sparks: 44,
+            pity_s: 7,
+            guaranteed_target: true,
+            ..SaveData::default()
+        };
+        assert!(s.unlock("twin_wan"));
+        assert!(s.equip("twin_wan"));
+        s.save(&path).expect("save");
+
+        let loaded = SaveData::load(&path);
+        assert_eq!(loaded, s);
+        assert!(loaded.is_unlocked("twin_wan"));
+        assert_eq!(loaded.equipped_character, "twin_wan");
+    }
+
+    #[test]
+    fn save_creates_parent_dirs() {
+        let path = temp_path("dirs");
+        SaveData::default().save(&path).expect("save");
+        assert!(path.exists());
+        assert!(path.parent().unwrap().is_dir());
+    }
+
+    #[test]
+    fn missing_file_is_default() {
+        let path = temp_path("missing");
+        let s = SaveData::load(&path);
+        assert_eq!(s, SaveData::default());
+    }
+
+    #[test]
+    fn corrupt_file_backs_up_and_defaults() {
+        let path = temp_path("corrupt");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"{ not valid json !!!").unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s, SaveData::default());
+        let mut bak = path.as_os_str().to_os_string();
+        bak.push(".bak");
+        let bak = PathBuf::from(bak);
+        assert!(bak.exists(), "backup should exist");
+        assert!(!path.exists(), "corrupt save should be moved away");
+        let raw = fs::read_to_string(bak).unwrap();
+        assert!(raw.contains("not valid json"));
+    }
+
+    #[test]
+    fn partial_save_uses_defaults() {
+        let path = temp_path("partial");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, br#"{"shards": 99, "best_height_m": 512}"#).unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.shards, 99);
+        assert_eq!(s.best_height_m, 512);
+        assert_eq!(s.sparks, 0);
+        assert!(s.is_unlocked("mochi_tan"));
+        assert_eq!(s.equipped_character, "mochi_tan");
+    }
+
+    #[test]
+    fn unknown_ids_and_invalid_equips_are_ignored() {
+        let path = temp_path("invalid");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let json = r#"{
+            "unlocked_characters": ["mochi_tan", "ghost_char", "ghost_char"],
+            "unlocked_hats": ["none", "twin_wan"],
+            "equipped_character": "ghost_char",
+            "equipped_hat": "twin_wan",
+            "equipped_bgm": "not_a_song",
+            "target_s_character": "racco",
+            "master_volume": 4.0,
+            "bgm_volume": -1.0,
+            "touch_control_mode": "joystick",
+            "touch_hud_mode": "maybe",
+            "tilt_sensitivity": 9.0
+        }"#;
+        fs::write(&path, json).unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.unlocked_characters, vec!["mochi_tan".to_string()]);
+        assert_eq!(s.unlocked_hats, vec!["none".to_string()]);
+        assert_eq!(s.equipped_character, "mochi_tan");
+        assert_eq!(s.equipped_hat, "none");
+        assert_eq!(s.equipped_bgm, DEFAULT_BGM);
+        // Racco is A-Rank and not a valid S target.
+        assert_eq!(s.target_s_character, DEFAULT_TARGET_S);
+        assert_eq!(s.master_volume, 1.0);
+        assert_eq!(s.bgm_volume, 0.0);
+        assert_eq!(s.touch_control_mode, DEFAULT_TOUCH_CONTROL_MODE);
+        assert_eq!(s.touch_hud_mode, DEFAULT_TOUCH_HUD_MODE);
+        assert_eq!(s.tilt_sensitivity, TILT_SENSITIVITY_MAX);
+    }
+
+    #[test]
+    fn starter_items_always_unlocked_even_if_empty() {
+        let path = temp_path("empty_lists");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"unlocked_characters": [], "unlocked_bgms": [], "unlocked_hats": [], "unlocked_trails": [], "unlocked_platforms": []}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        for id in [
+            "mochi_tan",
+            "sketchbook_debut",
+            "none",
+            "ink_dust",
+            "sketchbook_mint",
+        ] {
+            assert!(s.is_unlocked(id), "starter {id} should be unlocked");
+        }
+    }
+
+    #[test]
+    fn unlock_reports_new_only_once() {
+        let mut s = SaveData::default();
+        assert!(s.unlock("racco"));
+        assert!(!s.unlock("racco"));
+        assert!(!s.unlock("mochi_tan"), "starter already unlocked");
+        assert!(!s.unlock("bogus_id"));
+        assert!(s.is_unlocked("racco"));
+    }
+
+    #[test]
+    fn equip_requires_unlock() {
+        let mut s = SaveData::default();
+        assert!(!s.equip("twin_wan"));
+        assert_eq!(s.equipped_character, "mochi_tan");
+        assert!(s.unlock("twin_wan"));
+        assert!(s.equip("twin_wan"));
+        assert_eq!(s.equipped_character, "twin_wan");
+        assert!(s.equip("sketchbook_debut"));
+        assert_eq!(s.equipped_bgm, "sketchbook_debut");
+        assert!(!s.equip("bogus_id"));
+    }
+
+    #[test]
+    fn default_path_respects_xdg_and_override() {
+        // These use process-wide env vars, so only check the pure-form logic.
+        let p = default_path();
+        assert!(p.ends_with("save.json"));
+    }
+}

@@ -1,0 +1,299 @@
+//! Procedural rendering on macroquad: palette, fonts/text, UI shapes, letterboxed 480x800
+//! camera, characters, cosmetics, platforms and background. Everything draws into the
+//! current camera; call `begin_logical` once per frame before drawing game/UI content.
+
+pub mod background;
+pub mod characters;
+pub mod cosmetics;
+pub mod gallery;
+pub mod hats;
+pub mod palette;
+pub mod platforms;
+pub mod shapes;
+mod sketch;
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use macroquad::camera::{Camera2D, set_camera, set_default_camera};
+use macroquad::color::Color;
+use macroquad::math::{Rect, Vec2};
+use macroquad::text::{Font, TextParams, draw_text_ex, load_ttf_font_from_bytes, measure_text};
+use macroquad::window::{clear_background, screen_height, screen_width};
+
+pub use background::draw_background;
+pub use characters::{Pose, draw_character};
+pub use cosmetics::{SkinColors, draw_trail_particle, skin_colors};
+pub use palette::rarity_color;
+pub use platforms::{PlatformLook, draw_platform};
+pub use shapes::{
+    Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,
+    rounded_rect, shard_icon, v2,
+};
+
+pub const LOGICAL_W: f32 = 480.0;
+pub const LOGICAL_H: f32 = 800.0;
+
+const REGULAR_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Regular.ttf");
+const BOLD_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Bold.ttf");
+
+/// Embedded Liberation Sans (DESIGN §6.2). Cheap to clone (shared atlas).
+#[derive(Clone)]
+pub struct Fonts {
+    pub regular: Font,
+    pub bold: Font,
+}
+
+impl Fonts {
+    /// Must be called inside the macroquad main loop (needs the GL context).
+    pub fn load() -> Result<Fonts, macroquad::Error> {
+        Ok(Fonts {
+            regular: load_ttf_font_from_bytes(REGULAR_TTF)?,
+            bold: load_ttf_font_from_bytes(BOLD_TTF)?,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+/// Liberation Sans cap height as a fraction of the font size.
+const CAP_HEIGHT: f32 = 0.73;
+
+/// Screen pixels per logical pixel, updated by `begin_logical` (keeps text crisp).
+static PIXEL_SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000);
+
+fn pixel_scale() -> f32 {
+    f32::from_bits(PIXEL_SCALE.load(Ordering::Relaxed)).max(0.25)
+}
+
+fn text_params(font: &Font, size: f32, color: Color) -> TextParams<'_> {
+    let fs = (size * pixel_scale()).round().clamp(1.0, 512.0);
+    TextParams {
+        font: Some(font),
+        font_size: fs as u16,
+        font_scale: size / fs,
+        color,
+        ..Default::default()
+    }
+}
+
+/// Advance width of `s` in logical pixels.
+pub fn text_width(font: &Font, s: &str, size: f32) -> f32 {
+    let p = text_params(font, size, palette::INK);
+    measure_text(s, Some(font), p.font_size, p.font_scale).width
+}
+
+/// Draw `s` with its horizontal anchor at `pos.x` (per `align`) and the top of its capital
+/// letters at `pos.y`. `outline` = (color, thickness) draws a stamped outline behind.
+/// Returns the approximate drawn box (cap top to baseline).
+pub fn draw_text(
+    font: &Font,
+    s: &str,
+    size: f32,
+    pos: Vec2,
+    color: Color,
+    align: Align,
+    outline: Option<(Color, f32)>,
+) -> Rect {
+    let w = text_width(font, s, size);
+    let x = match align {
+        Align::Left => pos.x,
+        Align::Center => pos.x - w / 2.0,
+        Align::Right => pos.x - w,
+    };
+    let base = pos.y + size * CAP_HEIGHT;
+    if let Some((oc, t)) = outline {
+        let steps = if t > 1.5 { 12 } else { 8 };
+        for i in 0..steps {
+            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+            let p = text_params(font, size, oc);
+            draw_text_ex(s, x + a.cos() * t, base + a.sin() * t, p);
+        }
+    }
+    draw_text_ex(s, x, base, text_params(font, size, color));
+    Rect::new(x, pos.y, w, size * CAP_HEIGHT)
+}
+
+/// Center `s` inside `rect` both horizontally and vertically (cap-height based).
+pub fn text_in_rect(font: &Font, s: &str, size: f32, rect: Rect, color: Color) -> Rect {
+    let cy = rect.y + rect.h / 2.0 - size * CAP_HEIGHT / 2.0;
+    let pos = v2(rect.x + rect.w / 2.0, cy);
+    draw_text(font, s, size, pos, color, Align::Center, None)
+}
+
+/// Greedy word wrap (ASCII copy). Returns the lines.
+pub fn wrap_text(font: &Font, s: &str, size: f32, max_w: f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut cur = String::new();
+    for word in s.split_whitespace() {
+        let candidate = if cur.is_empty() {
+            word.to_string()
+        } else {
+            format!("{cur} {word}")
+        };
+        if !cur.is_empty() && text_width(font, &candidate, size) > max_w {
+            lines.push(std::mem::take(&mut cur));
+            cur = word.to_string();
+        } else {
+            cur = candidate;
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    lines
+}
+
+/// Letterboxed area (window units, y from top) that shows the 480x800 logical space.
+pub fn letterbox_viewport(win: Vec2) -> Rect {
+    if win.x <= 0.0 || win.y <= 0.0 {
+        return Rect::new(0.0, 0.0, LOGICAL_W, LOGICAL_H);
+    }
+    let scale = (win.x / LOGICAL_W).min(win.y / LOGICAL_H);
+    let (w, h) = (LOGICAL_W * scale, LOGICAL_H * scale);
+    Rect::new((win.x - w) / 2.0, (win.y - h) / 2.0, w, h)
+}
+
+/// Map a window position (same units as `mouse_position()`) into logical 480x800 space.
+/// Points in the letterbox bars land outside `0..480 x 0..800`; see `in_logical_bounds`.
+pub fn window_to_logical(pos: Vec2, win: Vec2) -> Vec2 {
+    let vp = letterbox_viewport(win);
+    v2(
+        (pos.x - vp.x) / vp.w * LOGICAL_W,
+        (pos.y - vp.y) / vp.h * LOGICAL_H,
+    )
+}
+
+/// `window_to_logical` for the current window (mouse / touch positions).
+pub fn screen_to_logical(pos: Vec2) -> Vec2 {
+    window_to_logical(pos, v2(screen_width(), screen_height()))
+}
+
+pub fn in_logical_bounds(p: Vec2) -> bool {
+    (0.0..LOGICAL_W).contains(&p.x) && (0.0..LOGICAL_H).contains(&p.y)
+}
+
+/// Camera for the letterboxed logical space; `offset` shifts the view (screen shake).
+pub fn logical_camera(offset: Vec2) -> Camera2D {
+    let win = v2(screen_width(), screen_height());
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    let vp = letterbox_viewport(win);
+    let gl_y = win.y - (vp.y + vp.h);
+    Camera2D {
+        target: v2(LOGICAL_W / 2.0 + offset.x, LOGICAL_H / 2.0 + offset.y),
+        zoom: v2(2.0 / LOGICAL_W, 2.0 / LOGICAL_H),
+        viewport: Some((
+            (vp.x * dpi).round() as i32,
+            (gl_y * dpi).round() as i32,
+            (vp.w * dpi).round() as i32,
+            (vp.h * dpi).round() as i32,
+        )),
+        ..Default::default()
+    }
+}
+
+/// Clear the window (letterbox bars) and switch to the logical camera for this frame.
+pub fn begin_logical(offset: Vec2) {
+    set_default_camera();
+    clear_background(palette::rgb(0x0B0A12));
+    let win = v2(screen_width(), screen_height());
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    let scale = letterbox_viewport(win).w / LOGICAL_W * dpi;
+    PIXEL_SCALE.store(scale.to_bits(), Ordering::Relaxed);
+    set_camera(&logical_camera(offset));
+}
+
+/// Deterministic shake offset of up to `amp` px; `t` is time in seconds.
+pub fn shake_offset(amp: f32, t: f32) -> Vec2 {
+    if amp <= 0.0 {
+        return Vec2::ZERO;
+    }
+    let x = (t * 71.0).sin() * 0.6 + (t * 113.0 + 1.3).sin() * 0.4;
+    let y = (t * 89.0 + 0.7).sin() * 0.6 + (t * 131.0 + 2.1).sin() * 0.4;
+    v2(x * amp, y * amp)
+}
+
+/// Screen shake state (DESIGN §6.3): `trigger(px, secs)`, `update(dt)`, `offset()`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Shake {
+    amp: f32,
+    dur: f32,
+    left: f32,
+    t: f32,
+}
+
+impl Shake {
+    /// Start a shake; a weaker shake never cuts a stronger one short.
+    pub fn trigger(&mut self, amp: f32, dur: f32) {
+        if amp >= self.current_amp() {
+            self.amp = amp;
+            self.dur = dur.max(1e-3);
+            self.left = dur;
+        }
+    }
+
+    pub fn update(&mut self, dt: f32) {
+        self.t += dt;
+        self.left = (self.left - dt).max(0.0);
+    }
+
+    fn current_amp(&self) -> f32 {
+        if self.left <= 0.0 {
+            0.0
+        } else {
+            self.amp * self.left / self.dur
+        }
+    }
+
+    pub fn offset(&self) -> Vec2 {
+        shake_offset(self.current_amp(), self.t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letterbox_exact_ratio_fills_window() {
+        let vp = letterbox_viewport(v2(480.0, 800.0));
+        assert_eq!((vp.x, vp.y, vp.w, vp.h), (0.0, 0.0, 480.0, 800.0));
+    }
+
+    #[test]
+    fn letterbox_wide_window_pillarboxes() {
+        let vp = letterbox_viewport(v2(1600.0, 800.0));
+        assert_eq!((vp.x, vp.y, vp.w, vp.h), (560.0, 0.0, 480.0, 800.0));
+    }
+
+    #[test]
+    fn letterbox_tall_window_bars_top_bottom() {
+        let vp = letterbox_viewport(v2(480.0, 1600.0));
+        assert_eq!((vp.x, vp.y, vp.w, vp.h), (0.0, 400.0, 480.0, 800.0));
+    }
+
+    #[test]
+    fn window_to_logical_maps_center_corner_and_bars() {
+        let win = v2(1600.0, 800.0);
+        assert_eq!(window_to_logical(v2(800.0, 400.0), win), v2(240.0, 400.0));
+        assert_eq!(window_to_logical(v2(560.0, 0.0), win), v2(0.0, 0.0));
+        assert!(!in_logical_bounds(window_to_logical(v2(10.0, 400.0), win)));
+        let big = v2(960.0, 1600.0);
+        assert_eq!(window_to_logical(v2(960.0, 1600.0), big), v2(480.0, 800.0));
+    }
+
+    #[test]
+    fn shake_decays_to_zero() {
+        let mut s = Shake::default();
+        s.trigger(4.0, 0.14);
+        s.update(0.05);
+        let o = s.offset();
+        assert!(o.x.abs() <= 4.0 && o.y.abs() <= 4.0);
+        s.update(0.2);
+        assert_eq!(s.offset(), Vec2::ZERO);
+    }
+}

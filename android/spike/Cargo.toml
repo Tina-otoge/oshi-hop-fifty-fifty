@@ -1,0 +1,37 @@
+[package]
+name = "oshi-hop-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Android spike: macroquad app packaged as an APK with cargo-quad-apk"
+
+# Same lib + bin layout as the root crate: cargo-quad-apk compiles the bin
+# target as a cdylib and calls its `main` through the injected `quad_main`.
+# package_name/label below only apply to the bin named like the package.
+
+[dependencies]
+macroquad = "0.4"
+
+[profile.release]
+opt-level = 3
+
+[package.metadata.android]
+package_name = "dev.tinaotoge.oshihop"
+label = "OSHI HOP: 50/50"
+version_code = 1
+version_name = "0.1.0"
+android_version = 36
+target_sdk_version = 36
+min_sdk_version = 26
+build_targets = ["aarch64-linux-android"]
+fullscreen = true
+opengles_version_major = 2
+opengles_version_minor = 0
+
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "portrait"
+# targetSdk >= 31 requires an explicit value on activities with intent filters
+"android:exported" = "true"
+
+# Standalone crate: not part of the root package.
+[workspace]
