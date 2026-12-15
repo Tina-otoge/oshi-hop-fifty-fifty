@@ -35,8 +35,15 @@ pub const HAT_IDS: [&str; 7] = [
 
 /// Interactive gallery. Left/Right: skin, Up/Down: sky height, F: facing, Esc: quit.
 /// With `shot = Some(path)`, renders a few frames at a fixed time, saves a PNG and returns.
-/// `height` / `facing` / `skin` (index into `SKIN_IDS`) set the starting state.
-pub async fn run(shot: Option<String>, height: f32, facing: f32, skin: usize) {
+/// `height` / `facing` / `skin` (index into `SKIN_IDS`) set the starting state. `shatter`
+/// freezes the Copium Glass shatter animation at that progress (0..1) for QA shots.
+pub async fn run(
+    shot: Option<String>,
+    height: f32,
+    facing: f32,
+    skin: usize,
+    shatter: Option<f32>,
+) {
     let fonts = match Fonts::load() {
         Ok(f) => f,
         Err(e) => {
@@ -72,7 +79,11 @@ pub async fn run(shot: Option<String>, height: f32, facing: f32, skin: usize) {
         } else {
             get_time() as f32
         };
-        draw_frame(&fonts, SKIN_IDS[skin], height, facing, t);
+        if shatter.is_some() {
+            draw_glass_frame(&fonts, SKIN_IDS[skin], height, facing, shatter);
+        } else {
+            draw_frame(&fonts, SKIN_IDS[skin], height, facing, t);
+        }
         frame += 1;
         if let Some(path) = &shot
             && frame >= 3
@@ -82,6 +93,58 @@ pub async fn run(shot: Option<String>, height: f32, facing: f32, skin: usize) {
             return;
         }
         next_frame().await;
+    }
+}
+
+/// Focused Copium Glass QA frame: intact pane, frozen mid-shatter pane, and the two Ghost
+/// Ping looks at the same skin/height so contrast and readability can be judged.
+fn draw_glass_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, shatter: Option<f32>) {
+    begin_logical(Vec2::ZERO);
+    draw_background(0.0, height, 1.25);
+    draw_text(
+        &fonts.bold,
+        "GLASS QA",
+        22.0,
+        v2(240.0, 10.0),
+        pal::INK,
+        Align::Center,
+        Some((pal::PAPER, 2.0)),
+    );
+    let s = shatter.unwrap_or(0.45).clamp(0.01, 1.0);
+    let hint = format!(
+        "skin: {skin_id}  height: {height}m  facing: {facing:.0}  shatter: {s:.2}  (arrows, F, --shatter)"
+    );
+    label(fonts, &hint, v2(240.0, 446.0), 11.0);
+    let pads: [(&str, PlatformLook); 4] = [
+        (
+            "Copium Glass intact",
+            PlatformLook::CopiumGlass { shatter: 0.0 },
+        ),
+        (
+            "Copium Glass shatter",
+            PlatformLook::CopiumGlass { shatter: s },
+        ),
+        (
+            "Ghost Ping deep",
+            PlatformLook::GhostPing {
+                bounces_left: 1,
+                vanish: 0.0,
+            },
+        ),
+        (
+            "Ghost Ping hairline",
+            PlatformLook::GhostPing {
+                bounces_left: 2,
+                vanish: 0.0,
+            },
+        ),
+    ];
+    for (i, (name, look)) in pads.iter().enumerate() {
+        let col = (i % 2) as f32;
+        let row = (i / 2) as f32;
+        let c = v2(120.0 + col * 240.0, 130.0 + row * 190.0);
+        draw_platform(*look, skin_id, c, PLATFORM_W * 2.0, 1.25);
+        label(fonts, name, v2(c.x, c.y + 46.0), 13.0);
     }
 }
 
