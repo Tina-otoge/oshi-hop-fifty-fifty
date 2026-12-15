@@ -1,5 +1,6 @@
 //! Jukebox (DESIGN §5.2, §13.5): cassette deck with BPM equalizer + SHUFFLE pill, and a
-//! scrollable track list. Row body previews (plays the BGM); `[ USE ]` sets the run BGM.
+//! scrollable track list. Row body previews (plays the BGM, owned or not);
+//! `[ USE ]` sets the run BGM (owned tracks only).
 //! Keys: Up/Down focus, Space preview, Enter use, S shuffle.
 
 use macroquad::math::Rect;
@@ -39,12 +40,9 @@ fn use_rect(row: Rect) -> Rect {
 
 impl Jukebox {
     fn preview(&self, cx: &mut Ctx, b: &BgmDef) {
-        if cx.save.is_unlocked(b.id) {
-            cx.audio.play_bgm(b.id);
-            cx.sfx(Sfx::UiMove);
-        } else {
-            cx.sfx(Sfx::UiDenied);
-        }
+        // Locked tracks preview too; only equipping is gated (USE / try_equip).
+        cx.audio.play_bgm(b.id);
+        cx.sfx(Sfx::UiMove);
     }
 
     fn use_track(&self, cx: &mut Ctx, b: &BgmDef) {
