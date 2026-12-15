@@ -243,6 +243,25 @@ pub fn shield(c: Vec2, s: f32, color: Color) {
     m.draw();
 }
 
+pub fn heart(c: Vec2, s: f32, color: Color) {
+    // Parametric heart sampled into a polygon; the ink outline is a slightly larger
+    // heart drawn behind, same trick as `shield`.
+    let outline = |k: f32| {
+        (0..24)
+            .map(|i| {
+                let t = i as f32 / 24.0 * TAU;
+                let x = 16.0 * t.sin().powi(3);
+                let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos();
+                at(c, s * k / 17.0, x, -y)
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut m = Mesh::new();
+    m.poly(&outline(1.0), pal::INK);
+    m.poly(&outline(1.0 - ink_width(s) / s), color);
+    m.draw();
+}
+
 pub fn pause(c: Vec2, s: f32, color: Color) {
     let mut m = Mesh::new();
     for (x0, x1) in [(-0.26, -0.08), (0.08, 0.26)] {

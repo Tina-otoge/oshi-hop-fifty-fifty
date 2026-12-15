@@ -124,8 +124,9 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 - Flight power-ups, enemy stomps and screen wraps neither count nor break the streak.
 - From 5, a low-opacity `N combo` counter shows in the middle of the screen (big `N`,
   `combo` on the next line); above 20 it picks up color and a wobble, above 50 gold with
-  an outline and a stronger pulse, and 100 (the cap) cycles the rainbow. Each crack on the
-  combo draws one ink fissure across the number.
+  an outline and a stronger pulse, and 100 (the cap) cycles the rainbow. Under the `combo`
+  label, one heart per crack the current tier allows shows the retries left; a heart
+  hollows out each time a crack is consumed.
 - At exactly 67 the combo fires the loud **Combo 67** surge (see the trigger table).
 
 ### Doomed rules

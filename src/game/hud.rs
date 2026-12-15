@@ -1,11 +1,11 @@
 //! In-game HUD (DESIGN §5.2, §13.4) and touch overlay (§13.2, §13.3).
 
 use macroquad::color::Color;
-use macroquad::math::{Rect, Vec2};
+use macroquad::math::Rect;
 
-use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState, HYPE_WINDOW_S};
+use super::{combo_crack_allowance, COMBO_MAX, COMBO_MIN_SHOW, GameState, HYPE_WINDOW_S};
 use crate::render::palette::{self as pal, rgb};
-use crate::render::shapes::{Affine, Mesh, v2};
+use crate::render::shapes::v2;
 use crate::render::{self, Align, Fonts};
 
 pub const BAR_H: f32 = 58.0;
@@ -136,7 +136,7 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     };
     let cx = 240.0;
     let num_y = 320.0;
-    let num_rect = render::draw_text_rot(
+    render::draw_text_rot(
         &fonts.bold,
         &n.to_string(),
         size,
@@ -145,45 +145,39 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         rot,
         outline,
     );
-    draw_combo_cracks(g, num_rect, rot);
+    let label_y = num_y + size * 0.73 + 12.0;
     render::draw_text(
         &fonts.bold,
         "combo",
         22.0,
-        v2(cx, num_y + size * 0.73 + 12.0),
+        v2(cx, label_y),
         c,
         Align::Center,
         outline,
     );
+    draw_combo_hearts(g, n, cx, label_y + 22.0 * 0.73 + 12.0);
 }
 
-/// Crack fissures across the combo number, one per used-pad reuse that cracked the combo
-/// (docs/chat-triggers.md "Fresh-pad streak rules"). Deterministic zigzags spread across the
-/// number, rotated with the same wobble so they stay glued to the glyphs.
-fn draw_combo_cracks(g: &GameState, num: Rect, rot: f32) {
-    let cracks = g.combo_cracks;
-    if cracks == 0 {
+/// Retry hearts under the `combo` label (docs/chat-triggers.md "Fresh-pad streak rules"):
+/// one heart per crack the current combo tier allows, pink while a reuse is still left and
+/// hollowed out as each crack is consumed.
+fn draw_combo_hearts(g: &GameState, n: u32, cx: f32, y: f32) {
+    let total = combo_crack_allowance(n);
+    if total == 0 {
         return;
     }
-    let h = num.h.max(1.0);
-    let amp = (num.w * 0.05).min(h * 0.12);
-    let mut m = Mesh::new();
-    for k in 0..cracks {
-        let fx = num.x + num.w * (k as f32 + 1.0) / (cracks as f32 + 1.0);
-        let pts: Vec<Vec2> = (0..5)
-            .map(|j| {
-                let dy = -2.0 + (h + 4.0) * j as f32 / 4.0;
-                let dx = ((k + j) % 3) as f32 - 1.0;
-                v2(fx + dx * amp, num.y + dy)
-            })
-            .collect();
-        let shadow: Vec<Vec2> = pts.iter().map(|p| *p + v2(1.2, 0.8)).collect();
-        m.stroke(&shadow, 3.4, pal::with_alpha(pal::WHITE, 0.22), false);
-        m.stroke(&pts, 2.6, pal::with_alpha(pal::INK, 0.65), false);
+    let left = total - g.combo_cracks.min(total);
+    let hs = 15.0;
+    let gap = hs + 6.0;
+    let x0 = cx - gap * total as f32 / 2.0 + gap / 2.0;
+    for i in 0..total {
+        let color = if i < left {
+            pal::MONEY
+        } else {
+            pal::with_alpha(pal::INK, 0.30)
+        };
+        render::icons::heart(v2(x0 + i as f32 * gap, y), hs, color);
     }
-    let center = v2(num.x + num.w / 2.0, num.y + num.h / 2.0);
-    m.transform(&Affine::rotate_about(rot, center));
-    m.draw();
 }
 
 /// Pinned superchat banner (DESIGN §7.3.1): the latest payout plus the hype train,
