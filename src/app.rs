@@ -34,7 +34,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 12] = [
+pub const SHOT_SCREENS: [&str; 13] = [
     "title",
     "main_menu",
     "char_select",
@@ -47,6 +47,7 @@ pub const SHOT_SCREENS: [&str; 12] = [
     "settings",
     "play",
     "game_over",
+    "icons",
 ];
 /// Frames rendered before a capture (the 10-pull flip needs ~1.8 s to settle).
 const SHOT_FRAMES: u32 = 60;
@@ -94,10 +95,16 @@ struct App {
     /// The run in progress; kept while visiting Settings from the pause menu.
     play: Option<Play>,
     fixed: FixedStep,
+    /// `--shot-screen icons`: draw the icon QA sheet instead of a screen.
+    shot_icons: bool,
 }
 
 impl App {
     fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        if self.shot_icons {
+            render::icons::draw_qa_sheet(&cx.fonts, cx.time);
+            return Nav::Stay;
+        }
         match &mut self.screen {
             Screen::Title(s) => s.frame(cx),
             Screen::MainMenu(s) => s.frame(cx),
@@ -185,6 +192,7 @@ impl App {
             "jukebox" => self.go(cx, Dest::Jukebox),
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
+            "icons" => self.shot_icons = true,
             "play" | "game_over" => {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
@@ -292,6 +300,7 @@ async fn run_app(shot: Option<(String, String, Option<String>)>) {
         screen: Screen::Title(Title),
         play: None,
         fixed: FixedStep::default(),
+        shot_icons: false,
     };
     cx.play_menu_bgm();
     let mut shot_left = 0;

@@ -35,25 +35,11 @@ fn lock_badge_width(cx: &Ctx) -> f32 {
     render::text_width(&cx.fonts.bold, LOCK_LABEL, 11.0) + 25.0
 }
 
-/// Dark "LOCKED" pill with a procedurally drawn padlock (no image asset), left edge at `x`.
+/// Dark "LOCKED" pill with the drawn padlock, left edge at `x`.
 fn draw_lock_badge(cx: &Ctx, x: f32, y: f32) -> Rect {
     let r = Rect::new(x, y, lock_badge_width(cx), 18.0);
     render::pill(r, pal::INK, Some((pal::DANGER, 1.5)));
-    let bx = r.x + 10.0;
-    let by = r.y + 10.0;
-    render::circle(
-        v2(bx, by - 3.5),
-        2.7,
-        pal::with_alpha(pal::WHITE, 0.0),
-        Some((pal::WHITE, 1.2)),
-    );
-    render::rounded_rect(
-        Rect::new(bx - 4.0, by - 2.0, 8.0, 6.5),
-        1.5,
-        pal::WHITE,
-        None,
-    );
-    render::circle(v2(bx, by + 1.0), 0.9, pal::INK, None);
+    render::icons::padlock(v2(r.x + 10.0, r.y + 9.0), 14.0, pal::CARD_SHADOW);
     render::draw_text(
         &cx.fonts.bold,
         LOCK_LABEL,
@@ -196,14 +182,31 @@ impl CharSelect {
             None,
         );
         let def = content::item(c.id);
-        let label = match def.and_then(item_rarity) {
-            Some(r) => format!("{}-RANK", rarity_char(r)),
-            None => "STARTER".to_string(),
-        };
-        let fill = def
-            .and_then(item_rarity)
-            .map_or(pal::MINT_LIGHT, |r| render::rarity_color(rarity_char(r)));
-        widgets::tag(cx, &label, v2(196.0, 110.0), fill, pal::INK, Align::Left);
+        match def.and_then(item_rarity) {
+            Some(r) => {
+                let rank = rarity_char(r);
+                render::icons::rank_badge(&f.bold, v2(205.0, 119.0), 18.0, rank, cx.time);
+                render::draw_text(
+                    &f.bold,
+                    &format!("{rank}-RANK"),
+                    11.0,
+                    v2(220.0, 113.0),
+                    render::rarity_color(rank),
+                    Align::Left,
+                    None,
+                );
+            }
+            None => {
+                widgets::tag(
+                    cx,
+                    "STARTER",
+                    v2(196.0, 110.0),
+                    pal::MINT_LIGHT,
+                    pal::INK,
+                    Align::Left,
+                );
+            }
+        }
         render::draw_text(
             &f.bold,
             c.perk_name,

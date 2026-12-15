@@ -99,29 +99,7 @@ pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
         ItemKind::PlatformSkin => {
             render::draw_platform(PlatformLook::SketchPad, def.id, c, 44.0 * s, time);
         }
-        ItemKind::Bgm => {
-            let ink = pal::INK;
-            render::circle(v2(c.x - 8.0 * s, c.y + 10.0 * s), 6.0 * s, ink, None);
-            render::circle(v2(c.x + 10.0 * s, c.y + 6.0 * s), 6.0 * s, ink, None);
-            render::line(
-                v2(c.x - 3.0 * s, c.y + 10.0 * s),
-                v2(c.x - 3.0 * s, c.y - 14.0 * s),
-                2.5 * s,
-                ink,
-            );
-            render::line(
-                v2(c.x + 15.0 * s, c.y + 6.0 * s),
-                v2(c.x + 15.0 * s, c.y - 18.0 * s),
-                2.5 * s,
-                ink,
-            );
-            render::line(
-                v2(c.x - 3.0 * s, c.y - 14.0 * s),
-                v2(c.x + 15.0 * s, c.y - 18.0 * s),
-                4.0 * s,
-                ink,
-            );
-        }
+        ItemKind::Bgm => render::icons::music_note(c, 34.0 * s, pal::INK),
     }
 }
 
@@ -270,15 +248,26 @@ impl Gacha {
             pose.scale = v2(2.0, 2.0);
             pose.time = cx.time;
             render::draw_character(t.id, "none", &pose);
-            let name = format!("TARGET: {} [S]", t.name.to_uppercase());
+            let name = format!("TARGET: {}", t.name.to_uppercase());
+            let rank = super::item_rarity(t).map_or('S', super::rarity_char);
+            let size = 16.0;
+            let tw = render::text_width(&f.bold, &name, size);
+            let start = 240.0 - (tw + 8.0 + 18.0) / 2.0;
             render::draw_text(
                 &f.bold,
                 &name,
-                16.0,
-                v2(240.0, 318.0),
+                size,
+                v2(start, 318.0),
                 pal::INK,
-                Align::Center,
+                Align::Left,
                 None,
+            );
+            render::icons::rank_badge(
+                &f.bold,
+                v2(start + tw + 8.0 + 9.0, 318.0 + size * 0.73 / 2.0),
+                18.0,
+                rank,
+                cx.time,
             );
             if let Some(c) = content::character(t.id) {
                 let perk = format!("\"{}: {}\"", c.perk_name, c.perk_desc);
@@ -292,8 +281,9 @@ impl Gacha {
                 }
             }
             if cx.save.is_unlocked(t.id) {
-                widgets::tag(
+                widgets::tag_icon(
                     cx,
+                    &|c, s, col| render::icons::check(c, s, col),
                     "OWNED",
                     v2(240.0, 192.0),
                     pal::MINT,
@@ -303,10 +293,26 @@ impl Gacha {
             }
         }
         let mut arrow = None;
-        if widgets::button(cx, ARROW_L, "<", Style::Normal, self.focus == 0) {
+        if widgets::icon_button(
+            cx,
+            ARROW_L,
+            Some(&|c, s, col| render::icons::chevron_left(c, s, col)),
+            None,
+            24.0,
+            Style::Normal,
+            self.focus == 0,
+        ) {
             arrow = Some(-1);
         }
-        if widgets::button(cx, ARROW_R, ">", Style::Normal, self.focus == 0) {
+        if widgets::icon_button(
+            cx,
+            ARROW_R,
+            Some(&|c, s, col| render::icons::chevron_right(c, s, col)),
+            None,
+            24.0,
+            Style::Normal,
+            self.focus == 0,
+        ) {
             arrow = Some(1);
         }
 

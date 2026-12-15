@@ -146,16 +146,24 @@ impl Jukebox {
         };
         render::panel_colored(rr, fill, border);
         let tc = if unlocked { pal::INK } else { pal::MUTED };
-        let title = if playing {
-            format!("> {}", b.title)
+        let text_x = if playing {
+            render::icons::equalizer(
+                v2(rr.x + 22.0, rr.y + 20.0),
+                16.0,
+                4,
+                b.bpm as f32,
+                true,
+                cx.time,
+            );
+            rr.x + 38.0
         } else {
-            b.title.to_string()
+            rr.x + 14.0
         };
         render::draw_text(
             &cx.fonts.bold,
-            &title,
+            b.title,
             16.0,
-            v2(rr.x + 14.0, rr.y + 12.0),
+            v2(text_x, rr.y + 12.0),
             tc,
             Align::Left,
             None,
@@ -167,11 +175,17 @@ impl Jukebox {
         } else {
             "LOCKED - GACHA".to_string()
         };
+        let sub_x = if unlocked {
+            rr.x + 14.0
+        } else {
+            render::icons::padlock(v2(rr.x + 20.0, rr.y + 40.0), 10.0, pal::MUTED);
+            rr.x + 28.0
+        };
         render::draw_text(
             &cx.fonts.bold,
             &sub,
             11.0,
-            v2(rr.x + 14.0, rr.y + 34.0),
+            v2(sub_x, rr.y + 34.0),
             pal::MUTED,
             Align::Left,
             None,
@@ -207,18 +221,9 @@ impl Jukebox {
             .or_else(|| content::bgm(&cx.save.equipped_bgm));
         let f = &cx.fonts;
         let bpm = cur.map_or(120, |b| b.bpm) as f32;
-        let beat = cx.time * bpm / 60.0;
-        for i in 0..12 {
-            let k = i as f32;
-            let phase =
-                (beat * std::f32::consts::PI * (1.0 + (i % 3) as f32 * 0.5) + k * 1.7).sin();
-            let pulse = (1.0 - beat.fract()).powf(2.0);
-            let h = 10.0 + (phase.abs() * 0.6 + pulse * 0.4) * 70.0;
-            let c = pal::lerp(pal::MINT, pal::SHARD, k / 11.0);
-            let r = Rect::new(30.0 + k * 20.0, 224.0 - h, 14.0, h);
-            render::fill_rounded_rect(r, 3.0, c);
-        }
-        let (title, mood) = cur.map_or(("-", ""), |b| (b.title, b.mood));
+        let playing = cx.audio.current_bgm().is_some();
+        render::icons::equalizer(v2(154.0, 156.0), 160.0, 12, bpm, playing, cx.time);
+        let (title, mood) = cur.map_or(("", ""), |b| (b.title, b.mood));
         render::draw_text(
             &f.bold,
             "NOW PLAYING",
