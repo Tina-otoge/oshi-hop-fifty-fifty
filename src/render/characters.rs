@@ -207,6 +207,16 @@ pub(crate) fn side_locks(sk: &mut Sketch, color: Color, len: f32) {
     }
 }
 
+/// Faceless stand-in figure for showing a cosmetic on its own (item icons), so the
+/// accessory doesn't read as belonging to one character.
+pub const SILHOUETTE: &str = "silhouette";
+
+fn silhouette(sk: &mut Sketch, cx: &Ctx) {
+    let fill = rgb(0xCBD5E1);
+    body(sk, cx, fill, fill, rgb(0x94A3B8));
+    sk.sil_circle(v2(0.0, -28.0), 12.8, rgb(0xE2E8F0));
+}
+
 /// Draw a character with its hat. Unknown ids fall back to Mochi-tan / no hat.
 pub fn draw_character(char_id: &str, hat_id: &str, pose: &Pose) {
     let cx = Ctx {
@@ -230,6 +240,7 @@ pub fn draw_character(char_id: &str, hat_id: &str, pose: &Pose) {
         "gnomie_roo" => roster_s::gnomie_roo(&mut sk, &cx),
         "gold_sprint" => roster_s::gold_sprint(&mut sk, &cx),
         "shore_echo" => roster_s::shore_echo(&mut sk, &cx),
+        SILHOUETTE => silhouette(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
     sk.render(&xf, pose.alpha);

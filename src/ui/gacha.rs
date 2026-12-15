@@ -83,7 +83,7 @@ pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
             let mut pose = Pose::new(v2(c.x, c.y + 30.0 * s));
             pose.scale = v2(s * 1.1, s * 1.1);
             pose.time = time;
-            render::draw_character("mochi_tan", def.id, &pose);
+            render::draw_character(render::characters::SILHOUETTE, def.id, &pose);
         }
         ItemKind::Trail => {
             for k in 0..7u32 {
