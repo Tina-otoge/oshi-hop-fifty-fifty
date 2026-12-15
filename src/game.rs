@@ -20,7 +20,7 @@ use crate::render::palette::{self as pal, rgb};
 use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
 use entities::{
-    Enemy, EnemyKind, Pickup, PickupKind, SHIELD_DUP_SHARDS, SHIELD_INVULN, SHIELD_KNOCK_SHARDS,
+    Enemy, EnemyKind, Pickup, PickupKind, SHIELD_DUP_MONEY, SHIELD_INVULN, SHIELD_KNOCK_MONEY,
 };
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
@@ -43,6 +43,18 @@ const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
 pub const COMBO_MIN_SHOW: u32 = 5;
 /// Fresh-pad combo cap: 100 is the max.
 pub const COMBO_MAX: u32 = 100;
+
+/// Fraction of the gap to the viewer goal closed per 1/60 s step (rubber band).
+const VIEWER_SPRING: f32 = 0.08;
+/// Fluctuation amplitude as a fraction of the target; the walk is smoothed so the
+/// count wobbles instead of jumping every frame.
+const VIEWER_NOISE: f32 = 0.05;
+
+/// Live-viewer target at `height_m`: stretched exponential through the anchors
+/// (500 m, 20), (1000 m, ~200), (2000 m, ~5000), floored at 20 below 500 m.
+fn viewer_target(height_m: u32) -> f32 {
+    (0.2485 * (height_m as f32).sqrt() - 2.56).exp().max(20.0)
+}
 
 /// What ended the run (DESIGN §7.3.4); exactly one applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,7 +109,7 @@ pub struct GameInput {
 #[derive(Clone, Debug, PartialEq)]
 pub enum GameEvent {
     Sfx(Sfx),
-    ShardsGained(u32),
+    MoneyGained(u32),
     Shake(f32, f32),
     Died,
 }
@@ -134,6 +146,11 @@ pub struct GameState {
     last_touch: Option<(PlatformKind, f32)>,
     enemy_death: bool,
     death: Option<DeathContext>,
+    /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`.
+    viewers_f: f32,
+    /// Smoothed random wobble on top of the target.
+    viewer_noise: f32,
+    peak_viewers: u32,
 }
 
 impl GameState {
@@ -179,6 +196,9 @@ impl GameState {
             last_touch: None,
             enemy_death: false,
             death: None,
+            viewers_f: viewer_target(0),
+            viewer_noise: 0.0,
+            peak_viewers: viewer_target(0) as u32,
         };
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
@@ -244,12 +264,30 @@ impl GameState {
         (self.max_climb / 10.0).floor() as u32
     }
 
+    /// Displayed Live Viewers: the rubber-banded value, not the raw height scaling.
     pub fn viewers(&self) -> u32 {
-        12 + (self.height_m() as f32 * 1.7).floor() as u32 + self.stats.enemies_defeated * 15
+        self.viewers_f.max(1.0) as u32
     }
 
-    pub fn shards(&self) -> u32 {
-        self.stats.superchat_shards + self.stats.enemy_shards
+    /// Highest viewer count seen this run (game-over "Peak Viewers").
+    pub fn peak_viewers(&self) -> u32 {
+        self.peak_viewers
+    }
+
+    /// One rubber-band step: spring the displayed count toward the height target
+    /// plus a smoothed random wobble, so it fluctuates but converges.
+    fn update_viewers(&mut self) {
+        let target = viewer_target(self.height_m()) + self.stats.enemies_defeated as f32 * 15.0;
+        self.viewer_noise = (self.viewer_noise
+            + self.rng.range_f32(-1.0, 1.0) * target * VIEWER_NOISE * 0.5)
+            * 0.90;
+        let goal = (target + self.viewer_noise).max(1.0);
+        self.viewers_f += (goal - self.viewers_f) * VIEWER_SPRING;
+        self.peak_viewers = self.peak_viewers.max(self.viewers_f as u32);
+    }
+
+    pub fn money(&self) -> u32 {
+        self.stats.superchat_money + self.stats.enemy_money
     }
 
     fn seed(&mut self) -> u32 {
@@ -301,6 +339,7 @@ impl GameState {
         self.power_fx();
         self.update_shield_regen();
         self.update_camera();
+        self.update_viewers();
         self.chat.set_viewers(self.viewers());
         self.chat.set_combo(self.fresh_streak);
         self.chat.update(DT, self.height_m(), self.best_m);
@@ -308,7 +347,7 @@ impl GameState {
         for (amount, y) in self.chat.take_superchat_spawns() {
             let n = amount + self.tune.superchat_bonus;
             ev.push(GameEvent::Sfx(Sfx::Superchat));
-            self.gain_shards(n, false, Vec2::new(466.0, y), &mut ev);
+            self.gain_money(n, false, Vec2::new(466.0, y), &mut ev);
         }
         self.spawn_trail();
         self.generate();
@@ -374,7 +413,7 @@ impl GameState {
             if !spring && kind == PlatformKind::Breakable {
                 self.shatter_glass(i);
                 if self.perk == Perk::CompostCredit {
-                    self.gain_shards(2, false, self.player.pos - Vec2::new(0.0, 16.0), ev);
+                    self.gain_money(2, false, self.player.pos - Vec2::new(0.0, 16.0), ev);
                 }
                 self.last_touch = Some((kind, self.time));
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
@@ -470,7 +509,7 @@ impl GameState {
                 6,
                 150.0,
                 7.0,
-                pal::SHARD,
+                pal::MONEY,
                 Shape::Star,
                 0.5,
                 seed,
@@ -495,7 +534,7 @@ impl GameState {
             self.particles.ring(
                 self.player.center(),
                 30.0,
-                pal::with_alpha(pal::SHARD, 0.9),
+                pal::with_alpha(pal::MONEY, 0.9),
                 0.45,
             );
             self.particles.popup(
@@ -506,13 +545,13 @@ impl GameState {
         }
     }
 
-    fn gain_shards(&mut self, n: u32, from_enemy: bool, at: Vec2, ev: &mut Vec<GameEvent>) {
+    fn gain_money(&mut self, n: u32, from_enemy: bool, at: Vec2, ev: &mut Vec<GameEvent>) {
         if from_enemy {
-            self.stats.enemy_shards += n;
+            self.stats.enemy_money += n;
         } else {
-            self.stats.superchat_shards += n;
+            self.stats.superchat_money += n;
         }
-        ev.push(GameEvent::ShardsGained(n));
+        ev.push(GameEvent::MoneyGained(n));
         self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
     }
 
@@ -549,7 +588,7 @@ impl GameState {
                 );
             }
         }
-        self.gain_shards(reward, true, at - Vec2::new(0.0, 24.0), ev);
+        self.gain_money(reward, true, at - Vec2::new(0.0, 24.0), ev);
     }
 
     fn enemy_contacts(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
@@ -589,7 +628,7 @@ impl GameState {
                     .burst(at, 12, 240.0, 7.0, pal::GOLD, Shape::Diamond, 0.5, seed);
                 self.particles
                     .popup(at - Vec2::new(0.0, 40.0), "SHIELD!", rgb(0xCA8A04));
-                self.gain_shards(SHIELD_KNOCK_SHARDS, true, at - Vec2::new(0.0, 24.0), ev);
+                self.gain_money(SHIELD_KNOCK_MONEY, true, at - Vec2::new(0.0, 24.0), ev);
             } else {
                 self.player.start_tumble();
                 self.enemy_death = true;
@@ -616,7 +655,7 @@ impl GameState {
             match p.kind {
                 PickupKind::Shield if self.player.shield => {
                     ev.push(GameEvent::Sfx(Sfx::Superchat));
-                    self.gain_shards(SHIELD_DUP_SHARDS, false, at - Vec2::new(0.0, 16.0), ev);
+                    self.gain_money(SHIELD_DUP_MONEY, false, at - Vec2::new(0.0, 16.0), ev);
                 }
                 PickupKind::Shield => {
                     self.player.shield = true;
@@ -844,6 +883,43 @@ mod tests {
             },
             3,
         )
+    }
+
+    #[test]
+    fn viewer_target_matches_height_anchors() {
+        assert_eq!(viewer_target(0), 20.0, "floored at 20 below 500 m");
+        assert_eq!(viewer_target(499), 20.0);
+        assert!((viewer_target(500) - 20.0).abs() <= 1.0);
+        assert!((viewer_target(1000) - 200.0).abs() <= 10.0);
+        assert!((viewer_target(2000) - 5000.0).abs() <= 250.0);
+        assert!(viewer_target(2000) > viewer_target(1000));
+        assert!(viewer_target(1000) > viewer_target(500));
+    }
+
+    #[test]
+    fn viewers_rubber_band_to_height_target() {
+        let mut g = with_char("mochi_tan");
+        g.max_climb = 20_000.0; // 2000 m
+        let target = viewer_target(2000);
+        for _ in 0..600 {
+            g.update_viewers(); // converge from the starting 20
+        }
+        let mut samples = Vec::new();
+        for _ in 0..120 {
+            g.update_viewers();
+            samples.push(g.viewers());
+        }
+        let last = *samples.last().unwrap() as f32;
+        assert!(
+            (last - target).abs() / target < 0.10,
+            "displayed {last} should converge to target {target}"
+        );
+        let min = *samples.iter().min().unwrap() as f32;
+        let max = *samples.iter().max().unwrap() as f32;
+        assert!(max > min, "viewer count should fluctuate");
+        assert!(min > target * 0.8 && max < target * 1.25);
+        assert!(g.peak_viewers() >= *samples.iter().max().unwrap());
+        assert!((g.peak_viewers() as f32) < target * 1.25);
     }
 
     /// Clear the world and put one pad (optionally with a spring) under the player.
@@ -1136,13 +1212,13 @@ mod tests {
         for (character, bonus) in [("mochi_tan", 0), ("shroomi", 2)] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::Breakable, false);
-            let before = g.stats().superchat_shards;
+            let before = g.stats().superchat_money;
             let mut ev = Vec::new();
             for _ in 0..30 {
                 ev.extend(g.update(&GameInput::default()));
             }
             assert!(ev.contains(&GameEvent::Sfx(Sfx::BreakPad)), "{character}");
-            assert_eq!(g.stats().superchat_shards - before, bonus, "{character}");
+            assert_eq!(g.stats().superchat_money - before, bonus, "{character}");
         }
     }
 
@@ -1311,7 +1387,7 @@ mod tests {
     }
 
     #[test]
-    fn superchats_pay_out_shards_and_play_the_sfx() {
+    fn superchats_pay_out_money_and_play_the_sfx() {
         let mut g = with_char("racco"); // Trashcan Diver: +2 per superchat
         g.chat.set_viewers(25000);
         g.chat.burst_direct(danmaku::Pool::M5000);
@@ -1319,12 +1395,12 @@ mod tests {
         for _ in 0..600 {
             ev.extend(g.update(&GameInput::default()));
         }
-        let gained = g.stats().superchat_shards;
+        let gained = g.stats().superchat_money;
         assert!(gained > 0, "no superchat paid out");
         assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
         // Racco's +2 bonus is included: every payout is amount + 2, amounts are >= 4.
         assert!(gained >= 6);
-        assert_eq!(g.shards(), gained + g.stats().enemy_shards);
+        assert_eq!(g.money(), gained + g.stats().enemy_money);
     }
 
     #[test]
@@ -1344,7 +1420,7 @@ mod tests {
             ev.extend(g.update(&GameInput::default()));
         }
         assert!(ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)));
-        assert_eq!(g.stats().enemy_shards, 8);
+        assert_eq!(g.stats().enemy_money, 8);
         assert_eq!(g.stats().enemies_defeated, 1);
         assert_eq!(g.stats().enemies_stomped, 1);
 

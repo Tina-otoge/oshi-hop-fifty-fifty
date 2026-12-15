@@ -19,7 +19,7 @@
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
 - **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji).
-- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Pity Shards** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
+- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
 
@@ -58,11 +58,11 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
   - Upward-only tracking: `camera_top = min(camera_top, player_y - 340.0)`. Never scrolls downward.
 - **Scoring & Height**:
   - `height_m = floor(max_climb_px / 10.0)` (10 px = 1 meter).
-  - Flavor HUD **Live Viewers**: `12 + floor(height_m * 1.7) + enemies_defeated * 15`.
+  - Flavor HUD **Live Viewers**: the displayed count rubber-bands (per-step spring `0.08` plus a smoothed random wobble of `±5%` of target) around the target `max(20, exp(0.2485 * sqrt(height_m) - 2.56)) + enemies_defeated * 15` — anchors: ~20 below 500 m, ~200 at 1,000 m, ~5,000 at 2,000 m. Game-over shows the run's peak.
 - **Run-End Conditions**:
   - **Fall**: Player top drops below `camera_top + 830.0`. Immediately transitions to Game Over.
   - **Enemy Hit** (when not invulnerable and not stomping from above):
-    - If **Whale Shield** is active: shield shatters (`shield_break` SFX, screen shake `4 px` for `0.15 s`), enemy is knocked away (`+15 Shards`), player gains `0.8 s` invulnerability flashing.
+    - If **Whale Shield** is active: shield shatters (`shield_break` SFX, screen shake `4 px` for `0.15 s`), enemy is knocked away (`+15 money`), player gains `0.8 s` invulnerability flashing.
     - Otherwise: player enters a `0.45 s` tumble-out state (`vy = -260 px/s`, rotates `540 deg/s`, collisions disabled) until falling below bottom -> Game Over.
 
 ### 2.3 Platform Types
@@ -84,15 +84,15 @@ Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2
 |---|---|---|---|
 | **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Gold orb (`#FACC15` rim, `#FEF08A` 40% fill) with tiny `$` mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded immediately grants `+15 Shards`. |
+| **Whale Shield** | Gacha whales | Gold orb (`#FACC15` rim, `#FEF08A` 40% fill) with tiny `$` mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded immediately grants `+15 money`. |
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
 
 | Enemy | Nod (code comment only) | Visual Recipe | Behavior & Defeat |
 |---|---|---|---|
-| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops (`+5 Shards`). |
-| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`, `+8 Shards`). |
+| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops (`+5 money`). |
+| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`, `+8 money`). |
 | **Lag Spike** *(1200m+)* | VTuber scuff | `34 x 34 px` broken red buffering ring (3 thick `#F43F5E` arc wedges rotating at `240 deg/s`, dark center dot) | Static hazard. **NOT stompable** (hurts from any angle unless invincible). Dodge only (or bypass with flight power-ups). The generator never places one within `56 px` horizontally of the guaranteed-reachable platform chain, so a clear path always exists. |
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
@@ -114,18 +114,18 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 ## 3. Currency, Gacha & Unlock Economy
 
 ### 3.1 Currencies
-1. **Pity Shards** (`SHARDS`): Earned every run.
+1. **Moneys** (`MONEY`): Earned every run.
    - Height payout: `floor(height_m / 12)` (min `5` shards if `height_m >= 20`).
    - In-run **Superchats** from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height) + enemy defeats (`+5` / `+8` / `+12`).
    - Achievement one-time payouts (see Section 3.6).
-   - Target pacing: average 2-minute run yields `80 - 170 Shards` (1-2 single pulls per run, 10-pull every ~3 runs).
+   - Target pacing: average 2-minute run yields `80 - 170 money` (1-2 single pulls per run, 10-pull every ~3 runs).
 2. **Spark Tokens** (`SPARKS`): Earned from duplicate gacha pulls.
    - Duplicate **B-Rank**: `+10 Sparks` (`+15` if all B-Rank items already owned).
    - Duplicate **A-Rank**: `+25 Sparks`.
    - Duplicate **S-Rank**: `+60 Sparks`.
 
 ### 3.2 Gacha Banner ("STANDARD OSHI BANNER")
-- **Prices**: `1x PULL = 50 Shards` | `10x PULL = 450 Shards` (10% discount).
+- **Prices**: `1x PULL = 50 money` | `10x PULL = 450 money` (10% discount).
 - **Rarity Rates & Pool Counts**:
   - **S-Rank (5-Star, Gold `#FACC15`, 4 items)**: Base **`4%`**.
     - **Soft Pity**: Starting at `pity_s >= 15`, add `+8%` per pull (`15->12%`, `16->20%`, ...).
@@ -139,10 +139,10 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 - **Pool counts above are the original 8-character baseline.** The three added BGMs (`hologram_tubers`, `unpaid_overtime`, `ninja`) join the A-Rank pool, and the roster (`.agent/DESIGN-ROSTER.md`) and backgrounds (`.agent/DESIGN-BACKGROUNDS.md`) add more; real counts always derive from the content tables, never hard-coded copy.
 
 ### 3.3 Spark Exchange Shop (Direct Buy -- Zero RNG)
-| Tier | Spark Price | Direct Shard Price | Notes |
+| Tier | Spark Price | Direct Money Price | Notes |
 |---|---|---|---|
-| **B-Rank** (Cosmetic / BGM) | `30 Sparks` | `120 Shards` | Buy with either currency |
-| **A-Rank** (Character / BGM / Cosmetic) | `75 Sparks` | `320 Shards` | Buy with either currency |
+| **B-Rank** (Cosmetic / BGM) | `30 Sparks` | `120 money` | Buy with either currency |
+| **A-Rank** (Character / BGM / Cosmetic) | `75 Sparks` | `320 money` | Buy with either currency |
 | **S-Rank** (Character) | `150 Sparks` | *(Spark or Gacha only)* | True "sparking your oshi" |
 
 ### 3.4 Playable Characters (38 Total: the original 8 below + 30 in `.agent/DESIGN-ROSTER.md`)
@@ -155,9 +155,9 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 
 | # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
-| 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: `+5%` bonus Shards from run height. |
-| 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus Shards on top of their amount. |
-| 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: Defeating enemies awards `+50%` extra Shards (rounded up). |
+| 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: `+5%` bonus money from run height. |
+| 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus money on top of their amount. |
+| 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: Defeating enemies awards `+50%` extra money (rounded up). |
 | 4 | **Sensei-Chan** | A-Rank (Gacha/Shop) | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
 | 5 | **Twin-Wan** | S-Rank (Gacha/Spark) | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
 | 6 | **Gnomie-Roo** | S-Rank (Gacha/Spark) | Shark-tailed maid agent | Jet-black hair (`#1E1B2E`) with crimson tips (`#E11D48`); white frilly maid headband (3 small `#FFFFFF` circles across crown); black-and-white apron dress; chunky dark-navy shark tail (`#1E293B` + `#E11D48` fin stripe) behind. | **Flash Freeze Dash**: `+12%` max horizontal speed (`425 px/s`) and `+15%` air acceleration. |
@@ -197,14 +197,14 @@ Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast bann
 
 | Name | Condition | Reward |
 |---|---|---|
-| **Debut Stream** | Reach `250m` in a single run | `+100 Shards` |
-| **Partner Verified** | Reach `1,000m` in a single run | `+200 Shards` |
-| **Front Page Trending** | Reach `2,500m` in a single run | `+350 Shards` + BGM **Pulling At 3AM** |
-| **5000m Whale Ascent** | Reach `5,000m` in a single run | `+600 Shards` + Hat **Golden Whale Crown** |
-| **First Blood** | Defeat `10` enemies total | `+120 Shards` |
-| **Bouncy Castle** | Bounce on `25` Hop-Boo Springs total | `+150 Shards` |
-| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 Shards` + Hat **Trashcan Lid Hat** |
-| **Gacha Addict** | Perform `30` total pulls on the Banner | `+200 Shards` + Platform Skin **Blue Envelope Stack** |
+| **Debut Stream** | Reach `250m` in a single run | `+100 money` |
+| **Partner Verified** | Reach `1,000m` in a single run | `+200 money` |
+| **Front Page Trending** | Reach `2,500m` in a single run | `+350 money` + BGM **Pulling At 3AM** |
+| **5000m Whale Ascent** | Reach `5,000m` in a single run | `+600 money` + Hat **Golden Whale Crown** |
+| **First Blood** | Defeat `10` enemies total | `+120 money` |
+| **Bouncy Castle** | Bounce on `25` Hop-Boo Springs total | `+150 money` |
+| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 money` + Hat **Trashcan Lid Hat** |
+| **Gacha Addict** | Perform `30` total pulls on the Banner | `+200 money` + Platform Skin **Blue Envelope Stack** |
 
 ---
 
@@ -364,7 +364,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 #### Main Menu
 ```
 +------------------------------------------+
-|  SHARDS: 480              SPARKS: 35     |  (Top bar, 36px)
+|  MONEY: 480              SPARKS: 35     |  (Top bar, 36px)
 |                                          |
 |           OSHI HOP: 50/50                |  (Bold 34px + 2px shadow)
 |      A Pity-Fueled Vertical Ascent       |  (13px muted slate)
@@ -412,7 +412,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |      |          1,240 m           |      |  (36px bold)
 |      |      Peak Viewers: 2,120   |      |
 |      |                            |      |
-|      |  Height Shards:      +103  |      |
+|      |  Height money:      +103  |      |
 |      |  Superchats & Pops:  +42  |      |
 |      |  ------------------------  |      |
 |      |  TOTAL EARNED:       +145  |      |  (Pink-gold highlight)
@@ -421,7 +421,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |      |   my jump arc missed."     |      |   meme quip)
 |      |                            |      |
 |      |   > [ RUN IT BACK (R) ]    |      |
-|      |     [ PULL GACHA (480) ]   |      |  (Gold border if >= 50 Shards)
+|      |     [ PULL GACHA (480) ]   |      |  (Gold border if >= 50 money)
 |      |     [    MAIN MENU     ]   |      |
 |      +----------------------------+      |
 +------------------------------------------+
@@ -430,7 +430,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 #### Gacha & Spark Shop Screen
 ```
 +------------------------------------------+
-| [(<-) BACK] SHARDS: 520   SPARKS: 35     |  (BACK = icon: back arrow + word, 98x48)
+| [(<-) BACK] MONEY: 520   SPARKS: 35     |  (BACK = icon: back arrow + word, 98x48)
 | [ STANDARD BANNER ]  |  [ SPARK SHOP ]   |  (Two 226x48 tabs; Q/E or tap)
 +------------------------------------------+
 |  +------------------------------------+  |
@@ -474,7 +474,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 | Muted Text | `#64748B` | Subtitles, hints, captions |
 | UI Card BG | `#FFFFFF` | Panel fill (`2 px` `#24222E` border + `4 px` `#CBD5E1` drop shadow offset) |
 | Primary Accent (Mint) | `#34D399` | Play button, focus highlight (`#6EE7B7` hover/selected) |
-| Shard Accent (Pink-Gold) | `#F472B6` | Currency highlights, badges |
+| Money Accent (Pink-Gold) | `#F472B6` | Currency highlights, badges |
 | Rarity B-Rank (3-Star) | `#38BDF8` | Cyan border & meteor |
 | Rarity A-Rank (4-Star) | `#A855F7` | Purple border & meteor |
 | Rarity S-Rank (5-Star) | `#FACC15` | Gold border, meteor & flash |
@@ -525,7 +525,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 - Empty/Locked States:
   - Locked Character: `LOCKED - Pull on Banner or Spark for 150` (or `75` for A-Rank)
   - Locked Cosmetic/BGM: `LOCKED - Pull on Banner or Buy in Spark Shop` / `LOCKED - Complete Milestone`
-  - Not Enough Shards: `NOT ENOUGH SHARDS! CLIMB HIGHER!`
+  - Not Enough money: `NOT ENOUGH MONEY! CLIMB HIGHER!`
   - All Owned in Spark Shop: `WHALE STATUS ACHIEVED! EVERYTHING OWNED.`
 
 ### 7.2 Game Over Quips (16 Randomized Lines)
@@ -569,14 +569,15 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - **Regular comments**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
   - **Superchats** (the in-run money; replaces collectible shards): on every comment spawn, roll
     `p = clamp(0.02 + viewers * 0.00001, 0.02, 0.25)` where `viewers` is the Live Viewers HUD value
-    (`12 + floor(height_m * 1.7) + enemies_defeated * 15`) -- the more viewers, the more regular
+    (rubber-banded around `max(20, exp(0.2485 * sqrt(height_m) - 2.56)) + enemies_defeated * 15`,
+    §2.2) -- the more viewers, the more regular
     comments turn into superchats. Milestone bursts roll at `2 x p`, New PB bursts at `3 x p`
     (cap `0.60`). A superchat renders as a rounded-rect pill behind the text in one of Gold
     `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
     amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` SFX and the `+N`
     flies into the HUD shard counter (`x = 305..416`, §13.4); the amount is
-    `N = rand(4..10) + floor(height_m / 500)` Shards. After death (§7.3.4) colored comments stay
+    `N = rand(4..10) + floor(height_m / 500)` money. After death (§7.3.4) colored comments stay
     cosmetic: no roll, no sound, no payout.
 
 #### 7.3.2 Bursts, Ambient Trickle & Anti-Repetition
@@ -733,7 +734,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 `THE GLASS AGAIN` | `stop breaking them!!` | `why is it always glass` | `glass magnet oshi` | `ITS ALWAYS GLASS` | `she hates glass pads` | `glass collector` | `all those pads gone??` | `THE SHATTERING` | `glass on glass crime`
 
 **Event -- Glass Break, frenzy (10 lines; breaks 6+)**:
-`GLASS GLASS GLASS` | `SHE KEEPS DOING IT` | `GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` | `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
+`GLASS GLASS GLASS` | `SHE KEEPS DOING IT` | `GLASS KILLER` | `MONEY EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` | `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF MONEY` | `MY HEART EVERY TIME`
 
 ### 7.4 Gacha Pull Result Lines
 - **S-Rank Won 50/50**: `"50/50 WON!! GOLD METEOR CAME HOME!"`
@@ -843,7 +844,7 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 ## 9. Persistence (`save.json`)
 Saved automatically on: run end, gacha pull, shop purchase, equipment change, achievement unlock, and settings change.
 Data persisted:
-- `shards`, `sparks`, `best_height_m`, `total_enemies_defeated`, `total_springs_hit`, `total_pulls`
+- `money`, `sparks`, `best_height_m`, `total_enemies_defeated`, `total_springs_hit`, `total_pulls`
 - `pity_s`, `pity_a`, `guaranteed_target`, `target_s_character`
 - `unlocked_characters`, `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
 - `equipped_character`, `equipped_hat`, `equipped_trail`, `equipped_platform`, `equipped_bgm`, `bgm_shuffle`
@@ -851,7 +852,7 @@ Data persisted:
 
 - Backgrounds (unlocked + `equipped_background`) per `.agent/DESIGN-BACKGROUNDS.md`; new characters reuse `unlocked_characters`. Old saves must load unchanged.
 
-Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketchbook Debut, defaults, `0` Shards) without crashing.
+Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketchbook Debut, defaults, `0` money) without crashing.
 
 ---
 
@@ -928,7 +929,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 - **Top HUD Bar**: `58 px` tall (`y = 0..58`), translucent `#FAF7F0` (`88%` alpha), bottom `2 px` `#CBD5E1` border:
   - `x = 12..155`: Distance `1,240m` (`22 px` Bold) + `BEST 2,100m` (`11 px` Bold).
   - `x = 160..300`: Drawn red live dot + `LIVE 2,120` (`12 px` Bold).
-  - `x = 305..416`: Pink Shard prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, gold) when Whale Shield is active.
+  - `x = 305..416`: Pink Money prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, gold) when Whale Shield is active.
   - `x = 424..476, y = 5..53`: **Pause Button** (`52 x 48 px` tap target, `#FFFFFF` fill, `2 px` `#24222E` border, icon: pause 22 px).
   - **Bottom-left OST badge** (owner request): a pill at `x = 12, y = 772, h = 26 px` -- inside the bottom gesture margin, which stays free of *interactive* controls -- with (icon: music note, `14 px`) + the playing track's display title (`11 px` Bold, `...`-truncated to fit, pill right edge `<= 396`). `#FAF7F0` at `85%` alpha fill, `1.5 px` `#24222E` outline. Shown at all times during a run (running, paused, game over) for every track (built-in, bundled, custom; slot-override titles included); source is `audio.current_bgm()` with the equipped BGM as fallback.
 - **Bottom Safe Margin**: Keep `y = 776..800` (`24 px`) free of interactive controls so Android bottom swipe-up gesture navigation never clashes with taps.

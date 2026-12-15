@@ -246,7 +246,7 @@ impl Play {
             match e {
                 GameEvent::Sfx(s) => cx.sfx(s),
                 GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
-                GameEvent::ShardsGained(_) | GameEvent::Died => {}
+                GameEvent::MoneyGained(_) | GameEvent::Died => {}
             }
         }
     }
@@ -263,7 +263,7 @@ impl Play {
         self.state = State::Over(Box::new(GameOver {
             reward,
             stats,
-            viewers: self.game.viewers(),
+            viewers: self.game.peak_viewers(),
             quip,
             focus: 0,
         }));
@@ -274,6 +274,49 @@ impl Play {
 
 fn overlay_button(i: usize, top: f32) -> Rect {
     Rect::new(110.0, top + i as f32 * 64.0, 260.0, 52.0)
+}
+
+/// Truncate `s` with `...` so it fits `max_w` at `size` in `font`.
+fn fit_text(font: &macroquad::text::Font, s: &str, size: f32, max_w: f32) -> String {
+    if render::text_width(font, s, size) <= max_w {
+        return s.to_owned();
+    }
+    let mut out = String::new();
+    for ch in s.chars() {
+        let candidate = format!("{out}{ch}...");
+        if render::text_width(font, &candidate, size) > max_w {
+            break;
+        }
+        out.push(ch);
+    }
+    format!("{out}...")
+}
+
+/// Owner request: the playing OST's name stays in the bottom-left corner of the
+/// play screen at all times, next to a drawn music note icon (DESIGN §13.4).
+fn draw_ost_badge(cx: &Ctx) {
+    let id = cx
+        .audio
+        .current_bgm()
+        .map(str::to_owned)
+        .unwrap_or_else(|| cx.save.equipped_bgm.clone());
+    let title = content::tracks::display_title(&id);
+    if title.is_empty() {
+        return;
+    }
+    let size = 11.0;
+    let text = fit_text(&cx.fonts.bold, title, size, 220.0);
+    let tw = render::text_width(&cx.fonts.bold, &text, size);
+    let r = Rect::new(12.0, 772.0, 36.0 + tw, 26.0);
+    render::pill(r, pal::with_alpha(pal::PAPER, 0.85), Some((pal::INK, 1.5)));
+    render::icons::music_note(v2(r.x + 15.0, r.y + r.h / 2.0), 14.0, pal::INK);
+    render::text_in_rect(
+        &cx.fonts.bold,
+        &text,
+        size,
+        Rect::new(r.x + 28.0, r.y, tw, r.h),
+        pal::INK,
+    );
 }
 
 impl Play {
@@ -293,6 +336,7 @@ impl Play {
             }
         }
         self.game.draw(&cx.fonts, cx.touch_hud_visible());
+        draw_ost_badge(cx);
         match &self.state {
             State::Running => Nav::Stay,
             State::Paused { .. } => self.pause_frame(cx),
@@ -405,24 +449,29 @@ impl Play {
         let viewers = format!("Peak Viewers: {}", fmt_thousands(go.viewers));
         super::caption(&f, &viewers, 240.0, 236.0);
 
-        let pickups = go.stats.pickup_shards + go.stats.enemy_shards;
-        let height_sh = go.reward.shards.saturating_sub(pickups);
+        let pickups = go.stats.superchat_money + go.stats.enemy_money;
+        let height_sh = go.reward.money.saturating_sub(pickups);
         let row = |label: &str, value: String, y: f32, c| {
             render::draw_text(&f.bold, label, 16.0, v2(84.0, y), c, Align::Left, None);
             render::draw_text(&f.bold, &value, 16.0, v2(396.0, y), c, Align::Right, None);
         };
-        row("Height Shards:", format!("+{height_sh}"), 272.0, pal::INK);
-        row("Pickups & Pops:", format!("+{pickups}"), 300.0, pal::INK);
+        row("Height Money:", format!("+${height_sh}"), 272.0, pal::INK);
+        row(
+            "Superchats & Pops:",
+            format!("+${pickups}"),
+            300.0,
+            pal::INK,
+        );
         render::fill_rect(Rect::new(84.0, 326.0, 312.0, 2.0), pal::CARD_SHADOW);
         row(
             "TOTAL EARNED:",
-            format!("+{}", go.reward.shards),
+            format!("+${}", go.reward.money),
             338.0,
-            pal::SHARD,
+            pal::MONEY,
         );
         let mut y = 372.0;
         for a in go.reward.achievements.iter().take(3) {
-            let t = format!("MILESTONE: {} +{}", a.name, a.reward_shards);
+            let t = format!("MILESTONE: {} +${}", a.name, a.reward_money);
             render::draw_text(
                 &f.bold,
                 &t,
@@ -458,18 +507,15 @@ impl Play {
             qy += 18.0;
         }
 
-        let shards = cx.save.shards;
-        let pull_style = if shards >= economy::SINGLE_PULL_PRICE {
+        let money = cx.save.money;
+        let pull_style = if money >= economy::SINGLE_PULL_PRICE {
             Style::Gold
         } else {
             Style::Normal
         };
         let labels = [
             ("RUN IT BACK (R)".to_string(), Style::Primary),
-            (
-                format!("PULL GACHA ({})", fmt_thousands(shards)),
-                pull_style,
-            ),
+            (format!("PULL GACHA ({})", fmt_thousands(money)), pull_style),
             ("MAIN MENU".to_string(), Style::Normal),
         ];
         for (i, (label, style)) in labels.iter().enumerate() {
