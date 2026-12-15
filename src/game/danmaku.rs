@@ -121,9 +121,11 @@ pub enum Pool {
     GlassBreak,
     GlassBreakHot,
     GlassBreakFrenzy,
+    /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
+    Event,
 }
 
-const POOL_COUNT: usize = Pool::GlassBreakFrenzy as usize + 1;
+const POOL_COUNT: usize = Pool::Event as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -166,6 +168,7 @@ impl Pool {
             Pool::GlassBreak => copy::CHAT_GLASS_BREAK,
             Pool::GlassBreakHot => copy::CHAT_GLASS_BREAK_HOT,
             Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
+            Pool::Event => copy::CHAT_EVENT,
         }
     }
 
@@ -178,7 +181,7 @@ impl Pool {
             Pool::M500 | Pool::M1500 => 5,
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::NewPb => 6,
             Pool::M5000 | Pool::M7500 => 8,
-            Pool::SpringStreak => 3,
+            Pool::SpringStreak | Pool::Event => 3,
             Pool::EnemyPop => 2,
             _ => 1,
         }
@@ -338,6 +341,8 @@ struct Pending {
     /// In-run: superchat multiplier for the viewer-scaled roll. After death: the
     /// cosmetic colored chance.
     roll: f32,
+    /// Special-event surge: always spawns as a paying superchat in-run.
+    forced: bool,
 }
 
 /// One run's danmaku stream.
@@ -509,7 +514,7 @@ impl Danmaku {
             if p.delay > 0.0 {
                 return true;
             }
-            if self.try_spawn(p.text, p.roll) {
+            if self.try_spawn(p.text, p.roll, p.forced) {
                 return false;
             }
             p.retries += 1;
@@ -697,7 +702,7 @@ impl Danmaku {
             }
             k += 1;
         }
-        self.enqueue(picks);
+        self.enqueue(picks, false);
     }
 
     /// Queue a full trigger-table burst with no activity scaling (debug fills).
@@ -706,7 +711,24 @@ impl Danmaku {
         self.burst_mixed(pool, n, &[]);
     }
 
-    fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>) {
+    /// Special event started (DESIGN §2.7): a small announcement burst.
+    pub fn event_burst(&mut self, n: usize) {
+        self.burst_mixed(Pool::Event, n, &[]);
+    }
+
+    /// Special-event superchat surge (DESIGN §2.7): `n` lines, each forced to spawn as
+    /// a paying superchat while the run is live.
+    pub fn superchat_surge(&mut self, n: usize) {
+        let ids = self.memory.choose(Pool::Event, n, &mut self.rng);
+        let mut picks = Vec::with_capacity(ids.len());
+        for i in ids {
+            self.memory.remember(Pool::Event, i);
+            picks.push((Pool::Event, Pool::Event.lines()[i], 1.0));
+        }
+        self.enqueue(picks, true);
+    }
+
+    fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>, forced: bool) {
         let mut delay = 0.0;
         for (k, (_, text, roll)) in picks.into_iter().enumerate() {
             if k > 0 {
@@ -717,6 +739,7 @@ impl Danmaku {
                 delay,
                 retries: 0,
                 roll,
+                forced,
             });
         }
         self.ambient_t = self.ambient_t.max(delay + AMBIENT_AFTER_BURST);
@@ -742,7 +765,7 @@ impl Danmaku {
         } else {
             self.bg_ambient[i - base]
         };
-        if self.try_spawn(line, 1.0) {
+        if self.try_spawn(line, 1.0, false) {
             self.memory.remember(pool, i);
         }
     }
@@ -750,7 +773,7 @@ impl Danmaku {
     /// The quiet stream's single greeting (DESIGN §7.3.3 opener set).
     fn spawn_opener(&mut self) {
         let line = *self.rng.pick(copy::CHAT_OPENERS);
-        self.try_spawn(line, 1.0);
+        self.try_spawn(line, 1.0, false);
     }
 
     /// Stop the run: queue the death burst and hand the stream over to after-death
@@ -779,7 +802,7 @@ impl Danmaku {
             self.memory.remember(p, i);
             entries.push((p, p.lines()[i], p.premium_chance()));
         }
-        self.enqueue(entries);
+        self.enqueue(entries, false);
         if let Some(d) = &mut self.death {
             d.trickle_t = pacing.interval_min + self.rng.range_f32(0.0, 0.5);
         }
@@ -863,7 +886,7 @@ impl Danmaku {
         let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
             return;
         };
-        if self.try_spawn(pool.lines()[i], premium) {
+        if self.try_spawn(pool.lines()[i], premium, false) {
             self.memory.remember(pool, i);
         }
     }
@@ -899,7 +922,7 @@ impl Danmaku {
         (base * mult * self.superchat_boost).min(SUPERCHAT_ROLL_CAP)
     }
 
-    fn try_spawn(&mut self, text: &'static str, roll: f32) -> bool {
+    fn try_spawn(&mut self, text: &'static str, roll: f32, forced: bool) -> bool {
         if self.comments.len() >= MAX_ACTIVE {
             return false;
         }
@@ -930,7 +953,7 @@ impl Danmaku {
             } else {
                 (Tint::Regular, width)
             }
-        } else if self.rng.chance(self.superchat_roll(roll)) {
+        } else if forced || self.rng.chance(self.superchat_roll(roll)) {
             let color = *self.rng.pick(&PREMIUM_COLORS);
             let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
                 + self.height_m / SUPERCHAT_PER_M;
@@ -1916,7 +1939,7 @@ mod tests {
             d.set_superchat_boost(boost);
             let mut n = 0;
             for _ in 0..3000 {
-                if d.try_spawn("www", 1.0)
+                if d.try_spawn("www", 1.0, false)
                     && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
                 {
                     n += 1;
@@ -1940,7 +1963,7 @@ mod tests {
         d.height_m = 5000;
         let mut spawned = false;
         for _ in 0..500 {
-            if d.try_spawn("www", 1.0)
+            if d.try_spawn("www", 1.0, false)
                 && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
             {
                 spawned = true;
@@ -1972,7 +1995,7 @@ mod tests {
         d.queue.clear();
         d.comments.clear();
         for _ in 0..500 {
-            if d.try_spawn("www", 0.5) {
+            if d.try_spawn("www", 0.5, false) {
                 assert!(
                     matches!(
                         d.comments.last().unwrap().tint,

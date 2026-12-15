@@ -4,6 +4,7 @@
 
 pub mod danmaku;
 pub mod entities;
+pub mod events;
 pub mod hud;
 pub mod particles;
 pub mod platforms;
@@ -20,6 +21,10 @@ use crate::render::palette::{self as pal, rgb};
 use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
 use entities::{Enemy, EnemyKind, Pickup, PickupKind, SHIELD_INVULN};
+use events::{
+    ActiveEvent, EVENT_COOLDOWN_M, EVENT_MIN_M, EVENT_ROLL_CHANCE, EVENT_SURGE_LINES, EventKind,
+    MONEY_RUSH_PER_TICK, MONEY_RUSH_TICK_S, SCREEN_M,
+};
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
 use player::{DT, FLIP_TIME, Flight, HITBOX_H, HITBOX_W, Player, Power, Tuning};
@@ -94,6 +99,10 @@ pub struct Loadout {
     pub trail: &'static str,
     pub skin: &'static str,
     pub background: &'static str,
+    /// Character level (dupe pulls) — gates the skill boost at level 3.
+    pub level: u32,
+    /// Selected outfit (0 = default; 1/2 need levels 2/5).
+    pub outfit: u8,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -149,6 +158,14 @@ pub struct GameState {
     /// Smoothed random wobble on top of the target.
     viewer_noise: f32,
     peak_viewers: u32,
+    /// Special event (DESIGN §2.7) currently forcing the generator, if any.
+    event: Option<ActiveEvent>,
+    /// Next height at which an event trigger roll happens (one per screen).
+    event_roll_m: u32,
+    /// No new event may start before this height (post-event quiet stretch).
+    event_cooldown_until_m: u32,
+    /// Money Rush event: time accumulator for the forced-superchat ticks.
+    money_rush_t: f32,
 }
 
 impl GameState {
@@ -156,7 +173,7 @@ impl GameState {
         let perk = content::character(loadout.character)
             .map(|c| c.perk)
             .unwrap_or(Perk::ComfyVibes);
-        let tune = Tuning::for_perk(perk);
+        let tune = Tuning::for_perk_at(perk, loadout.level);
         let mut player = Player::new(Vec2::new(240.0, FLOOR_Y));
         player.shield = tune.start_shield;
         let shield_hits = if tune.start_shield {
@@ -197,6 +214,10 @@ impl GameState {
             viewers_f: viewer_target(0),
             viewer_noise: 0.0,
             peak_viewers: viewer_target(0) as u32,
+            event: None,
+            event_roll_m: EVENT_MIN_M,
+            event_cooldown_until_m: 0,
+            money_rush_t: 0.0,
         };
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
@@ -346,10 +367,64 @@ impl GameState {
             self.gain_money(n, Vec2::new(466.0, y), &mut ev);
         }
         self.spawn_trail();
+        self.update_event(&mut ev);
         self.generate();
         self.cull();
         self.check_death(&mut ev);
         ev
+    }
+
+    /// Special events (DESIGN §2.7): one rare roll per screen above 1,000 m starts a
+    /// gauntlet; when the climb passes its duration the event completes with a surge of
+    /// superchats. Must run before `generate` so new pads follow the active theme.
+    fn update_event(&mut self, ev: &mut Vec<GameEvent>) {
+        let h = self.height_m();
+        if let Some(active) = self.event {
+            if active.finished(h) {
+                self.event = None;
+                self.generator.set_event(None);
+                self.event_cooldown_until_m = h + EVENT_COOLDOWN_M;
+                self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
+                self.chat.superchat_surge(EVENT_SURGE_LINES);
+                self.particles.popup(
+                    self.player.center() - Vec2::new(0.0, 60.0),
+                    "EVENT CLEAR!",
+                    pal::GOLD,
+                );
+                ev.push(GameEvent::Sfx(Sfx::Superchat));
+                return;
+            }
+            if active.kind == EventKind::MoneyRush {
+                self.money_rush_t += DT;
+                while self.money_rush_t >= MONEY_RUSH_TICK_S {
+                    self.money_rush_t -= MONEY_RUSH_TICK_S;
+                    self.chat.superchat_surge(MONEY_RUSH_PER_TICK);
+                }
+            }
+            return;
+        }
+        if h < EVENT_MIN_M || h < self.event_cooldown_until_m || h < self.event_roll_m {
+            return;
+        }
+        self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
+        if !self.rng.chance(EVENT_ROLL_CHANCE) {
+            return;
+        }
+        let kind = EventKind::roll(&mut self.rng);
+        self.generator.set_event(Some(kind));
+        self.chat.event_burst(3);
+        self.particles.popup(
+            self.player.center() - Vec2::new(0.0, 60.0),
+            kind.label(),
+            kind.glow(),
+        );
+        ev.push(GameEvent::Sfx(Sfx::PowerupStart));
+        self.event = Some(ActiveEvent::new(kind, &mut self.rng, h));
+    }
+
+    /// The running special event as `(kind, progress 0..1)` for the screen glow.
+    pub fn active_event(&self) -> Option<(EventKind, f32)> {
+        self.event.map(|a| (a.kind, a.progress(self.height_m())))
     }
 }
 
@@ -398,6 +473,17 @@ impl GameState {
         hits.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (top, i, spring) in hits {
             let kind = self.platforms[i].kind;
+            // Glass Gauntlet pads bounce once like a normal pad, then shatter.
+            if !spring && kind == PlatformKind::Breakable && self.platforms[i].bounce_then_break {
+                self.player.pos.y = top;
+                self.last_touch = Some((kind, self.time));
+                self.count_fresh_landing(i);
+                self.shatter_glass(i);
+                self.player.bounce(self.tune.jump_vy);
+                ev.push(GameEvent::Sfx(Sfx::Jump));
+                ev.push(GameEvent::Sfx(Sfx::BreakPad));
+                return;
+            }
             if !spring && kind == PlatformKind::Breakable && self.perk == Perk::GlassCharm {
                 self.player.bounce(GLASS_CHARM_VY);
                 self.count_fresh_landing(i);
@@ -864,6 +950,8 @@ mod tests {
         trail: "ink_dust",
         skin: "sketchbook_mint",
         background: "sketchbook_page",
+        level: 1,
+        outfit: 0,
     };
 
     fn with_char(character: &'static str) -> GameState {
@@ -1658,5 +1746,126 @@ mod tests {
         assert_eq!(hud::fmt_thousands(0), "0");
         assert_eq!(hud::fmt_thousands(1240), "1,240");
         assert_eq!(hud::fmt_thousands(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn events_never_roll_below_1000m() {
+        let mut g = with_char("mochi_tan");
+        g.max_climb = 999.0 * 10.0;
+        for _ in 0..500 {
+            g.update_event(&mut Vec::new());
+        }
+        assert!(g.active_event().is_none(), "no event below 1,000 m");
+    }
+
+    #[test]
+    fn event_rolls_above_1000m_but_rarely() {
+        // Per-screen chance is small: over 20 screens (1,600 m) at seed 3 no event yet
+        // is plausible, and the cooldown keeps them from stacking.
+        let mut rolls = 0;
+        for seed in 0..64u64 {
+            let mut g = GameState::new(
+                Loadout {
+                    character: "mochi_tan",
+                    ..LOADOUT
+                },
+                seed,
+            );
+            g.max_climb = 1000.0 * 10.0;
+            for _ in 0..20 {
+                g.max_climb += 800.0; // climb one screen (80 m) per roll
+                g.update_event(&mut Vec::new());
+            }
+            if g.active_event().is_some() {
+                rolls += 1;
+            }
+        }
+        assert!(
+            rolls <= 8,
+            "events must not occur often: {rolls}/64 runs over 20 screens"
+        );
+    }
+
+    #[test]
+    fn event_starts_above_1000m_and_completion_surges_superchats() {
+        let mut g = with_char("mochi_tan");
+        let mut started = None;
+        for _ in 0..6000 {
+            g.max_climb += 10.0; // climb 1 m per step
+            let mut ev = Vec::new();
+            g.update_event(&mut ev);
+            if let Some((kind, progress)) = g.active_event() {
+                assert!((0.0..=1.0).contains(&progress));
+                started = Some((kind, g.height_m()));
+                break;
+            }
+        }
+        let (kind, start_m) = started.expect("an event must roll eventually above 1,000 m");
+        assert!(start_m >= 1000);
+        // The generator is themed while the event runs.
+        let duration_m = g.event.unwrap().duration_m;
+        assert!((2 * events::SCREEN_M..=5 * events::SCREEN_M).contains(&duration_m));
+        // Finish it: the surge of superchats pays out through the chat.
+        g.max_climb = (start_m + duration_m) as f32 * 10.0 + 1.0;
+        let mut ev = Vec::new();
+        g.update_event(&mut ev);
+        assert!(g.active_event().is_none(), "event completed");
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
+        assert_eq!(
+            g.event_cooldown_until_m,
+            g.height_m() + events::EVENT_COOLDOWN_M
+        );
+        let mut spawns = 0;
+        for _ in 0..600 {
+            g.chat.update(DT, g.height_m(), 0);
+            spawns += g.chat.take_superchat_spawns().len();
+        }
+        assert!(
+            spawns >= events::EVENT_SURGE_LINES,
+            "completion surge should pay {} superchats, got {spawns} (event {kind:?})",
+            events::EVENT_SURGE_LINES,
+        );
+    }
+
+    #[test]
+    fn money_rush_ticks_forced_superchats_while_active() {
+        let mut g = with_char("mochi_tan");
+        g.event = Some(events::ActiveEvent {
+            kind: events::EventKind::MoneyRush,
+            start_m: 1000,
+            duration_m: 400,
+        });
+        g.max_climb = 1100.0 * 10.0;
+        for _ in 0..120 {
+            g.update_event(&mut Vec::new()); // 2 s of ticks at MONEY_RUSH_TICK_S
+        }
+        let mut spawns = 0;
+        for _ in 0..600 {
+            g.chat.update(DT, g.height_m(), 0);
+            spawns += g.chat.take_superchat_spawns().len();
+        }
+        assert!(
+            spawns >= 4,
+            "money rush should stream superchats, got {spawns}"
+        );
+    }
+
+    #[test]
+    fn glass_gauntlet_pad_bounces_once_then_shatters() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Breakable, false);
+        g.platforms[0].bounce_then_break = true;
+        g.platforms[0].guaranteed = true;
+        let mut bounced = false;
+        for _ in 0..30 {
+            let ev = g.update(&GameInput::default());
+            if ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
+                bounced = true;
+                break;
+            }
+        }
+        assert!(bounced, "gauntlet glass must bounce");
+        assert_eq!(g.player.vel.y, -730.0);
+        assert!(g.platforms[0].shatter.is_some(), "and then shatter");
     }
 }

@@ -99,6 +99,8 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | Moving-pad streak | Landings in a row on moving pads (`moving_streak.md`): 4 = 1-2 lines, 7 = 3 lines, then every +3 = 3 lines; landing on any other pad resets it; 6 s cooldown between reactions | `Moving Streak`, steps scale | planned |
 | **Moving-pad streak 10** (loud) | 10 moving pads in a row | 5 lines, `Moving Streak`, 50% colored | planned |
 | **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | planned |
+| **Special event start** (loud) | A special event (DESIGN §2.7) rolls above 1,000 m, one 4% roll per 80 m screen, 400 m cooldown after each | 3 lines, `Event` | live |
+| **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
 
 ### Fresh-pad streak rules
 
@@ -187,6 +189,11 @@ only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 `she likes them moving` | `timing god` | `the floor is static` | `ride the wave` |
 `chasing platforms` | `zoom zoom pads` | `how is she timing this` | `MOVING PAD MASTER` |
 `never touched a still pad`
+
+**Event** (special-event announcements and the completion surge): `EVENT INCOMING` |
+`special event!!` | `what is happening` | `chat lock in` | `this is not a drill` |
+`event arc` | `rare event spotted` | `stream going crazy` | `everyone focus` |
+`clip it clip it`
 
 **Doomed** (vanished-pad lines first, then general): `the pad is GONE` |
 `she needed that pad` | `one-time pad betrayal` | `used the stairs, ate the stairs` |

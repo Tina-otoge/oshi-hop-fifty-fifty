@@ -257,6 +257,20 @@ pub const CHAT_GLASS_BREAK_FRENZY: &[&str] = &[
     "MY HEART EVERY TIME",
 ];
 
+/// Special-event announcements and the completion superchat surge (DESIGN §2.7).
+pub const CHAT_EVENT: &[&str] = &[
+    "EVENT INCOMING",
+    "special event!!",
+    "what is happening",
+    "chat lock in",
+    "this is not a drill",
+    "event arc",
+    "rare event spotted",
+    "stream going crazy",
+    "everyone focus",
+    "clip it clip it",
+];
+
 pub const CHAT_POWER_UP: &[&str] = &[
     "FINAL SPURT!!",
     "free height www",
@@ -491,6 +505,7 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_GLASS_BREAK,
     CHAT_GLASS_BREAK_HOT,
     CHAT_GLASS_BREAK_FRENZY,
+    CHAT_EVENT,
     BG_CHAT_SHRINE,
     BG_CHAT_CITY,
     BG_CHAT_MANGA,
@@ -519,6 +534,7 @@ pub const PULL_S_LOST: &str = "LOST THE 50/50... NEXT S-RANK IS GUARANTEED!";
 pub const PULL_A_BEST: &str = "PURPLE GLOW! SOLID PULL!";
 pub const PULL_B_ONLY: &str = "Blue envelope pain. Stay strong, Sensei.";
 pub const PULL_DUPLICATE: &str = "Duplicate! Converted into Spark Tokens.";
+pub const PULL_DUPLICATE_LEVEL: &str = "Duplicate character! Powered up a level.";
 
 /// The six pull-result lines in DESIGN 7.4 order.
 pub const PULL_LINES: &[&str] = &[

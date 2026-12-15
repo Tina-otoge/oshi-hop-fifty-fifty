@@ -109,6 +109,20 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 
 *Note*: Starting floor at `y = 740` always has 5 evenly spaced Sketch Pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Ghost Ping one-time pad (`y <= 590`) and one Copium Glass decoy (`y <= 470`), so players meet both before they matter (owner request).
 
+### 2.7 Special Events (rare, 1,000 m+ only)
+Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chance to start a special event; after one ends there is a **5-screen (400 m)** quiet stretch before another can roll, so events stay rare (about one per ~2,000 m climbed). While an event is active the whole screen glows in the event color (pulsing wash + border, bottom progress bar, event label). When the climb passes the event's duration, a **surge of 8 superchats** pays out at once (`Event` chat pool lines, all forced superchats).
+
+| Event | Duration | Effect on the generator |
+|---|---|---|
+| **Glass Gauntlet** | 3-5 screens | Only Copium Glass on the path; each path pad bounces once (`vy = -730`) then shatters (classic breakable behavior, `bounce_then_break`) |
+| **Conveyor Only** | 3-5 screens | Only Conveyor Sliders on the guaranteed path |
+| **Wrap Loop** | 2-3 screens | Only jumps that require the screen wrap: path pads are static with gap `124..136 px` and `|dx| > 256 px`, so the wrap distance is the only reachable one |
+| **Money Rush** | 3-5 screens | No layout change; a forced superchat pair every `0.5 s` while active |
+| **Enemy Swarm** | 3-5 screens | `4` enemies per 420 px band instead of 1 (fairness rules unchanged) |
+| **Power Shower** | 3-5 screens | A power-up on every plain pad plus one extra floating nearby |
+
+Event start also fires a 3-line `Event` chat burst and a floating label popup at the player. All six kinds roll uniformly. Code: `src/game/events.rs`, generator override in `src/game/platforms.rs`, lifecycle in `src/game.rs` (`update_event`).
+
 ---
 
 ## 3. Currency, Gacha & Unlock Economy

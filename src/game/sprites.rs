@@ -7,6 +7,7 @@ use macroquad::math::{Rect, Vec2};
 
 use super::GameState;
 use super::entities::{Enemy, EnemyKind, Pickup, PickupKind};
+use super::events::EventKind;
 use super::platforms::{GHOST_VANISH, PAD_W, Platform, PlatformKind, SHATTER_TIME};
 use super::player::Flight;
 use crate::render::palette::{self as pal, rgb};
@@ -41,6 +42,43 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     }
     g.particles.draw(g.cam_top, fonts);
     draw_power_timer(g, fonts);
+    if let Some((kind, progress)) = g.active_event() {
+        draw_event_glow(kind, progress, g.time, fonts);
+    }
+}
+
+/// Special event (DESIGN §2.7): the whole screen glows in the event color with a pulsing
+/// border, plus a bottom progress bar and label. Drawn last in world space; the HUD
+/// renders on top of it afterwards.
+fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts) {
+    let col = kind.glow();
+    let pulse = 0.5 + 0.5 * (time * 4.0).sin();
+    render::fill_rect(
+        Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
+        pal::with_alpha(col, 0.07 + 0.05 * pulse),
+    );
+    let a = 0.30 + 0.35 * pulse;
+    let t = 3.0 + 2.0 * pulse;
+    let w = render::LOGICAL_W;
+    let h = render::LOGICAL_H;
+    let c = pal::with_alpha(col, a);
+    render::fill_rect(Rect::new(0.0, 0.0, w, t), c);
+    render::fill_rect(Rect::new(0.0, h - t, w, t), c);
+    render::fill_rect(Rect::new(0.0, 0.0, t, h), c);
+    render::fill_rect(Rect::new(w - t, 0.0, t, h), c);
+    render::fill_rect(
+        Rect::new(0.0, h - 4.0, w * progress.clamp(0.0, 1.0), 4.0),
+        col,
+    );
+    render::draw_text(
+        &fonts.bold,
+        kind.label(),
+        13.0,
+        v2(w / 2.0, h - 26.0),
+        pal::with_alpha(col, 0.95),
+        Align::Center,
+        Some((pal::with_alpha(pal::INK, 0.75), 1.5)),
+    );
 }
 
 /// Lifted clear of the Echo Halo rings (`54 ± 12` px above the feet) and the tallest hats.
@@ -304,7 +342,7 @@ fn draw_player(g: &GameState, dx: f32) {
         alpha,
         rotation: p.rotation(),
     };
-    render::draw_character(g.loadout.character, g.loadout.hat, &pose);
+    render::draw_character_outfit(g.loadout.character, g.loadout.hat, g.loadout.outfit, &pose);
     let Some(power) = p.power else {
         return;
     };

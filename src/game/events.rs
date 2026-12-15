@@ -1,0 +1,117 @@
+//! Rare special events (owner request, DESIGN §2.7): above 1,000 m a per-screen roll
+//! can start a short gauntlet that forces the generator into one theme. The screen glows
+//! while the event lasts and a surge of superchats pays out when it completes.
+
+use macroquad::color::Color;
+
+use crate::render::palette::rgb;
+use crate::rng::Rng;
+
+/// Events never roll below this height (owner: "only after 1K").
+pub const EVENT_MIN_M: u32 = 1000;
+/// One screen is 800 px = 80 m (10 px = 1 m).
+pub const SCREEN_M: u32 = 80;
+/// Per-screen trigger chance above `EVENT_MIN_M`. With the post-event cooldown this
+/// averages roughly one event per ~2,000 m climbed (owner: "must not occur often").
+pub const EVENT_ROLL_CHANCE: f32 = 0.04;
+/// Quiet stretch after an event ends before another can roll (5 screens).
+pub const EVENT_COOLDOWN_M: u32 = 5 * SCREEN_M;
+/// Superchats queued when any event completes.
+pub const EVENT_SURGE_LINES: usize = 8;
+/// Money Rush: forced superchats while the event is active.
+pub const MONEY_RUSH_TICK_S: f32 = 0.5;
+pub const MONEY_RUSH_PER_TICK: usize = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventKind {
+    /// Only Copium Glass path pads, each bouncing once before it shatters.
+    GlassGauntlet,
+    /// Only Conveyor Sliders on the guaranteed path.
+    MovingGauntlet,
+    /// Only jumps that need the screen wrap to reach the next pad.
+    LoopGauntlet,
+    /// Lots of superchats at once.
+    MoneyRush,
+    /// Lots of enemies.
+    EnemySwarm,
+    /// Lots of power-ups.
+    PowerShower,
+}
+
+pub const EVENT_KINDS: [EventKind; 6] = [
+    EventKind::GlassGauntlet,
+    EventKind::MovingGauntlet,
+    EventKind::LoopGauntlet,
+    EventKind::MoneyRush,
+    EventKind::EnemySwarm,
+    EventKind::PowerShower,
+];
+
+impl EventKind {
+    pub fn roll(rng: &mut Rng) -> Self {
+        *rng.pick(&EVENT_KINDS)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            EventKind::GlassGauntlet => "GLASS GAUNTLET",
+            EventKind::MovingGauntlet => "CONVEYOR ONLY",
+            EventKind::LoopGauntlet => "WRAP LOOP",
+            EventKind::MoneyRush => "MONEY RUSH",
+            EventKind::EnemySwarm => "ENEMY SWARM",
+            EventKind::PowerShower => "POWER SHOWER",
+        }
+    }
+
+    /// Screen-glow color while the event is active.
+    pub fn glow(self) -> Color {
+        match self {
+            EventKind::GlassGauntlet => rgb(0xF59E0B),
+            EventKind::MovingGauntlet => rgb(0x38BDF8),
+            EventKind::LoopGauntlet => rgb(0xC084FC),
+            EventKind::MoneyRush => rgb(0xFACC15),
+            EventKind::EnemySwarm => rgb(0xF43F5E),
+            EventKind::PowerShower => rgb(0xA3E635),
+        }
+    }
+
+    /// Duration range in screens (owner: gauntlets 3-5 screens, wrap loop 2-3).
+    pub fn screens(self) -> (i32, i32) {
+        match self {
+            EventKind::LoopGauntlet => (2, 3),
+            _ => (3, 5),
+        }
+    }
+}
+
+/// A running event: started at `start_m`, completes at `start_m + duration_m`.
+#[derive(Clone, Copy, Debug)]
+pub struct ActiveEvent {
+    pub kind: EventKind,
+    pub start_m: u32,
+    pub duration_m: u32,
+}
+
+impl ActiveEvent {
+    pub fn new(kind: EventKind, rng: &mut Rng, height_m: u32) -> Self {
+        let (lo, hi) = kind.screens();
+        let screens = rng.range_i32(lo, hi + 1) as u32;
+        ActiveEvent {
+            kind,
+            start_m: height_m,
+            duration_m: screens * SCREEN_M,
+        }
+    }
+
+    /// 0.0 at the start, 1.0 at completion.
+    pub fn progress(&self, height_m: u32) -> f32 {
+        if self.duration_m == 0 {
+            return 1.0;
+        }
+        ((height_m.saturating_sub(self.start_m)) as f32 / self.duration_m as f32).clamp(0.0, 1.0)
+    }
+
+    pub fn finished(&self, height_m: u32) -> bool {
+        height_m >= self.start_m + self.duration_m
+    }
+}
