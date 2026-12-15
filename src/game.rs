@@ -39,6 +39,10 @@ pub const CULL_BELOW: f32 = 900.0;
 pub const TOUCH_HINT_TIME: f32 = 3.0;
 /// A pad caught this low on screen counts as a near-death save for chat.
 const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
+/// Fresh-pad combo starts showing mid-screen at this streak length (docs/chat-triggers.md).
+pub const COMBO_MIN_SHOW: u32 = 5;
+/// Fresh-pad combo cap: 100 is the max.
+pub const COMBO_MAX: u32 = 100;
 
 /// What ended the run (DESIGN §7.3.4); exactly one applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +118,8 @@ pub struct GameState {
     max_climb: f32,
     stats: RunStats,
     pad_streak: u32,
+    /// Landings in a row on pads not landed on before this run (fresh-pad streak).
+    fresh_streak: u32,
     shield_hits: u8,
     shield_broken_t: Option<f32>,
     shield_regen_used: bool,
@@ -152,17 +158,14 @@ impl GameState {
             pickups: Vec::new(),
             enemies: Vec::new(),
             particles: Particles::default(),
-            generator: {
-                let mut generator = Generator::new(seed, tune.ghost_bounces);
-                generator.busy_bee = perk == Perk::BusyBee;
-                generator
-            },
+            generator: Generator::new(seed, tune.ghost_bounces),
             rng: Rng::new(seed ^ 0x5EED_F00D),
             cam_top: 0.0,
             time: 0.0,
             max_climb: 0.0,
             stats: RunStats::default(),
             pad_streak: 0,
+            fresh_streak: 0,
             shield_hits,
             shield_broken_t: None,
             shield_regen_used: false,
@@ -180,6 +183,9 @@ impl GameState {
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
         g.chat.set_background(loadout.background);
+        // Busy Bee: +50% superchat chance (DESIGN §7.3.1).
+        g.chat
+            .set_superchat_boost(if perk == Perk::BusyBee { 1.5 } else { 1.0 });
         g
     }
 
@@ -243,7 +249,7 @@ impl GameState {
     }
 
     pub fn shards(&self) -> u32 {
-        self.stats.pickup_shards + self.stats.enemy_shards
+        self.stats.superchat_shards + self.stats.enemy_shards
     }
 
     fn seed(&mut self) -> u32 {
@@ -295,7 +301,15 @@ impl GameState {
         self.power_fx();
         self.update_shield_regen();
         self.update_camera();
+        self.chat.set_viewers(self.viewers());
+        self.chat.set_combo(self.fresh_streak);
         self.chat.update(DT, self.height_m(), self.best_m);
+        // Superchats are the in-run money (DESIGN §7.3.1): each one pays out on spawn.
+        for (amount, y) in self.chat.take_superchat_spawns() {
+            let n = amount + self.tune.superchat_bonus;
+            ev.push(GameEvent::Sfx(Sfx::Superchat));
+            self.gain_shards(n, false, Vec2::new(466.0, y), &mut ev);
+        }
         self.spawn_trail();
         self.generate();
         self.cull();
@@ -351,13 +365,14 @@ impl GameState {
             let kind = self.platforms[i].kind;
             if !spring && kind == PlatformKind::Breakable && self.perk == Perk::GlassCharm {
                 self.player.bounce(GLASS_CHARM_VY);
-                self.platforms[i].shatter = Some(0.0);
+                self.count_fresh_landing(i);
+                self.shatter_glass(i);
                 ev.push(GameEvent::Sfx(Sfx::Jump));
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 return;
             }
             if !spring && kind == PlatformKind::Breakable {
-                self.platforms[i].shatter = Some(0.0);
+                self.shatter_glass(i);
                 if self.perk == Perk::CompostCredit {
                     self.gain_shards(2, false, self.player.pos - Vec2::new(0.0, 16.0), ev);
                 }
@@ -367,6 +382,7 @@ impl GameState {
             }
             self.player.pos.y = top;
             self.last_touch = Some((kind, self.time));
+            self.count_fresh_landing(i);
             if top < FLOOR_Y && top - self.cam_top > NEAR_DEATH_SCREEN_Y {
                 self.chat.event(ChatEvent::NearDeath);
             }
@@ -414,6 +430,25 @@ impl GameState {
             self.track_sketch_pad(kind, ev);
             return;
         }
+    }
+
+    /// Fresh-pad streak (docs/chat-triggers.md "Fresh-pad streak rules"): a bounce off a
+    /// pad not landed on this run extends the combo; landing on a used pad resets it to 0.
+    /// Capped at [`COMBO_MAX`].
+    fn count_fresh_landing(&mut self, i: usize) {
+        if self.platforms[i].used {
+            self.fresh_streak = 0;
+        } else {
+            self.platforms[i].used = true;
+            self.fresh_streak = (self.fresh_streak + 1).min(COMBO_MAX);
+        }
+    }
+
+    /// Start the shatter animation and let the chat react. Every glass break triggers a
+    /// reaction; the chat gets more agitated with each break in the same run.
+    fn shatter_glass(&mut self, i: usize) {
+        self.platforms[i].shatter = Some(0.0);
+        self.chat.event(ChatEvent::GlassBreak);
     }
 
     /// Binky: every 5th consecutive Sketch Pad bounce plays the Zipline flip and a heart
@@ -475,7 +510,7 @@ impl GameState {
         if from_enemy {
             self.stats.enemy_shards += n;
         } else {
-            self.stats.pickup_shards += n;
+            self.stats.superchat_shards += n;
         }
         ev.push(GameEvent::ShardsGained(n));
         self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
@@ -568,20 +603,9 @@ impl GameState {
 
 impl GameState {
     fn collect_pickups(&mut self, ev: &mut Vec<GameEvent>) {
-        let spurting = matches!(
-            self.player.power,
-            Some(Power {
-                kind: Flight::Spurt,
-                ..
-            })
-        );
-        let center = self.player.center();
         let prect = self.player_rect();
         let mut got = Vec::new();
-        for (i, p) in self.pickups.iter_mut().enumerate() {
-            if spurting {
-                p.magnetize(center);
-            }
+        for (i, p) in self.pickups.iter().enumerate() {
             if overlaps(prect, p.hit_rect(self.time)) {
                 got.push(i);
             }
@@ -590,15 +614,8 @@ impl GameState {
             let p = self.pickups.swap_remove(i);
             let at = p.center(self.time);
             match p.kind {
-                PickupKind::Shard => {
-                    ev.push(GameEvent::Sfx(Sfx::ShardPickup));
-                    let seed = self.seed();
-                    self.particles
-                        .burst(at, 5, 120.0, 5.0, pal::SHARD, Shape::Diamond, 0.35, seed);
-                    self.gain_shards(self.tune.shard_value, false, at - Vec2::new(0.0, 16.0), ev);
-                }
                 PickupKind::Shield if self.player.shield => {
-                    ev.push(GameEvent::Sfx(Sfx::ShardPickup));
+                    ev.push(GameEvent::Sfx(Sfx::Superchat));
                     self.gain_shards(SHIELD_DUP_SHARDS, false, at - Vec2::new(0.0, 16.0), ev);
                 }
                 PickupKind::Shield => {
@@ -800,6 +817,7 @@ impl GameState {
     /// Playfield + in-game HUD (no pause / game-over overlays).
     pub fn draw(&self, fonts: &Fonts, show_touch_hud: bool) {
         sprites::draw_world(self, fonts);
+        hud::draw_combo(self, fonts);
         hud::draw_hud(self, fonts);
         if show_touch_hud {
             hud::draw_touch_hud(self);
@@ -916,6 +934,31 @@ mod tests {
     }
 
     #[test]
+    fn every_glass_break_makes_the_chat_react() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Breakable, false);
+        let mut broke = false;
+        for _ in 0..30 {
+            if g.update(&GameInput::default())
+                .contains(&GameEvent::Sfx(Sfx::BreakPad))
+            {
+                broke = true;
+                break;
+            }
+        }
+        assert!(broke);
+        // The reaction is queued with no delay, so the next step releases it.
+        g.update(&GameInput::default());
+        assert!(
+            g.chat
+                .comments()
+                .iter()
+                .any(|c| crate::content::copy::CHAT_GLASS_BREAK.contains(&c.text)),
+            "a glass break must reach the chat"
+        );
+    }
+
+    #[test]
     fn ghost_pad_vanishes_after_bounce_budget() {
         for (character, budget) in [("mochi_tan", 1), ("shore_echo", 2)] {
             let mut g = with_char(character);
@@ -1014,7 +1057,8 @@ mod tests {
         assert_eq!(base.jump_vy, -730.0);
         assert_eq!(t(Perk::EchoResonance).jump_vy, -752.0);
         assert_eq!(t(Perk::EchoResonance).ghost_bounces, 2);
-        assert_eq!(t(Perk::TrashcanDiver).shard_value, 4);
+        assert_eq!(t(Perk::TrashcanDiver).superchat_bonus, 2);
+        assert_eq!(base.superchat_bonus, 0);
         assert_eq!(t(Perk::PebbleTax).enemy_reward(5), 8);
         assert_eq!(t(Perk::PebbleTax).enemy_reward(12), 18);
         assert_eq!(base.enemy_reward(8), 8);
@@ -1093,13 +1137,13 @@ mod tests {
         for (character, bonus) in [("mochi_tan", 0), ("shroomi", 2)] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::Breakable, false);
-            let before = g.stats().pickup_shards;
+            let before = g.stats().superchat_shards;
             let mut ev = Vec::new();
             for _ in 0..30 {
                 ev.extend(g.update(&GameInput::default()));
             }
             assert!(ev.contains(&GameEvent::Sfx(Sfx::BreakPad)), "{character}");
-            assert_eq!(g.stats().pickup_shards - before, bonus, "{character}");
+            assert_eq!(g.stats().superchat_shards - before, bonus, "{character}");
         }
     }
 
@@ -1251,24 +1295,37 @@ mod tests {
     }
 
     #[test]
-    fn busy_bee_pairs_shard_arcs() {
-        let mut plain = Generator::new(77, 1);
-        let mut bee = Generator::new(77, 1);
-        bee.busy_bee = true;
-        let count = |generator: &mut Generator| {
-            let (mut platforms, mut pickups, mut enemies) = (Vec::new(), Vec::new(), Vec::new());
-            let mut out = Spawns {
-                platforms: &mut platforms,
-                pickups: &mut pickups,
-                enemies: &mut enemies,
-            };
-            generator.fill(FLOOR_Y - 6000.0, &mut out);
-            pickups
-                .iter()
-                .filter(|p| p.kind == PickupKind::Shard)
-                .count()
+    fn generator_spawns_only_power_up_pickups() {
+        let mut generator = Generator::new(77, 1);
+        let (mut platforms, mut pickups, mut enemies) = (Vec::new(), Vec::new(), Vec::new());
+        let mut out = Spawns {
+            platforms: &mut platforms,
+            pickups: &mut pickups,
+            enemies: &mut enemies,
         };
-        assert!(count(&mut bee) > count(&mut plain));
+        generator.fill(FLOOR_Y - 6000.0, &mut out);
+        assert!(!pickups.is_empty(), "power-ups still spawn");
+        assert!(pickups.iter().all(|p| matches!(
+            p.kind,
+            PickupKind::Spurt | PickupKind::Halo | PickupKind::Shield
+        )));
+    }
+
+    #[test]
+    fn superchats_pay_out_shards_and_play_the_sfx() {
+        let mut g = with_char("racco"); // Trashcan Diver: +2 per superchat
+        g.chat.set_viewers(25000);
+        g.chat.burst_direct(danmaku::Pool::M5000);
+        let mut ev = Vec::new();
+        for _ in 0..600 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        let gained = g.stats().superchat_shards;
+        assert!(gained > 0, "no superchat paid out");
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
+        // Racco's +2 bonus is included: every payout is amount + 2, amounts are >= 4.
+        assert!(gained >= 6);
+        assert_eq!(g.shards(), gained + g.stats().enemy_shards);
     }
 
     #[test]
@@ -1439,6 +1496,68 @@ mod tests {
         assert!(seen >= 1, "after-death chat never appears");
         g.clear_chat();
         assert!(g.chat.comments().is_empty());
+    }
+
+    #[test]
+    fn fresh_pad_streak_counts_then_resets_on_a_used_pad() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        let mut streak_after_bounce = Vec::new();
+        for _ in 0..1200 {
+            let ev = g.update(&GameInput::default());
+            if ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
+                streak_after_bounce.push(g.fresh_streak);
+            }
+        }
+        assert!(streak_after_bounce.len() >= 3, "{:?}", streak_after_bounce);
+        assert_eq!(streak_after_bounce[0], 1, "first landing on a fresh pad");
+        assert!(
+            streak_after_bounce[1..].iter().all(|&s| s == 0),
+            "re-landing on the used pad resets: {streak_after_bounce:?}"
+        );
+    }
+
+    #[test]
+    fn fresh_pad_streak_caps_at_combo_max() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        let bounce_once = |g: &mut GameState| {
+            for _ in 0..240 {
+                let ev = g.update(&GameInput::default());
+                if ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
+                    return;
+                }
+            }
+            panic!("no bounce");
+        };
+        g.fresh_streak = COMBO_MAX - 1;
+        bounce_once(&mut g);
+        assert_eq!(g.fresh_streak, COMBO_MAX, "capped, not COMBO_MAX + 1");
+        assert!(g.platforms[0].used);
+        bounce_once(&mut g);
+        assert_eq!(g.fresh_streak, 0, "used pad resets even at the cap");
+        g.platforms[0].used = false;
+        g.fresh_streak = COMBO_MAX;
+        bounce_once(&mut g);
+        assert_eq!(g.fresh_streak, COMBO_MAX);
+    }
+
+    #[test]
+    fn bunny_spring_bounce_extends_streak_instead_of_resetting() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, true);
+        g.fresh_streak = 5;
+        for _ in 0..240 {
+            let ev = g.update(&GameInput::default());
+            if ev.contains(&GameEvent::Sfx(Sfx::Spring)) {
+                break;
+            }
+        }
+        assert_eq!(g.stats().springs_hit, 1, "expected a bunny bounce");
+        assert_eq!(
+            g.fresh_streak, 6,
+            "bouncing on a bunny (spring pad) extends the combo, not resets it"
+        );
     }
 
     #[test]
