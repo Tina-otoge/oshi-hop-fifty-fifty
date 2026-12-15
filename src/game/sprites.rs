@@ -21,6 +21,8 @@ fn visible(screen_y: f32) -> bool {
 
 pub fn draw_world(g: &GameState, fonts: &Fonts) {
     render::draw_background_id(g.cam_top, g.height_m() as f32, g.time, g.loadout.background);
+    // Background layer: pads and the player draw on top of the combo.
+    super::hud::draw_combo(g, fonts);
     super::danmaku::draw(&g.chat, fonts);
     for p in &g.platforms {
         draw_platform(p, g.loadout.skin, g.cam_top, g.time);
@@ -38,6 +40,47 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
         draw_player(g, dx);
     }
     g.particles.draw(g.cam_top, fonts);
+    draw_power_timer(g, fonts);
+}
+
+/// Lifted clear of the Echo Halo rings (`54 ± 12` px above the feet) and the tallest hats.
+pub const POWER_BAR_LIFT: f32 = 80.0;
+pub const POWER_BAR_W: f32 = 48.0;
+pub const POWER_BAR_H: f32 = 9.0;
+
+pub fn power_bar_rect(feet: Vec2) -> Rect {
+    let x = (feet.x - POWER_BAR_W / 2.0).clamp(2.0, crate::render::LOGICAL_W - POWER_BAR_W - 2.0);
+    Rect::new(x, feet.y - POWER_BAR_LIFT, POWER_BAR_W, POWER_BAR_H)
+}
+
+/// Remaining flight time rides above the character, so it reads as the player's own state
+/// instead of fixed screen furniture.
+fn draw_power_timer(g: &GameState, fonts: &Fonts) {
+    let Some(power) = g.player.power else {
+        return;
+    };
+    let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
+    let bar = power_bar_rect(feet);
+    let col = match power.kind {
+        Flight::Spurt => pal::GOLD,
+        Flight::Halo => pal::CYAN,
+    };
+    render::pill(bar, pal::with_alpha(pal::CARD, 0.9), Some((pal::INK, 2.0)));
+    let k = (power.left / power.total).clamp(0.0, 1.0);
+    if k > 0.02 {
+        let fill = Rect::new(bar.x + 2.0, bar.y + 2.0, (bar.w - 4.0) * k, bar.h - 4.0);
+        render::pill(fill, col, None);
+    }
+    let txt = format!("{:.1}s", power.left.max(0.0));
+    render::draw_text(
+        &fonts.bold,
+        &txt,
+        10.0,
+        v2(bar.x + bar.w / 2.0, bar.y - 12.0),
+        pal::INK,
+        Align::Center,
+        Some((pal::with_alpha(pal::WHITE, 0.85), 1.5)),
+    );
 }
 
 pub fn platform_look(p: &Platform) -> PlatformLook {
@@ -84,7 +127,6 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
         return;
     }
     match p.kind {
-        PickupKind::Shard => render::shard_icon(c, 16.0),
         PickupKind::Spurt => {
             let mut m = Mesh::new();
             let wing = [
@@ -292,4 +334,28 @@ fn draw_player(g: &GameState, dx: f32) {
         }
     }
     fx.draw();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn power_bar_sits_above_the_character() {
+        let feet = v2(240.0, 500.0);
+        let bar = power_bar_rect(feet);
+        assert!(bar.bottom() < feet.y - 46.0, "must clear the head and hats");
+        assert_eq!(bar.center().x, feet.x);
+        // Halo rings reach y - 66; the bar and its timer label stay above them.
+        assert!(bar.y - 12.0 < feet.y - 66.0);
+    }
+
+    #[test]
+    fn power_bar_stays_inside_the_wrapped_playfield() {
+        for x in [0.0, 480.0, -8.0, 488.0] {
+            let bar = power_bar_rect(v2(x, 200.0));
+            assert!(bar.x >= 0.0, "{x} -> {bar:?}");
+            assert!(bar.right() <= crate::render::LOGICAL_W, "{x} -> {bar:?}");
+        }
+    }
 }

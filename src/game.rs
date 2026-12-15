@@ -817,7 +817,6 @@ impl GameState {
     /// Playfield + in-game HUD (no pause / game-over overlays).
     pub fn draw(&self, fonts: &Fonts, show_touch_hud: bool) {
         sprites::draw_world(self, fonts);
-        hud::draw_combo(self, fonts);
         hud::draw_hud(self, fonts);
         if show_touch_hud {
             hud::draw_touch_hud(self);

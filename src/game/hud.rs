@@ -2,8 +2,7 @@
 
 use macroquad::math::Rect;
 
-use super::GameState;
-use super::player::Flight;
+use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState};
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::v2;
 use crate::render::{self, Align, Fonts};
@@ -94,30 +93,61 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
         22.0,
         pal::INK,
     );
+}
 
-    if let Some(p) = g.player.power {
-        let (label, col) = match p.kind {
-            Flight::Spurt => ("FINAL SPURT", pal::GOLD),
-            Flight::Halo => ("ECHO HALO", pal::CYAN),
-        };
-        let bar = Rect::new(150.0, 66.0, 180.0, 12.0);
-        render::pill(bar, pal::with_alpha(pal::CARD, 0.9), Some((pal::INK, 2.0)));
-        let k = (p.left / p.total).clamp(0.0, 1.0);
-        if k > 0.02 {
-            let fill = Rect::new(bar.x + 2.0, bar.y + 2.0, (bar.w - 4.0) * k, bar.h - 4.0);
-            render::pill(fill, col, None);
-        }
-        let txt = format!("{label} {:.1}s", p.left.max(0.0));
-        render::draw_text(
-            &fonts.bold,
-            &txt,
-            11.0,
-            v2(240.0, 83.0),
-            pal::INK,
-            Align::Center,
-            Some((pal::with_alpha(pal::WHITE, 0.85), 1.5)),
-        );
+/// Fresh-pad combo, mid-screen (docs/chat-triggers.md "Fresh-pad streak rules"): a big `N`
+/// with `combo` on the next line. Drawn on the background layer (from `sprites::draw_world`)
+/// so pads and the player render on top of it. Low opacity from 5; above 20 it picks up color and a
+/// wobble, above 50 gold with an outline and a stronger pulse, and 100 cycles the rainbow.
+pub fn draw_combo(g: &GameState, fonts: &Fonts) {
+    let n = g.fresh_streak;
+    if n < COMBO_MIN_SHOW {
+        return;
     }
+    let t = g.time;
+    let rainbow = |t: f32| {
+        let cols = [pal::SHARD, pal::RARITY_A, pal::CYAN, pal::LIME, pal::GOLD];
+        let x = t * 2.0;
+        let i = (x.floor() as usize) % cols.len();
+        pal::lerp(cols[i], cols[(i + 1) % cols.len()], x - x.floor())
+    };
+    // (number size, color, alpha, wobble in degrees)
+    let (size, color, alpha, wobble) = if n >= COMBO_MAX {
+        (96.0 + (t * 8.0).sin() * 10.0, rainbow(t), 1.0, 10.0)
+    } else if n > 50 {
+        (84.0 + (t * 6.0).sin() * 8.0, pal::RARITY_S, 0.92, 7.0)
+    } else if n > 20 {
+        (72.0 + (t * 5.0).sin() * 6.0, pal::SHARD, 0.75, 4.0)
+    } else {
+        (60.0, pal::MUTED, 0.32, 0.0)
+    };
+    let c = pal::with_alpha(color, alpha);
+    let outline = (n > 20).then_some((pal::with_alpha(pal::INK, alpha), 2.5));
+    let rot = if wobble > 0.0 {
+        (t * 3.0).sin() * wobble
+    } else {
+        0.0
+    };
+    let cx = 240.0;
+    let num_y = 320.0;
+    render::draw_text_rot(
+        &fonts.bold,
+        &n.to_string(),
+        size,
+        v2(cx, num_y),
+        c,
+        rot,
+        outline,
+    );
+    render::draw_text(
+        &fonts.bold,
+        "combo",
+        22.0,
+        v2(cx, num_y + size * 0.73 + 12.0),
+        c,
+        Align::Center,
+        outline,
+    );
 }
 
 pub fn draw_touch_hud(g: &GameState) {
