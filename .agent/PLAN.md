@@ -192,7 +192,7 @@ Derive `Debug, Clone, Copy, PartialEq, Eq` on the enums.
 
 `economy.rs` (pure):
 ```rust
-pub struct RunStats { pub height_m: u32, pub pickup_shards: u32, pub enemy_shards: u32, pub enemies_defeated: u32, pub springs_hit: u32, pub pellets_fired: u32 }
+pub struct RunStats { pub height_m: u32, pub pickup_shards: u32, pub enemy_shards: u32, pub enemies_defeated: u32, pub enemies_stomped: u32, pub springs_hit: u32, pub run_seconds: u32 }
 pub struct PullResult { pub item_id: &'static str, pub rarity: Rarity, pub is_new: bool, pub sparks_gained: u32, pub fifty_fifty: Option<bool /*won*/> }
 pub enum Currency { Shards, Sparks }
 pub enum ShopError { AlreadyOwned, NotForSale, CantAfford, WrongCurrency }
@@ -258,8 +258,6 @@ pub struct Loadout { pub character: &'static str, pub hat: &'static str, pub tra
 #[derive(Default, Clone)] pub struct GameInput {
     pub steer: f32,          // -1..1 (keyboard: left/right; touch zones/drag/tilt resolved by app per DESIGN §13)
     pub drag_target_x: Option<f32>, // logical x when DRAG steering is active (game eases toward it)
-    pub shoot: bool,         // edge-triggered this step (Space/Up/W, SHOOT button, upper-playfield tap)
-    pub shoot_target: Option<macroquad::math::Vec2>, // logical tap position if aimed, else straight up
 }
 pub enum GameEvent { Sfx(crate::audio::sfx::Sfx), ShardsGained(u32), Shake(f32, f32), Died /* chat is now in-game danmaku: set_chat/take_chat_memory */ }
 impl GameState {
@@ -283,7 +281,7 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 | 3 | Audio: synth, 7 songs, 18 SFX, AudioSystem + unit tests | src/audio/* | done |
 | 3c | MIDI chiptune pipeline: `midly` parse → synth render, bundled `assets/midi/` + manifest (build.rs embed), runtime `<data>/midi/` scan, content/gacha integration | src/audio/midi.rs, build.rs, assets/midi/ | pending (after 2, 3) |
 | 4 | Render: palette, fonts, text/panel helpers, letterbox, 8 characters, 6 hats, trails, skins, background, `--gallery` preview | src/render/*, assets/fonts/LiberationSans-Bold.ttf | done |
-| 5 | Game: player physics, wrap+ghost, platforms+generator, power-ups, enemies, pellets, particles, HUD, toasts | src/game/* | done |
+| 5 | Game: player physics, wrap+ghost, platforms+generator, power-ups, enemies, particles, HUD, toasts | src/game/* | done |
 | 6 | App + UI: state machine, all screens (DESIGN §5), save/economy/audio wiring, main loop, `--smoke` full sim, `--shot-screen` QA | src/app.rs, src/ui/*, src/main.rs | done |
 | 7 | README + final verification | README.md | pending |
 | 8 | Android spike: vendored patched sfml, Containerfile.android, android/ Gradle NativeActivity, spike crate proves window+text+sound APK builds | vendor/sfml, android/, Containerfile.android, scripts/build-android.sh | in progress |

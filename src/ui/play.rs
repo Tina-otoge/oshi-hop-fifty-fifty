@@ -37,9 +37,6 @@ pub struct Play {
     game: GameState,
     state: State,
     touch: TouchControls,
-    /// Edge-triggered shot waiting for the next fixed step (`Some(target)`).
-    pending_shoot: Option<Option<Vec2>>,
-    shoot_held: bool,
     steer: f32,
     drag_x: Option<f32>,
     mouse_was_down: bool,
@@ -76,8 +73,6 @@ impl Play {
             game,
             state: State::Running,
             touch: TouchControls::default(),
-            pending_shoot: None,
-            shoot_held: false,
             steer: 0.0,
             drag_x: None,
             mouse_was_down: false,
@@ -94,8 +89,6 @@ impl Play {
         if self.is_running() {
             self.state = State::Paused { focus: 0 };
             self.touch.clear();
-            self.pending_shoot = None;
-            self.shoot_held = false;
         }
     }
 
@@ -113,7 +106,6 @@ impl Play {
         g.platforms.clear();
         g.pickups.clear();
         g.enemies.clear();
-        g.pellets.clear();
         g.cam_top = 0.0;
         let row = [
             PlatformKind::Normal,
@@ -222,9 +214,7 @@ impl Play {
             return;
         }
         let events = self.finger_events();
-        let out = self
-            .touch
-            .update(&events, cx.time, cx.steering(), cx.touch_hud_visible());
+        let out = self.touch.update(&events, cx.steering());
         if out.pause {
             cx.sfx(Sfx::UiMove);
             self.pause();
@@ -245,23 +235,12 @@ impl Play {
             self.steer = out.steer;
             self.drag_x = out.drag_x;
         }
-        let kp = mq::is_key_pressed;
-        if kp(KeyCode::Space) || kp(KeyCode::Up) || kp(KeyCode::W) {
-            self.pending_shoot = Some(None);
-        }
-        if let Some(target) = out.shoot_tap {
-            self.pending_shoot = Some(Some(target));
-        }
-        self.shoot_held = out.shoot_held;
     }
 
     fn step(&mut self, cx: &mut Ctx) {
-        let shot = self.pending_shoot.take();
         let input = GameInput {
             steer: self.steer,
             drag_target_x: self.drag_x,
-            shoot: shot.is_some() || self.shoot_held,
-            shoot_target: shot.flatten(),
         };
         for e in self.game.update(&input) {
             match e {

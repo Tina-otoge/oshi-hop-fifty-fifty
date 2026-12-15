@@ -1,4 +1,4 @@
-//! Drawing of the playfield: platforms, pickups, enemies, pellets and the player.
+//! Drawing of the playfield: platforms, pickups, enemies and the player.
 
 use std::f32::consts::PI;
 
@@ -6,7 +6,7 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::GameState;
-use super::entities::{Enemy, EnemyKind, Pellet, Pickup, PickupKind};
+use super::entities::{Enemy, EnemyKind, Pickup, PickupKind};
 use super::platforms::{GHOST_VANISH, PAD_W, Platform, PlatformKind, SHATTER_TIME};
 use super::player::Flight;
 use crate::render::palette::{self as pal, rgb};
@@ -36,9 +36,6 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     draw_player(g, 0.0);
     if let Some(dx) = g.player.ghost_offset() {
         draw_player(g, dx);
-    }
-    for p in &g.pellets {
-        draw_pellet(p, g.cam_top);
     }
     g.particles.draw(g.cam_top, fonts);
 }
@@ -193,11 +190,7 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts, pumpkin_hat: bool) {
             }
         }
         EnemyKind::Lag => {
-            let col = if e.flash > 0.0 {
-                pal::WHITE
-            } else {
-                pal::DANGER
-            };
+            let col = pal::DANGER;
             let rot = e.spin().to_radians();
             for i in 0..3 {
                 let a0 = rot + i as f32 * 2.0 * PI / 3.0;
@@ -240,19 +233,6 @@ fn draw_pumpkin_hat(m: &mut Mesh, c: Vec2, kind: EnemyKind) {
     m.ellipse(p, 5.0, 3.0, rgb(0xF97316));
     m.stroke(&ellipse_pts(p, 5.0, 3.0, 0.0, 16), 2.0, pal::INK, true);
     m.rect(Rect::new(p.x - 1.0, p.y - 4.5, 2.0, 2.5), rgb(0x15803D));
-    m.draw();
-}
-
-fn draw_pellet(p: &Pellet, cam_top: f32) {
-    let c = p.pos - v2(0.0, cam_top);
-    let xf = Affine::rotate_about(p.angle(), Vec2::ZERO);
-    let at = |pts: [Vec2; 4]| pts.map(|q| c + xf.apply(q));
-    let outer = at([v2(0.0, -7.0), v2(5.0, 0.0), v2(0.0, 7.0), v2(-5.0, 0.0)]);
-    let core = at([v2(0.0, -3.5), v2(2.2, 0.0), v2(0.0, 3.5), v2(-2.2, 0.0)]);
-    let mut m = Mesh::new();
-    m.disc(c, 9.0, pal::with_alpha(pal::DANGER, 0.25));
-    outlined(&mut m, &outer, pal::DANGER);
-    m.poly(&core, rgb(0xFFF1F2));
     m.draw();
 }
 

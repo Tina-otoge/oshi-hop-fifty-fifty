@@ -237,7 +237,7 @@ pub const CHAT_ENEMY_POP: &[&str] = &[
     "clean stomp",
     "flat DEF deleted",
     "no salt allowed",
-    "nice shot!",
+    "clean bonk",
     "skill check passed",
     "rip bozo www",
 ];
@@ -379,7 +379,7 @@ pub const CHAT_CAUSE_ENEMY: &[&str] = &[
     "ban that enemy",
     "mods do something",
     "ambushed",
-    "shouldve shot it",
+    "shouldve stomped it",
     "hitbox was huge",
     "flat DEF? no, flat HP",
     "stomp from ABOVE oshi",

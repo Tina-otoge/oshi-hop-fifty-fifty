@@ -9,7 +9,6 @@ pub enum Sfx {
     Zipline,
     BreakPad,
     GhostPad,
-    Shoot,
     EnemyPop,
     ShieldBreak,
     PowerupStart,
@@ -30,7 +29,6 @@ pub const ALL: &[Sfx] = &[
     Sfx::Zipline,
     Sfx::BreakPad,
     Sfx::GhostPad,
-    Sfx::Shoot,
     Sfx::EnemyPop,
     Sfx::ShieldBreak,
     Sfx::PowerupStart,
@@ -54,7 +52,6 @@ impl Sfx {
             Sfx::Zipline => "zipline",
             Sfx::BreakPad => "break_pad",
             Sfx::GhostPad => "ghost_pad",
-            Sfx::Shoot => "shoot",
             Sfx::EnemyPop => "enemy_pop",
             Sfx::ShieldBreak => "shield_break",
             Sfx::PowerupStart => "powerup_start",
@@ -136,11 +133,6 @@ fn recipe(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             let t = Voice::new(Wave::Triangle, 660.0, 0.11, env, 1.0);
             v.push((0.0, t.sweep(330.0, 0.14).vibrato(18.0, 0.3)));
             0.5
-        }
-        Sfx::Shoot => {
-            let s = square(0.125, 980.0, 0.055, pluck(0.01));
-            v.push((0.0, decaying(s.sweep(420.0, 0.065))));
-            0.55
         }
         Sfx::EnemyPop => {
             let pop = Voice::new(Wave::Noise, 1.0, 0.035, pluck(0.005), 0.8);
@@ -303,7 +295,7 @@ mod tests {
 
     #[test]
     fn all_sfx_render() {
-        assert_eq!(ALL.len(), 18);
+        assert_eq!(ALL.len(), 17);
         for &s in ALL {
             let pcm = render_sfx(s, SAMPLE_RATE);
             assert!(!pcm.is_empty(), "{s:?} empty");

@@ -40,7 +40,6 @@ pub struct Tuning {
     pub zipline_vy: f32,
     pub max_speed: f32,
     pub accel: f32,
-    pub pellet_cooldown: f32,
     pub spurt_time: f32,
     pub halo_time: f32,
     pub ghost_bounces: u8,
@@ -60,7 +59,6 @@ impl Tuning {
             zipline_vy: -1050.0,
             max_speed: 380.0,
             accel: 2600.0,
-            pellet_cooldown: 0.28,
             spurt_time: 2.6,
             halo_time: 1.6,
             ghost_bounces: 1,
@@ -78,9 +76,8 @@ impl Tuning {
             Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.25),
             Perk::DeepPockets => t.shield_hits = 2,
             Perk::DoubleBark => {
-                t.spring_vy = higher(t.spring_vy, 0.12);
-                t.zipline_vy = higher(t.zipline_vy, 0.12);
-                t.pellet_cooldown = 0.21;
+                t.spring_vy = higher(t.spring_vy, 0.15);
+                t.zipline_vy = higher(t.zipline_vy, 0.15);
             }
             Perk::FlashFreezeDash => {
                 t.max_speed *= 1.12;

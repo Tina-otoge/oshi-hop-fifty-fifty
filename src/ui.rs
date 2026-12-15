@@ -362,7 +362,7 @@ impl Ctx {
         TouchHud::from_id(&self.save.touch_hud_mode)
     }
 
-    /// SHOOT button + zone hints: Android or after any touch in `AUTO` (DESIGN §13.3).
+    /// Touch zone hints: Android or after any touch in `AUTO` (DESIGN §13.3).
     pub fn touch_hud_visible(&self) -> bool {
         match self.touch_hud() {
             TouchHud::On => true,
