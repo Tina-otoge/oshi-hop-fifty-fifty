@@ -257,7 +257,7 @@ impl Settings {
                 } else {
                     "OFF"
                 };
-                format!("STREAM CHAT TOASTS: {v}")
+                format!("CHAT COMMENTS: {v}")
             }
             Item::Steering => format!("TOUCH STEERING: {}", cx.steering().label()),
             Item::TiltSens => format!("TILT SENSITIVITY: {:.1}", cx.save.tilt_sensitivity),

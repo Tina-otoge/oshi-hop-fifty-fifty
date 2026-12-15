@@ -261,7 +261,7 @@ pub struct Loadout { pub character: &'static str, pub hat: &'static str, pub tra
     pub shoot: bool,         // edge-triggered this step (Space/Up/W, SHOOT button, upper-playfield tap)
     pub shoot_target: Option<macroquad::math::Vec2>, // logical tap position if aimed, else straight up
 }
-pub enum GameEvent { Sfx(crate::audio::sfx::Sfx), Toast(String), ShardsGained(u32), Shake(f32, f32), Died }
+pub enum GameEvent { Sfx(crate::audio::sfx::Sfx), ShardsGained(u32), Shake(f32, f32), Died /* chat is now in-game danmaku: set_chat/take_chat_memory */ }
 impl GameState {
     pub fn new(loadout: Loadout, seed: u64) -> Self;
     pub fn update(&mut self, input: &GameInput) -> Vec<GameEvent>; // exactly one fixed 1/60 s step
@@ -290,6 +290,16 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 | 9 | Android integration of the real game (cdylib main, touch per DESIGN §13, save path) | Cargo.toml, src/main.rs/src/lib.rs entry | pending (after 6, 8) |
 | 10 | CI workflow `.github/workflows/build.yml` + `scripts/build-desktop.sh` (Linux/Windows/macOS) | .github/, scripts/build-desktop.sh | pending |
 | 11 | Run Android pipeline once, notify owner via `scripts/send_to_owner.sh` | - | pending |
+| 12 | Checkpoint: danmaku chat + cracked one-time platforms verified (build/test/lint/screenshots), wardrobe.rs:39 clippy fix, .gitignore (dist/, .android-scratch/, .audio-check/), delete abandoned vendor/ + android Gradle leftovers, commit+push | src/ui/wardrobe.rs, .gitignore | in progress |
+| 13 | Real game APK: `make android` on root crate in container, fix compile issues (JNI save path in src/save.rs, entry in src/main.rs) | Cargo.toml, src/main.rs, src/save.rs, scripts/build-android.sh, Containerfile.android | pending (after 12) |
+| 14 | MIDI pipeline = task 3c; UX per DESIGN (MIDI section, pending designer) | see 3c | pending |
+| 15 | CI run on pushed commit (all targets), notify owner | - | pending |
+
+## Session 3 notes (2026-12-15)
+- Commit trailer is now `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (replaces the Copilot trailer below).
+- Never commit: scripts/discord.json, .local/, dist/, target/, android/dist, .android-scratch/, .audio-check/.
+- Android save data: `Context.getFilesDir()` via JNI (src/save.rs `android_files_dir`) → `/data/user/0/dev.tinaotoge.oshihop/files/save.json`; fallback hardcoded `/data/data/dev.tinaotoge.oshihop/files`. Custom MIDI folder = `data_dir()/midi/`.
+- Lint baseline: `make lint` = clippy `--all-targets -D warnings` + `cargo fmt --check`. Tests: 131 passing before task 12.
 
 ## Git & CI
 - Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. **User explicitly authorized pushing to GitHub and

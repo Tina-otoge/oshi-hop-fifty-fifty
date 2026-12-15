@@ -125,8 +125,8 @@ impl App {
         cx.flush();
         cx.input.pointer.consume();
         let keep_run = matches!(dest, Dest::ResumeRun | Dest::Settings { from_pause: true });
-        if !keep_run {
-            self.play = None;
+        if !keep_run && let Some(mut play) = self.play.take() {
+            cx.chat_memory = play.take_chat_memory();
         }
         self.screen = match dest {
             Dest::NewRun => {
@@ -176,7 +176,13 @@ impl App {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
                     // The remaining capture frames add another second of play.
-                    play.simulate(cx, 120, name == "game_over");
+                    if name == "play" {
+                        play.simulate(cx, 90, false);
+                        play.shot_chat();
+                        play.simulate(cx, 30, false);
+                    } else {
+                        play.simulate(cx, 120, true);
+                    }
                 }
             }
             _ => {}

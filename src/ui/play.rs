@@ -1,5 +1,5 @@
 //! Gameplay screen: wraps `GameState`, maps keyboard/mouse/touch to `GameInput`, runs the
-//! fixed steps the app hands it, shows chat toasts, the pause overlay and game over
+//! fixed steps the app hands it, the pause overlay and game over
 //! (DESIGN §5.2, §13). Runs pay out via `economy::finish_run` and are saved immediately.
 
 pub mod touch;
@@ -13,6 +13,7 @@ use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
 use crate::content::{self, Perk, copy};
 use crate::economy::{self, RunReward, RunStats};
+use crate::game::danmaku::{ChatMemory, Pool};
 use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, palette as pal, v2};
 use touch::{FingerEvent, Phase, TouchControls};
@@ -41,7 +42,6 @@ pub struct Play {
     steer: f32,
     drag_x: Option<f32>,
     mouse_was_down: bool,
-    chat: Option<(String, f32)>,
 }
 
 /// Pick the run BGM: a random unlocked track when shuffle is on, else the equipped one.
@@ -66,6 +66,10 @@ impl Play {
         let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
         let mut game = GameState::new(cx.loadout(), seed);
         game.set_best_m(cx.save.best_height_m);
+        game.set_chat(
+            cx.save.show_chat_toasts,
+            std::mem::take(&mut cx.chat_memory),
+        );
         start_run_bgm(cx);
         Play {
             game,
@@ -76,7 +80,6 @@ impl Play {
             steer: 0.0,
             drag_x: None,
             mouse_was_down: false,
-            chat: None,
         }
     }
 
@@ -92,6 +95,18 @@ impl Play {
             self.touch.clear();
             self.pending_shoot = None;
             self.shoot_held = false;
+        }
+    }
+
+    /// Hand the session's recently used chat lines back before the run is dropped.
+    pub fn take_chat_memory(&mut self) -> ChatMemory {
+        self.game.take_chat_memory()
+    }
+
+    /// Debug capture: fill the danmaku band so screenshots show the chat.
+    pub fn shot_chat(&mut self) {
+        for pool in [Pool::M1000, Pool::NewPb, Pool::M500] {
+            self.game.chat_burst(pool);
         }
     }
 
@@ -207,11 +222,6 @@ impl Play {
         for e in self.game.update(&input) {
             match e {
                 GameEvent::Sfx(s) => cx.sfx(s),
-                GameEvent::Toast(text) => {
-                    if cx.save.show_chat_toasts {
-                        self.chat = Some((text, super::TOAST_SECS));
-                    }
-                }
                 GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
                 GameEvent::ShardsGained(_) | GameEvent::Died => {}
             }
@@ -246,6 +256,7 @@ fn overlay_button(i: usize, top: f32) -> Rect {
 impl Play {
     /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
     pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
+        self.game.set_chat_enabled(cx.save.show_chat_toasts);
         if self.is_running() {
             self.read_input(cx);
             for _ in 0..steps {
@@ -258,35 +269,12 @@ impl Play {
                 }
             }
         }
-        if let Some((_, t)) = &mut self.chat {
-            *t -= cx.dt;
-            if *t <= 0.0 {
-                self.chat = None;
-            }
-        }
         self.game.draw(&cx.fonts, cx.touch_hud_visible());
-        self.draw_chat(cx);
         match &self.state {
             State::Running => Nav::Stay,
             State::Paused { .. } => self.pause_frame(cx),
             State::Over(_) => self.over_frame(cx),
         }
-    }
-
-    fn draw_chat(&self, cx: &Ctx) {
-        let Some((text, left)) = &self.chat else {
-            return;
-        };
-        let a = (left / 0.3).clamp(0.0, 1.0);
-        let f = &cx.fonts;
-        let w = (render::text_width(&f.regular, text, 13.0) + 28.0).min(456.0);
-        let r = Rect::new(240.0 - w / 2.0, 66.0, w, 28.0);
-        render::pill(
-            r,
-            pal::with_alpha(pal::INK, 0.78 * a),
-            Some((pal::with_alpha(pal::SHARD, a), 1.5)),
-        );
-        render::text_in_rect(&f.regular, text, 13.0, r, pal::with_alpha(pal::WHITE, a));
     }
 
     fn pause_frame(&mut self, cx: &mut Ctx) -> Nav {

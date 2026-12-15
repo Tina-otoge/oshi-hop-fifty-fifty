@@ -372,10 +372,10 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 | 1,240m    * LIVE 2,120   <>+42 [S]  [||] |  (58px translucent bar; [||]=52x48 Pause)
 | BEST 2,100m                              |
 +------------------------------------------+
-|  [CHAT: "WAIT THEY ACTUALLY HIT 1000M?"] |  (Optional 2.4s milestone toast)
-|                                          |
+|              888888  <---                |  (Niconico Danmaku Chat band: y=68..398,
+|     <---  wait theyre cooking?!          |   scrolls R->L in 11 non-overlapping lanes,
+|                     kusa  <---           |   rendered BELOW platforms/player/enemies)
 |                (Playfield)               |
-|                                          |
 |                                   ( * )  |  (Touch HUD: 64x64 SHOOT @ y=668..732)
 |  [ < ]                            [ > ]  |  (Faint 3s start hint in ZONES mode)
 +------------------------------------------+  (Bottom 24px kept clear for gesture bar)
@@ -433,7 +433,7 @@ All sub-screens place a consistent **`[< BACK]`** button (`98 x 48 px`) at top-l
 - **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rarity pill + perk text) over bottom `2 x 4` grid of `104 x 104 px` tap cards (locked cards show dark `#334155` silhouette + `?`). Tapping an unlocked card immediately equips & previews it.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin). Middle tab row `[ HATS ] [ TRAILS ] [ PLATFORMS ]` (`148 x 48 px` each, `Q/E` or tap). Bottom drag-scrollable list of `444 x 56 px` rows (`[EQUIPPED]`, `[OWNED]`, or `[LOCKED - GACHA / MILESTONE]`).
 - **Jukebox**: Top `176 px` retro cassette deck card with 12 vertical equalizer bars animating to current track BPM + track title, mood tag, and `[ SHUFFLE: ON/OFF ]` pill (`156 x 48 px`). Bottom drag-scrollable list of 7 tracks (`444 x 56 px` rows; tap row to preview, tap right-side `[ USE ]` `92 x 48 px` pill to set active Gameplay BGM; keyboard `[SPACE]`/`[ENTER]`/`[S]` unchanged).
-- **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with `[ - ]` (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and `[ + ]` (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `STREAM CHAT TOASTS: ON/OFF`, `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS? [CANCEL] / [WIPE SAVE]` (`140 x 52 px` each).
+- **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with `[ - ]` (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and `[ + ]` (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `CHAT COMMENTS: ON/OFF`, `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS? [CANCEL] / [WIPE SAVE]` (`140 x 52 px` each).
 
 ---
 
@@ -466,11 +466,13 @@ All sub-screens place a consistent **`[< BACK]`** button (`98 x 48 px`) at top-l
   - Logo / Game Over Distance: `34 px` Bold
   - Screen Headers / HUD Distance: `22 px` Bold
   - Menu Buttons / Item Names: `16 px` Bold
-  - Body / Perks / Quips / Chat Toast: `13 px` Regular
+  - Danmaku Chat Comments: `15 px` / `17 px` / `20 px` Bold with `1.8 px` dark outline (see §7.3)
+  - Body / Perks / Quips: `13 px` Regular
   - Badges / Pity Counters / Key Hints: `11 px` Bold
 
 ### 6.3 Particles & Juice
 - **Cap**: `180` active simple shapes (squares, diamonds, circles).
+- **Danmaku Chat Overlay**: Up to `14` simultaneous right-to-left Niconico-style comments scrolling in `y = 68..398` behind gameplay entities (full spec & pools in §7.3).
 - **Jump Dust**: 5 tiny `4 px` particles burst horizontally from feet on every bounce.
 - **Screen Shake**:
   - Hop-Boo Spring / Zipline: `3 px`, `0.10 s`
@@ -517,15 +519,100 @@ All sub-screens place a consistent **`[< BACK]`** button (`98 x 48 px`) at top-l
 15. `"Copium Glass never holds for long."`
 16. `"Time to blame the ping and run it back."`
 
-### 7.3 Milestone Stream Chat Pop-Ins (Gameplay Toasts)
-- `250m`: `CHAT: "wait they are actually cooking?!"`
-- `500m`: `CHAT: "500m!! drop a hop-boo in chat"`
-- `1000m`: `CHAT: "1000M VERIFIED!! clip it clip it"`
-- `1500m`: `CHAT: "sunset arc unlocked, stay locked in"`
-- `2500m`: `CHAT: "2500m?? streamer locked in at 3am"`
-- `3000m`: `CHAT: "night stream vibes!! dont look down"`
-- `5000m`: `CHAT: "5000M WHALE ASCENT!! ABSOLUTE CINEMA"`
-- `7500m`: `CHAT: "is this a world record or copium?"`
+### 7.3 Niconico Danmaku Chat (Scrolling Stream Comments)
+Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream comments across the upper playfield. Controlled by the existing `show_chat_toasts` boolean in `save.json` (displayed in Settings as **`CHAT COMMENTS: ON/OFF`**, default `ON`).
+
+#### 7.3.1 Visual, Layering & Motion Spec
+- **Scroll Band**: `y = 68..398` logical px (starts `10 px` below the `58 px` top HUD bar, ends at vertical mid-screen so the lower landing & thumb zones stay 100% clear).
+- **Render Layer (Z-Order)**: Drawn **above** the background paper/grid/stars and **below** platforms, power-ups, enemies, pellets, particles, player chibi, and top HUD bar. This keeps comments clearly readable while guaranteeing zero gameplay occlusion.
+- **Direction & Niconico Speed Rule**:
+  - Comments enter off the right edge (`x = 486.0`) and travel straight left until fully offscreen (`x + text_width < -12.0`).
+  - **Constant-Duration Crossing**: Each comment picks a crossing duration `dur = rand(3.55 .. 4.45)` seconds, giving `speed = (498.0 + text_width) / dur` (`~125..225 px/s`). Just like real Niconico, longer comments scroll slightly faster than short ones like `www`.
+- **Lane Allocation (Anti-Overlap)**:
+  - Divide `y = 68..398` into **`11` horizontal lanes**, each **`30 px`** tall (`y = 68 + lane * 30 + rand(-3..3)`).
+  - On spawn, iterate lanes in a **random shuffled order** and pick the first lane where every active comment `c` in that lane satisfies both:
+    1. **Right-edge clearance**: `c.x + c.width + 24.0 < 486.0` (`24 px` horizontal gap).
+    2. **No catch-up collision**: if `new_speed > c.speed`, the new comment cannot overtake `c` before `c` exits left: `(c.x + c.width) / c.speed <= (486.0 - (c.x + c.width) - 24.0) / (new_speed - c.speed)`.
+  - If all `11` lanes are busy: ambient comments are skipped; burst comments defer by `0.25 s` (max `2` retries, then skipped).
+- **Max Simultaneous Comments**: **`14`** active on screen (hard cap).
+- **Typography, Color & Alpha**:
+  - Font: Embedded `LiberationSans-Bold.ttf`.
+  - Size distribution: `17 px` (`75%`), `15 px` (`15%`), `20 px` (`10%` -- hype/emphasis).
+  - Outline: `1.8 px` `#181622` dark ink outline on every comment so text stays crisp on both cream paper (`#FAF7F0`) and dark Night/Cosmic skies (`#1A1D2E` / `#120F24`).
+  - **Regular comments (`82%`)**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
+  - **Colored "Premium / Supa" comments (`18%`, raised to `35%` on major milestones and `50%` on New PB)**: **`74%` alpha** (`alpha = 190`, outline at `82%` alpha), chosen randomly from: Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185`.
+
+#### 7.3.2 Bursts, Ambient Trickle & Anti-Repetition
+- **Recently-Used Anti-Repetition Rule**:
+  - Each comment pool maintains a session FIFO ring-buffer of recently displayed indices with capacity `floor(pool.len() / 2)` (e.g., last `5` of a 10-line pool, last `13` of the 26-line ambient pool).
+  - Drawing `N` comments for a burst selects `N` **distinct** lines not currently in that pool's ring-buffer, then appends them (evicting oldest entries once full). This ensures reaching `500m` or `1000m` on consecutive runs never replays the same chat lines.
+- **Burst Staggering**: Each burst queues `N` comments spaced randomly `0.14..0.32 s` apart (total cascade `~1.0..1.8 s`), mimicking real viewers reacting in waves.
+- **Trigger Table**:
+  | Trigger | Burst Size `N` | Cooldown / Limit | Notes |
+  |---|---|---|---|
+  | Height `250m` | `4` | Once per run | Pool: `250m` |
+  | Height `500m` | `5` | Once per run | Pool: `500m` |
+  | Height `1000m` | `6` | Once per run | Pool: `1000m` (`35%` colored) |
+  | Height `1500m` (Sunset) | `5` | Once per run | Pool: `1500m` |
+  | Height `2500m` | `6` | Once per run | Pool: `2500m` (`35%` colored) |
+  | Height `3000m` (Night) | `6` | Once per run | Pool: `3000m` (`35%` colored) |
+  | Height `5000m` (Cosmic) | `8` | Once per run | Pool: `5000m` (`35%` colored) |
+  | Height `7500m` | `8` | Once per run | Pool: `7500m` (`35%` colored) |
+  | **New Personal Best** | `6` | Once per run (if prior best `>= 100m`) | Pool: `New PB` (`50%` Gold/colored) |
+  | **Spring/Zipline Streak** | `3` | `8.0 s` cooldown (2+ hits within `4.0 s`) | Pool: `Spring Streak` |
+  | **Power-Up Pickup** | `4` | `6.0 s` cooldown | Pool: `Power-Up` |
+  | **Enemy Stomp / Pop** | `2` | `5.0 s` cooldown (`100%` first pop, `50%` after) | Pool: `Enemy Pop` |
+  | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Whale Shield absorb) | Pool: `Near-Death` |
+- **Ambient Trickle**:
+  - While actively climbing (`height_m >= 15`), spawns `1` comment from the **Ambient Pool** on a viewer-scaled timer:
+    - `< 500m` (`< 850` viewers): every `5.5 .. 8.5 s`
+    - `500m - 2000m`: every `4.0 .. 6.5 s`
+    - `2000m+`: every `3.0 .. 5.2 s`
+  - Whenever a milestone/event burst fires, push the ambient timer out to at least `3.0 s` after the burst ends.
+
+#### 7.3.3 Comment Pools (Pure ASCII, All <= 28 Chars)
+
+**Ambient Pool (26 lines)**:
+`www` | `kusa` | `888888` | `W` | `lets gooo` | `hi youtube` | `oshi diff` | `comfy stream` | `first time chatter hi` | `LMAO` | `clean jump` | `no scuff today?!` | `banger bgm` | `50/50 lost again` | `saving for next banner` | `flat DEF energy` | `wan wan!` | `pebble tax paid` | `build more Guts` | `copium levels rising` | `wait this is peak` | `chat is this real` | `stream lag or skill?` | `locked in` | `blue envelope ptsd` | `0-cycle climb`
+
+**Milestone `250m` (10 lines)**:
+`250m!!` | `wait theyre cooking?!` | `warm up complete` | `8888` | `no scuff yet www` | `debut numbers!` | `smooth hops` | `actually playable` | `keep climbing!` | `kusa already 250m`
+
+**Milestone `500m` (10 lines)**:
+`500m!! 888888` | `drop a hop-boo in chat` | `halfway to 1k!` | `W streamer` | `viewers going up!` | `my oshi is cracked` | `no way 500m` | `clean bounce www` | `cooking rn` | `clip that`
+
+**Milestone `1000m` (10 lines)**:
+`1000M VERIFIED!!` | `CLIP IT CLIP IT` | `88888888` | `PARTNER STREAMER` | `1K CLUB!!` | `actual pro gamer?!` | `WWW` | `hard pity dodged` | `chat going crazy` | `massive W`
+
+**Milestone `1500m` -- Sunset Arc (10 lines)**:
+`SUNSET ARC!!` | `pretty sky www` | `1500m locked in` | `golden hour buff` | `anime opening vibes` | `stay focused!!` | `888888` | `no choke pls` | `peak cinema` | `my oshi cant miss`
+
+**Milestone `2500m` (10 lines)**:
+`2500M?! HELLO?!` | `3am gamer arc` | `front page trending!` | `hands shaking rn` | `88888888` | `zero waveplates energy` | `unreal movement` | `CLIP EVERYTHING` | `s-rank producer skill` | `WWWWWW`
+
+**Milestone `3000m` -- Night Stream (10 lines)**:
+`NIGHT STREAM VIBES` | `3000M!! INSANE` | `dont look down www` | `starry sky buff` | `late night zatsudan` | `88888888` | `who needs sleep` | `dark mode unlocked` | `built different` | `my heart cant take it`
+
+**Milestone `5000m` -- Cosmic Whale (10 lines)**:
+`5000M WHALE ASCENT!!` | `ABSOLUTE CINEMA` | `8888888888` | `GOLD METEOR ENERGY` | `HALL OF FAME RUN` | `I WAS HERE!!` | `oshi of the year` | `E6S5 MOVEMENT` | `WWWWWWWW` | `actual legend`
+
+**Milestone `7500m` (10 lines)**:
+`7500M?! NO WAY` | `WORLD RECORD PACE` | `is this even legal` | `8888888888` | `beyond hard pity` | `I WAS HERE LIVE` | `touch grass later` | `god gamer confirmed` | `clip the whole VOD` | `KUSA UNSTOPPABLE`
+
+**Event -- New Personal Best (10 lines)**:
+`NEW PB!! 888888` | `PERSONAL BEST!!` | `CLIP IT NOW!!` | `I WAS HERE` | `PB DIFF!!` | `WWWWWW` | `history made live` | `beat the record!!` | `50/50 WON IRL` | `GOATED RUN`
+
+**Event -- Spring / Zipline Streak (9 lines)**:
+`BOING BOING www` | `to the moon!!` | `hop-boo carried` | `endfield express!` | `NYOOM` | `free elevator kusa` | `W physics` | `speedrun strat?!` | `wheeeee`
+
+**Event -- Power-Up Pickup (10 lines)**:
+`FINAL SPURT!!` | `free height www` | `PAY TO WIN kusa` | `whale diff` | `NYOOOOM` | `echo buff active` | `gold luck!!` | `zoomies activated` | `skipping floors!!` | `W item`
+
+**Event -- Enemy Stomp / Pop (9 lines)**:
+`BONK` | `kusa get popped` | `banned by mods` | `clean stomp` | `flat DEF deleted` | `no salt allowed` | `nice shot!` | `skill check passed` | `rip bozo www`
+
+**Event -- Near-Death Save / Shield Clutch (10 lines)**:
+`WHOA!!` | `HEART ATTACK www` | `CLUTCH SAVE!!` | `monkaS` | `not even close kusa` | `MY HEART STOPPED` | `calculated (copium)` | `shield diff!!` | `50/50 SURVIVED` | `almost clipped!!`
 
 ### 7.4 Gacha Pull Result Lines
 - **S-Rank Won 50/50**: `"50/50 WON!! GOLD METEOR CAME HOME!"`
@@ -571,7 +658,7 @@ Data persisted:
 - `pity_s`, `pity_a`, `guaranteed_target`, `target_s_character`
 - `unlocked_characters`, `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
 - `equipped_character`, `equipped_hat`, `equipped_trail`, `equipped_platform`, `equipped_bgm`, `bgm_shuffle`
-- `master_volume`, `bgm_volume`, `sfx_volume`, `show_chat_toasts`, `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
+- `master_volume`, `bgm_volume`, `sfx_volume`, `show_chat_toasts` (controls Niconico `CHAT COMMENTS: ON/OFF`), `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
 
 Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketchbook Debut, defaults, `0` Shards) without crashing.
 
@@ -583,7 +670,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 3. **Do NOT let breakable Copium Glass replace a guaranteed-path platform** -- breakables are strictly optional decoys.
 4. **Do NOT freeze or lock input during menus** -- menu transitions must be snappy (`<= 0.15 s` or instant) and gacha pull animations must always be skippable with `Space/Enter` or a tap anywhere.
 5. **Do NOT reproduce melodies from real copyrighted songs** -- stick strictly to the original chiptune note tables in Section 4.
-6. **Do NOT clutter the playfield** -- keep chat milestone toasts slim, non-blocking, and toggleable in Settings.
+6. **Do NOT clutter the playfield** -- keep Niconico danmaku chat strictly in the `y = 68..398` upper band, rendered **below** platforms/enemies/player at translucent alpha (`62%-74%`), capped at `14` simultaneous non-overlapping comments, and toggleable via `CHAT COMMENTS` in Settings.
 7. **Do NOT forget wrap-around ghost rendering** -- popping from `x = 0` to `x = 480` without a visible edge copy feels jarring.
 8. **Do NOT make interactive tap/click targets smaller than `48 x 48` logical px** -- undersized buttons ruin portrait phone ergonomics.
 
@@ -681,3 +768,59 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
   - **Main Menu** -> shows a subtle `2.0 s` bottom toast `"Tap Back again to exit"` (second Back within `2.0 s` exits cleanly, preventing accidental Android edge-swipe quits).
   - **Title Screen** -> exits cleanly.
 - **Auto-Pause on Focus Loss**: Receiving `LostFocus` / Android `onPause` during active Gameplay automatically enters the **Pause** overlay and pauses BGM playback; returning (`GainedFocus`) keeps the Pause overlay open until the player taps `RESUME`.
+
+---
+
+## 14. MIDI Tracks (Bundled + Custom) -- Taste/UX Only
+
+Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game ships no songs; credit always goes to the arranger/composer the file or sidecar names.
+
+### 14.1 Credit Text (all sources)
+- Built-in 7 BGMs: credit line is `OSHI HOP Studio` (shown identically on deck card, toast and rows below; no special-casing needed).
+- Credit resolution order: manifest/sidecar `credit` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
+- Title resolution order: manifest/sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
+- Credit display format everywhere: `by <credit>` (e.g. `by Unknown arranger`). Truncate with `...` to fit; never wrap.
+- Sidecar proposal (custom tracks): same-name `.json`, e.g. `my_song.json` with `{"title": "...", "credit": "..."}`; extra keys ignored, bad JSON ignored silently (fallbacks apply).
+
+### 14.2 Jukebox
+- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (alphabetical by title) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
+- **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Bundled B/A/S tracks also show the normal rarity border/pip like built-ins.
+- **Row sub-line** (11 px Regular, `#64748B`): built-in = existing mood text; bundled/custom = `[TAG] by <credit>  |  <bpm> BPM`. Locked bundled: `LOCKED - GACHA` or `LOCKED - <achievement name>` (same style as other locked rows), credit hidden as `by ???` until unlocked.
+- **Section dividers**: thin non-tappable `24 px` header rows `-- BUNDLED --` and `-- YOUR MIDI FILES --` (10 px Bold, `#64748B`, centered) only when that group has at least one track.
+- **Deck card**: title (existing), then second line mood for built-ins or `by <credit>` for MIDI tracks (same slot, 12 px). Equalizer bars use the track's bpm after `bpm_scale`.
+- Custom tracks are always unlocked, never cost anything, never appear in Spark Shop or gacha, and can be set with `[ USE ]` like any other. Shuffle includes them (only unlocked tracks).
+
+### 14.3 In-Run "Now Playing" Toast
+- Shown only for MIDI tracks (bundled or custom), not built-ins. On run start, a pill under the HUD at `y = 66`, centered, `300 x 30`, `#FFFFFF` at 90% alpha, `2 px` `#24222E` border, text 12 px Bold: `NOW PLAYING: <title> - <credit>` (truncate with `...`). Slides in from above `0.2 s`, holds `2.5 s`, fades out `0.3 s`. Never blocks input. Not repeated on loop; shown again only if shuffle switches track.
+
+### 14.4 Gacha / Pity
+- Bundled tracks with unlock `gacha` join the pool exactly like built-in BGMs of the same tier: uniform within the tier, counted in pool totals, covered by pity and duplicate Spark payouts. Rates text on the banner is unchanged; no special banner for MIDI.
+- Reveal card for a bundled track: normal BGM card plus a third line `by <credit>` (10 px Regular). New-unlock tag text is the normal `NEW!`.
+- Unlock `default` = owned from the start (listed as unlocked, not in gacha). Unlock = achievement id: not in gacha, shown as locked with that achievement's name until earned, then toast as usual.
+- Pool counts in Section 3.2 grow only when bundled files exist; with the empty repo nothing changes.
+
+### 14.5 Empty State and Info
+- When there are zero custom tracks, the Jukebox list ends with a non-tappable `444 x 96` info card (dashed `#CBD5E1` border, 12 px Regular `#64748B`, centered, 3 lines, ASCII):
+  - Desktop: `Want your own music?` / `Drop .mid files into:` / `<data dir>/midi/` (full path, shrinks to fit; row is selectable-to-copy not required).
+  - Android: `Custom MIDI needs file access.` / `Copy .mid files to the app's files/midi/` / `folder (via adb). Bundled songs work out of the box.`
+- Second info line under it (desktop only, 10 px): `Restart the game after adding files.` (swap for `Rescan` if engineering supports a rescan; see questions).
+- When there are custom tracks, the card is replaced by a one-line footer `<N> custom track(s) loaded - <data dir>/midi/` (10 px).
+
+### 14.6 Loading and Broken Files
+- Rendering happens during the existing loading screen; status line: `Rendering MIDI tracks... <n>/<total>` (only shown if total > 0).
+- A broken, empty, or unparseable file never crashes or blocks startup. It appears as a non-playable row in the Jukebox with `#F43F5E` sub-line: `Could not read this file` (generic) and title from filename. Tapping it plays `ui_denied` and shows the toast `That MIDI file is broken. Try re-exporting it.`
+- Specific sub-lines when known: `File too large (max 1 MB)`, `Too long (max 5 min)`, `No notes found`.
+- Broken bundled files (should not happen) are silently skipped and logged; they never show in the Jukebox.
+- Max 64 custom tracks listed; extras ignored with footer `Showing first 64 files`.
+
+### 14.7 Do Not (MIDI)
+- Do NOT put any song titles, example artists or copyrighted names in copy, manifests or the empty state.
+- Do NOT add MIDI entries to the Main Menu, Gacha banner art or Title; the Jukebox is the only home.
+- Do NOT hide credits for MIDI tracks; if unknown, show `by Unknown arranger`.
+- Do NOT block gameplay start on MIDI loading beyond the existing loading screen.
+
+### 14.8 Questions for Engineering
+1. Can the Jukebox support a rescan on entry (cheap re-render of only new/changed files), so `Restart the game after adding files.` can become automatic? If not, keep the restart line.
+2. Are the limits (1 MB file, 5 min, 64 custom files) acceptable for memory, given rendered mono 44.1 kHz buffers (~5 min = ~26 MB each)? Adjust the numbers in 14.6 as needed; tell design the final values.
+3. Can the MIDI text/copyright/track-name meta events be read cheaply for the fallbacks in 14.1?
+4. Is a section-divider row type easy in the Jukebox list, or should the source pill alone carry the grouping?

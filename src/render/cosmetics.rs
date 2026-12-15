@@ -129,6 +129,9 @@ pub struct SkinColors {
     pub trim: Color,
     /// Moving-pad decoration (chevrons, LED bar, wax seal).
     pub accent: Color,
+    /// Fissure/chip color on one-time pads (breakable, ghost). Dark on every skin; on neon
+    /// skins it is drawn inside a glow of the pad's edge color so it still reads on charcoal.
+    pub crack: Color,
     /// Draw soft neon glow around edges.
     pub neon: bool,
 }
@@ -155,6 +158,7 @@ const fn skin(
         breakable_edge: edges[3],
         trim: rgb(trim),
         accent: rgb(accent),
+        crack: pal::INK,
         neon,
     }
 }
@@ -182,15 +186,18 @@ pub fn skin_colors(skin_id: &str) -> SkinColors {
             0xFFFFFF,
             false,
         ),
-        "hollow_crt_neon" => skin(
-            [
-                0x1E293B, 0x0F172A, 0x1E293B, 0x0F172A, 0x1E293B, 0x0F172A, 0x1E293B, 0x0F172A,
-            ],
-            [rgb(0xA3E635), rgb(0x22D3EE), rgb(0xEC4899), rgb(0xFB923C)],
-            0xA3E635,
-            0x22D3EE,
-            true,
-        ),
+        "hollow_crt_neon" => SkinColors {
+            crack: rgb(0x020617),
+            ..skin(
+                [
+                    0x1E293B, 0x0F172A, 0x1E293B, 0x0F172A, 0x1E293B, 0x0F172A, 0x1E293B, 0x0F172A,
+                ],
+                [rgb(0xA3E635), rgb(0x22D3EE), rgb(0xEC4899), rgb(0xFB923C)],
+                0xA3E635,
+                0x22D3EE,
+                true,
+            )
+        },
         "blue_envelope_stack" => skin(
             [
                 0xFFFFFF, 0xCBD5E1, 0x0284C7, 0x075985, 0xA855F7, 0x7E22CE, 0xCBD5E1, 0x94A3B8,

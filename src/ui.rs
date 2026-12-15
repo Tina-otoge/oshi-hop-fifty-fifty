@@ -22,6 +22,7 @@ use macroquad::math::Rect;
 
 use crate::audio::{AudioSystem, Sfx};
 use crate::content::{self, ItemDef, Rarity, Source};
+use crate::game::danmaku::ChatMemory;
 use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
 use crate::rng::Rng;
 use crate::save::{self, SaveData};
@@ -71,6 +72,8 @@ pub struct Ctx {
     pub touch_seen: bool,
     pub shake: Shake,
     pub toasts: Toasts,
+    /// Recently shown danmaku lines; lent to each run so milestones vary between runs.
+    pub chat_memory: ChatMemory,
     dirty: bool,
 }
 
@@ -88,6 +91,7 @@ impl Ctx {
             touch_seen: false,
             shake: Shake::default(),
             toasts: Toasts::default(),
+            chat_memory: ChatMemory::default(),
             dirty: false,
         };
         cx.apply_volumes();

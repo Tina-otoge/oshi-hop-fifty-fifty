@@ -36,7 +36,7 @@ fn items(tab: usize) -> Vec<&'static ItemDef> {
     content::items_of_kind(TABS[tab].1).collect()
 }
 
-fn equipped<'a>(cx: &'a Ctx, kind: ItemKind) -> &'a str {
+fn equipped(cx: &Ctx, kind: ItemKind) -> &str {
     match kind {
         ItemKind::Hat => &cx.save.equipped_hat,
         ItemKind::Trail => &cx.save.equipped_trail,

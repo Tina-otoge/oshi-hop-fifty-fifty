@@ -46,16 +46,220 @@ pub const GAME_OVER_QUIPS: &[&str] = &[
     "Time to blame the ping and run it back.",
 ];
 
-/// Height (meters) -> stream chat pop-in text (DESIGN 7.3).
-pub const CHAT_TOASTS: &[(u32, &str)] = &[
-    (250, "CHAT: \"wait they are actually cooking?!\""),
-    (500, "CHAT: \"500m!! drop a hop-boo in chat\""),
-    (1000, "CHAT: \"1000M VERIFIED!! clip it clip it\""),
-    (1500, "CHAT: \"sunset arc unlocked, stay locked in\""),
-    (2500, "CHAT: \"2500m?? streamer locked in at 3am\""),
-    (3000, "CHAT: \"night stream vibes!! dont look down\""),
-    (5000, "CHAT: \"5000M WHALE ASCENT!! ABSOLUTE CINEMA\""),
-    (7500, "CHAT: \"is this a world record or copium?\""),
+// Niconico danmaku chat pools (DESIGN 7.3.3). Every line is ASCII and <= 28 chars.
+
+pub const CHAT_AMBIENT: &[&str] = &[
+    "www",
+    "kusa",
+    "888888",
+    "W",
+    "lets gooo",
+    "hi youtube",
+    "oshi diff",
+    "comfy stream",
+    "first time chatter hi",
+    "LMAO",
+    "clean jump",
+    "no scuff today?!",
+    "banger bgm",
+    "50/50 lost again",
+    "saving for next banner",
+    "flat DEF energy",
+    "wan wan!",
+    "pebble tax paid",
+    "build more Guts",
+    "copium levels rising",
+    "wait this is peak",
+    "chat is this real",
+    "stream lag or skill?",
+    "locked in",
+    "blue envelope ptsd",
+    "0-cycle climb",
+];
+
+pub const CHAT_250M: &[&str] = &[
+    "250m!!",
+    "wait theyre cooking?!",
+    "warm up complete",
+    "8888",
+    "no scuff yet www",
+    "debut numbers!",
+    "smooth hops",
+    "actually playable",
+    "keep climbing!",
+    "kusa already 250m",
+];
+
+pub const CHAT_500M: &[&str] = &[
+    "500m!! 888888",
+    "drop a hop-boo in chat",
+    "halfway to 1k!",
+    "W streamer",
+    "viewers going up!",
+    "my oshi is cracked",
+    "no way 500m",
+    "clean bounce www",
+    "cooking rn",
+    "clip that",
+];
+
+pub const CHAT_1000M: &[&str] = &[
+    "1000M VERIFIED!!",
+    "CLIP IT CLIP IT",
+    "88888888",
+    "PARTNER STREAMER",
+    "1K CLUB!!",
+    "actual pro gamer?!",
+    "WWW",
+    "hard pity dodged",
+    "chat going crazy",
+    "massive W",
+];
+
+pub const CHAT_1500M: &[&str] = &[
+    "SUNSET ARC!!",
+    "pretty sky www",
+    "1500m locked in",
+    "golden hour buff",
+    "anime opening vibes",
+    "stay focused!!",
+    "888888",
+    "no choke pls",
+    "peak cinema",
+    "my oshi cant miss",
+];
+
+pub const CHAT_2500M: &[&str] = &[
+    "2500M?! HELLO?!",
+    "3am gamer arc",
+    "front page trending!",
+    "hands shaking rn",
+    "88888888",
+    "zero waveplates energy",
+    "unreal movement",
+    "CLIP EVERYTHING",
+    "s-rank producer skill",
+    "WWWWWW",
+];
+
+pub const CHAT_3000M: &[&str] = &[
+    "NIGHT STREAM VIBES",
+    "3000M!! INSANE",
+    "dont look down www",
+    "starry sky buff",
+    "late night zatsudan",
+    "88888888",
+    "who needs sleep",
+    "dark mode unlocked",
+    "built different",
+    "my heart cant take it",
+];
+
+pub const CHAT_5000M: &[&str] = &[
+    "5000M WHALE ASCENT!!",
+    "ABSOLUTE CINEMA",
+    "8888888888",
+    "GOLD METEOR ENERGY",
+    "HALL OF FAME RUN",
+    "I WAS HERE!!",
+    "oshi of the year",
+    "E6S5 MOVEMENT",
+    "WWWWWWWW",
+    "actual legend",
+];
+
+pub const CHAT_7500M: &[&str] = &[
+    "7500M?! NO WAY",
+    "WORLD RECORD PACE",
+    "is this even legal",
+    "8888888888",
+    "beyond hard pity",
+    "I WAS HERE LIVE",
+    "touch grass later",
+    "god gamer confirmed",
+    "clip the whole VOD",
+    "KUSA UNSTOPPABLE",
+];
+
+pub const CHAT_NEW_PB: &[&str] = &[
+    "NEW PB!! 888888",
+    "PERSONAL BEST!!",
+    "CLIP IT NOW!!",
+    "I WAS HERE",
+    "PB DIFF!!",
+    "WWWWWW",
+    "history made live",
+    "beat the record!!",
+    "50/50 WON IRL",
+    "GOATED RUN",
+];
+
+pub const CHAT_SPRING_STREAK: &[&str] = &[
+    "BOING BOING www",
+    "to the moon!!",
+    "hop-boo carried",
+    "endfield express!",
+    "NYOOM",
+    "free elevator kusa",
+    "W physics",
+    "speedrun strat?!",
+    "wheeeee",
+];
+
+pub const CHAT_POWER_UP: &[&str] = &[
+    "FINAL SPURT!!",
+    "free height www",
+    "PAY TO WIN kusa",
+    "whale diff",
+    "NYOOOOM",
+    "echo buff active",
+    "gold luck!!",
+    "zoomies activated",
+    "skipping floors!!",
+    "W item",
+];
+
+pub const CHAT_ENEMY_POP: &[&str] = &[
+    "BONK",
+    "kusa get popped",
+    "banned by mods",
+    "clean stomp",
+    "flat DEF deleted",
+    "no salt allowed",
+    "nice shot!",
+    "skill check passed",
+    "rip bozo www",
+];
+
+pub const CHAT_NEAR_DEATH: &[&str] = &[
+    "WHOA!!",
+    "HEART ATTACK www",
+    "CLUTCH SAVE!!",
+    "monkaS",
+    "not even close kusa",
+    "MY HEART STOPPED",
+    "calculated (copium)",
+    "shield diff!!",
+    "50/50 SURVIVED",
+    "almost clipped!!",
+];
+
+/// Every danmaku pool, for copy checks.
+pub const CHAT_POOLS: &[&[&str]] = &[
+    CHAT_AMBIENT,
+    CHAT_250M,
+    CHAT_500M,
+    CHAT_1000M,
+    CHAT_1500M,
+    CHAT_2500M,
+    CHAT_3000M,
+    CHAT_5000M,
+    CHAT_7500M,
+    CHAT_NEW_PB,
+    CHAT_SPRING_STREAK,
+    CHAT_POWER_UP,
+    CHAT_ENEMY_POP,
+    CHAT_NEAR_DEATH,
 ];
 
 // Gacha pull result lines (DESIGN 7.4).
@@ -100,7 +304,9 @@ pub fn all() -> Vec<&'static str> {
     out.extend_from_slice(PAUSE_ITEMS);
     out.extend_from_slice(GAME_OVER_QUIPS);
     out.extend_from_slice(PULL_LINES);
-    out.extend(CHAT_TOASTS.iter().map(|(_, s)| *s));
+    for pool in CHAT_POOLS {
+        out.extend_from_slice(pool);
+    }
     out
 }
 
@@ -116,9 +322,21 @@ mod tests {
     }
 
     #[test]
-    fn quip_and_toast_counts() {
+    fn quip_and_chat_counts() {
         assert_eq!(GAME_OVER_QUIPS.len(), 16);
-        assert_eq!(CHAT_TOASTS.len(), 8);
+        assert_eq!(CHAT_AMBIENT.len(), 26);
+        assert_eq!(CHAT_SPRING_STREAK.len(), 9);
+        assert_eq!(CHAT_ENEMY_POP.len(), 9);
         assert!(!TITLE.is_empty());
+    }
+
+    #[test]
+    fn chat_lines_are_short_and_unique_per_pool() {
+        for pool in CHAT_POOLS {
+            for (i, line) in pool.iter().enumerate() {
+                assert!(line.len() <= 28, "too long: {line}");
+                assert!(!pool[..i].contains(line), "duplicate: {line}");
+            }
+        }
     }
 }

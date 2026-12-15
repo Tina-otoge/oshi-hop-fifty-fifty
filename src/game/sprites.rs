@@ -21,6 +21,7 @@ fn visible(screen_y: f32) -> bool {
 
 pub fn draw_world(g: &GameState, fonts: &Fonts) {
     render::draw_background(g.cam_top, g.height_m() as f32, g.time);
+    super::danmaku::draw(&g.chat, fonts);
     for p in &g.platforms {
         draw_platform(p, g.loadout.skin, g.cam_top, g.time);
     }

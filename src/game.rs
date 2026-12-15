@@ -2,6 +2,7 @@
 //! the in-game HUD (DESIGN §2, §5.2, §6.3, §13). `update` is one fixed 1/60 s step and is
 //! free of drawing; `draw` renders the playfield + HUD into the current logical camera.
 
+pub mod danmaku;
 pub mod entities;
 pub mod hud;
 pub mod particles;
@@ -17,6 +18,7 @@ use crate::economy::RunStats;
 use crate::render::Fonts;
 use crate::render::palette::{self as pal, rgb};
 use crate::rng::Rng;
+use danmaku::{ChatEvent, ChatMemory, Danmaku};
 use entities::{
     Enemy, EnemyKind, MAX_PELLETS, Pellet, Pickup, PickupKind, SHIELD_DUP_SHARDS, SHIELD_INVULN,
     SHIELD_KNOCK_SHARDS,
@@ -32,6 +34,8 @@ pub const FALL_LINE: f32 = 830.0;
 pub const LANDING_SLACK: f32 = 4.0;
 pub const CULL_BELOW: f32 = 900.0;
 pub const TOUCH_HINT_TIME: f32 = 3.0;
+/// A pad caught this low on screen counts as a near-death save for chat.
+const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Loadout {
@@ -56,7 +60,6 @@ pub struct GameInput {
 #[derive(Clone, Debug, PartialEq)]
 pub enum GameEvent {
     Sfx(Sfx),
-    Toast(String),
     ShardsGained(u32),
     Shake(f32, f32),
     Died,
@@ -81,7 +84,7 @@ pub struct GameState {
     best_m: u32,
     shoot_cd: f32,
     trail_t: f32,
-    next_toast: usize,
+    chat: Danmaku,
     hint_t: f32,
     steered: bool,
     over: bool,
@@ -114,7 +117,7 @@ impl GameState {
             best_m: 0,
             shoot_cd: 0.0,
             trail_t: 0.0,
-            next_toast: 0,
+            chat: Danmaku::new(seed ^ 0xC4A7_D4A3),
             hint_t: 0.0,
             steered: false,
             over: false,
@@ -126,6 +129,26 @@ impl GameState {
     /// Optional: personal best shown under the distance in the HUD.
     pub fn set_best_m(&mut self, best: u32) {
         self.best_m = best;
+    }
+
+    /// Danmaku chat on/off (Settings `CHAT COMMENTS`) plus the session's recently used
+    /// lines, which the app takes back with `take_chat_memory` when the run is dropped.
+    pub fn set_chat(&mut self, enabled: bool, memory: ChatMemory) {
+        self.chat.set_enabled(enabled);
+        self.chat.set_memory(memory);
+    }
+
+    pub fn set_chat_enabled(&mut self, enabled: bool) {
+        self.chat.set_enabled(enabled);
+    }
+
+    pub fn take_chat_memory(&mut self) -> ChatMemory {
+        self.chat.take_memory()
+    }
+
+    /// Queue a chat burst right away (debug screenshots).
+    pub fn chat_burst(&mut self, pool: danmaku::Pool) {
+        self.chat.burst(pool);
     }
 
     pub fn is_over(&self) -> bool {
@@ -207,7 +230,9 @@ impl GameState {
         }
         self.update_pellets(&mut ev);
         self.power_fx();
-        self.update_camera(&mut ev);
+        self.update_camera();
+        let (h, viewers) = (self.height_m(), self.viewers());
+        self.chat.update(DT, h, self.best_m, viewers);
         self.spawn_trail();
         self.generate();
         self.cull();
@@ -267,6 +292,9 @@ impl GameState {
                 continue;
             }
             self.player.pos.y = top;
+            if top < FLOOR_Y && top - self.cam_top > NEAR_DEATH_SCREEN_Y {
+                self.chat.event(ChatEvent::NearDeath);
+            }
             let feet_pos = self.player.pos;
             let seed = self.seed();
             self.particles.jump_dust(feet_pos, seed);
@@ -276,6 +304,7 @@ impl GameState {
                     s.anim = 0.0;
                 }
                 self.stats.springs_hit += 1;
+                self.chat.event(ChatEvent::Boost);
                 ev.push(GameEvent::Sfx(Sfx::Spring));
                 ev.push(GameEvent::Shake(3.0, 0.10));
                 self.particles
@@ -288,6 +317,7 @@ impl GameState {
                 PlatformKind::Zipline => {
                     self.player.bounce(self.tune.zipline_vy);
                     self.player.flip = FLIP_TIME;
+                    self.chat.event(ChatEvent::Boost);
                     ev.push(GameEvent::Sfx(Sfx::Zipline));
                     ev.push(GameEvent::Shake(3.0, 0.10));
                 }
@@ -325,6 +355,7 @@ impl GameState {
         let (kind, at) = (self.enemies[j].kind, self.enemies[j].center());
         self.enemies[j].hp = 0;
         self.stats.enemies_defeated += 1;
+        self.chat.event(ChatEvent::EnemyPop);
         let reward = self.tune.enemy_reward(kind.base_reward());
         ev.push(GameEvent::Sfx(Sfx::EnemyPop));
         let color = match kind {
@@ -357,6 +388,7 @@ impl GameState {
                 self.player.invuln = SHIELD_INVULN;
                 self.enemies[j].knock_away(self.player.pos.x);
                 self.stats.enemies_defeated += 1;
+                self.chat.event(ChatEvent::NearDeath);
                 ev.push(GameEvent::Sfx(Sfx::ShieldBreak));
                 ev.push(GameEvent::Shake(4.0, 0.15));
                 let at = self.player.center();
@@ -413,6 +445,7 @@ impl GameState {
                 }
                 PickupKind::Shield => {
                     self.player.shield = true;
+                    self.chat.event(ChatEvent::PowerUp);
                     ev.push(GameEvent::Sfx(Sfx::PowerupStart));
                     self.particles
                         .popup(at - Vec2::new(0.0, 20.0), "SHIELD!", rgb(0xCA8A04));
@@ -428,6 +461,7 @@ impl GameState {
                         left: total,
                         total,
                     });
+                    self.chat.event(ChatEvent::PowerUp);
                     ev.push(GameEvent::Sfx(Sfx::PowerupStart));
                     self.particles
                         .popup(at - Vec2::new(0.0, 20.0), label, rgb(0x0E7490));
@@ -516,16 +550,10 @@ impl GameState {
         }
     }
 
-    fn update_camera(&mut self, ev: &mut Vec<GameEvent>) {
+    fn update_camera(&mut self) {
         self.cam_top = self.cam_top.min(self.player.top() - CAMERA_LEAD);
         if self.player.tumble.is_none() {
             self.max_climb = self.max_climb.max(FLOOR_Y - self.player.pos.y);
-        }
-        let toasts = content::copy::CHAT_TOASTS;
-        let h = self.height_m();
-        while self.next_toast < toasts.len() && h >= toasts[self.next_toast].0 {
-            ev.push(GameEvent::Toast(toasts[self.next_toast].1.to_string()));
-            self.next_toast += 1;
         }
     }
 
@@ -883,31 +911,38 @@ mod tests {
     }
 
     #[test]
-    fn spurt_flies_and_toasts_fire_once() {
-        let mut g = with_char("gold_sprint");
-        g.player.power = Some(Power {
-            kind: Flight::Spurt,
-            left: g.tune.spurt_time,
-            total: g.tune.spurt_time,
-        });
-        let mut toasts = 0;
-        let mut steps: usize = 0;
-        while g.player.power.is_some() {
-            g.pickups.clear();
-            let ev = g.update(&GameInput::default());
-            toasts += ev
-                .iter()
-                .filter(|e| matches!(e, GameEvent::Toast(_)))
-                .count();
-            steps += 1;
+    fn spurt_flies_and_chat_fires_once() {
+        for enabled in [true, false] {
+            let mut g = with_char("gold_sprint");
+            g.set_chat(enabled, ChatMemory::default());
+            g.player.power = Some(Power {
+                kind: Flight::Spurt,
+                left: g.tune.spurt_time,
+                total: g.tune.spurt_time,
+            });
+            let mut steps: usize = 0;
+            let mut seen = 0;
+            while g.player.power.is_some() {
+                g.pickups.clear();
+                g.update(&GameInput::default());
+                seen = seen.max(g.chat.comments().len());
+                steps += 1;
+            }
+            assert!(
+                steps.abs_diff((3.25_f32 / DT).round() as usize) <= 1,
+                "{steps}"
+            );
+            assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
+            assert!(g.height_m() >= 300, "{}", g.height_m());
+            let memory = g.take_chat_memory();
+            let used = memory.recent(danmaku::Pool::M250).len();
+            if enabled {
+                assert_eq!(used, danmaku::Pool::M250.burst_size());
+                assert!(seen >= 2);
+            } else {
+                assert_eq!((used, seen), (0, 0));
+            }
         }
-        assert!(
-            steps.abs_diff((3.25_f32 / DT).round() as usize) <= 1,
-            "{steps}"
-        );
-        assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
-        assert!(g.height_m() >= 300, "{}", g.height_m());
-        assert_eq!(toasts, 1);
     }
 
     #[test]
