@@ -78,6 +78,7 @@ a row. Comments never exceed 14 on screen.
 | Wrap frenzy | 3 screen wraps within 4 s; 15 s cooldown | 1-2 lines, `Dizzy` | planned |
 | Moving-pad streak | Landings in a row on moving pads (`moving_streak.md`): 4 = 1-2 lines, 7 = 3 lines, then every +3 = 3 lines; landing on any other pad resets it; 6 s cooldown between reactions | `Moving Streak`, steps scale | planned |
 | **Moving-pad streak 10** (loud) | 10 moving pads in a row | 5 lines, `Moving Streak`, 50% colored | planned |
+| **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | planned |
 
 ### Fresh-pad streak rules
 
@@ -85,6 +86,21 @@ a row. Comments never exceed 14 on screen.
   and glass decoys included). Landing on a pad already landed on this run resets the streak to 0.
 - Flight power-ups, enemy stomps and screen wraps neither count nor break the streak.
 - From 10, a small streak counter shows under the height in the HUD (drawn, no text glyphs).
+
+### Doomed rules
+
+Checked every step while the player is falling (`vy > 0`) and no flight power-up is active:
+- Rescues: every solid pad (glass decoys don't count, ghost pads with bounces left do),
+  every spring and every stompable enemy between the player's feet and the fall line.
+- A rescue is reachable if the player can get under it in time: horizontal distance (with
+  screen wrap) <= max speed x the time left to fall to that height (current `vy`, gravity,
+  terminal speed), with a small margin.
+- Doomed when no rescue is reachable and nothing else can save the run (no Whale Shield
+  effect applies to falls; an unused Safe Mode perk means not doomed).
+- `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
+  one-time pad that has now vanished (the "we used the pad we needed" case), the first line
+  comes from the vanished-pad lines below, the rest from the general ones.
+- The after-death chat keeps its normal cause (`Fell`).
 
 ### Frenzy (streak 20+)
 
@@ -143,4 +159,9 @@ Burst size and trickle speed follow the final height (DESIGN §7.3.4 table).
 `she likes them moving` | `timing god` | `the floor is static` | `ride the wave` |
 `chasing platforms` | `zoom zoom pads` | `how is she timing this` | `MOVING PAD MASTER` |
 `never touched a still pad`
+
+**Doomed** (vanished-pad lines first, then general): `the pad is GONE` |
+`she needed that pad` | `one-time pad betrayal` | `used the stairs, ate the stairs` |
+`no way back up` / `its over` | `chat its over` | `no pads left` | `shes not making it` |
+`pray` | `F incoming` | `i cant watch` | `down she goes` | `this is the end`
 
