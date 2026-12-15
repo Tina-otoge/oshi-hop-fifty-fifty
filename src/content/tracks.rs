@@ -59,6 +59,9 @@ pub struct RegisteredTrack {
     pub def: &'static BgmDef,
     pub item: &'static ItemDef,
     pub origin: TrackOrigin,
+    /// Dev/online metadata only (arranger attribution for the owner's track
+    /// list). Never render this in-game: UI code only ever sees [`BgmDef`],
+    /// which has no credit field.
     pub credit: &'static str,
     pub song: &'static Song,
     /// Listing order: bundled tracks follow the manifest (DESIGN §4.8 order),
@@ -97,6 +100,7 @@ impl Registry {
         self.tracks().find(|t| t.def.id == id).map(|t| t.song)
     }
 
+    /// Dev/online metadata only; must never be shown in-game.
     pub fn credit(&self, id: &str) -> Option<&'static str> {
         self.tracks().find(|t| t.def.id == id).map(|t| t.credit)
     }
@@ -353,6 +357,8 @@ pub fn origin(id: &str) -> TrackOrigin {
         .unwrap_or(TrackOrigin::BuiltIn)
 }
 
+/// Dev/online metadata only (arranger attribution). Never render in-game;
+/// player-facing screens only see titles via [`display_title`].
 pub fn credit(id: &str) -> &'static str {
     if let Some(c) = registry().and_then(|r| r.credit(id)) {
         return c;
@@ -1028,6 +1034,27 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("create fixture dir");
         std::fs::write(dir.join("original_scale.mid"), test_midi_bytes()).expect("write midi");
         std::fs::write(dir.join("garbage.mid"), b"this is not a midi file").expect("write junk");
+    }
+
+    #[test]
+    fn credits_are_metadata_and_never_displayed_in_game() {
+        // Credits are dev/online attribution only. The in-game guarantee is
+        // structural: screens receive `BgmDef` (id/title/mood/bpm, no credit),
+        // and no display field may carry a credit string.
+        let reg = build(bundled::BUNDLED, bundled::MANIFEST, Vec::new());
+        for t in reg.tracks() {
+            if !t.credit.is_empty() {
+                assert!(
+                    !t.def.title.contains(t.credit) && !t.def.mood.contains(t.credit),
+                    "{}: credit leaked into a display field",
+                    t.def.id
+                );
+            }
+            assert_ne!(display_title(t.def.id), t.credit, "{}", t.def.id);
+        }
+        for b in content::BGMS {
+            assert_ne!(display_title(b.id), credit(b.id), "{}", b.id);
+        }
     }
 
     #[test]
