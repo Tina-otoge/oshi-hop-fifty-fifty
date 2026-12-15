@@ -432,10 +432,12 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
 - W4 input + page: `src/ui/play.rs` finger_events is the only `Touch::position` read; on wasm divide by `screen_dpi_scale()` (touches are
   physical px, mouse/screen_width are CSS px). index.html: `var register_plugin;` before the bundle (upstream quad_net block assigns an
   undeclared global under "use strict" -> page error). — done abece76
-- W5 Playwright smoke test (`make web-smoke`, `scripts/web-smoke.mjs`) + screenshots. Draft exists (uncommitted). Still needed: drop the
-  `register_plugin` vendor-error tolerance once W4 lands, diagnose the "page closed" failure after ArrowLeft/Right/Space (listen to
-  page `crash`/`close`), localStorage persistence checks (game writes `oshi-hop/save.json`, value survives a reload; corrupt value ->
-  `.bak` copy + defaults, no errors), `make web-lint` (clippy `--target wasm32-unknown-unknown --lib --bins -D warnings` in the web image). — in progress
+- W5 Playwright smoke test (`make web-smoke`, `scripts/web-smoke.mjs`) + screenshots. Any pageerror is a failure (W4 declares
+  `register_plugin`); `web-lint` runs clippy for the wasm target in the web image. The old "page closed" was a run against the pre-W4 page,
+  not reproducible on the current build (20+ runs, incl. capped memory / 16 MB /dev/shm); crash/close/disconnect events now name the phase.
+  Save checks: settings change writes `oshi-hop/save.json`; a field edited from the page survives a reload and the next save, no `.bak`;
+  corrupt `not json{` -> `.bak` copy + defaults with no errors. Pointer gestures are held ~120 ms because a Playwright `click()`/`tap()`
+  can start and end between two 60 Hz polls and be invisible to the game. Desktop and mobile after-tap screenshots are compared by palette share. — done
 - W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, upload `oshi-hop-web`, then run the
   smoke test in the Playwright image and upload screenshots `if: always()`), run it on web-port — todo
 - W7 README section, PLAN status, PR — todo
