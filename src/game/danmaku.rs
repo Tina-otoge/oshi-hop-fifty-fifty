@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 
 use macroquad::color::Color;
 
+use super::DeathContext;
 use crate::content::copy;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::{self, Align, Fonts, v2};
@@ -42,6 +43,22 @@ const AMBIENT_MIN_M: u32 = 15;
 const AMBIENT_AFTER_BURST: f32 = 3.0;
 const STREAK_WINDOW: f32 = 4.0;
 const PB_MIN_PRIOR_M: u32 = 100;
+/// Full chat below this height is quiet stream mode (DESIGN §7.3.3).
+const QUIET_MAX_M: u32 = 1000;
+const QUIET_BUDGET: u32 = 3;
+const HELLO_M: u32 = 30;
+const HELLO_CHANCE: f32 = 0.60;
+const HELLO_DELAY_MIN: f32 = 6.0;
+const HELLO_DELAY_MAX: f32 = 14.0;
+const QUIET_EVENT_CHANCE: f32 = 0.12;
+const QUIET_M250_CHANCE: f32 = 0.35;
+const QUIET_M500_CHANCE: f32 = 0.50;
+const ACTIVITY_CAP_M: f32 = 5000.0;
+const AMBIENT_MIN_INTERVAL: f32 = 2.4;
+const AMBIENT_NUM: f32 = 2.6;
+const LANE_GUARD: usize = 8;
+/// Quiet-stream PB spends the last reserved budget slot even after two others.
+const QUIET_PB_RESERVED_AFTER: u32 = 2;
 const REGULAR_ALPHA: f32 = 158.0 / 255.0;
 const REGULAR_OUTLINE_ALPHA: f32 = 0.72;
 const PREMIUM_ALPHA: f32 = 190.0 / 255.0;
@@ -70,9 +87,18 @@ pub enum Pool {
     PowerUp,
     EnemyPop,
     NearDeath,
+    Lament,
+    Encourage,
+    PbDeath,
+    ShortRun,
+    HighRun,
+    CauseFell,
+    CauseEnemy,
+    CauseGlass,
+    Waiting,
 }
 
-const POOL_COUNT: usize = 14;
+const POOL_COUNT: usize = 23;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -103,10 +129,20 @@ impl Pool {
             Pool::PowerUp => copy::CHAT_POWER_UP,
             Pool::EnemyPop => copy::CHAT_ENEMY_POP,
             Pool::NearDeath => copy::CHAT_NEAR_DEATH,
+            Pool::Lament => copy::CHAT_LAMENT,
+            Pool::Encourage => copy::CHAT_ENCOURAGE,
+            Pool::PbDeath => copy::CHAT_PB_DEATH,
+            Pool::ShortRun => copy::CHAT_SHORT_RUN,
+            Pool::HighRun => copy::CHAT_HIGH_RUN,
+            Pool::CauseFell => copy::CHAT_CAUSE_FELL,
+            Pool::CauseEnemy => copy::CHAT_CAUSE_ENEMY,
+            Pool::CauseGlass => copy::CHAT_CAUSE_GLASS,
+            Pool::Waiting => copy::CHAT_WAITING,
         }
     }
 
-    /// Comments per burst (trigger table).
+    /// Burst ceiling for event and milestone triggers (DESIGN §7.3.2 table); the activity
+    /// curve scales it down. `Pool::Ambient` and the after-death pools size themselves.
     pub fn burst_size(self) -> usize {
         match self {
             Pool::Ambient => 1,
@@ -116,12 +152,14 @@ impl Pool {
             Pool::M5000 | Pool::M7500 => 8,
             Pool::SpringStreak => 3,
             Pool::EnemyPop => 2,
+            _ => 1,
         }
     }
 
     fn premium_chance(self) -> f32 {
         match self {
-            Pool::NewPb => 0.50,
+            Pool::NewPb | Pool::PbDeath => 0.50,
+            Pool::HighRun => 0.35,
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::M5000 | Pool::M7500 => 0.35,
             _ => 0.18,
         }
@@ -266,12 +304,43 @@ pub struct Danmaku {
     pops: u32,
     last_boost: Option<f32>,
     ready_at: [f32; 4],
+    /// Quiet-stream comments spent (DESIGN §7.3.3), including the PB reserve.
+    quiet_used: u32,
+    hello_rolled: bool,
+    /// Last height seen by `update`; event triggers fire between steps.
+    height_m: u32,
+    best_m: u32,
+    /// Set once the run ends: the screen keeps scrolling with after-death pacing.
+    death: Option<DeathState>,
+}
+
+struct DeathState {
+    context: DeathContext,
+    pacing: DeathPacing,
+    trickle_t: f32,
+    trickle_lines: u32,
+    elapsed: f32,
+    /// Below 1,000 m the trickle is lurkers: waiting and encouragement only.
+    lurkers_only: bool,
+}
+
+impl DeathState {
+    fn new(context: DeathContext, pacing: DeathPacing, trickle_t: f32) -> Self {
+        DeathState {
+            context,
+            pacing,
+            trickle_t,
+            trickle_lines: 0,
+            elapsed: 0.0,
+            lurkers_only: context.height_m < QUIET_MAX_M,
+        }
+    }
 }
 
 impl Danmaku {
     pub fn new(seed: u64) -> Danmaku {
         let mut rng = Rng::new(seed);
-        let ambient_t = ambient_interval(0, &mut rng);
+        let ambient_t = rng.range_f32(HELLO_DELAY_MIN, HELLO_DELAY_MAX);
         Danmaku {
             enabled: true,
             memory: ChatMemory::default(),
@@ -285,6 +354,11 @@ impl Danmaku {
             pops: 0,
             last_boost: None,
             ready_at: [0.0; 4],
+            quiet_used: 0,
+            hello_rolled: false,
+            height_m: 0,
+            best_m: 0,
+            death: None,
         }
     }
 
@@ -311,23 +385,28 @@ impl Danmaku {
 
     /// Advance `dt` seconds: scroll, fire height/PB milestones, release queued burst
     /// comments and the ambient trickle. `prior_best_m` is the PB before this run.
-    pub fn update(&mut self, dt: f32, height_m: u32, prior_best_m: u32, viewers: u32) {
+    /// Once `end_run` has been called the stream keeps scrolling on the death pacing.
+    pub fn update(&mut self, dt: f32, height_m: u32, prior_best_m: u32) {
         self.time += dt;
         for c in &mut self.comments {
             c.x -= c.speed * dt;
         }
         self.comments.retain(|c| c.right() >= EXIT_X);
 
-        while let Some(&(at, pool)) = MILESTONES.get(self.next_milestone) {
-            if height_m < at {
-                break;
+        self.height_m = height_m;
+        self.best_m = prior_best_m;
+        if self.death.is_none() {
+            while let Some(&(at, pool)) = MILESTONES.get(self.next_milestone) {
+                if height_m < at {
+                    break;
+                }
+                self.next_milestone += 1;
+                self.milestone(pool, height_m);
             }
-            self.next_milestone += 1;
-            self.burst(pool);
-        }
-        if !self.pb_done && prior_best_m >= PB_MIN_PRIOR_M && height_m > prior_best_m {
-            self.pb_done = true;
-            self.burst(Pool::NewPb);
+            if !self.pb_done && prior_best_m >= PB_MIN_PRIOR_M && height_m > prior_best_m {
+                self.pb_done = true;
+                self.new_pb(height_m);
+            }
         }
         if !self.enabled {
             return;
@@ -348,18 +427,60 @@ impl Danmaku {
         });
         self.queue = queue;
 
-        if height_m >= AMBIENT_MIN_M {
-            self.ambient_t -= dt;
-            if self.ambient_t <= 0.0 {
-                self.ambient_t = ambient_interval(viewers, &mut self.rng);
-                self.ambient();
-            }
+        if self.death.is_some() {
+            self.death_trickle(dt);
+        } else if height_m >= AMBIENT_MIN_M {
+            self.ambient_tick(dt, height_m);
         }
     }
 
-    /// Report a gameplay trigger; cooldowns and chances follow the trigger table.
+    /// Ambient cadence: one `hello` roll at 30 m under quiet mode, else the activity curve.
+    fn ambient_tick(&mut self, dt: f32, height_m: u32) {
+        if height_m < QUIET_MAX_M {
+            if self.hello_rolled || height_m < HELLO_M {
+                return;
+            }
+            self.ambient_t -= dt;
+            if self.ambient_t > 0.0 {
+                return;
+            }
+            self.hello_rolled = true;
+            self.ambient_t = 0.0;
+            if self.quiet_allows(false) && self.rng.chance(HELLO_CHANCE) {
+                self.quiet_spend();
+                self.spawn_opener();
+            }
+            return;
+        }
+        self.hello_rolled = true;
+        // Crossing 1,000 m starts the real stream right away (`ambient_t` is 0 after
+        // the quiet hello roll or after the first line).
+        self.ambient_t -= dt;
+        if self.ambient_t > 0.0 {
+            return;
+        }
+        let a = activity(height_m);
+        self.ambient_t = ambient_interval(a, &mut self.rng);
+        if self.comments.len() >= LANE_GUARD {
+            return;
+        }
+        self.ambient();
+    }
+
+    /// Quiet-stream budget check (DESIGN §7.3.3): once 2 of the 3 are spent, only a PB
+    /// may use the last one.
+    fn quiet_allows(&self, is_pb: bool) -> bool {
+        self.quiet_used < QUIET_BUDGET && (self.quiet_used < QUIET_PB_RESERVED_AFTER || is_pb)
+    }
+
+    fn quiet_spend(&mut self) {
+        self.quiet_used = (self.quiet_used + 1).min(QUIET_BUDGET);
+    }
+
+    /// Report a gameplay trigger; cooldowns and chances follow the trigger table and
+    /// scale by the activity curve.
     pub fn event(&mut self, ev: ChatEvent) {
-        if !self.enabled {
+        if !self.enabled || self.death.is_some() {
             return;
         }
         let fire = match ev {
@@ -376,30 +497,108 @@ impl Danmaku {
             }
             ChatEvent::PowerUp | ChatEvent::NearDeath => true,
         };
-        if fire && self.time >= self.ready_at[ev.slot()] {
-            self.ready_at[ev.slot()] = self.time + ev.cooldown();
-            self.burst(ev.pool());
+        if !fire || self.time < self.ready_at[ev.slot()] {
+            return;
+        }
+        self.ready_at[ev.slot()] = self.time + ev.cooldown();
+        // The game passes the current height through `update`; events fire between
+        // steps, so the curve uses the height recorded on the last step.
+        let height = self.height_m;
+        let pool = ev.pool();
+        if height < QUIET_MAX_M {
+            if self.rng.chance(QUIET_EVENT_CHANCE) && self.quiet_allows(false) {
+                self.quiet_spend();
+                self.burst_mixed(pool, 1, &[]);
+            }
+            return;
+        }
+        let a = activity(height);
+        if self.rng.chance(0.15 + 0.85 * a) {
+            let n = scaled_burst(pool.burst_size(), a);
+            self.burst_mixed(pool, n, &[]);
         }
     }
 
-    /// Queue `pool.burst_size()` distinct lines, staggered like viewers reacting in waves.
-    pub fn burst(&mut self, pool: Pool) {
+    fn milestone(&mut self, pool: Pool, height_m: u32) {
         if !self.enabled {
             return;
         }
-        let lines = pool.lines();
-        let picks = self.memory.choose(pool, pool.burst_size(), &mut self.rng);
+        if height_m < QUIET_MAX_M {
+            let n = milestone_size(pool, activity(height_m), &mut self.rng);
+            if n > 0 && self.quiet_allows(false) {
+                self.quiet_spend();
+                self.burst_mixed(pool, n, &[]);
+            }
+            return;
+        }
+        let n = milestone_size(pool, activity(height_m), &mut self.rng);
+        if n > 0 {
+            self.burst_mixed(pool, n, &[]);
+        }
+    }
+
+    fn new_pb(&mut self, height_m: u32) {
+        if !self.enabled {
+            return;
+        }
+        if height_m < QUIET_MAX_M {
+            let n = pb_size(height_m);
+            if self.quiet_allows(true) {
+                self.quiet_spend();
+                self.burst_mixed(Pool::NewPb, n, &[]);
+            }
+            return;
+        }
+        let n = pb_size(height_m);
+        self.burst_mixed(Pool::NewPb, n, &[]);
+    }
+
+    /// Queue `n` distinct lines from `pool`, interlaced with `extras` (cycles of the same
+    /// pools so it can fill a large death burst). Staggers like viewers reacting in waves.
+    fn burst_mixed(&mut self, pool: Pool, n: usize, extras: &[Pool]) {
+        if !self.enabled || n == 0 {
+            return;
+        }
+        let mut picks: Vec<(Pool, &'static str, f32)> = Vec::new();
+        let mut queues: Vec<(Pool, Vec<usize>)> = Vec::new();
+        let mut all = Vec::with_capacity(1 + extras.len());
+        all.push(pool);
+        all.extend_from_slice(extras);
+        for &p in &all {
+            queues.push((p, self.memory.choose(p, n, &mut self.rng)));
+        }
+        let mut k = 0;
+        while picks.len() < n {
+            let slot = k % queues.len();
+            let (p, idx) = &mut queues[slot];
+            if let Some(i) = idx.pop() {
+                self.memory.remember(*p, i);
+                picks.push((*p, p.lines()[i], p.premium_chance()));
+            } else if queues.iter().all(|(_, ids)| ids.is_empty()) {
+                break;
+            }
+            k += 1;
+        }
+        self.enqueue(picks);
+    }
+
+    /// Queue a full trigger-table burst with no activity scaling (debug fills).
+    pub fn burst_direct(&mut self, pool: Pool) {
+        let n = pool.burst_size();
+        self.burst_mixed(pool, n, &[]);
+    }
+
+    fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>) {
         let mut delay = 0.0;
-        for (k, &i) in picks.iter().enumerate() {
-            self.memory.remember(pool, i);
+        for (k, (_, text, premium)) in picks.into_iter().enumerate() {
             if k > 0 {
                 delay += self.rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
             }
             self.queue.push(Pending {
-                text: lines[i],
+                text,
                 delay,
                 retries: 0,
-                premium: pool.premium_chance(),
+                premium,
             });
         }
         self.ambient_t = self.ambient_t.max(delay + AMBIENT_AFTER_BURST);
@@ -414,6 +613,137 @@ impl Danmaku {
         if self.try_spawn(pool.lines()[i], pool.premium_chance()) {
             self.memory.remember(pool, i);
         }
+    }
+
+    /// The quiet stream's single greeting (DESIGN §7.3.3 opener set).
+    fn spawn_opener(&mut self) {
+        let line = *self.rng.pick(copy::CHAT_OPENERS);
+        self.try_spawn(line, 0.18);
+    }
+
+    /// Stop the run: queue the death burst and hand the stream over to after-death
+    /// pacing (DESIGN §7.3.4-5).
+    pub fn end_run(&mut self, context: DeathContext) {
+        let pacing = death_pacing(context.height_m, &mut self.rng);
+        self.death = Some(DeathState::new(context, pacing, 0.0));
+        if !self.enabled {
+            return;
+        }
+        let n = pacing.burst as usize;
+        if n == 0 {
+            return;
+        }
+        let pools = self.death_burst_pools(context, n);
+        let mut fresh: Vec<(Pool, Vec<usize>)> = Vec::new();
+        let mut entries: Vec<(Pool, &'static str, f32)> = Vec::with_capacity(n);
+        for p in pools {
+            if !fresh.iter().any(|(q, _)| *q == p) {
+                let ids = self.memory.choose(p, n, &mut self.rng);
+                fresh.push((p, ids));
+            }
+            let Some((_, ids)) = fresh.iter_mut().find(|(q, _)| *q == p) else {
+                continue;
+            };
+            let Some(i) = ids.pop() else {
+                continue;
+            };
+            self.memory.remember(p, i);
+            entries.push((p, p.lines()[i], p.premium_chance()));
+        }
+        self.enqueue(entries);
+        if let Some(d) = &mut self.death {
+            d.trickle_t = pacing.interval_min + self.rng.range_f32(0.0, 0.5);
+        }
+    }
+
+    /// Burst order from DESIGN §7.3.4: cause (50%) vs lament, PB lines, Short/High, then
+    /// alternating lament/encouragement. Below 1,000 m it is a single contextual line.
+    fn death_burst_pools(&mut self, ctx: DeathContext, n: usize) -> Vec<Pool> {
+        let cause = ctx.cause.pool();
+        let mut out = Vec::with_capacity(n);
+        if ctx.height_m < QUIET_MAX_M {
+            // A single contextual line: PB, else a distinctive cause, else the short-run
+            // tease, else cause/lament (DESIGN §7.3.4).
+            let only = if ctx.pb {
+                Pool::PbDeath
+            } else if ctx.cause != super::DeathCause::Fell {
+                cause
+            } else if ctx.short {
+                Pool::ShortRun
+            } else if self.rng.chance(0.5) {
+                cause
+            } else {
+                Pool::Lament
+            };
+            out.push(only);
+            if ctx.pb && ctx.height_m >= 250 {
+                out.push(Pool::PbDeath);
+            }
+            out.truncate(n.max(1));
+            return out;
+        }
+        out.push(if self.rng.chance(0.5) {
+            cause
+        } else {
+            Pool::Lament
+        });
+        if ctx.pb {
+            let pb_lines = ((n as f32 * 0.25).round() as usize).clamp(1, 2);
+            for _ in 0..pb_lines {
+                if out.len() < n {
+                    out.push(Pool::PbDeath);
+                }
+            }
+        }
+        if out.len() < n {
+            if ctx.short {
+                out.push(Pool::ShortRun);
+            } else if ctx.high {
+                out.push(Pool::HighRun);
+            }
+        }
+        while out.len() < n {
+            out.push(if out.len() % 2 == 0 {
+                Pool::Lament
+            } else {
+                Pool::Encourage
+            });
+        }
+        out
+    }
+
+    /// Trickle lines keep coming while the screen is up; the gap grows by `taper` each
+    /// line but never past `ceiling` (DESIGN §7.3.4 pacing table).
+    fn death_trickle(&mut self, dt: f32) {
+        let Some(d) = &mut self.death else {
+            return;
+        };
+        d.elapsed += dt;
+        d.trickle_t -= dt;
+        if d.trickle_t > 0.0 {
+            return;
+        }
+        let pool = trickle_pool(d, &mut self.rng);
+        let premium = pool.premium_chance();
+        d.trickle_lines += 1;
+        let base = self
+            .rng
+            .range_f32(d.pacing.interval_min, d.pacing.interval_max);
+        let grown = d.pacing.interval_min * d.pacing.taper.powi(d.trickle_lines as i32);
+        d.trickle_t = base.max(grown).min(d.pacing.ceiling);
+        let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
+            return;
+        };
+        if self.try_spawn(pool.lines()[i], premium) {
+            self.memory.remember(pool, i);
+        }
+    }
+
+    /// `RUN IT BACK`: clear the screen and resume normal in-run pacing.
+    pub fn clear(&mut self) {
+        self.comments.clear();
+        self.queue.clear();
+        self.death = None;
     }
 
     fn lane_free(&self, lane: usize, speed: f32) -> bool {
@@ -475,15 +805,193 @@ impl Danmaku {
     }
 }
 
-/// Ambient spacing shrinks as the audience grows (~500 m and ~2000 m of climbing).
-fn ambient_interval(viewers: u32, rng: &mut Rng) -> f32 {
-    if viewers < 850 {
-        rng.range_f32(5.5, 8.5)
-    } else if viewers < 3400 {
-        rng.range_f32(4.0, 6.5)
-    } else {
-        rng.range_f32(3.0, 5.2)
+/// Trickle mix from DESIGN §7.3.4: the first 10 s leans on encouragement, later on
+/// lurkers; a PB swaps half the early encouragement draws for PB lines.
+fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
+    if d.lurkers_only {
+        return if rng.chance(0.55) {
+            Pool::Waiting
+        } else {
+            Pool::Encourage
+        };
     }
+    let early = d.elapsed < 10.0;
+    let r = rng.next_f32();
+    let mut pool = if early {
+        if r < 0.50 {
+            Pool::Encourage
+        } else if r < 0.80 {
+            if rng.chance(0.5) {
+                Pool::Lament
+            } else {
+                d.context.cause.pool()
+            }
+        } else {
+            Pool::Waiting
+        }
+    } else if r < 0.55 {
+        Pool::Waiting
+    } else {
+        Pool::Encourage
+    };
+    if early && d.context.pb && pool == Pool::Encourage && rng.chance(0.5) {
+        pool = Pool::PbDeath;
+    }
+    pool
+}
+
+/// DESIGN §7.3.3: the single curve every chat volume knob derives from.
+pub fn activity(height_m: u32) -> f32 {
+    if height_m < AMBIENT_MIN_M {
+        0.0
+    } else if height_m < QUIET_MAX_M {
+        0.03
+    } else {
+        (height_m as f32 / ACTIVITY_CAP_M).min(1.0)
+    }
+}
+
+/// `max(2.4, 2.6 / activity)`, jittered `x0.75 .. x1.25` per interval; only meaningful
+/// once the stream is past quiet mode.
+fn ambient_interval(activity: f32, rng: &mut Rng) -> f32 {
+    let base = (AMBIENT_NUM / activity).max(AMBIENT_MIN_INTERVAL);
+    base * rng.range_f32(0.75, 1.25)
+}
+
+/// `min(trigger max, max(1, round(1 + 3 * activity)))`.
+fn scaled_burst(max: usize, activity: f32) -> usize {
+    let n = (1.0 + 3.0 * activity).round().max(1.0) as usize;
+    n.min(max).max(1)
+}
+
+/// Milestone sizes from the §7.3.3 table; quiet-mode 250/500 are chance rolls instead.
+fn milestone_size(pool: Pool, activity: f32, rng: &mut Rng) -> usize {
+    match pool {
+        Pool::M250 => usize::from(rng.chance(QUIET_M250_CHANCE)),
+        Pool::M500 => usize::from(rng.chance(QUIET_M500_CHANCE)),
+        Pool::M1000 => 4,
+        Pool::M1500 => 4,
+        Pool::M2500 => 5,
+        Pool::M3000 => 6,
+        Pool::M5000 => 8,
+        Pool::M7500 => 9,
+        // Passed from a low height without crossing 1,000 m first is not expected; use
+        // the scaled curve so the burst still respects activity.
+        _ => scaled_burst(pool.burst_size(), activity),
+    }
+}
+
+/// New-PB burst: `1-2` in quiet mode (2 at or above 500 m), else `clamp(round(6a), 3, 6)`.
+fn pb_size(height_m: u32) -> usize {
+    if height_m < QUIET_MAX_M {
+        if height_m >= 500 { 2 } else { 1 }
+    } else {
+        ((6.0 * activity(height_m)).round() as usize).clamp(3, 6)
+    }
+}
+
+/// One row of the after-death pacing table, interpolated by final height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeathPacing {
+    pub burst: f32,
+    pub interval_min: f32,
+    pub interval_max: f32,
+    pub taper: f32,
+    pub ceiling: f32,
+}
+
+const DEATH_ROWS: [(f32, DeathPacing); 5] = [
+    (
+        0.0,
+        DeathPacing {
+            burst: 0.5,
+            interval_min: 7.0,
+            interval_max: 11.0,
+            taper: 1.0,
+            ceiling: 11.0,
+        },
+    ),
+    (
+        250.0,
+        DeathPacing {
+            burst: 1.0,
+            interval_min: 5.0,
+            interval_max: 8.0,
+            taper: 1.0,
+            ceiling: 8.0,
+        },
+    ),
+    (
+        1000.0,
+        DeathPacing {
+            burst: 3.0,
+            interval_min: 2.0,
+            interval_max: 3.0,
+            taper: 1.06,
+            ceiling: 6.0,
+        },
+    ),
+    (
+        2500.0,
+        DeathPacing {
+            burst: 5.0,
+            interval_min: 1.2,
+            interval_max: 2.0,
+            taper: 1.05,
+            ceiling: 4.5,
+        },
+    ),
+    (
+        5000.0,
+        DeathPacing {
+            burst: 8.0,
+            interval_min: 0.7,
+            interval_max: 1.5,
+            taper: 1.04,
+            ceiling: 3.5,
+        },
+    ),
+];
+
+/// The death burst is a chance roll below 250 m, so it is resolved once with the RNG.
+pub fn death_pacing(height_m: u32, rng: &mut Rng) -> DeathPacing {
+    let h = height_m as f32;
+    // The `< 250` and `250-999` rows are bands; linear interpolation only starts at 1,000 m.
+    let mut out = if h < 250.0 {
+        DEATH_ROWS[0].1
+    } else if h < 1000.0 {
+        DEATH_ROWS[1].1
+    } else {
+        DEATH_ROWS[4].1
+    };
+    for pair in DEATH_ROWS.windows(2) {
+        let (lo, a) = pair[0];
+        let (hi, b) = pair[1];
+        if lo < 1000.0 || h < lo || h > hi {
+            continue;
+        }
+        let t = ((h - lo) / (hi - lo)).clamp(0.0, 1.0);
+        let lerp = |x: f32, y: f32| x + (y - x) * t;
+        out = DeathPacing {
+            burst: lerp(a.burst, b.burst),
+            interval_min: lerp(a.interval_min, b.interval_min),
+            interval_max: lerp(a.interval_max, b.interval_max),
+            taper: lerp(a.taper, b.taper),
+            ceiling: lerp(a.ceiling, b.ceiling),
+        };
+        break;
+    }
+    let whole = if height_m < 250 {
+        rng.chance(0.5)
+    } else {
+        true
+    };
+    out.burst = if whole {
+        out.burst.round().max(1.0)
+    } else {
+        0.0
+    };
+    out
 }
 
 /// Advance width of `s` in Liberation Sans Bold (Arial Bold metrics, 1/1000 em), so
@@ -547,7 +1055,7 @@ mod tests {
 
     fn run(d: &mut Danmaku, secs: f32, height: u32, check: &mut impl FnMut(&Danmaku)) {
         for _ in 0..(secs / DT) as usize {
-            d.update(DT, height, 0, 4000);
+            d.update(DT, height, 0);
             check(d);
         }
     }
@@ -572,7 +1080,7 @@ mod tests {
             let mut max_seen = 0;
             for k in 0..40 {
                 let pool = [Pool::M5000, Pool::NewPb, Pool::Ambient, Pool::M7500][k % 4];
-                d.burst(pool);
+                d.burst_direct(pool);
                 run(&mut d, 0.7, 3000, &mut |d| {
                     assert_no_overlap(d);
                     max_seen = max_seen.max(d.comments.len());
@@ -609,7 +1117,7 @@ mod tests {
         for pool in [Pool::M5000, Pool::M7500, Pool::NewPb, Pool::M250] {
             for _ in 0..6 {
                 d.queue.clear();
-                d.burst(pool);
+                d.burst_direct(pool);
                 let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
                 assert_eq!(texts.len(), pool.burst_size());
                 for (i, t) in texts.iter().enumerate() {
@@ -622,7 +1130,7 @@ mod tests {
     #[test]
     fn burst_cascade_is_staggered() {
         let mut d = Danmaku::new(4);
-        d.burst(Pool::M1000);
+        d.burst_direct(Pool::M1000);
         let delays: Vec<f32> = d.queue.iter().map(|p| p.delay).collect();
         assert_eq!(delays[0], 0.0);
         for w in delays.windows(2) {
@@ -638,102 +1146,386 @@ mod tests {
         d.comments.iter().map(|c| c.text).chain(queued).collect()
     }
 
-    /// One run that reaches `height`; returns the milestone lines it queued.
-    fn milestone_run(
-        memory: ChatMemory,
-        seed: u64,
-        height: u32,
-    ) -> (Vec<&'static str>, ChatMemory) {
-        let mut d = Danmaku::new(seed);
-        d.set_memory(memory);
-        d.update(DT, height, 0, 100);
-        (lines_in_flight(&d), d.take_memory())
+    /// A run of `secs` climbing at `mps` meters per second from `start_m`, with a typical
+    /// event stream (`ChatEvent`s at `event_rate` per second); returns every line spawned
+    /// or queued.
+    fn climb(
+        d: &mut Danmaku,
+        secs: f32,
+        start_m: u32,
+        mps: f32,
+        event_rate: f32,
+        prior_best: u32,
+    ) -> Vec<&'static str> {
+        let mut seen: Vec<&'static str> = Vec::new();
+        let mut acc = 0.0;
+        let mut event_phase = 0.0;
+        let steps = (secs / DT) as usize;
+        for _ in 0..steps {
+            acc += DT;
+            let h = start_m + (acc * mps) as u32;
+            d.update(DT, h, prior_best);
+            event_phase += event_rate * DT;
+            if event_phase >= 1.0 {
+                event_phase -= 1.0;
+                let ev =
+                    [ChatEvent::Boost, ChatEvent::PowerUp, ChatEvent::EnemyPop][seen.len() % 3];
+                d.event(ev);
+            }
+            for line in lines_in_flight(d) {
+                if !seen.contains(&line) {
+                    seen.push(line);
+                }
+            }
+        }
+        seen
+    }
+
+    fn total_distinct(d: &Danmaku) -> usize {
+        let mut out: Vec<&'static str> = Vec::new();
+        for line in lines_in_flight(d) {
+            if !out.contains(&line) {
+                out.push(line);
+            }
+        }
+        out.len()
     }
 
     #[test]
-    fn consecutive_runs_get_fresh_milestone_lines() {
-        let mut memory = ChatMemory::default();
-        let (first, m) = milestone_run(memory, 1, 250);
-        memory = m;
-        let (second, m) = milestone_run(memory, 1, 250);
-        memory = m;
-        assert_eq!(first.len(), 4);
-        for t in &second {
-            assert!(!first.contains(t), "250m replayed {t}");
+    fn activity_matches_the_design_table() {
+        assert_eq!(activity(0), 0.0);
+        assert_eq!(activity(14), 0.0);
+        assert_eq!(activity(15), 0.03);
+        assert_eq!(activity(999), 0.03);
+        assert!((activity(1000) - 0.20).abs() < 1e-6);
+        assert!((activity(1500) - 0.30).abs() < 1e-6);
+        assert!((activity(2500) - 0.50).abs() < 1e-6);
+        assert!((activity(3000) - 0.60).abs() < 1e-6);
+        assert!((activity(4000) - 0.80).abs() < 1e-6);
+        assert_eq!(activity(5000), 1.0);
+        assert_eq!(activity(9000), 1.0, "capped at 1.0");
+
+        // Ambient intervals (2.6 / a, clamped at 2.4) and the burst/chance columns.
+        let mut rng = Rng::new(1);
+        for (h, interval, chance) in [
+            (1000, 13.0, 0.32),
+            (1500, 8.666_667, 0.405),
+            (2500, 5.2, 0.575),
+            (3000, 4.333_333, 0.66),
+            (4000, 3.25, 0.83),
+            (5000, 2.6, 1.0),
+        ] {
+            let a = activity(h);
+            let base = (AMBIENT_NUM / a).max(AMBIENT_MIN_INTERVAL);
+            assert!((base - interval).abs() < 0.01, "{h}: {base} vs {interval}");
+            let jittered = ambient_interval(a, &mut rng);
+            assert!(
+                (interval * 0.75..=interval * 1.25).contains(&jittered),
+                "{h}: {jittered}"
+            );
+            assert!((0.15 + 0.85 * a - chance).abs() < 0.01, "{h}");
         }
-        let (third, _) = milestone_run(memory, 1, 250);
-        for t in &third {
-            assert!(!second.contains(t), "250m replayed {t}");
+        for (h, burst) in [(1000, 2), (1500, 2), (2500, 3), (3000, 3), (5000, 4)] {
+            assert_eq!(scaled_burst(8, activity(h)), burst, "{h}");
         }
-        let ring = milestone_run(ChatMemory::default(), 2, 500).1;
-        assert_eq!(ring.recent(Pool::M500).len(), 5);
-        assert_eq!(ring.recent(Pool::M250).len(), 4);
-        assert!(ring.recent(Pool::M1000).is_empty());
+        for (h, burst) in [(1000, 4), (1500, 4), (2500, 5), (3000, 6), (5000, 8)] {
+            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 4);
+            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 4);
+            let pool = match h {
+                1000 => Pool::M1000,
+                1500 => Pool::M1500,
+                2500 => Pool::M2500,
+                3000 => Pool::M3000,
+                _ => Pool::M5000,
+            };
+            assert_eq!(milestone_size(pool, activity(h), &mut rng), burst, "{h}");
+        }
+        for (h, pb) in [
+            (1000, 3),
+            (1500, 3),
+            (2500, 3),
+            (3000, 4),
+            (4000, 5),
+            (5000, 6),
+        ] {
+            assert_eq!(pb_size(h), pb, "{h}");
+        }
+    }
+
+    #[test]
+    fn quiet_climb_spawns_at_most_three_comments() {
+        for seed in 0..200 {
+            let mut d = Danmaku::new(seed);
+            // 0 -> 900 m over 45 s (~20 m/s) with a spring/power-up/pop every ~1.2 s.
+            climb(&mut d, 45.0, 0, 20.0, 0.85, 50);
+            let total = total_distinct(&d);
+            assert!(total <= 3, "seed {seed}: {total} comments in a quiet run");
+            assert!(d.quiet_used <= QUIET_BUDGET);
+        }
+    }
+
+    #[test]
+    fn comment_rate_rises_monotonically_with_height() {
+        let count = |height: u32| {
+            let mut best = 0;
+            for seed in 0..30 {
+                let mut d = Danmaku::new(seed);
+                let lines = climb(&mut d, 60.0, height, 0.0, 0.6, 0);
+                best = best.max(lines.len());
+            }
+            best
+        };
+        let (a, b, c, e) = (count(500), count(1000), count(2500), count(5000));
+        assert!(a < b && b < c && c < e, "{a} {b} {c} {e}");
+        assert!(a <= 3, "500 m stays quiet: {a}");
+    }
+
+    #[test]
+    fn on_screen_never_exceeds_the_cap() {
+        for seed in 1..20 {
+            let mut d = Danmaku::new(seed);
+            for _ in 0..600 {
+                d.update(DT, 5000, 0);
+                d.event(ChatEvent::PowerUp);
+                d.event(ChatEvent::Boost);
+                assert!(d.comments.len() <= MAX_ACTIVE);
+            }
+            assert_no_overlap(&d);
+        }
     }
 
     #[test]
     fn milestones_and_pb_fire_once() {
         let mut d = Danmaku::new(3);
-        d.update(DT, 260, 200, 500);
-        let n = lines_in_flight(&d).len();
-        assert_eq!(n, Pool::M250.burst_size() + Pool::NewPb.burst_size());
+        d.update(DT, 260, 200);
+        assert_eq!(d.next_milestone, 1);
+        assert!(d.pb_done);
         for _ in 0..600 {
-            d.update(DT, 270, 200, 500);
+            d.update(DT, 270, 200);
         }
         assert!(d.queue.is_empty());
-        assert_eq!(d.memory.recent(Pool::NewPb).len(), 5);
         let mut low = Danmaku::new(3);
-        low.update(DT, 60, 50, 100);
-        assert!(low.queue.is_empty(), "PB needs a prior best >= 100m");
+        low.update(DT, 60, 50);
+        assert!(!low.pb_done, "PB needs a prior best >= 100m");
+        // Exactly one 250 m milestone even after lingering above it.
+        let mut d = Danmaku::new(3);
+        run(&mut d, 3.0, 260, &mut |_| {});
+        assert_eq!(d.next_milestone, 1);
     }
 
     #[test]
-    fn event_cooldowns_and_streaks() {
-        let mut d = Danmaku::new(5);
-        d.event(ChatEvent::Boost);
-        assert!(d.queue.is_empty(), "a single spring is not a streak");
-        d.event(ChatEvent::Boost);
-        assert_eq!(d.queue.len(), 3);
-        d.event(ChatEvent::Boost);
-        assert_eq!(d.queue.len(), 3, "cooldown");
-        d.event(ChatEvent::EnemyPop);
-        assert_eq!(d.queue.len(), 5, "first pop always comments");
-        d.event(ChatEvent::PowerUp);
-        d.event(ChatEvent::PowerUp);
-        assert_eq!(d.queue.len(), 9);
-        for _ in 0..(8.1 / DT) as usize {
-            d.update(DT, 0, 0, 0);
+    fn quiet_events_are_rare_and_cheap() {
+        let mut fired = 0;
+        for seed in 0..400 {
+            let mut d = Danmaku::new(seed);
+            d.update(DT, 400, 0);
+            d.event(ChatEvent::PowerUp);
+            if !d.queue.is_empty() {
+                fired += 1;
+                assert_eq!(d.queue.len(), 1, "quiet events are one line");
+            }
         }
-        d.event(ChatEvent::NearDeath);
-        d.event(ChatEvent::PowerUp);
-        assert_eq!(d.queue.len(), 8);
+        let rate = fired as f32 / 400.0;
+        assert!(rate <= 0.20, "quiet event rate {rate}");
     }
 
     #[test]
-    fn ambient_trickle_needs_height() {
+    fn quiet_budget_reserves_the_last_line_for_a_pb() {
         let mut d = Danmaku::new(6);
-        run(&mut d, 20.0, 10, &mut |d| assert!(d.comments.is_empty()));
-        let mut seen = 0;
-        run(&mut d, 20.0, 40, &mut |d| seen = seen.max(d.comments.len()));
-        assert!(seen >= 1);
-        assert!(d.memory.recent(Pool::Ambient).len() >= 2);
+        d.quiet_used = 2;
+        d.update(DT, 300, 0);
+        d.event(ChatEvent::PowerUp);
+        d.update(DT, 300, 0);
+        assert!(d.queue.is_empty(), "budget spent, PB not yet");
+        d.pb_done = false;
+        d.update(DT, 520, 300);
+        assert_eq!(lines_in_flight(&d).len(), 2, "a PB at 500 m gets 2 lines");
     }
 
     #[test]
     fn disabled_spawns_nothing() {
         let mut d = Danmaku::new(7);
         d.set_enabled(false);
-        d.burst(Pool::M1000);
+        d.burst_direct(Pool::M1000);
         d.event(ChatEvent::PowerUp);
         d.event(ChatEvent::EnemyPop);
         for h in (0..8000).step_by(10) {
-            d.update(DT, h, 100, 9000);
+            d.update(DT, h, 100);
         }
         assert!(d.comments.is_empty() && d.queue.is_empty());
         assert!(d.memory.recent(Pool::M250).is_empty());
+    }
+
+    #[test]
+    fn after_death_burst_sizes_follow_the_table() {
+        let ctx = |h| DeathContext {
+            height_m: h,
+            pb: false,
+            short: h < 150,
+            high: h >= 2500,
+            cause: super::super::DeathCause::Fell,
+        };
+        for (h, want) in [(500, 1), (1000, 3), (2500, 5), (5000, 8)] {
+            let mut d = Danmaku::new(11);
+            d.end_run(ctx(h));
+            let n = d.death.as_ref().unwrap().pacing.burst as usize;
+            assert_eq!(n, want, "{h} m");
+            assert_eq!(d.queue.len(), n, "{h} m burst");
+        }
+        // Below 250 m the burst is a 50% roll for one line.
+        let mut zero = 0;
+        let mut one = 0;
+        for seed in 0..64 {
+            let mut d = Danmaku::new(seed);
+            d.end_run(ctx(100));
+            match d.queue.len() {
+                0 => zero += 1,
+                1 => one += 1,
+                n => panic!("below 250 m burst of {n}"),
+            }
+        }
+        assert!(zero > 0 && one > 0, "both outcomes occur: {zero}/{one}");
+    }
+
+    #[test]
+    fn after_death_trickle_never_stops() {
+        let ctx = DeathContext {
+            height_m: 5000,
+            pb: true,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Glass,
+        };
+        let mut d = Danmaku::new(12);
+        d.end_run(ctx);
+        let mut spawned = Vec::new();
+        let mut seen_count = d.queue.len();
+        let mut t = 0.0;
+        while t < 240.0 {
+            d.update(DT, 5000, 0);
+            if d.queue.len() + d.comments.len() != seen_count {
+                seen_count = d.queue.len() + d.comments.len();
+                spawned.push(t);
+            }
+            t += DT;
+        }
+        assert!(spawned.len() > 30, "trickle stalled: {spawned:?}");
+        let d = &d;
+        let p = d.death.as_ref().unwrap().pacing;
+        assert!(p.ceiling <= 3.5 + 1e-6, "5000m ceiling");
+        assert!(p.taper <= 1.04 + 1e-6);
+    }
+
+    #[test]
+    fn death_pacing_matches_the_table_and_interpolates() {
+        let mut rng = Rng::new(1);
+        let mut row = |h| {
+            let p = death_pacing(h, &mut rng);
+            (p.interval_min, p.interval_max, p.taper, p.ceiling)
+        };
+        assert_eq!(row(300), (5.0, 8.0, 1.0, 8.0));
+        assert_eq!(row(1000), (2.0, 3.0, 1.06, 6.0));
+        assert_eq!(row(2500), (1.2, 2.0, 1.05, 4.5));
+        assert_eq!(row(5000), (0.7, 1.5, 1.04, 3.5));
+        assert_eq!(row(9000), (0.7, 1.5, 1.04, 3.5), "flat above 5,000 m");
+        let (lo, hi, _, ceil) = row(1750);
+        assert!((1.2..=2.0).contains(&lo) && (2.0..=3.0).contains(&hi));
+        assert!((4.5..=6.0).contains(&ceil));
+    }
+
+    #[test]
+    fn after_death_trickle_interval_respects_the_ceiling() {
+        let mut d = Danmaku::new(21);
+        d.end_run(DeathContext {
+            height_m: 1200,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Fell,
+        });
+        let ceiling = d.death.as_ref().unwrap().pacing.ceiling;
+        for _ in 0..60 * 120 {
+            d.update(DT, 1200, 0);
+            let t = d.death.as_ref().unwrap().trickle_t;
+            assert!(t <= ceiling + 1e-4, "trickle interval {t} over {ceiling}");
+        }
+    }
+
+    #[test]
+    fn below_1000_death_trickle_is_lurkers_only() {
+        let mut d = Danmaku::new(22);
+        d.end_run(DeathContext {
+            height_m: 400,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Fell,
+        });
+        d.queue.clear();
+        for _ in 0..60 * 120 {
+            d.update(DT, 400, 0);
+            for c in &d.comments {
+                assert!(
+                    copy::CHAT_WAITING.contains(&c.text) || copy::CHAT_ENCOURAGE.contains(&c.text),
+                    "non-lurker line after a quiet run: {}",
+                    c.text
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn death_burst_puts_context_first() {
+        let mut d = Danmaku::new(13);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: true,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Enemy,
+        });
+        let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
+        let first_is_cause_or_lament =
+            copy::CHAT_CAUSE_ENEMY.contains(&texts[0]) || copy::CHAT_LAMENT.contains(&texts[0]);
+        assert!(first_is_cause_or_lament, "{:?}", texts[0]);
+        assert!(
+            texts.iter().any(|t| copy::CHAT_PB_DEATH.contains(t)),
+            "PB lines missing: {texts:?}"
+        );
+        let mut high = Danmaku::new(13);
+        high.end_run(DeathContext {
+            height_m: 4000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+        });
+        let texts: Vec<_> = high.queue.iter().map(|p| p.text).collect();
+        assert!(
+            texts.iter().any(|t| copy::CHAT_HIGH_RUN.contains(t)),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|t| copy::CHAT_LAMENT.contains(t)));
+    }
+
+    #[test]
+    fn death_chat_off_spawns_nothing_and_clear_resets() {
+        let mut d = Danmaku::new(14);
+        d.set_enabled(false);
+        d.end_run(DeathContext {
+            height_m: 5000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+        });
+        for _ in 0..600 {
+            d.update(DT, 5000, 0);
+        }
+        assert!(d.comments.is_empty() && d.queue.is_empty());
         d.set_enabled(true);
-        d.update(DT, 8000, 100, 9000);
-        assert!(d.queue.is_empty(), "passed milestones do not replay");
+        d.clear();
+        assert!(d.death.is_none(), "clear drops the death pacing");
     }
 
     #[test]

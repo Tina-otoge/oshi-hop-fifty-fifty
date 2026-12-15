@@ -246,6 +246,166 @@ pub const CHAT_NEAR_DEATH: &[&str] = &[
     "almost clipped!!",
 ];
 
+// After-death chat pools (DESIGN 7.3.5).
+
+pub const CHAT_LAMENT: &[&str] = &[
+    "NOOO",
+    "NOOOOOO",
+    "pain",
+    "chat we lost our oshi",
+    "F",
+    "F in chat",
+    "its so over",
+    "rip the run",
+    "not like this",
+    "gravity diff",
+    "so close tho",
+    "noooo the pb pace",
+    "50/50 lost to the floor",
+    "that hurt to watch",
+    "sadge",
+    "my heart...",
+];
+
+pub const CHAT_ENCOURAGE: &[&str] = &[
+    "you got this",
+    "one more run!!",
+    "oshi pls rest",
+    "clipping it for highlights",
+    "we believe",
+    "run it back!!",
+    "still my number one oshi",
+    "hydrate then retry",
+    "next one is the one",
+    "chat stays til the end",
+    "dont tilt",
+    "warm up run, right?",
+    "lock in for the next one",
+    "proud of you oshi",
+    "that was a good run tho",
+    "pity builds character",
+];
+
+pub const CHAT_PB_DEATH: &[&str] = &[
+    "NEW PB THO!!",
+    "PB!! even in death",
+    "died a legend",
+    "new record, rip",
+    "888888 PB run",
+    "best run ever!!",
+    "history was made",
+    "we take those",
+    "PB diff 888",
+    "clip the PB!!",
+    "the floor cant take the PB",
+    "W run, L landing",
+    "record broken, oshi too",
+    "taking the PB home",
+];
+
+pub const CHAT_SHORT_RUN: &[&str] = &[
+    "already??",
+    "speedrun to the floor",
+    "warm up doesnt count",
+    "blink and i missed it",
+    "that was the tutorial",
+    "lag? sure, lag",
+    "was that a stream or a short",
+    "early dinner break?",
+    "first pad is safe btw",
+    "short and sweet www",
+    "we saw nothing",
+    "0 to 0 real quick",
+    "pre-stream check done",
+    "intro was cute tho",
+];
+
+pub const CHAT_HIGH_RUN: &[&str] = &[
+    "respect",
+    "that was insane",
+    "GG",
+    "gg wp",
+    "what a climb",
+    "legendary stream",
+    "standing ovation 8888",
+    "top tier run",
+    "vod watchers are blessed",
+    "sky was the limit",
+    "that height tho",
+    "i stayed up for this",
+    "chat is in awe",
+    "clip the whole thing",
+];
+
+pub const CHAT_CAUSE_FELL: &[&str] = &[
+    "missed the pad",
+    "the floor wins again",
+    "gravity check failed",
+    "where was the platform",
+    "just one more pixel",
+    "jumped into the void",
+    "pad was RIGHT there",
+    "wrap-around betrayal",
+    "the abyss says hi",
+    "down we go",
+    "landing not found",
+    "thats a long way down",
+    "air control diff",
+    "wanted to see the bottom",
+];
+
+pub const CHAT_CAUSE_ENEMY: &[&str] = &[
+    "the slime got you",
+    "salt cloud diff",
+    "BONKED",
+    "lag spike strikes again",
+    "ban that enemy",
+    "mods do something",
+    "ambushed",
+    "shouldve shot it",
+    "hitbox was huge",
+    "flat DEF? no, flat HP",
+    "stomp from ABOVE oshi",
+    "the cloud is laughing",
+    "enemy diff",
+    "rude",
+];
+
+pub const CHAT_CAUSE_GLASS: &[&str] = &[
+    "the glass pad got you again",
+    "it was BAIT",
+    "copium glass strikes",
+    "trust issues unlocked",
+    "glass pad 1 oshi 0",
+    "that pad was a lie",
+    "never trust shiny pads",
+    "it looked so solid",
+    "glass cannon pad",
+    "cracked under pressure",
+    "it said copium on it",
+    "we all fell for it",
+    "bait spotted too late",
+    "shattered like my 50/50",
+];
+
+pub const CHAT_WAITING: &[&str] = &[
+    "retry button is right there",
+    "still here lurking",
+    "chat waits patiently",
+    "stream tax: 1 more run",
+    "is the stream frozen",
+    "brb getting snacks",
+    "hello? oshi?",
+    "run it back pls",
+    "lurker checking in",
+    "ad break??",
+    "we wait",
+    "ill wait 8888",
+];
+
+/// The lines a quiet stream's one `hello` roll may pick (DESIGN 7.3.3).
+pub const CHAT_OPENERS: &[&str] = &["hi youtube", "first time chatter hi", "comfy stream", "W"];
+
 /// Every danmaku pool, for copy checks.
 pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_AMBIENT,
@@ -262,6 +422,15 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_POWER_UP,
     CHAT_ENEMY_POP,
     CHAT_NEAR_DEATH,
+    CHAT_LAMENT,
+    CHAT_ENCOURAGE,
+    CHAT_PB_DEATH,
+    CHAT_SHORT_RUN,
+    CHAT_HIGH_RUN,
+    CHAT_CAUSE_FELL,
+    CHAT_CAUSE_ENEMY,
+    CHAT_CAUSE_GLASS,
+    CHAT_WAITING,
 ];
 
 // Gacha pull result lines (DESIGN 7.4).
@@ -337,8 +506,29 @@ mod tests {
         for pool in CHAT_POOLS {
             for (i, line) in pool.iter().enumerate() {
                 assert!(line.len() <= 28, "too long: {line}");
+                assert!(line.is_ascii(), "non-ASCII chat: {line}");
                 assert!(!pool[..i].contains(line), "duplicate: {line}");
             }
         }
+        for line in CHAT_OPENERS {
+            assert!(line.is_ascii() && line.len() <= 28, "{line}");
+            assert!(
+                CHAT_AMBIENT.contains(line),
+                "opener not in the ambient pool"
+            );
+        }
+    }
+
+    #[test]
+    fn after_death_pool_sizes() {
+        assert_eq!(CHAT_LAMENT.len(), 16);
+        assert_eq!(CHAT_ENCOURAGE.len(), 16);
+        assert_eq!(CHAT_PB_DEATH.len(), 14);
+        assert_eq!(CHAT_SHORT_RUN.len(), 14);
+        assert_eq!(CHAT_HIGH_RUN.len(), 14);
+        assert_eq!(CHAT_CAUSE_FELL.len(), 14);
+        assert_eq!(CHAT_CAUSE_ENEMY.len(), 14);
+        assert_eq!(CHAT_CAUSE_GLASS.len(), 14);
+        assert_eq!(CHAT_WAITING.len(), 12);
     }
 }

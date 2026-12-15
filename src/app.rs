@@ -34,7 +34,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 13] = [
+pub const SHOT_SCREENS: [&str; 14] = [
     "title",
     "main_menu",
     "char_select",
@@ -48,6 +48,7 @@ pub const SHOT_SCREENS: [&str; 13] = [
     "play",
     "game_over",
     "icons",
+    "game_over_pb",
 ];
 /// Frames rendered before a capture (the 10-pull flip needs ~1.8 s to settle).
 const SHOT_FRAMES: u32 = 60;
@@ -193,7 +194,7 @@ impl App {
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
-            "play" | "game_over" => {
+            "play" | "game_over" | "game_over_pb" => {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
                     // The remaining capture frames add another second of play.
@@ -204,8 +205,10 @@ impl App {
                         play.simulate(cx, 90, false);
                         play.shot_chat();
                         play.simulate(cx, 30, false);
+                    } else if name == "game_over_pb" {
+                        play.shot_game_over(cx, 2600, true);
                     } else {
-                        play.simulate(cx, 120, true);
+                        play.shot_game_over(cx, 4000, false);
                     }
                 }
             }
