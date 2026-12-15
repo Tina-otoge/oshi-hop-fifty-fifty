@@ -457,6 +457,23 @@ impl GameState {
         let seed = self.seed();
         self.particles
             .burst(at, 10, 200.0, 6.0, color, Shape::Square, 0.45, seed);
+        if self.perk == Perk::CostumeParty {
+            for (k, candy) in [0xF97316, 0xFEF08A, 0xA855F7, 0xFFFFFF]
+                .into_iter()
+                .enumerate()
+            {
+                self.particles.burst(
+                    at,
+                    2,
+                    180.0,
+                    3.0,
+                    rgb(candy),
+                    Shape::Confetti,
+                    0.6,
+                    seed.wrapping_add(k as u32),
+                );
+            }
+        }
         self.gain_shards(reward, true, at - Vec2::new(0.0, 24.0), ev);
     }
 
@@ -1161,6 +1178,32 @@ mod tests {
             g.update(&GameInput::default());
         }
         assert!(!g.player.shield, "second hit breaks it");
+    }
+
+    #[test]
+    fn costume_party_confetti_only_for_pump_kin() {
+        let count = |character| {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Normal, false);
+            g.player.pos = Vec2::new(240.0, 400.0);
+            g.player.vel = Vec2::new(0.0, 300.0);
+            g.enemies.push(Enemy::new(
+                EnemyKind::Slime,
+                Vec2::new(240.0, 420.0),
+                0.0,
+                1.0,
+            ));
+            for _ in 0..10 {
+                g.update(&GameInput::default());
+            }
+            g.particles
+                .items
+                .iter()
+                .filter(|p| p.shape == Shape::Confetti)
+                .count()
+        };
+        assert!(count("pump_kin") >= 4);
+        assert_eq!(count("mochi_tan"), 0);
     }
 
     #[test]
