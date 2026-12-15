@@ -115,7 +115,7 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 
 ### 3.1 Currencies
 1. **Moneys** (`MONEY`): in a run, **Superchats are the only way to gain money** (owner rule) — from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height). No height, enemy or time payout. Achievement one-time payouts (Section 3.6) still pay.
-   - Target pacing: average 2-minute run yields `80 - 170 money` via superchats (1-2 single pulls per run, 10-pull every ~3 runs).
+   - Target pacing: average 2-minute run yields `200 - 450 money` via superchats (the superchat roll roughly doubled on top of the higher chat volume; 1-2 single pulls per run, 10-pull every ~2 runs).
 2. **Spark Tokens** (`SPARKS`): Earned from duplicate gacha pulls.
    - Duplicate **B-Rank**: `+10 Sparks` (`+15` if all B-Rank items already owned).
    - Duplicate **A-Rank**: `+25 Sparks`.
@@ -568,11 +568,11 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - Outline: `1.8 px` `#181622` dark ink outline on every comment so text stays crisp on both cream paper (`#FAF7F0`) and dark Night/Cosmic skies (`#1A1D2E` / `#120F24`).
   - **Regular comments**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
   - **Superchats** (the in-run money; replaces collectible money): on every comment spawn, roll
-    `p = clamp(0.02 + viewers * 0.00001, 0.02, 0.25)` where `viewers` is the Live Viewers HUD value
+    `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` where `viewers` is the Live Viewers HUD value
     (rubber-banded around `max(20, exp(0.2485 * sqrt(height_m) - 2.56)) + enemies_defeated * 15`,
     §2.2) -- the more viewers, the more regular
     comments turn into superchats. Milestone bursts roll at `2 x p`, New PB bursts at `3 x p`
-    (cap `0.60`). A superchat renders as a rounded-rect pill behind the text in one of Gold
+    (cap `0.70`). A superchat renders as a rounded-rect pill behind the text in one of Gold
     `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
     amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` SFX and the `+N`
@@ -931,7 +931,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
   - `x = 160..300`: Drawn red live dot + `LIVE 2,120` (`12 px` Bold).
   - `x = 305..416`: Pink Money prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, gold) when Whale Shield is active.
   - `x = 424..476, y = 5..53`: **Pause Button** (`52 x 48 px` tap target, `#FFFFFF` fill, `2 px` `#24222E` border, icon: pause 22 px).
-  - **Bottom-left OST badge** (owner request): a pill at `x = 12, y = 772, h = 26 px` -- inside the bottom gesture margin, which stays free of *interactive* controls -- with (icon: music note, `14 px`) + the playing track's display title (`11 px` Bold, `...`-truncated to fit, pill right edge `<= 396`). `#FAF7F0` at `85%` alpha fill, `1.5 px` `#24222E` outline. Shown at all times during a run (running, paused, game over) for every track (built-in, bundled, custom; slot-override titles included); source is `audio.current_bgm()` with the equipped BGM as fallback.
+  - **Bottom-left now-playing chip** (owner request): a pill at `x = 12, y = 772, h = 26 px` with (icon: music note, `14 px`) + the playing track's display title (`11 px` Bold, `...`-truncated to fit, pill right edge `<= 396`). `#FAF7F0` at `85%` alpha fill, `1.5 px` `#24222E` outline. Drawn by the app above every other element (result screen and pause overlay included) on the main menu and at all times during a run (running, paused, game over), for every track (built-in, bundled, custom; slot-override titles included); source is `audio.current_bgm()` with the equipped BGM as fallback. Tapping the chip toggles the master mute (save flag `muted`; the icon switches to a struck-through note and the MASTER/BGM/SFX slider values are preserved, not zeroed).
 - **Bottom Safe Margin**: Keep `y = 776..800` (`24 px`) free of interactive controls so Android bottom swipe-up gesture navigation never clashes with taps.
 
 ### 13.5 Menu Tap Navigation Rules (All Screens)
@@ -985,7 +985,7 @@ Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a qui
 - Custom tracks are always unlocked, never cost anything, never appear in Spark Shop or gacha, and can be set with `[ USE ]` like any other. Shuffle includes them (only unlocked tracks).
 
 ### 14.3 In-Run OST Name
-- The playing track's name is always displayed in the bottom-left corner of the play screen next to a drawn music note icon (spec in §13.4): every track (built-in, bundled, custom), for the whole run. This replaces the earlier temporary `NOW PLAYING:` toast; the `by <credit>` attribution stays in the Jukebox rows and deck card only.
+- The playing track's name is always displayed in the bottom-left now-playing chip (spec in §13.4): every track (built-in, bundled, custom), during the whole run and on the main menu; the chip doubles as the mute toggle. This replaces the earlier temporary `NOW PLAYING:` toast; the `by <credit>` attribution stays in the Jukebox rows and deck card only.
 
 ### 14.4 Gacha / Pity
 - Bundled tracks with unlock `gacha` join the pool exactly like built-in BGMs of the same tier: uniform within the tier, counted in pool totals, covered by pity and duplicate Spark payouts. Rates text on the banner is unchanged; no special banner for MIDI.

@@ -75,12 +75,12 @@ const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
 /// Superchat pill: low-opacity colored background, strong text (DESIGN §7.3.1).
 const SUPERCHAT_BG_ALPHA: f32 = 0.30;
 const SUPERCHAT_ALPHA: f32 = 0.90;
-/// Superchat roll: `clamp(0.02 + viewers * 0.00001, 0.02, 0.25)`, milestone/PB
-/// multipliers and the Busy Bee boost on top, capped at 0.60 (DESIGN §7.3.1).
-const SUPERCHAT_BASE: f32 = 0.02;
-const SUPERCHAT_PER_VIEWER: f32 = 0.00001;
-const SUPERCHAT_CAP: f32 = 0.25;
-const SUPERCHAT_ROLL_CAP: f32 = 0.60;
+/// Superchat roll: `clamp(0.06 + viewers * 0.00002, 0.06, 0.40)`, milestone/PB
+/// multipliers and the Busy Bee boost on top, capped at 0.70 (DESIGN §7.3.1).
+const SUPERCHAT_BASE: f32 = 0.06;
+const SUPERCHAT_PER_VIEWER: f32 = 0.00002;
+const SUPERCHAT_CAP: f32 = 0.40;
+const SUPERCHAT_ROLL_CAP: f32 = 0.70;
 /// Superchat amount: `rand(4..10) + floor(height_m / 500)` Money.
 const SUPERCHAT_MIN: i32 = 4;
 const SUPERCHAT_SPREAD: i32 = 7;
@@ -1948,7 +1948,7 @@ mod tests {
             }
             d.comments.clear();
         }
-        assert!(spawned, "no superchat spawned at a 0.25 roll");
+        assert!(spawned, "no superchat spawned at a 0.40 roll");
         let spawns = d.take_superchat_spawns();
         assert_eq!(spawns.len(), 1, "{spawns:?}");
         let (amount, y) = spawns[0];
