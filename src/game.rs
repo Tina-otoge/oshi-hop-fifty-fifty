@@ -416,7 +416,13 @@ impl GameState {
             }
             self.player.pos.y = top;
             self.last_touch = Some((kind, self.time));
-            self.count_fresh_landing(i);
+            if spring {
+                // A bunny bounce always extends the combo, even when the pad
+                // underneath was already landed on this run.
+                self.fresh_streak = (self.fresh_streak + 1).min(COMBO_MAX);
+            } else {
+                self.count_fresh_landing(i);
+            }
             if top < FLOOR_Y && top - self.cam_top > NEAR_DEATH_SCREEN_Y {
                 self.chat.event(ChatEvent::NearDeath);
             }
@@ -468,7 +474,7 @@ impl GameState {
 
     /// Fresh-pad streak (docs/chat-triggers.md "Fresh-pad streak rules"): a bounce off a
     /// pad not landed on this run extends the combo; landing on a used pad resets it to 0.
-    /// Capped at [`COMBO_MAX`].
+    /// Capped at [`COMBO_MAX`]. Spring (bunny) bounces bypass this and always extend.
     fn count_fresh_landing(&mut self, i: usize) {
         if self.platforms[i].used {
             self.fresh_streak = 0;
@@ -1604,6 +1610,35 @@ mod tests {
         g.fresh_streak = COMBO_MAX;
         bounce_once(&mut g);
         assert_eq!(g.fresh_streak, COMBO_MAX);
+    }
+
+    #[test]
+    fn bunny_after_used_pad_counts_as_combo_two() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        for _ in 0..240 {
+            let ev = g.update(&GameInput::default());
+            if ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
+                break;
+            }
+        }
+        assert_eq!(g.fresh_streak, 1, "first landing on a fresh pad");
+        assert!(g.platforms[0].used);
+        g.platforms[0].spring = Some(platforms::Spring {
+            offset: 0.0,
+            anim: 1.0,
+        });
+        for _ in 0..240 {
+            let ev = g.update(&GameInput::default());
+            if ev.contains(&GameEvent::Sfx(Sfx::Spring)) {
+                break;
+            }
+        }
+        assert_eq!(g.stats().springs_hit, 1, "expected a bunny bounce");
+        assert_eq!(
+            g.fresh_streak, 2,
+            "pad then its bunny counts as 2 combo, not a reset to 0"
+        );
     }
 
     #[test]

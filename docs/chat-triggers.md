@@ -84,6 +84,8 @@ a row. Comments never exceed 14 on screen.
 
 - A landing counts when the player auto-jumps off a platform (springs, conveyors, ghost pads
   and glass decoys included). Landing on a pad already landed on this run resets the streak to 0.
+- Bouncing on a spring (bunny) always extends the streak, even when the pad underneath was
+  already landed on this run (pad, then its bunny = 2 combo).
 - Flight power-ups, enemy stomps and screen wraps neither count nor break the streak.
 - From 10, a small streak counter shows under the height in the HUD (drawn, no text glyphs).
 
