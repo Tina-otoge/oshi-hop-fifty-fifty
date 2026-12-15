@@ -108,6 +108,8 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | planned |
 | **Special event start** (loud) | A special event (DESIGN §2.7) rolls above 1,000 m, one 4% roll per 80 m screen, 400 m cooldown after each | 3 lines, `Event` | live |
 | **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
+| **Shield lost** (loud) | Whale Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
+| **Shield quick loss** (loud) | Whale Shield breaks less than 10 s after being equipped (start, pickup, or regen); 6 s cooldown; replaces Shield lost for that break | Up to 3 lines, `Shield Quick Loss` | live |
 
 ### Fresh-pad streak rules
 
@@ -138,8 +140,10 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
 - `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
   one-time pad that has now vanished (the "we used the pad we needed" case), the first line
   comes from the vanished-pad lines below, the rest from the general ones.
-- While doomed, the screen darkens a bit (a black veil over the world, fading in over ~0.3 s;
-  the HUD stays on top).
+- While doomed, the screen darkens a bit (a black veil over the world, fading in/out over
+  ~0.3 s with the current condition — it lifts again if a rescue comes into reach; the HUD
+  stays on top). Pads below the fall line still count as rescues until the player's top
+  actually passes the line.
 - The after-death chat keeps its normal cause (`Fell`).
 
 ### Near-miss rules
@@ -247,4 +251,13 @@ it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7
 **Glass Break Frenzy** (breaks 6+, loud): `GLASS GLASS GLASS` | `SHE KEEPS DOING IT` |
 `GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` |
 `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
+
+**Shield Lost** (shield breaks on an enemy hit): `shield down!!` | `the shield broke` |
+`o7 shield` | `rip the shield` | `shield gone www` | `that shield had one job` |
+`shield diff failed` | `no more safety net` | `shield shattered` | `whale shield popped`
+
+**Shield Quick Loss** (shield breaks under 10 s after equipping): `10 SECONDS?!` |
+`instant shield break` | `that was fast www` | `shield speedrun` | `equip and break??` |
+`under 10s shield` | `new shield who dis` | `shield lasted 0s` | `worst shield ever` |
+`shield any% lost`
 

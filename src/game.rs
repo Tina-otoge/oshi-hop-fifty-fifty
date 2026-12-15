@@ -70,8 +70,9 @@ fn combo_crack_allowance(streak: u32) -> u32 {
 /// `DOOMED_FADE_S` so the veil eases in instead of popping.
 pub const DOOMED_ALPHA: f32 = 0.28;
 pub const DOOMED_FADE_S: f32 = 0.3;
-/// Horizontal-reach margin for a doomed-check rescue, in px of travel at max speed.
-const RESCUE_MARGIN: f32 = 8.0;
+/// Small horizontal slack for a doomed-check rescue, in px. `max_speed * fall_time` is
+/// already an upper bound on horizontal travel, so this only forgives edge cases.
+const RESCUE_SLACK: f32 = 8.0;
 
 /// Seconds to fall `d` px starting at downward speed `vy` under GRAVITY, capped at
 /// TERMINAL_VY (exact constant-acceleration integration).
@@ -199,6 +200,9 @@ pub struct GameState {
     combo_cracks: u32,
     shield_hits: u8,
     shield_broken_t: Option<f32>,
+    /// When the current shield was equipped (start, pickup, or regen); used to
+    /// detect a quick loss (< 10 s) for the Shield Quick Loss chat trigger.
+    shield_equipped_t: Option<f32>,
     shield_regen_used: bool,
     safe_mode_used: bool,
     best_m: u32,
@@ -227,7 +231,8 @@ pub struct GameState {
     /// Pinned superchat banner + hype train, if a superchat paid out recently.
     hype: Option<Hype>,
     /// The run can no longer be saved (docs/chat-triggers.md "Doomed"); latched once per
-    /// run, and `doomed_t` fades the screen darkening in while it holds.
+    /// run for the once-per-run chat trigger. `doomed_t` drives the screen darkening and
+    /// tracks the current condition with a fade (see `doomed_alpha`).
     doomed: bool,
     doomed_t: f32,
 }
@@ -265,6 +270,7 @@ impl GameState {
             combo_cracks: 0,
             shield_hits,
             shield_broken_t: None,
+            shield_equipped_t: if tune.start_shield { Some(0.0) } else { None },
             shield_regen_used: false,
             safe_mode_used: false,
             best_m: 0,
@@ -537,12 +543,10 @@ impl GameState {
         self.doomed
     }
 
-    /// Screen-darkening overlay alpha while doomed, faded in over `DOOMED_FADE_S`.
+    /// Screen-darkening overlay alpha: `doomed_t` fades in over `DOOMED_FADE_S` while the
+    /// doomed condition holds and back out when a rescue is reachable again.
     pub fn doomed_alpha(&self) -> f32 {
-        if !self.doomed {
-            return 0.0;
-        }
-        (self.doomed_t / DOOMED_FADE_S).min(1.0) * DOOMED_ALPHA
+        (self.doomed_t / DOOMED_FADE_S) * DOOMED_ALPHA
     }
 }
 
@@ -752,6 +756,7 @@ impl GameState {
             self.player.shield = true;
             self.shield_hits = self.tune.shield_hits;
             self.shield_broken_t = None;
+            self.shield_equipped_t = Some(self.time);
             self.shield_regen_used = true;
             self.particles.ring(
                 self.player.center(),
@@ -835,6 +840,12 @@ impl GameState {
                 self.player.invuln = SHIELD_INVULN;
                 self.enemies[j].knock_away(self.player.pos.x);
                 self.stats.enemies_defeated += 1;
+                let quick = self.shield_equipped_t.is_some_and(|t| self.time - t < 10.0);
+                self.chat.event(if quick {
+                    ChatEvent::ShieldQuickLoss
+                } else {
+                    ChatEvent::ShieldLost
+                });
                 self.chat.event(ChatEvent::NearDeath);
                 ev.push(GameEvent::Sfx(Sfx::ShieldBreak));
                 ev.push(GameEvent::Shake(4.0, 0.15));
@@ -875,6 +886,7 @@ impl GameState {
                     self.player.shield = true;
                     self.shield_hits = self.tune.shield_hits;
                     self.shield_broken_t = None;
+                    self.shield_equipped_t = Some(self.time);
                     self.chat.event(ChatEvent::PowerUp);
                     ev.push(GameEvent::Sfx(Sfx::PowerupStart));
                     self.particles
@@ -965,78 +977,100 @@ impl GameState {
         self.enemies.retain(|e| !e.dead && e.pos.y < limit);
     }
 
-    /// Doomed (docs/chat-triggers.md): checked every step while the player is falling with
-    /// no flight power-up active. Rescues are solid pads (glass decoys excluded, ghost
-    /// pads only while bounces remain), springs and stompable enemies between the feet
-    /// and the fall line; a rescue is reachable when the player can cover the horizontal
-    /// gap (screen wrap included) at max speed within the time left to fall to it. Doomed
-    /// when nothing is reachable and nothing else can save the run — a Whale Shield never
-    /// applies to falls, an unused Safe Mode means not doomed. Latched once per run.
+    /// Doomed (docs/chat-triggers.md): the `doomed` flag latches once per run (for the
+    /// once-per-run chat trigger), while `doomed_t` tracks the *current* condition with a
+    /// fade so the screen darkening lifts again if a rescue comes into reach (e.g. a
+    /// moving pad swinging over).
     fn update_doomed(&mut self) {
-        if self.doomed {
-            self.doomed_t += DT;
-            return;
+        let now = self.doomed_now();
+        if now && !self.doomed {
+            self.doomed = true;
         }
+        if now {
+            self.doomed_t = (self.doomed_t + DT).min(DOOMED_FADE_S);
+        } else {
+            self.doomed_t = (self.doomed_t - DT).max(0.0);
+        }
+    }
+
+    /// The current doomed condition: falling with no flight power-up, no reachable
+    /// rescue between the feet and the fall line, and nothing else that can save the
+    /// run — a Whale Shield never applies to falls, an unused Safe Mode means not doomed.
+    /// Rescues are solid pads (glass decoys excluded, ghost pads only while bounces
+    /// remain), springs and stompable enemies.
+    fn doomed_now(&self) -> bool {
         if self.over
             || self.player.vel.y <= 0.0
             || self.player.power.is_some()
             || (self.perk == Perk::SafeMode && !self.safe_mode_used)
         {
-            return;
+            return false;
+        }
+        if self.player.tumble.is_some() {
+            return true;
         }
         let feet = self.player.pos.y;
-        let fall_y = self.cam_top + FALL_LINE;
-        let alive = self.player.tumble.is_none();
-        let mut reachable = false;
-        if alive {
-            for p in &self.platforms {
-                if !p.solid() || p.kind == PlatformKind::Breakable {
-                    continue;
-                }
-                let half = platforms::PAD_W / 2.0;
-                if (feet..fall_y).contains(&p.y)
-                    && self.rescue_reachable(p.y - feet, p.x - half, p.x + half)
-                {
-                    reachable = true;
-                }
-                if let Some(sx) = p.spring_x() {
-                    let top = p.y - SPRING_H;
-                    if (feet..fall_y).contains(&top)
-                        && self.rescue_reachable(top - feet, sx - SPRING_HALF_W, sx + SPRING_HALF_W)
-                    {
-                        reachable = true;
-                    }
-                }
+        // The run ends when the player's *top* passes the fall line, so a rescue below
+        // the fall line is still landable until the feet pass `fall_y + HITBOX_H`.
+        let fall_y = self.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
+        for p in &self.platforms {
+            if !p.solid() || p.kind == PlatformKind::Breakable {
+                continue;
             }
-            for e in &self.enemies {
-                if e.dead || !e.collidable() || !e.kind.stompable() {
-                    continue;
-                }
-                let r = e.hit_rect();
-                if (feet..fall_y).contains(&r.y)
-                    && self.rescue_reachable(r.y - feet, r.x, r.x + r.w)
-                {
-                    reachable = true;
+            let half = platforms::PAD_W / 2.0;
+            if self.rescue_in_band(p.y, feet, fall_y, p.x - half, p.x + half, p.speed) {
+                return false;
+            }
+            if let Some(sx) = p.spring_x() {
+                let top = p.y - SPRING_H;
+                if self.rescue_in_band(
+                    top,
+                    feet,
+                    fall_y,
+                    sx - SPRING_HALF_W,
+                    sx + SPRING_HALF_W,
+                    0.0,
+                ) {
+                    return false;
                 }
             }
         }
-        if !reachable {
-            self.doomed = true;
-            self.doomed_t += DT;
+        for e in &self.enemies {
+            if e.dead || !e.collidable() || !e.kind.stompable() {
+                continue;
+            }
+            let r = e.hit_rect();
+            if self.rescue_in_band(r.y, feet, fall_y, r.x, r.x + r.w, 0.0) {
+                return false;
+            }
         }
+        true
     }
 
-    /// Can the player cover the horizontal gap to a rescue span `lo..hi` while falling
-    /// `d` px to it? Horizontal reach is max speed times the time left, minus a margin.
-    fn rescue_reachable(&self, d: f32, lo: f32, hi: f32) -> bool {
-        let t = fall_time(d, self.player.vel.y);
-        let reach = self.tune.max_speed * t;
+    /// Is a rescue with top surface `top` and horizontal span `lo..hi` between `feet` and
+    /// the death line, and reachable in the time left? Horizontal reach is max speed times
+    /// the fall time plus a small slack; a moving pad sweeps `speed * t` sideways meanwhile.
+    fn rescue_in_band(
+        &self,
+        top: f32,
+        feet: f32,
+        fall_y: f32,
+        lo: f32,
+        hi: f32,
+        speed: f32,
+    ) -> bool {
+        if !(top > feet && top < fall_y) {
+            return false;
+        }
+        let t = fall_time(top - feet, self.player.vel.y);
+        let reach = self.tune.max_speed * t + RESCUE_SLACK;
+        let sweep = speed * t;
         let x = self.player.pos.x;
         [x, x + 480.0, x - 480.0].iter().any(|cx| {
-            let gap = (lo - (cx + HITBOX_W / 2.0))
-                .max((cx - HITBOX_W / 2.0) - hi)
+            let gap = (lo - sweep - (cx + HITBOX_W / 2.0))
+                .max((cx - HITBOX_W / 2.0) - (hi + sweep))
                 .max(0.0);
-            gap + RESCUE_MARGIN <= reach
+            gap <= reach
         })
     }
 
@@ -1487,22 +1521,34 @@ mod tests {
         g.update(&GameInput::default());
         assert!(g.doomed(), "falling with nothing below is doomed");
         assert!(g.doomed_alpha() > 0.0 && g.doomed_alpha() <= DOOMED_ALPHA);
-        // The flag latches even once a reachable pad appears below.
-        for _ in 0..9 {
+        // The darkening fades in toward its cap while the condition holds.
+        for _ in 0..20 {
             g.update(&GameInput::default());
         }
+        assert!((g.doomed_alpha() - DOOMED_ALPHA).abs() < 1e-6);
+        // The flag latches once per run, but the veil lifts while a rescue is reachable.
         g.platforms.push(Platform::new(
             PlatformKind::Normal,
             240.0,
             g.player.pos.y + 20.0,
         ));
+        let a = g.doomed_alpha();
         g.update(&GameInput::default());
         assert!(g.doomed(), "doomed latches once per run");
-        // The darkening fades in toward its cap.
-        for _ in 0..10 {
-            g.update(&GameInput::default());
-        }
-        assert!((g.doomed_alpha() - DOOMED_ALPHA).abs() < 1e-6);
+        assert!(g.doomed_alpha() < a, "the darkening fades back out");
+    }
+
+    #[test]
+    fn pad_below_the_fall_line_still_counts_as_rescue() {
+        let mut g = with_char("mochi_tan");
+        // Feet at 820: the fall line is 830, but the run only ends once the top (feet -
+        // HITBOX_H) passes it, so a pad at 850 is still landable.
+        empty_fall(&mut g, 240.0, 820.0, 100.0);
+        g.platforms
+            .push(Platform::new(PlatformKind::Normal, 240.0, 850.0));
+        g.update(&GameInput::default());
+        assert!(!g.doomed(), "a pad below the fall line is still a rescue");
+        assert_eq!(g.doomed_alpha(), 0.0);
     }
 
     #[test]
