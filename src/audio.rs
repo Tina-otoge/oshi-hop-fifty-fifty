@@ -9,7 +9,7 @@ pub mod synth;
 pub mod wav;
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use macroquad::audio::{PlaySoundParams, Sound};
 
@@ -37,8 +37,9 @@ pub struct AudioSystem {
     current: Option<String>,
     /// Whether `current` is actually playing on the device.
     bgm_playing: bool,
-    /// While the intro of `current` plays; the body starts when it elapses.
-    intro_deadline: Option<Instant>,
+    /// While the intro of `current` plays: `get_time()` at which the body starts.
+    /// macroquad's clock rather than `std::time::Instant`, which panics on wasm32.
+    intro_deadline: Option<f64>,
     master: f32,
     bgm_vol: f32,
     sfx_vol: f32,
@@ -263,7 +264,10 @@ impl AudioSystem {
         );
         // A marked song's body starts when the intro's musical length is up;
         // the intro's release tail can ring a little into it.
-        self.intro_deadline = bgm.body.as_ref().map(|_| Instant::now() + bgm.intro_len);
+        self.intro_deadline = bgm
+            .body
+            .as_ref()
+            .map(|_| macroquad::time::get_time() + bgm.intro_len.as_secs_f64());
         self.bgm_playing = true;
     }
 
@@ -310,7 +314,7 @@ impl AudioSystem {
         let Some(deadline) = self.intro_deadline else {
             return;
         };
-        if Instant::now() < deadline {
+        if macroquad::time::get_time() < deadline {
             return;
         }
         self.intro_deadline = None;
