@@ -1942,7 +1942,8 @@ mod tests {
         assert!(!g.player.shield);
         let mem = g.chat.take_memory();
         assert!(
-            !mem.recent(crate::game::danmaku::Pool::ShieldLost).is_empty(),
+            !mem.recent(crate::game::danmaku::Pool::ShieldLost)
+                .is_empty(),
             "Shield Lost pool was used"
         );
     }
