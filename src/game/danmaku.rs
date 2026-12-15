@@ -41,22 +41,22 @@ const BURST_GAP_MAX: f32 = 0.32;
 const DEFER: f32 = 0.25;
 const MAX_RETRIES: u8 = 2;
 const AMBIENT_MIN_M: u32 = 15;
-const AMBIENT_AFTER_BURST: f32 = 3.0;
+const AMBIENT_AFTER_BURST: f32 = 2.0;
 const STREAK_WINDOW: f32 = 4.0;
 const PB_MIN_PRIOR_M: u32 = 100;
 /// Full chat below this height is quiet stream mode (DESIGN §7.3.3).
 const QUIET_MAX_M: u32 = 1000;
-const QUIET_BUDGET: u32 = 3;
+const QUIET_BUDGET: u32 = 5;
 const HELLO_M: u32 = 30;
-const HELLO_CHANCE: f32 = 0.60;
+const HELLO_CHANCE: f32 = 0.80;
 const HELLO_DELAY_MIN: f32 = 6.0;
 const HELLO_DELAY_MAX: f32 = 14.0;
-const QUIET_EVENT_CHANCE: f32 = 0.12;
-const QUIET_M250_CHANCE: f32 = 0.35;
-const QUIET_M500_CHANCE: f32 = 0.50;
+const QUIET_EVENT_CHANCE: f32 = 0.25;
+const QUIET_M250_CHANCE: f32 = 0.50;
+const QUIET_M500_CHANCE: f32 = 0.65;
 const ACTIVITY_CAP_M: f32 = 5000.0;
-const AMBIENT_MIN_INTERVAL: f32 = 2.4;
-const AMBIENT_NUM: f32 = 2.6;
+const AMBIENT_MIN_INTERVAL: f32 = 1.6;
+const AMBIENT_NUM: f32 = 1.8;
 const LANE_GUARD: usize = 8;
 /// Waiting/lurker lines only once the player has sat on the game over screen this long.
 const DEATH_WAITING_AFTER: f32 = 10.0;
@@ -66,7 +66,7 @@ const GLASS_FRENZY_FROM: u32 = 6;
 /// Ceiling for a glass-break burst: later breaks cannot fill the whole band.
 const GLASS_BREAK_MAX_LINES: usize = 5;
 /// Quiet-stream PB spends the last reserved budget slot even after two others.
-const QUIET_PB_RESERVED_AFTER: u32 = 2;
+const QUIET_PB_RESERVED_AFTER: u32 = 3;
 const REGULAR_ALPHA: f32 = 158.0 / 255.0;
 const REGULAR_OUTLINE_ALPHA: f32 = 0.72;
 /// After-death colored comments are cosmetic (no payout); in-run they are superchats.
@@ -369,6 +369,8 @@ pub struct Danmaku {
     superchat_boost: f32,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
+    /// Comments shown in-run, superchats included (result screen stat).
+    messages: u32,
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
     death: Option<DeathState>,
     bg_ambient: Vec<&'static str>,
@@ -422,6 +424,7 @@ impl Danmaku {
             combo: 0,
             superchat_boost: 1.0,
             superchat_spawns: Vec::new(),
+            messages: 0,
             death: None,
             bg_ambient: Vec::new(),
         }
@@ -451,6 +454,11 @@ impl Danmaku {
     /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
     pub fn take_superchat_spawns(&mut self) -> Vec<(u32, f32)> {
         std::mem::take(&mut self.superchat_spawns)
+    }
+
+    /// Comments shown in-run so far, superchats included (game-over stat).
+    pub fn message_count(&self) -> u32 {
+        self.messages
     }
 
     /// Add the equipped background's two ambient lines to the ambient pool (DESIGN-BACKGROUNDS §6).
@@ -550,8 +558,8 @@ impl Danmaku {
         self.ambient();
     }
 
-    /// Quiet-stream budget check (DESIGN §7.3.3): once 2 of the 3 are spent, only a PB
-    /// may use the last one.
+    /// Quiet-stream budget check (DESIGN §7.3.3): once 3 of the 5 are spent, only a PB
+    /// may use the rest.
     fn quiet_allows(&self, is_pb: bool) -> bool {
         self.quiet_used < QUIET_BUDGET && (self.quiet_used < QUIET_PB_RESERVED_AFTER || is_pb)
     }
@@ -602,7 +610,7 @@ impl Danmaku {
             return;
         }
         let a = self.activity_total();
-        if self.rng.chance(0.15 + 0.85 * a) {
+        if self.rng.chance(0.30 + 0.70 * a) {
             let n = scaled_burst(pool.burst_size(), a);
             self.burst_mixed(pool, n, &[]);
         }
@@ -945,6 +953,10 @@ impl Danmaku {
             size,
             tint,
         });
+        // After-death comments are cosmetic and don't count toward the run stat.
+        if self.death.is_none() {
+            self.messages += 1;
+        }
         true
     }
 }
@@ -1004,16 +1016,16 @@ fn combo_bonus(combo: u32) -> f32 {
     (combo as f32 * COMBO_BONUS_PER).min(COMBO_BONUS_CAP)
 }
 
-/// `max(2.4, 2.6 / activity)`, jittered `x0.75 .. x1.25` per interval; only meaningful
+/// `max(1.6, 1.8 / activity)`, jittered `x0.75 .. x1.25` per interval; only meaningful
 /// once the stream is past quiet mode.
 fn ambient_interval(activity: f32, rng: &mut Rng) -> f32 {
     let base = (AMBIENT_NUM / activity).max(AMBIENT_MIN_INTERVAL);
     base * rng.range_f32(0.75, 1.25)
 }
 
-/// `min(trigger max, max(1, round(1 + 3 * activity)))`.
+/// `min(trigger max, max(1, round(1 + 4 * activity)))`.
 fn scaled_burst(max: usize, activity: f32) -> usize {
-    let n = (1.0 + 3.0 * activity).round().max(1.0) as usize;
+    let n = (1.0 + 4.0 * activity).round().max(1.0) as usize;
     n.min(max).max(1)
 }
 
@@ -1418,15 +1430,15 @@ mod tests {
         assert_eq!(activity(5000), 1.0);
         assert_eq!(activity(9000), 1.0, "capped at 1.0");
 
-        // Ambient intervals (2.6 / a, clamped at 2.4) and the burst/chance columns.
+        // Ambient intervals (1.8 / a, clamped at 1.6) and the burst/chance columns.
         let mut rng = Rng::new(1);
         for (h, interval, chance) in [
-            (1000, 13.0, 0.32),
-            (1500, 8.666_667, 0.405),
-            (2500, 5.2, 0.575),
-            (3000, 4.333_333, 0.66),
-            (4000, 3.25, 0.83),
-            (5000, 2.6, 1.0),
+            (1000, 9.0, 0.44),
+            (1500, 6.0, 0.51),
+            (2500, 3.6, 0.65),
+            (3000, 3.0, 0.72),
+            (4000, 2.25, 0.86),
+            (5000, 1.8, 1.0),
         ] {
             let a = activity(h);
             let base = (AMBIENT_NUM / a).max(AMBIENT_MIN_INTERVAL);
@@ -1436,9 +1448,9 @@ mod tests {
                 (interval * 0.75..=interval * 1.25).contains(&jittered),
                 "{h}: {jittered}"
             );
-            assert!((0.15 + 0.85 * a - chance).abs() < 0.01, "{h}");
+            assert!((0.30 + 0.70 * a - chance).abs() < 0.01, "{h}");
         }
-        for (h, burst) in [(1000, 2), (1500, 2), (2500, 3), (3000, 3), (5000, 4)] {
+        for (h, burst) in [(1000, 2), (1500, 2), (2500, 3), (3000, 3), (5000, 5)] {
             assert_eq!(scaled_burst(8, activity(h)), burst, "{h}");
         }
         for (h, burst) in [(1000, 4), (1500, 4), (2500, 5), (3000, 6), (5000, 8)] {
@@ -1466,13 +1478,13 @@ mod tests {
     }
 
     #[test]
-    fn quiet_climb_spawns_at_most_three_comments() {
+    fn quiet_climb_spawns_at_most_five_comments() {
         for seed in 0..200 {
             let mut d = Danmaku::new(seed);
             // 0 -> 900 m over 45 s (~20 m/s) with a spring/power-up/pop every ~1.2 s.
             climb(&mut d, 45.0, 0, 20.0, 0.85, 50);
             let total = total_distinct(&d);
-            assert!(total <= 3, "seed {seed}: {total} comments in a quiet run");
+            assert!(total <= 5, "seed {seed}: {total} comments in a quiet run");
             assert!(d.quiet_used <= QUIET_BUDGET);
         }
     }
@@ -1490,7 +1502,7 @@ mod tests {
         };
         let (a, b, c, e) = (count(500), count(1000), count(2500), count(5000));
         assert!(a < b && b < c && c < e, "{a} {b} {c} {e}");
-        assert!(a <= 3, "500 m stays quiet: {a}");
+        assert!(a <= 5, "500 m stays quiet: {a}");
     }
 
     #[test]
@@ -1539,13 +1551,13 @@ mod tests {
             }
         }
         let rate = fired as f32 / 400.0;
-        assert!(rate <= 0.20, "quiet event rate {rate}");
+        assert!(rate <= 0.30, "quiet event rate {rate}");
     }
 
     #[test]
-    fn quiet_budget_reserves_the_last_line_for_a_pb() {
+    fn quiet_budget_reserves_the_last_lines_for_a_pb() {
         let mut d = Danmaku::new(6);
-        d.quiet_used = 2;
+        d.quiet_used = 3;
         d.update(DT, 300, 0);
         d.event(ChatEvent::PowerUp);
         d.update(DT, 300, 0);

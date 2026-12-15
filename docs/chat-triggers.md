@@ -20,7 +20,7 @@ over 28 characters.
 trigger: enemy_kill       # game event this file reacts to (must match a known trigger)
 enabled: true
 cooldown_s: 5.0           # minimum time between two reactions
-chance: activity          # number 0..1, or "activity" = 0.15 + 0.85 * activity(height)
+chance: activity          # number 0..1, or "activity" = 0.30 + 0.70 * activity(height)
 loud: false               # true = ignores the quiet-stream budget below 1,000 m
 burst:
   min: 1                  # lines per reaction at activity 0 (or below the first step)
@@ -29,7 +29,8 @@ burst:
 steps:                    # optional, for "steps": value thresholds -> burst size
   - at: 20                # e.g. streak length, meters, shards in the window
     burst: 6
-colored_share: 0.18       # share of lines drawn colored / gold
+colored_share: 0.18       # share of lines drawn colored / gold (after-death cosmetic;
+                          # in-run, colored = superchat, rolled per spawn, see below)
 window_s: 10.0            # optional, for rate triggers (money rush): rolling window
 threshold: 10             # optional, value that fires the trigger inside the window
 ---
@@ -48,12 +49,30 @@ the pacing table in `death.md`'s frontmatter. Each table row below names its fil
 ## How volume works
 
 One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst
-sizes. Below 1,000 m the chat is a "quiet stream": the whole run gets a budget of 3 comments.
+sizes, and the fresh-pad combo feeds the same curve: the chat uses
+`min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, so a long streak makes the stream louder
+even at low height. Below 1,000 m the chat is a "quiet stream": the whole run gets a budget of
+5 comments.
 Triggers marked **loud** below ignore that budget and the activity curve: they are rare,
-skill-based moments the chat should always react to.
+skill-based moments the chat should always react to. The glass break sits between the two:
+every break reacts (never a chance roll) and its escalation is driven by the break count
+rather than by height, so a low break still reacts, with a single line.
 
 Every pool remembers its recent lines for the session, so the same line never shows twice in
 a row. Comments never exceed 14 on screen.
+
+## Superchats (the in-run money)
+
+There are no collectible shards in the playfield anymore: money during a run comes from
+superchats. On every in-run comment spawn, roll
+`p = clamp(0.02 + viewers * 0.00001, 0.02, 0.25)` against the Live Viewers HUD value
+(`12 + floor(height_m * 1.7) + enemies_defeated * 15`); milestone bursts roll at `2 x p`,
+New PB bursts at `3 x p` (cap `0.60`). A superchat is a comment with a low-opacity (`30%` alpha)
+colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
+Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`
+(`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` SFX on spawn, and the `+N`
+flying into the HUD shard counter. After death, colored comments are cosmetic only (no roll,
+no sound, no payout). Full visual spec: DESIGN §7.3.1.
 
 ## In-run triggers
 
@@ -66,12 +85,13 @@ a row. Comments never exceed 14 on screen.
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
 | Enemy pop | Stomp pop (or a perk pop); 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
 | Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
+| Glass break | Every Copium Glass decoy that shatters (any touch): no cooldown, no chance roll, one reaction per break. Escalates with the run's break count: `Glass Break` for breaks 1-2, `Glass Break Hot` for 3-5, `Glass Break Frenzy` from 6; burst = break count capped at 5 lines. Below 1,000 m: 1 line (still every break) | 1 line, then 2, 3, 4, 5 lines; each break more agitated | live |
 | Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
 | **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
 | **Streak +10** (loud) | Streak reaches 30, 40, 50, ... while in frenzy | 4 lines, `Streak Frenzy`, 70% colored/gold | planned |
 | **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
-| **Money rush** (loud) | Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
-| **Whale rush** (loud) | Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
+| **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
+| **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
 | Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |
 | Stomp combo | 2+ enemy stomps without touching a pad in between; 8 s cooldown | Up to 3 lines, `Combo` | planned |
 | Clutch glass save | A glass decoy shatters under the player and they land on a pad within 1.5 s; 10 s cooldown | 2 lines, `Clutch` | planned |
@@ -87,7 +107,9 @@ a row. Comments never exceed 14 on screen.
 - Bouncing on a spring (bunny) always extends the streak, even when the pad underneath was
   already landed on this run (pad, then its bunny = 2 combo).
 - Flight power-ups, enemy stomps and screen wraps neither count nor break the streak.
-- From 10, a small streak counter shows under the height in the HUD (drawn, no text glyphs).
+- From 5, a low-opacity `N combo` counter shows in the middle of the screen (big `N`,
+  `combo` on the next line); above 20 it picks up color and a wobble, above 50 gold with
+  an outline and a stronger pulse, and 100 (the cap) cycles the rainbow.
 
 ### Doomed rules
 
@@ -124,9 +146,13 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 | New PB | New best this run, prior best at least 100 m | `PB In Death` |
 | Short run | Final height under 150 m | `Short Run` |
 | High run | Final height 2,500 m or more, not a PB | `High Run` |
-| Always | Burst, then a trickle that slows down but never stops | `Lament`, `Encouragement`, `Waiting` |
+| Always | Burst, then a trickle that slows down but never stops | `Lament`, `Encouragement` |
+| Waiting | More than 10 s on the game over screen (never before) | `Waiting` (plus `Encouragement`) |
 
-Burst size and trickle speed follow the final height (DESIGN §7.3.4 table).
+Burst size and trickle speed follow the final height (DESIGN §7.3.4 table). The trickle
+holds the `Waiting` pool back for the first 10 s: without it the mix is ~62% `Encouragement`
+and the rest split between `Lament` and the cause pool; below 1,000 m it is encouragement
+only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
 ## New pools (pure ASCII, 28 characters max)
 
@@ -166,4 +192,16 @@ Burst size and trickle speed follow the final height (DESIGN §7.3.4 table).
 `she needed that pad` | `one-time pad betrayal` | `used the stairs, ate the stairs` |
 `no way back up` / `its over` | `chat its over` | `no pads left` | `shes not making it` |
 `pray` | `F incoming` | `i cant watch` | `down she goes` | `this is the end`
+
+**Glass Break** (breaks 1-2, calm): `there it goes` | `glass again?` | `not the glass` |
+`o7 pad` | `it broke` | `shattered` | `another one bites` | `rip that pad` |
+`glass pad down` | `saw that coming`
+
+**Glass Break Hot** (breaks 3-5, annoyed): `THE GLASS AGAIN` | `stop breaking them!!` |
+`why is it always glass` | `glass magnet oshi` | `ITS ALWAYS GLASS` | `she hates glass pads` |
+`glass collector` | `all those pads gone??` | `THE SHATTERING` | `glass on glass crime`
+
+**Glass Break Frenzy** (breaks 6+, loud): `GLASS GLASS GLASS` | `SHE KEEPS DOING IT` |
+`GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` |
+`GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
 

@@ -62,7 +62,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 - **Run-End Conditions**:
   - **Fall**: Player top drops below `camera_top + 830.0`. Immediately transitions to Game Over.
   - **Enemy Hit** (when not invulnerable and not stomping from above):
-    - If **Whale Shield** is active: shield shatters (`shield_break` SFX, screen shake `4 px` for `0.15 s`), enemy is knocked away (`+15 money`), player gains `0.8 s` invulnerability flashing.
+    - If **Whale Shield** is active: shield shatters (`shield_break` SFX, screen shake `4 px` for `0.15 s`), enemy is knocked away, player gains `0.8 s` invulnerability flashing.
     - Otherwise: player enters a `0.45 s` tumble-out state (`vy = -260 px/s`, rotates `540 deg/s`, collisions disabled) until falling below bottom -> Game Over.
 
 ### 2.3 Platform Types
@@ -84,15 +84,15 @@ Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2
 |---|---|---|---|
 | **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Gold orb (`#FACC15` rim, `#FEF08A` 40% fill) with tiny `$` mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded immediately grants `+15 money`. |
+| **Whale Shield** | Gacha whales | Gold orb (`#FACC15` rim, `#FEF08A` 40% fill) with tiny `$` mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
 
 | Enemy | Nod (code comment only) | Visual Recipe | Behavior & Defeat |
 |---|---|---|---|
-| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops (`+5 money`). |
-| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`, `+8 money`). |
+| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops. |
+| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`). |
 | **Lag Spike** *(1200m+)* | VTuber scuff | `34 x 34 px` broken red buffering ring (3 thick `#F43F5E` arc wedges rotating at `240 deg/s`, dark center dot) | Static hazard. **NOT stompable** (hurts from any angle unless invincible). Dodge only (or bypass with flight power-ups). The generator never places one within `56 px` horizontally of the guaranteed-reachable platform chain, so a clear path always exists. |
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
@@ -114,11 +114,8 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 ## 3. Currency, Gacha & Unlock Economy
 
 ### 3.1 Currencies
-1. **Moneys** (`MONEY`): Earned every run.
-   - Height payout: `floor(height_m / 12)` (min `5` money if `height_m >= 20`).
-   - In-run **Superchats** from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height) + enemy defeats (`+5` / `+8` / `+12`).
-   - Achievement one-time payouts (see Section 3.6).
-   - Target pacing: average 2-minute run yields `80 - 170 money` (1-2 single pulls per run, 10-pull every ~3 runs).
+1. **Moneys** (`MONEY`): in a run, **Superchats are the only way to gain money** (owner rule) — from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height). No height, enemy or time payout. Achievement one-time payouts (Section 3.6) still pay.
+   - Target pacing: average 2-minute run yields `80 - 170 money` via superchats (1-2 single pulls per run, 10-pull every ~3 runs).
 2. **Spark Tokens** (`SPARKS`): Earned from duplicate gacha pulls.
    - Duplicate **B-Rank**: `+10 Sparks` (`+15` if all B-Rank items already owned).
    - Duplicate **A-Rank**: `+25 Sparks`.
@@ -153,13 +150,13 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Body**: `20 x 16 px` rounded-look trapezoid/rect from `y = -18` to `y = -2`, two tiny `5 x 4 px` feet at bottom.
 - **Squash & Stretch**: On bounce, set `scale = (1.22, 0.78)` lerping back to `(1.0, 1.0)` over `0.10 s`. While `vy < -500`, gently stretch to `(0.90, 1.12)`.
 
-**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1, level 3 unlocks the character's skill (a boost to its perk numbers, e.g. Echo Resonance's extra ghost bounce; money perks boost in `run_payout_at`), level 5 unlocks alt outfit 2. Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage; no skill below level 3. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
+**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1, level 3 unlocks the character's skill (a boost to its perk numbers, e.g. Echo Resonance's extra ghost bounce), level 5 unlocks alt outfit 2. Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage; no skill below level 3. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
 
 | # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
-| 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: `+5%` bonus money from run height. |
+| 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: cozy vibes, no money effect. |
 | 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus money on top of their amount. |
-| 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: Defeating enemies awards `+50%` extra money (rounded up). |
+| 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: no money effect (enemies pay nothing). |
 | 4 | **Sensei-Chan** | A-Rank (Gacha/Shop) | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
 | 5 | **Twin-Wan** | S-Rank (Gacha/Spark) | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
 | 6 | **Gnomie-Roo** | S-Rank (Gacha/Spark) | Shark-tailed maid agent | Jet-black hair (`#1E1B2E`) with crimson tips (`#E11D48`); white frilly maid headband (3 small `#FFFFFF` circles across crown); black-and-white apron dress; chunky dark-navy shark tail (`#1E293B` + `#E11D48` fin stripe) behind. | **Flash Freeze Dash**: `+12%` max horizontal speed (`425 px/s`) and `+15%` air acceleration. |
@@ -411,13 +408,14 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |      +----------------------------+      |
 |      |       STREAM ENDED!        |      |  (Or gold "NEW PERSONAL BEST!")
 |      |                            |      |
-|      |          1,240 m           |      |  (36px bold)
-|      |      Peak Viewers: 2,120   |      |
+|      |          1,240 m           |      |  (36px bold top height)
 |      |                            |      |
-|      |  Height money:      +103  |      |
-|      |  Superchats & Pops:  +42  |      |
+|      |  MONEY GAINED:       +42   |      |  (Pink-gold; superchats only)
+|      |  TOP VIEWERS:      2,120   |      |
+|      |  TOP SUPERCHAT:      +12   |      |
+|      |  SUPERCHATS:            5   |      |
+|      |  CHAT MESSAGES:         38   |      |  (superchats included)
 |      |  ------------------------  |      |
-|      |  TOTAL EARNED:       +145  |      |  (Pink-gold highlight)
 |      |                            |      |
 |      |  "One day, after dinner,   |      |  (Wrapped 13px muted
 |      |   my jump arc missed."     |      |   meme quip)
@@ -598,7 +596,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   | **Enemy Stomp / Pop** | `2` | `5.0 s` cooldown | `Enemy Pop` |
   | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Whale Shield absorb) | `Near-Death` |
   | **Glass Break** | break count, capped at `5` | none: every shatter reacts (no chance roll); below `1,000 m` it is `1` line | `Glass Break` (breaks 1-2), `Glass Break Hot` (3-5), `Glass Break Frenzy` (6+) |
-- Whenever a milestone/event burst fires, push the ambient timer out to at least `3.0 s` after the burst ends.
+- Whenever a milestone/event burst fires, push the ambient timer out to at least `2.0 s` after the burst ends.
 
 #### 7.3.3 Activity Curve (one function drives all chat volume)
 ```
@@ -609,30 +607,30 @@ activity(h) = 0.0                    if h < 15
 Chat volume uses the combo-aware curve: `min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, where
 `combo` is the fresh-pad streak (§7.6) -- a hot combo makes the stream louder even at low height.
 Derived values (for `h >= 1000`; jitter every interval by a uniform `x0.75 .. x1.25`):
-- **Ambient interval** `= max(2.4, 2.6 / activity) s` (13 s at 1,000 m -> 2.6 s at 5,000 m).
-- **Event chance** `= 0.15 + 0.85 * activity` (rolled once per trigger, after its cooldown).
-- **Event burst** `= min(trigger max, max(1, round(1 + 3 * activity)))`.
+- **Ambient interval** `= max(1.6, 1.8 / activity) s` (9 s at 1,000 m -> 1.8 s at 5,000 m).
+- **Event chance** `= 0.30 + 0.70 * activity` (rolled once per trigger, after its cooldown).
+- **Event burst** `= min(trigger max, max(1, round(1 + 4 * activity)))`.
 - **Lane guard**: skip an ambient comment if `>= 8` comments are on screen; the hard cap stays `14` and the lane logic still defers/drops bursts. Activity never goes above `1.0`, so chat stops growing after 5,000 m.
 
-**Quiet stream mode (`h < 1000`)**: the run has a **budget of 3 comments total** below 1,000 m, shared by everything (ambient, events, milestones, PB). When it is spent, nothing else spawns until 1,000 m.
-- Ambient: one `hello` chance only. On reaching `30 m`, roll `60%`; if it hits, spawn 1 line from the Ambient Pool's opener set (`hi youtube`, `first time chatter hi`, `comfy stream`, `W`) after `rand(6..14) s`. No other ambient below 1,000 m.
-- Events (streak, power-up, pop, near-death): `12%` chance, `1` line.
-- `250m`: `35%` chance of `1` line. `500m`: `50%` chance of `1` line.
-- New PB: `1` line (`2` if the new best is `>= 500 m`), only while budget remains. Reserve: once 2 of the 3 are spent, only a PB may use the last one.
+**Quiet stream mode (`h < 1000`)**: the run has a **budget of 5 comments total** below 1,000 m, shared by everything (ambient, events, milestones, PB). When it is spent, nothing else spawns until 1,000 m.
+- Ambient: one `hello` chance only. On reaching `30 m`, roll `80%`; if it hits, spawn 1 line from the Ambient Pool's opener set (`hi youtube`, `first time chatter hi`, `comfy stream`, `W`) after `rand(6..14) s`. No other ambient below 1,000 m.
+- Events (streak, power-up, pop, near-death): `25%` chance, `1` line.
+- `250m`: `50%` chance of `1` line. `500m`: `65%` chance of `1` line.
+- New PB: `1` line (`2` if the new best is `>= 500 m`), only while budget remains. Reserve: once 3 of the 5 are spent, only a PB may use the rest.
 
 **Table (engineers implement the formulas; the table is the acceptance target)**:
 | Height | `activity` | Ambient interval | Event chance | Event burst | Milestone burst at this height | New-PB burst |
 |---|---|---|---|---|---|---|
 | `0-14 m` | `0` | none | `0%` | `0` | -- | -- |
-| `15-999 m` | `0.03` | one `hello` roll only | `12%` | `1` | `250m`: 35% x 1, `500m`: 50% x 1 | `1-2` (budget) |
-| `1,000 m` | `0.20` | `13.0 s` | `32%` | `2` | `1000m`: `4` (first real burst) | `3` |
-| `1,500 m` | `0.30` | `8.7 s` | `41%` | `2` | `1500m`: `4` | `3` |
-| `2,500 m` | `0.50` | `5.2 s` | `58%` | `3` | `2500m`: `5` | `4` |
-| `3,000 m` | `0.60` | `4.3 s` | `66%` | `3` | `3000m`: `6` | `4` |
-| `4,000 m` | `0.80` | `3.25 s` | `83%` | `3` | -- | `5` |
-| `5,000 m+` | `1.00` | `2.6 s` | `100%` | `4` | `5000m`: `8`, `7500m`: `9` | `6` |
+| `15-999 m` | `0.03` | one `hello` roll only | `25%` | `1` | `250m`: 50% x 1, `500m`: 65% x 1 | `1-2` (budget) |
+| `1,000 m` | `0.20` | `9.0 s` | `44%` | `2` | `1000m`: `4` (first real burst) | `3` |
+| `1,500 m` | `0.30` | `6.0 s` | `51%` | `2` | `1500m`: `4` | `3` |
+| `2,500 m` | `0.50` | `3.6 s` | `65%` | `3` | `2500m`: `5` | `4` |
+| `3,000 m` | `0.60` | `3.0 s` | `72%` | `3` | `3000m`: `6` | `4` |
+| `4,000 m` | `0.80` | `2.25 s` | `86%` | `4` | -- | `5` |
+| `5,000 m+` | `1.00` | `1.8 s` | `100%` | `4` (burst `5`, capped by trigger max) | `5000m`: `8`, `7500m`: `9` | `6` |
 - New-PB burst for `h >= 1000` = `clamp(round(6 * activity), 3, 6)`.
-- Acceptance: a simulated `0 -> 900 m` climb with a typical event rate spawns `<= 3` comments; total comments per 60 s of climbing rise monotonically across `500 / 1,000 / 2,500 / 5,000 m`; on-screen count never exceeds `14`. The `shot_chat` debug fill for screenshots is unaffected.
+- Acceptance: a simulated `0 -> 900 m` climb with a typical event rate spawns `<= 5` comments; total comments per 60 s of climbing rise monotonically across `500 / 1,000 / 2,500 / 5,000 m`; on-screen count never exceeds `14`. The `shot_chat` debug fill for screenshots is unaffected.
 
 #### 7.3.4 After-Death Chat (Game Over)
 Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, in its normal band `y = 68..398`, **over** the Game Over panel and buttons (owner request; chat takes no input, so the buttons stay tappable). Uses the same lane, size, color and anti-repetition rules. `RUN IT BACK` clears it instantly; `MAIN MENU` drops it.
@@ -870,7 +868,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 9. **Do NOT use text characters as icons or markers** -- no `[!]`, `<`, `>`, `<-`, `->`, `-`/`+` buttons, `?` for unknown/locked, `[S]`, `[||]`, `*`, `x2`-style multipliers, stars or check marks typed as text, and no bracketed tags like `[EQUIPPED]`. Draw them with the icon set in §15 (`src/render/icons.rs`). Real words (`LOCKED`, `BACK`, `USE`, `OWNED`) and numbers (`+3`, `50/50`) are fine. Chat comments are prose and exempt (`www`, `888888`).
 10. **Do NOT show franchise names in anything the player sees** -- titles, item names, archetypes, moods, perks, chat, quips, toasts, banner text, track titles, background names. Keep the nod as a `// nod: X` code comment; internal ids never change. Owner-supplied MIDI attribution credits (`Blue Archive OST (Mitsukiyo) - MIDI arrangement supplied by owner`, `Umamusume: Pretty Derby - MIDI arrangement supplied by owner`) are attribution and stay verbatim.
 11. **Do NOT copy specific characters or real people** -- broad archetypes only; no character whose name, hair, colors and outfit combine into a lookalike of an existing one; no real streamers, VTubers or people in names, chat or quips.
-12. **Do NOT let chat flood a short run** -- below 1,000 m the whole run gets at most 3 comments (§7.3.3).
+12. **Do NOT let chat flood a short run** -- below 1,000 m the whole run gets at most 5 comments (§7.3.3).
 
 ---
 
