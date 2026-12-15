@@ -240,7 +240,9 @@ pub fn eq_bar_height(i: usize, bpm: f32, playing: bool, t: f32) -> f32 {
         return 0.2;
     }
     let k = i as f32;
-    let phase = t * bpm / 60.0 * PI * (1.0 + 0.37 * k) + 1.3 * k;
+    // Slowed 6x vs the raw beat rate: at 164 BPM the fastest bar pulses at
+    // ~0.9 Hz instead of ~6.9 Hz, which read as a strobe.
+    let phase = t * bpm / 360.0 * PI * (1.0 + 0.37 * k) + 1.3 * k;
     0.2 + 0.8 * phase.sin().abs()
 }
 
@@ -613,7 +615,7 @@ mod tests {
             assert!((0.2..=1.0).contains(&h), "bar {i}: {h}");
         }
         let k = 3.0;
-        let phase = 0.37 * bpm / 60.0 * PI * (1.0 + 0.37 * k) + 1.3 * k;
+        let phase = 0.37 * bpm / 360.0 * PI * (1.0 + 0.37 * k) + 1.3 * k;
         let want = 0.2 + 0.8 * phase.sin().abs();
         assert!((eq_bar_height(3, bpm, true, 0.37) - want).abs() < 1e-5);
     }

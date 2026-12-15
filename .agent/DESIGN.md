@@ -603,6 +603,8 @@ activity(h) = 0.0                    if h < 15
             = 0.03                   if 15 <= h < 1000      ("quiet stream" mode, see budget below)
             = min(h / 5000.0, 1.0)   if h >= 1000           (0.20 at 1,000 m ... 1.0 at 5,000 m+)
 ```
+Chat volume uses the combo-aware curve: `min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, where
+`combo` is the fresh-pad streak (§7.6) -- a hot combo makes the stream louder even at low height.
 Derived values (for `h >= 1000`; jitter every interval by a uniform `x0.75 .. x1.25`):
 - **Ambient interval** `= max(2.4, 2.6 / activity) s` (13 s at 1,000 m -> 2.6 s at 5,000 m).
 - **Event chance** `= 0.15 + 0.85 * activity` (rolled once per trigger, after its cooldown).
@@ -1029,7 +1031,7 @@ Every symbol that is not a real word is drawn from this set (rule §10.9). Each 
 | `chevron_left` / `chevron_right` | `#24222E` | Polyline `(0.18,-0.36) -> (-0.18,0) -> (0.18,0.36)` (mirrored for right), stroke `0.16 s`, round joins and caps. If color is not ink, draw an ink stroke `4 px` wider underneath. | Banner target buttons (24 px in 52x52), touch zone cue (22 px), char-select/scroll arrows (`<`, `>`) |
 | `rank_badge(B/A/S)` | rarity: B `#38BDF8`, A `#A855F7`, S `#FACC15` | Flat-top hexagon, radius `0.5`, rarity fill, ink outline; inner hexagon line at radius `0.36`, `#FFFFFF` 40% alpha, 1 px. Rank letter Liberation Sans Bold at `0.62 s` tall, centered: white with 1.5 px ink outline for B/A, ink `#24222E` for S. S only: `sparkle` at `0.3 s` on the top-right vertex, twinkling every `1.2 s`. | Banner `TARGET: NAME` (18 px), char-select stage, shop preview name line, any rank display (`[S]`) |
 | `notification_dot` | `#F43F5E` | Circle r `0.5`, `2 px` `#FFFFFF` ring inside the ink outline. Pulse: scale `1.0 -> 1.15 -> 1.0` over `1.2 s`. Badge variant with a count: pill height `s`, width `max(s, text + 8)`, number 10 px Bold white. Default `s = 12`. | Main menu GACHA & SHOP corner (`[!]`) |
-| `equalizer(n, bpm, playing)` | cycles `#34D399`, `#F472B6`, `#38BDF8` | `n` bars side by side across width `s`, bar width `s / (1.5 n)`, bottom-aligned at `y = 0.5`. Height `= (0.2 + 0.8 * abs(sin(t * bpm / 60 * PI * (1 + 0.37 i) + 1.3 i))) * s`. Ink outline 1.5 px. Not playing: all bars `0.2 s`, static. | Jukebox deck (12 bars), now-playing row (4 bars, 16 px, replaces `> title`), shop BGM preview (8 bars, 40 px) |
+| `equalizer(n, bpm, playing)` | cycles `#34D399`, `#F472B6`, `#38BDF8` | `n` bars side by side across width `s`, bar width `s / (1.5 n)`, bottom-aligned at `y = 0.5`. Height `= (0.2 + 0.8 * abs(sin(t * bpm / 360 * PI * (1 + 0.37 i) + 1.3 i))) * s` (slowed 6x vs the raw beat rate so it pulses instead of strobing). Ink outline 1.5 px. Not playing: all bars `0.2 s`, static. | Jukebox deck (12 bars), now-playing row (4 bars, 16 px, replaces `> title`), shop BGM preview (8 bars, 40 px) |
 | `music_note` | `#24222E` | Head ellipse `0.34 x 0.26` rotated `-20 deg` at `(-0.14, 0.28)`; stem rect `x 0.02..0.12, y -0.42..0.28`; flag polygon `(0.12,-0.42) (0.40,-0.20) (0.30,-0.08) (0.12,-0.22)`. | BGM rows/cards where no equalizer fits (gacha BGM reveal card, shop BGM rows) |
 | `minus` | `#24222E` | Rounded rect `x -0.32..0.32, y -0.09..0.09`, radius `0.09`. | Settings volume down (`-`), 22 px in 48x48 |
 | `plus` | `#24222E` | `minus` + vertical rounded rect `x -0.09..0.09, y -0.32..0.32`. | Settings volume up (`+`) |
