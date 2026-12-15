@@ -47,6 +47,16 @@ pub enum Perk {
     FlashFreezeDash,
     FinalSpurt,
     EchoResonance,
+    Binky,
+    CompostCredit,
+    BusyBee,
+    CostumeParty,
+    ClockedIn,
+    SafeMode,
+    BigStomp,
+    Regenerate,
+    DeepPockets,
+    GlassCharm,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +67,8 @@ pub struct CharacterDef {
     pub perk: Perk,
     pub perk_name: &'static str,
     pub perk_desc: &'static str,
+    /// Line shown under the name on the big gacha reveal card ("" = none).
+    pub reveal: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -76,6 +88,8 @@ pub struct AchievementDef {
     pub reward_item: Option<&'static str>,
 }
 
+/// Roster order (DESIGN-ROSTER §5): Starter, then S, then A, then B; originals before
+/// their rank's later batches.
 pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "mochi_tan",
@@ -84,30 +98,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         perk: Perk::ComfyVibes,
         perk_name: "Comfy Vibes",
         perk_desc: "+5% bonus Shards from run height.",
-    },
-    CharacterDef {
-        id: "racco",
-        name: "Racco",
-        archetype: "Galactic trashcan trailblazer (HSR)",
-        perk: Perk::TrashcanDiver,
-        perk_name: "Trashcan Diver",
-        perk_desc: "Shard crystal pickups give +4 Shards instead of +3.",
-    },
-    CharacterDef {
-        id: "pebbo",
-        name: "Pebbo",
-        archetype: "Crystal rock gremlin VTuber",
-        perk: Perk::PebbleTax,
-        perk_name: "Pebble Tax",
-        perk_desc: "Defeating enemies awards +50% extra Shards (rounded up).",
-    },
-    CharacterDef {
-        id: "sensei_chan",
-        name: "Sensei-Chan",
-        archetype: "Halo academy student (Blue Archive)",
-        perk: Perk::BlueEnvelopeDodge,
-        perk_name: "Blue Envelope Dodge",
-        perk_desc: "Starts every run with a free Whale Shield.",
+        reveal: "",
     },
     CharacterDef {
         id: "twin_wan",
@@ -116,6 +107,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         perk: Perk::DoubleBark,
         perk_name: "Double Bark",
         perk_desc: "Springs & Ziplines launch +12% higher; Pellet cooldown -25% (0.21 s).",
+        reveal: "",
     },
     CharacterDef {
         id: "gnomie_roo",
@@ -124,6 +116,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         perk: Perk::FlashFreezeDash,
         perk_name: "Flash Freeze Dash",
         perk_desc: "+12% max horizontal speed (425 px/s) and +15% air acceleration.",
+        reveal: "",
     },
     CharacterDef {
         id: "gold_sprint",
@@ -132,6 +125,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         perk: Perk::FinalSpurt,
         perk_name: "Final Spurt",
         perk_desc: "Final Spurt Shoes & Echo Halo last +25% longer (3.25 s / 2.0 s).",
+        reveal: "",
     },
     CharacterDef {
         id: "shore_echo",
@@ -140,6 +134,124 @@ pub static CHARACTERS: &[CharacterDef] = &[
         perk: Perk::EchoResonance,
         perk_name: "Echo Resonance",
         perk_desc: "Normal jump +6% higher and Ghost Ping pads survive 2 bounces.",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "kuji_ra",
+        name: "Kuji-Ra",
+        archetype: "Narwhal-hood gacha whale",
+        perk: Perk::DeepPockets,
+        perk_name: "Deep Pockets",
+        perk_desc: "Whale Shields absorb 2 hits (the aura cracks after the first).",
+        reveal: "Did someone say ten-pull? I brought my whole wallet!",
+    },
+    CharacterDef {
+        id: "hazel_hex",
+        name: "Hazel-Hex",
+        archetype: "Copium-brewing hedge witch",
+        perk: Perk::GlassCharm,
+        perk_name: "Glass Charm",
+        perk_desc: "Copium Glass gives you one soft bounce (about 90 px) before it shatters.",
+        reveal: "Hex-cellent timing! Your luck has been... adjusted. Slightly.",
+    },
+    CharacterDef {
+        id: "racco",
+        name: "Racco",
+        archetype: "Galactic trashcan trailblazer (HSR)",
+        perk: Perk::TrashcanDiver,
+        perk_name: "Trashcan Diver",
+        perk_desc: "Shard crystal pickups give +4 Shards instead of +3.",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "pebbo",
+        name: "Pebbo",
+        archetype: "Crystal rock gremlin VTuber",
+        perk: Perk::PebbleTax,
+        perk_name: "Pebble Tax",
+        perk_desc: "Defeating enemies awards +50% extra Shards (rounded up).",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "sensei_chan",
+        name: "Sensei-Chan",
+        archetype: "Halo academy student (Blue Archive)",
+        perk: Perk::BlueEnvelopeDodge,
+        perk_name: "Blue Envelope Dodge",
+        perk_desc: "Starts every run with a free Whale Shield.",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "beep_ko",
+        name: "Beep-Ko",
+        archetype: "Hobby robot streamer",
+        perk: Perk::SafeMode,
+        perk_name: "Safe Mode",
+        perk_desc: "Once per run, your first fall off the bottom reboots you with a spring bounce.",
+        reveal: "BOOT COMPLETE. OSHI MODE: ON. Hello, operator!",
+    },
+    CharacterDef {
+        id: "oni_giri",
+        name: "Oni-Giri",
+        archetype: "Gentle oni with a rice ball",
+        perk: Perk::BigStomp,
+        perk_name: "Big Stomp",
+        perk_desc: "Stomping an enemy bounces you 25% higher.",
+        reveal: "Oni-Giri, reporting! Want half? ...No take-backs.",
+    },
+    CharacterDef {
+        id: "lotl_lulu",
+        name: "Lotl-Lulu",
+        archetype: "Always-smiling axolotl",
+        perk: Perk::Regenerate,
+        perk_name: "Regenerate",
+        perk_desc: "Once per run, a broken Whale Shield grows back after 20 s.",
+        reveal: "Blub blub! I'm here! I'm small! I regenerate! Hi!",
+    },
+    CharacterDef {
+        id: "momo_lop",
+        name: "Momo-Lop",
+        archetype: "Milk-tea lop bunny",
+        perk: Perk::Binky,
+        perk_name: "Binky",
+        perk_desc: "Cosmetic: every 5th Sketch Pad bounce in a row is a happy spin with hearts.",
+        reveal: "Hi hi! I'll hop wherever you point. Mostly up.",
+    },
+    CharacterDef {
+        id: "shroomi",
+        name: "Shroomi",
+        archetype: "Forest mushroom night owl",
+        perk: Perk::CompostCredit,
+        perk_name: "Compost Credit",
+        perk_desc: "Shattering a Copium Glass pad gives +2 Shards.",
+        reveal: "I grew here overnight! Please don't put me in soup.",
+    },
+    CharacterDef {
+        id: "pump_kin",
+        name: "Pump-Kin",
+        archetype: "Spooky-season streamer",
+        perk: Perk::CostumeParty,
+        perk_name: "Costume Party",
+        perk_desc: "Cosmetic: enemies wear tiny pumpkin hats and pop into candy confetti.",
+        reveal: "Trick or treat! I'm the treat. You're welcome.",
+    },
+    CharacterDef {
+        id: "honey_bun",
+        name: "Honey-Bun",
+        archetype: "Busy bee idol",
+        perk: Perk::BusyBee,
+        perk_name: "Busy Bee",
+        perk_desc: "Single Shard crystals spawn as pairs.",
+        reveal: "Bzz bzz! I brought honey. And chaos. Mostly honey.",
+    },
+    CharacterDef {
+        id: "overtime_oto",
+        name: "Overtime-Oto",
+        archetype: "Corporate streamer on coffee four",
+        perk: Perk::ClockedIn,
+        perk_name: "Clocked In",
+        perk_desc: "Paid overtime: +1 Shard for every 10 s a run lasts past 2:00.",
+        reveal: "Sorry, I was in a meeting. ...I am always in a meeting.",
     },
 ];
 
@@ -254,6 +366,20 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Gacha(Rarity::S),
         blurb: "Wave resonator with butterflies in her hair.",
     },
+    ItemDef {
+        id: "kuji_ra",
+        name: "Kuji-Ra",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::S),
+        blurb: "A true whale. Has never seen pity because she never stops pulling.",
+    },
+    ItemDef {
+        id: "hazel_hex",
+        name: "Hazel-Hex",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::S),
+        blurb: "Hedge witch who brews copium for a living. Business is booming.",
+    },
     // A-Rank (10).
     ItemDef {
         id: "racco",
@@ -275,6 +401,27 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
         blurb: "Halo academy student with immaculate bangs.",
+    },
+    ItemDef {
+        id: "beep_ko",
+        name: "Beep-Ko",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::A),
+        blurb: "Hobby robot who learned to stream from tutorials. Beeps when happy.",
+    },
+    ItemDef {
+        id: "oni_giri",
+        name: "Oni-Giri",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::A),
+        blurb: "Gentle oni who traded her club for a rice ball. Still hits hard.",
+    },
+    ItemDef {
+        id: "lotl_lulu",
+        name: "Lotl-Lulu",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::A),
+        blurb: "Axolotl streamer who smiles through everything. Literally can't stop.",
     },
     ItemDef {
         id: "heartbreak_5050",
@@ -326,6 +473,41 @@ pub static ITEMS: &[ItemDef] = &[
         blurb: "Charcoal platforms with thick glowing neon trim.",
     },
     // B-Rank (9).
+    ItemDef {
+        id: "momo_lop",
+        name: "Momo-Lop",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Milk-tea bunny. One ear listens to chat, the other is on break.",
+    },
+    ItemDef {
+        id: "shroomi",
+        name: "Shroomi",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Forest mushroom with a cozy cap. Thrives in the dark, streams at 4 AM.",
+    },
+    ItemDef {
+        id: "pump_kin",
+        name: "Pump-Kin",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Spooky-season streamer. Every month is October if you believe.",
+    },
+    ItemDef {
+        id: "honey_bun",
+        name: "Honey-Bun",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Busy bee idol. Pollinates the chat with good vibes.",
+    },
+    ItemDef {
+        id: "overtime_oto",
+        name: "Overtime-Oto",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+        blurb: "Corporate streamer on her fourth coffee. The stream is technically a meeting.",
+    },
     ItemDef {
         id: "turf_final_spurt",
         name: "Turf Final Spurt",
@@ -542,6 +724,9 @@ mod tests {
         }
         for c in CHARACTERS {
             out.extend([c.id, c.name, c.archetype, c.perk_name, c.perk_desc]);
+            if !c.reveal.is_empty() {
+                out.push(c.reveal);
+            }
         }
         for b in BGMS {
             out.extend([b.id, b.title, b.mood]);
@@ -573,9 +758,9 @@ mod tests {
 
     #[test]
     fn pool_counts() {
-        assert_eq!(gacha_pool(Rarity::S).len(), 4);
-        assert_eq!(gacha_pool(Rarity::A).len(), 10);
-        assert_eq!(gacha_pool(Rarity::B).len(), 9);
+        assert_eq!(gacha_pool(Rarity::S).len(), 6);
+        assert_eq!(gacha_pool(Rarity::A).len(), 13);
+        assert_eq!(gacha_pool(Rarity::B).len(), 14);
     }
 
     #[test]
@@ -589,6 +774,16 @@ mod tests {
             "gnomie_roo",
             "gold_sprint",
             "shore_echo",
+            "momo_lop",
+            "shroomi",
+            "pump_kin",
+            "honey_bun",
+            "overtime_oto",
+            "beep_ko",
+            "oni_giri",
+            "lotl_lulu",
+            "kuji_ra",
+            "hazel_hex",
         ] {
             assert!(character(id).is_some(), "missing character {id}");
         }
@@ -670,12 +865,31 @@ mod tests {
     }
 
     #[test]
-    fn eight_characters_with_perks() {
-        assert_eq!(CHARACTERS.len(), 8);
+    fn eighteen_characters_with_unique_perks() {
+        assert_eq!(CHARACTERS.len(), 18);
         let mut perks: Vec<Perk> = CHARACTERS.iter().map(|c| c.perk).collect();
         perks.sort_by_key(|p| *p as u8);
         perks.dedup();
-        assert_eq!(perks.len(), 8);
+        assert_eq!(perks.len(), CHARACTERS.len());
+    }
+
+    #[test]
+    fn roster_order_starter_then_s_a_b() {
+        let rank = |id: &str| {
+            item(id).and_then(|i| match i.source {
+                Source::Gacha(r) => Some(r),
+                _ => None,
+            })
+        };
+        assert_eq!(CHARACTERS[0].id, "mochi_tan");
+        let ranks: Vec<Option<Rarity>> = CHARACTERS.iter().map(|c| rank(c.id)).collect();
+        assert!(ranks[1..7].iter().all(|r| *r == Some(Rarity::S)));
+        assert!(ranks[7..13].iter().all(|r| *r == Some(Rarity::A)));
+        assert!(ranks[13..].iter().all(|r| *r == Some(Rarity::B)));
+        for c in CHARACTERS {
+            assert!(is_character(c.id), "character item missing: {}", c.id);
+            assert!(c.name.is_ascii() && c.archetype.is_ascii());
+        }
     }
 
     #[test]
@@ -710,6 +924,6 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 8);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 18);
     }
 }

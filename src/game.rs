@@ -25,7 +25,11 @@ use entities::{
 };
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
-use player::{DT, FLIP_TIME, Flight, HITBOX_H, HITBOX_W, Player, Power, STOMP_VY, Tuning};
+use player::{DT, FLIP_TIME, Flight, HITBOX_H, HITBOX_W, Player, Power, Tuning};
+
+/// Hazel-Hex's soft bounce off Copium Glass before it shatters.
+const GLASS_CHARM_VY: f32 = -560.0;
+const REGEN_SECS: f32 = 20.0;
 
 /// Camera keeps the player top this far below the screen top (upward-only tracking).
 pub const CAMERA_LEAD: f32 = 340.0;
@@ -81,6 +85,11 @@ pub struct GameState {
     pub time: f32,
     max_climb: f32,
     stats: RunStats,
+    pad_streak: u32,
+    shield_hits: u8,
+    shield_broken_t: Option<f32>,
+    shield_regen_used: bool,
+    safe_mode_used: bool,
     best_m: u32,
     shoot_cd: f32,
     trail_t: f32,
@@ -98,6 +107,11 @@ impl GameState {
         let tune = Tuning::for_perk(perk);
         let mut player = Player::new(Vec2::new(240.0, FLOOR_Y));
         player.shield = tune.start_shield;
+        let shield_hits = if tune.start_shield {
+            tune.shield_hits
+        } else {
+            0
+        };
         let mut g = GameState {
             loadout,
             perk,
@@ -108,12 +122,21 @@ impl GameState {
             enemies: Vec::new(),
             pellets: Vec::new(),
             particles: Particles::default(),
-            generator: Generator::new(seed, tune.ghost_bounces),
+            generator: {
+                let mut generator = Generator::new(seed, tune.ghost_bounces);
+                generator.busy_bee = perk == Perk::BusyBee;
+                generator
+            },
             rng: Rng::new(seed ^ 0x5EED_F00D),
             cam_top: 0.0,
             time: 0.0,
             max_climb: 0.0,
             stats: RunStats::default(),
+            pad_streak: 0,
+            shield_hits,
+            shield_broken_t: None,
+            shield_regen_used: false,
+            safe_mode_used: false,
             best_m: 0,
             shoot_cd: 0.0,
             trail_t: 0.0,
@@ -158,6 +181,7 @@ impl GameState {
     pub fn stats(&self) -> RunStats {
         let mut s = self.stats;
         s.height_m = self.height_m();
+        s.run_seconds = self.time as u32;
         s
     }
 
@@ -230,6 +254,7 @@ impl GameState {
         }
         self.update_pellets(&mut ev);
         self.power_fx();
+        self.update_shield_regen();
         self.update_camera();
         let (h, viewers) = (self.height_m(), self.viewers());
         self.chat.update(DT, h, self.best_m, viewers);
@@ -286,8 +311,18 @@ impl GameState {
         hits.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (top, i, spring) in hits {
             let kind = self.platforms[i].kind;
+            if !spring && kind == PlatformKind::Breakable && self.perk == Perk::GlassCharm {
+                self.player.bounce(GLASS_CHARM_VY);
+                self.platforms[i].shatter = Some(0.0);
+                ev.push(GameEvent::Sfx(Sfx::Jump));
+                ev.push(GameEvent::Sfx(Sfx::BreakPad));
+                return;
+            }
             if !spring && kind == PlatformKind::Breakable {
                 self.platforms[i].shatter = Some(0.0);
+                if self.perk == Perk::CompostCredit {
+                    self.gain_shards(2, false, self.player.pos - Vec2::new(0.0, 16.0), ev);
+                }
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 continue;
             }
@@ -336,7 +371,63 @@ impl GameState {
                     ev.push(GameEvent::Sfx(Sfx::Jump));
                 }
             }
+            self.track_sketch_pad(kind, ev);
             return;
+        }
+    }
+
+    /// Binky: every 5th consecutive Sketch Pad bounce plays the Zipline flip and a heart
+    /// burst. Any other landed kind resets the streak.
+    fn track_sketch_pad(&mut self, kind: PlatformKind, ev: &mut Vec<GameEvent>) {
+        if self.perk != Perk::Binky {
+            return;
+        }
+        if kind != PlatformKind::Normal {
+            self.pad_streak = 0;
+            return;
+        }
+        self.pad_streak += 1;
+        if self.pad_streak.is_multiple_of(5) {
+            self.player.flip = FLIP_TIME;
+            let seed = self.seed();
+            self.particles.burst(
+                self.player.center(),
+                6,
+                150.0,
+                7.0,
+                pal::SHARD,
+                Shape::Star,
+                0.5,
+                seed,
+            );
+            ev.push(GameEvent::Sfx(Sfx::Spring));
+        }
+    }
+
+    /// Regenerate: a broken Whale Shield returns once, 20 s later.
+    fn update_shield_regen(&mut self) {
+        if self.perk != Perk::Regenerate || self.player.shield || self.shield_regen_used {
+            return;
+        }
+        let Some(broken) = self.shield_broken_t else {
+            return;
+        };
+        if self.time - broken >= REGEN_SECS {
+            self.player.shield = true;
+            self.shield_hits = self.tune.shield_hits;
+            self.shield_broken_t = None;
+            self.shield_regen_used = true;
+            self.particles.ring(
+                self.player.center(),
+                30.0,
+                pal::with_alpha(pal::SHARD, 0.9),
+                0.45,
+            );
+            self.particles.popup(
+                self.player.center() - Vec2::new(0.0, 40.0),
+                "SHIELD!",
+                rgb(0xCA8A04),
+            );
         }
     }
 
@@ -378,13 +469,21 @@ impl GameState {
             }
             let c = e.center();
             if e.kind.stompable() && self.player.vel.y > 0.0 && prev_feet <= c.y {
-                self.player.bounce(STOMP_VY);
+                self.player.bounce(self.tune.stomp_vy);
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 self.defeat(j, ev);
             } else if self.player.invulnerable() {
                 continue;
             } else if self.player.shield {
+                self.shield_hits = self.shield_hits.saturating_sub(1);
+                if self.shield_hits > 0 {
+                    self.enemies[j].knock_away(self.player.pos.x);
+                    ev.push(GameEvent::Sfx(Sfx::ShieldBreak));
+                    ev.push(GameEvent::Shake(2.0, 0.08));
+                    continue;
+                }
                 self.player.shield = false;
+                self.shield_broken_t = Some(self.time);
                 self.player.invuln = SHIELD_INVULN;
                 self.enemies[j].knock_away(self.player.pos.x);
                 self.stats.enemies_defeated += 1;
@@ -445,6 +544,8 @@ impl GameState {
                 }
                 PickupKind::Shield => {
                     self.player.shield = true;
+                    self.shield_hits = self.tune.shield_hits;
+                    self.shield_broken_t = None;
                     self.chat.event(ChatEvent::PowerUp);
                     ev.push(GameEvent::Sfx(Sfx::PowerupStart));
                     self.particles
@@ -580,12 +681,50 @@ impl GameState {
 
     fn check_death(&mut self, ev: &mut Vec<GameEvent>) {
         if self.player.top() > self.cam_top + FALL_LINE {
+            if self.try_safe_mode(ev) {
+                return;
+            }
             if self.player.tumble.is_none() {
                 ev.push(GameEvent::Sfx(Sfx::GameOver));
             }
             ev.push(GameEvent::Died);
             self.over = true;
         }
+    }
+
+    /// Safe Mode: the first fall off the bottom relaunches the player from the bottom edge
+    /// instead of ending the run. Returns true when it fired.
+    fn try_safe_mode(&mut self, ev: &mut Vec<GameEvent>) -> bool {
+        if self.perk != Perk::SafeMode || self.safe_mode_used {
+            return false;
+        }
+        self.safe_mode_used = true;
+        self.player.pos.y = self.cam_top + FALL_LINE - 8.0 + HITBOX_H;
+        self.player.pos.x = self.player.pos.x.clamp(16.0, 464.0);
+        self.player.vel.y = 0.0;
+        self.player.tumble = None;
+        self.player.power = None;
+        self.player.bounce(self.tune.spring_vy);
+        self.player.invuln = 1.0;
+        let seed = self.seed();
+        self.particles.burst(
+            self.player.center(),
+            14,
+            240.0,
+            7.0,
+            pal::CYAN,
+            Shape::Diamond,
+            0.5,
+            seed,
+        );
+        self.particles.popup(
+            self.player.center() - Vec2::new(0.0, 40.0),
+            "REBOOT!",
+            rgb(0x0E7490),
+        );
+        ev.push(GameEvent::Sfx(Sfx::Spring));
+        ev.push(GameEvent::Shake(3.0, 0.10));
+        true
     }
 
     pub fn touch_hint_alpha(&self) -> f32 {
@@ -828,6 +967,221 @@ mod tests {
         assert!((t(Perk::FlashFreezeDash).accel - 2990.0).abs() < 0.1);
         assert!((t(Perk::FinalSpurt).spurt_time - 3.25).abs() < 1e-4);
         assert!((t(Perk::FinalSpurt).halo_time - 2.0).abs() < 1e-4);
+        assert!((t(Perk::BigStomp).stomp_vy - -916.788).abs() < 1e-2);
+        assert_eq!(t(Perk::DeepPockets).shield_hits, 2);
+        assert_eq!(base.shield_hits, 1);
+    }
+
+    #[test]
+    fn big_stomp_bounces_higher() {
+        let stomp = |character| {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Normal, false);
+            g.player.pos = Vec2::new(240.0, 400.0);
+            g.player.vel = Vec2::new(0.0, 300.0);
+            g.enemies.push(Enemy::new(
+                EnemyKind::Slime,
+                Vec2::new(240.0, 420.0),
+                0.0,
+                1.0,
+            ));
+            for _ in 0..30 {
+                let ev = g.update(&GameInput::default());
+                if ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)) {
+                    return -g.player.vel.y;
+                }
+            }
+            panic!("no stomp");
+        };
+        let base = stomp("mochi_tan");
+        assert!((base - 820.0).abs() < 1e-3, "{base}");
+        let boosted = stomp("oni_giri");
+        assert!((boosted / base - 1.25f32.sqrt()).abs() < 1e-3, "{boosted}");
+    }
+
+    #[test]
+    fn safe_mode_relaunches_once_then_dies() {
+        let mut g = with_char("beep_ko");
+        g.platforms.clear();
+        g.cam_top = -2000.0;
+        g.player.pos = Vec2::new(240.0, g.cam_top + FALL_LINE + HITBOX_H - 2.0);
+        g.player.vel = Vec2::new(0.0, 100.0);
+        let mut ev = Vec::new();
+        for _ in 0..2 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Spring)), "{ev:?}");
+        assert!(!ev.contains(&GameEvent::Died));
+        assert!(!g.is_over(), "the first fall must not end the run");
+        assert_eq!(g.player.vel.y, g.tune.spring_vy);
+        assert!(g.player.invuln > 0.0);
+
+        // The second fall ends the run normally.
+        g.platforms.clear();
+        g.player.pos = Vec2::new(240.0, g.cam_top + FALL_LINE + HITBOX_H + 50.0);
+        g.player.vel = Vec2::new(0.0, 950.0);
+        let mut died = false;
+        for _ in 0..10 {
+            died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
+        }
+        assert!(died && g.is_over());
+    }
+
+    #[test]
+    fn compose_credit_pays_on_glass_and_no_one_else() {
+        for (character, bonus) in [("mochi_tan", 0), ("shroomi", 2)] {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Breakable, false);
+            let before = g.stats().pickup_shards;
+            let mut ev = Vec::new();
+            for _ in 0..30 {
+                ev.extend(g.update(&GameInput::default()));
+            }
+            assert!(ev.contains(&GameEvent::Sfx(Sfx::BreakPad)), "{character}");
+            assert_eq!(g.stats().pickup_shards - before, bonus, "{character}");
+        }
+    }
+
+    #[test]
+    fn glass_charm_soft_bounces_before_shattering() {
+        let mut g = with_char("hazel_hex");
+        single_pad(&mut g, PlatformKind::Breakable, false);
+        for _ in 0..60 {
+            g.update(&GameInput::default());
+            if g.player.vel.y < 0.0 {
+                break;
+            }
+        }
+        assert!(
+            (g.player.vel.y - (-560.0)).abs() < 1e-3,
+            "{}",
+            g.player.vel.y
+        );
+        assert!(g.platforms[0].shatter.is_some());
+        let mut plain = with_char("mochi_tan");
+        single_pad(&mut plain, PlatformKind::Breakable, false);
+        for _ in 0..60 {
+            plain.update(&GameInput::default());
+        }
+        assert!(plain.player.vel.y > 0.0);
+    }
+
+    #[test]
+    fn binky_counts_sketch_pad_streaks() {
+        let mut g = with_char("momo_lop");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        let mut flips = 0;
+        let mut was_flipping = false;
+        for _ in 0..1200 {
+            g.update(&GameInput::default());
+            let flipping = g.player.flip > 0.0;
+            if flipping && !was_flipping {
+                flips += 1;
+            }
+            was_flipping = flipping;
+        }
+        assert!(flips >= 2, "expected a flip every 5th bounce, saw {flips}");
+        let mut other = with_char("mochi_tan");
+        single_pad(&mut other, PlatformKind::Normal, false);
+        for _ in 0..400 {
+            other.update(&GameInput::default());
+            assert!(other.player.flip == 0.0);
+        }
+    }
+
+    #[test]
+    fn regenerate_restores_the_shield_once_after_20s() {
+        let mut g = with_char("lotl_lulu");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = 1;
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        g.enemies.push(Enemy::new(
+            EnemyKind::Lag,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        let mut ev = Vec::new();
+        for _ in 0..10 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::ShieldBreak)));
+        assert!(!g.player.shield);
+        g.enemies.clear();
+        g.platforms.clear();
+        g.player.pos = Vec2::new(240.0, 0.0);
+        for _ in 0..(REGEN_SECS / DT) as u32 + 10 {
+            if g.is_over() {
+                g.over = false;
+                g.player.pos = Vec2::new(240.0, g.cam_top + 200.0);
+                g.player.tumble = None;
+            }
+            g.update(&GameInput::default());
+        }
+        assert!(g.player.shield);
+        // A second break does not come back.
+        g.player.shield = false;
+        g.shield_broken_t = None;
+        g.update(&GameInput::default());
+        assert!(!g.player.shield);
+    }
+
+    #[test]
+    fn deep_pockets_absorbs_two_hits_and_cracks() {
+        let mut g = with_char("kuji_ra");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = 2;
+        g.enemies.push(Enemy::new(
+            EnemyKind::Slime,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert!(g.player.shield, "first hit must crack, not break");
+        assert_eq!(g.shield_hits, 1);
+        g.enemies.clear();
+        g.enemies.push(Enemy::new(
+            EnemyKind::Slime,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        g.player.invuln = 0.0;
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert!(!g.player.shield, "second hit breaks it");
+    }
+
+    #[test]
+    fn busy_bee_pairs_shard_arcs() {
+        let mut plain = Generator::new(77, 1);
+        let mut bee = Generator::new(77, 1);
+        bee.busy_bee = true;
+        let count = |generator: &mut Generator| {
+            let (mut platforms, mut pickups, mut enemies) = (Vec::new(), Vec::new(), Vec::new());
+            let mut out = Spawns {
+                platforms: &mut platforms,
+                pickups: &mut pickups,
+                enemies: &mut enemies,
+            };
+            generator.fill(FLOOR_Y - 6000.0, &mut out);
+            pickups
+                .iter()
+                .filter(|p| p.kind == PickupKind::Shard)
+                .count()
+        };
+        assert!(count(&mut bee) > count(&mut plain));
     }
 
     #[test]
