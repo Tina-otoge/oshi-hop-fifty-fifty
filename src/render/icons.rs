@@ -206,17 +206,30 @@ pub fn check(c: Vec2, s: f32, color: Color) {
 }
 
 pub fn shield(c: Vec2, s: f32, color: Color) {
-    let r = 0.46 * s;
+    // Medieval heater shield: flat top, straight sides, bottom curving to a point.
+    // The outline is in units of s and scales uniformly by k about c, arc included.
+    let outline = |k: f32| {
+        let w = 0.42 * k;
+        let top = -0.44 * k;
+        let side = 0.1422 * k;
+        let a0 = 0.2158_f32;
+        let mut p = vec![at(c, s, -w, top), at(c, s, w, top), at(c, s, w, side)];
+        p.extend(arc_pts(v2(c.x, c.y + 0.05 * k), 0.43 * k, 0.43 * k, a0, PI - a0, 24));
+        p
+    };
+    let outer = outline(1.0);
+    let mid = outline(1.0 - ink_width(s) / s);
+    let inner = outline(1.0 - ink_width(s) / s - 2.0 / s);
     let mut m = Mesh::new();
-    m.disc(c, r, pal::INK);
-    m.disc(c, (r - 1.0).max(0.0), color);
-    m.disc(c, (r - 3.0).max(0.0), with_alpha(pal::GOLD_LIGHT, 0.6));
+    m.poly(&outer, pal::INK);
+    ring(&mut m, &outer, &mid, color);
+    ring(&mut m, &mid, &inner, with_alpha(pal::GOLD_LIGHT, 0.6));
     let glint = arc_pts(
         c,
-        0.30 * s,
-        0.30 * s,
+        0.28 * s,
+        0.28 * s,
         200f32.to_radians(),
-        250f32.to_radians(),
+        245f32.to_radians(),
         10,
     );
     m.stroke(&glint, 2.0, pal::WHITE, false);

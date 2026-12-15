@@ -153,6 +153,8 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Body**: `20 x 16 px` rounded-look trapezoid/rect from `y = -18` to `y = -2`, two tiny `5 x 4 px` feet at bottom.
 - **Squash & Stretch**: On bounce, set `scale = (1.22, 0.78)` lerping back to `(1.0, 1.0)` over `0.10 s`. While `vy < -500`, gently stretch to `(0.90, 1.12)`.
 
+**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1, level 3 unlocks the character's skill (a boost to its perk numbers, e.g. Echo Resonance's extra ghost bounce; money perks boost in `run_payout_at`), level 5 unlocks alt outfit 2. Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage; no skill below level 3. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
+
 | # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
 | 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: `+5%` bonus money from run height. |
@@ -846,7 +848,7 @@ Saved automatically on: run end, gacha pull, shop purchase, equipment change, ac
 Data persisted:
 - `money`, `sparks`, `best_height_m`, `total_enemies_defeated`, `total_springs_hit`, `total_pulls`
 - `pity_s`, `pity_a`, `guaranteed_target`, `target_s_character`
-- `unlocked_characters`, `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
+- `unlocked_characters`, `character_levels` (id -> level 1..=5), `character_outfits` (id -> selected outfit), `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
 - `equipped_character`, `equipped_hat`, `equipped_trail`, `equipped_platform`, `equipped_bgm`, `bgm_shuffle`
 - `master_volume`, `bgm_volume`, `sfx_volume`, `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
 
@@ -1044,7 +1046,7 @@ Every symbol that is not a real word is drawn from this set (rule §10.9). Each 
 | `tap_zone(Left/Right)` | `#F472B6` | Phone outline: rounded rect `0.7 x 1.0`, radius `0.1`, ink 2 px, white fill; its left (or right) half filled with the color at 35% alpha; a `tap_ripple` at `0.4 s` centered in that half. | Touch hint (ZONES) |
 | `pause` | `#24222E` | Two rounded rects `x -0.26..-0.08` and `x 0.08..0.26`, `y -0.30..0.30`, radius `0.05`. | HUD pause button 22 px (`[||]`) |
 | `check` | `#34D399` | Polyline `(-0.32,0.02) -> (-0.08,0.28) -> (0.34,-0.26)`, stroke `0.16 s`, round caps, on an ink stroke `3 px` wider. | `EQUIPPED` / `OWNED` pills (12 px, before the word) |
-| `shield` | `#FACC15` | Circle r `0.46`: fill `#FEF08A` at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..250 deg`, radius `0.30`, 2 px). | HUD Whale Shield indicator (`[S]`) |
+| `shield` | `#FACC15` | Medieval heater shield: flat top at `y -0.44`, half-width `0.42`, straight sides down to `y 0.14`, then an arc (center `y 0.05`, r `0.43`) curving to a point at `y 0.48`. Fill `#FEF08A` at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..245 deg`, radius `0.28`, 2 px). | HUD Whale Shield indicator (`[S]`) |
 | `live_dot` | `#F43F5E` | Circle r `0.5`, no outline; alpha pulse `0.6..1.0` at `1 Hz`. | HUD `LIVE` (`*`) |
 
 Buttons with an icon (`icon_button`): icon centered, or icon + word with `8 px` between them; the icon follows the button's text color (ink on white, white on filled buttons); press feedback as in §13.5.
