@@ -13,6 +13,7 @@ pub const DEFAULT_BGM: &str = "sketchbook_debut";
 pub const DEFAULT_HAT: &str = "none";
 pub const DEFAULT_TRAIL: &str = "ink_dust";
 pub const DEFAULT_PLATFORM: &str = "sketchbook_mint";
+pub const DEFAULT_BACKGROUND: &str = "sketchbook_page";
 pub const DEFAULT_TARGET_S: &str = "twin_wan";
 pub const TOUCH_CONTROL_MODES: &[&str] = &["zones", "drag", "tilt"];
 pub const DEFAULT_TOUCH_CONTROL_MODE: &str = "zones";
@@ -42,6 +43,7 @@ pub struct SaveData {
     pub unlocked_hats: Vec<String>,
     pub unlocked_trails: Vec<String>,
     pub unlocked_platforms: Vec<String>,
+    pub unlocked_backgrounds: Vec<String>,
     pub unlocked_achievements: Vec<String>,
 
     pub equipped_character: String,
@@ -49,6 +51,9 @@ pub struct SaveData {
     pub equipped_trail: String,
     pub equipped_platform: String,
     pub equipped_bgm: String,
+    /// Pre-serde-default saves load as `DEFAULT_BACKGROUND` (DESIGN-BACKGROUNDS §5).
+    #[serde(default = "default_background")]
+    pub equipped_background: String,
     pub bgm_shuffle: bool,
 
     pub master_volume: f32,
@@ -61,6 +66,10 @@ pub struct SaveData {
     pub tilt_sensitivity: f32,
     /// `"auto"` | `"on"` | `"off"` (DESIGN §13.4).
     pub touch_hud_mode: String,
+}
+
+fn default_background() -> String {
+    DEFAULT_BACKGROUND.to_string()
 }
 
 impl Default for SaveData {
@@ -81,12 +90,14 @@ impl Default for SaveData {
             unlocked_hats: vec![DEFAULT_HAT.to_string()],
             unlocked_trails: vec![DEFAULT_TRAIL.to_string()],
             unlocked_platforms: vec![DEFAULT_PLATFORM.to_string()],
+            unlocked_backgrounds: Vec::new(),
             unlocked_achievements: Vec::new(),
             equipped_character: DEFAULT_CHARACTER.to_string(),
             equipped_hat: DEFAULT_HAT.to_string(),
             equipped_trail: DEFAULT_TRAIL.to_string(),
             equipped_platform: DEFAULT_PLATFORM.to_string(),
             equipped_bgm: DEFAULT_BGM.to_string(),
+            equipped_background: DEFAULT_BACKGROUND.to_string(),
             bgm_shuffle: false,
             master_volume: 0.8,
             bgm_volume: 0.7,
@@ -107,6 +118,7 @@ fn unlocked_list_mut(save: &mut SaveData, kind: ItemKind) -> &mut Vec<String> {
         ItemKind::Hat => &mut save.unlocked_hats,
         ItemKind::Trail => &mut save.unlocked_trails,
         ItemKind::PlatformSkin => &mut save.unlocked_platforms,
+        ItemKind::Background => &mut save.unlocked_backgrounds,
     }
 }
 
@@ -117,6 +129,7 @@ fn unlocked_list(save: &SaveData, kind: ItemKind) -> &Vec<String> {
         ItemKind::Hat => &save.unlocked_hats,
         ItemKind::Trail => &save.unlocked_trails,
         ItemKind::PlatformSkin => &save.unlocked_platforms,
+        ItemKind::Background => &save.unlocked_backgrounds,
     }
 }
 
@@ -323,6 +336,7 @@ impl SaveData {
             ItemKind::Hat => self.equipped_hat = id.to_string(),
             ItemKind::Trail => self.equipped_trail = id.to_string(),
             ItemKind::PlatformSkin => self.equipped_platform = id.to_string(),
+            ItemKind::Background => self.equipped_background = id.to_string(),
         }
         true
     }
@@ -336,6 +350,7 @@ impl SaveData {
             ItemKind::Hat,
             ItemKind::Trail,
             ItemKind::PlatformSkin,
+            ItemKind::Background,
         ] {
             let list = unlocked_list_mut(self, kind);
             let mut seen: Vec<String> = Vec::with_capacity(list.len());
@@ -378,6 +393,12 @@ impl SaveData {
                 != Some(ItemKind::PlatformSkin)
         {
             self.equipped_platform = DEFAULT_PLATFORM.to_string();
+        }
+        if !self.is_unlocked(&self.equipped_background)
+            || content::item(&self.equipped_background).map(|d| d.kind)
+                != Some(ItemKind::Background)
+        {
+            self.equipped_background = DEFAULT_BACKGROUND.to_string();
         }
 
         let valid_target = content::character(&self.target_s_character).is_some_and(|c| {
@@ -434,10 +455,74 @@ mod tests {
         assert!(s.is_unlocked("none"));
         assert!(s.is_unlocked("ink_dust"));
         assert!(s.is_unlocked("sketchbook_mint"));
+        assert!(s.is_unlocked("sketchbook_page"));
         assert!(!s.is_unlocked("twin_wan"));
         assert!(!s.is_unlocked("bogus_id"));
         assert_eq!(s.equipped_character, "mochi_tan");
+        assert_eq!(s.equipped_background, DEFAULT_BACKGROUND);
         assert_eq!(s.target_s_character, DEFAULT_TARGET_S);
+    }
+
+    #[test]
+    fn old_save_without_background_field_loads_default() {
+        let path = temp_path("old_save");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // A pre-backgrounds save: no equipped_background, no unlocked_backgrounds.
+        fs::write(
+            &path,
+            br#"{"shards": 500, "unlocked_platforms": ["sketchbook_mint", "idol_stage_pastel"],
+                 "equipped_platform": "idol_stage_pastel", "best_height_m": 1200,
+                 "unlocked_achievements": ["partner_verified"]}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.shards, 500);
+        assert_eq!(s.equipped_platform, "idol_stage_pastel");
+        assert_eq!(s.equipped_background, "sketchbook_page");
+        assert!(s.unlocked_backgrounds.is_empty());
+        assert!(s.is_unlocked("sketchbook_page"));
+    }
+
+    #[test]
+    fn unknown_or_locked_background_falls_back_to_default() {
+        let path = temp_path("bad_bg");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"equipped_background": "streamer_bedroom",
+                 "unlocked_backgrounds": ["server_farm", "ghost_bg", "twin_wan"]}"#,
+        )
+        .unwrap();
+        // Unowned background id resets; a stale/foreign id is dropped.
+        let s = SaveData::load(&path);
+        assert_eq!(s.equipped_background, "sketchbook_page");
+        assert_eq!(s.unlocked_backgrounds, vec!["server_farm".to_string()]);
+
+        fs::write(&path, br#"{"equipped_background": "not_a_background"}"#).unwrap();
+        assert_eq!(SaveData::load(&path).equipped_background, "sketchbook_page");
+
+        fs::write(
+            &path,
+            br#"{"equipped_background": "server_farm",
+                 "unlocked_backgrounds": ["server_farm", "shrine_stairs"]}"#,
+        )
+        .unwrap();
+        assert_eq!(SaveData::load(&path).equipped_background, "server_farm");
+    }
+
+    #[test]
+    fn background_unlock_and_equip() {
+        let mut s = SaveData::default();
+        assert!(!s.equip("shrine_stairs"), "locked backgrounds cannot equip");
+        assert_eq!(s.equipped_background, DEFAULT_BACKGROUND);
+        assert!(s.unlock("shrine_stairs"));
+        assert!(!s.unlock("shrine_stairs"));
+        assert!(s.equip("shrine_stairs"));
+        assert_eq!(s.equipped_background, "shrine_stairs");
+        assert!(!s.equip("server_farm"), "still locked");
+        assert_eq!(s.equipped_background, "shrine_stairs");
+        // A background id never lands in the platform list.
+        assert!(s.unlocked_platforms.iter().all(|id| id != "shrine_stairs"));
     }
 
     #[test]
@@ -543,7 +628,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            br#"{"unlocked_characters": [], "unlocked_bgms": [], "unlocked_hats": [], "unlocked_trails": [], "unlocked_platforms": []}"#,
+            br#"{"unlocked_characters": [], "unlocked_bgms": [], "unlocked_hats": [], "unlocked_trails": [], "unlocked_platforms": [], "unlocked_backgrounds": []}"#,
         )
         .unwrap();
         let s = SaveData::load(&path);
@@ -553,6 +638,7 @@ mod tests {
             "none",
             "ink_dust",
             "sketchbook_mint",
+            "sketchbook_page",
         ] {
             assert!(s.is_unlocked(id), "starter {id} should be unlocked");
         }

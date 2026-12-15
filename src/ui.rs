@@ -21,6 +21,7 @@ use macroquad::color::Color;
 use macroquad::math::Rect;
 
 use crate::audio::{AudioSystem, Sfx};
+use crate::content::backgrounds as background;
 use crate::content::{self, ItemDef, Rarity, Source};
 use crate::game::danmaku::ChatMemory;
 use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
@@ -157,6 +158,14 @@ impl Ctx {
             if let Some(a) = content::achievement(&id) {
                 let text = format!("MILESTONE: {} +{} SHARDS", a.name, a.reward_shards);
                 self.toasts.push(text, pal::RARITY_S);
+                let bg = match a.reward_item {
+                    Some("streamer_bedroom") => Some(content::copy::NEW_BG_PARTNER),
+                    Some("server_farm") => Some(content::copy::NEW_BG_RATE_UP),
+                    _ => None,
+                };
+                if let Some(bg) = bg {
+                    self.toasts.push(bg, pal::MINT);
+                }
             }
         }
     }
@@ -232,9 +241,16 @@ pub fn rarity_char(r: Rarity) -> char {
     }
 }
 
-/// Lock hint for an item the player does not own (DESIGN §7.1).
+/// Lock hint for an item the player does not own (DESIGN §7.1, DESIGN-BACKGROUNDS §6).
 pub fn lock_text(def: &ItemDef) -> &'static str {
     use content::copy;
+    if def.kind == content::ItemKind::Background {
+        return match def.source {
+            Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER,
+            Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP,
+            _ => copy::LOCKED_COSMETIC,
+        };
+    }
     match (def.kind, def.source) {
         (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE,
         (content::ItemKind::Character, Source::Gacha(Rarity::S)) => copy::LOCKED_CHARACTER_S,
@@ -372,6 +388,7 @@ impl Ctx {
             hat: static_id(&s.equipped_hat, save::DEFAULT_HAT),
             trail: static_id(&s.equipped_trail, save::DEFAULT_TRAIL),
             skin: static_id(&s.equipped_platform, save::DEFAULT_PLATFORM),
+            background: background::static_id(&s.equipped_background),
         }
     }
 }
@@ -409,6 +426,17 @@ mod tests {
         assert_eq!(Steering::Tilt.next(true), Steering::Zones);
         assert_eq!(Steering::from_id("bogus"), Steering::Zones);
         assert_eq!(TouchHud::from_id(TouchHud::Off.id()), TouchHud::Off);
+    }
+
+    #[test]
+    fn background_lock_text_names_the_milestone() {
+        use content::copy;
+        let s = content::item("streamer_bedroom").unwrap();
+        assert_eq!(lock_text(s), copy::LOCKED_BG_PARTNER);
+        let f = content::item("server_farm").unwrap();
+        assert_eq!(lock_text(f), copy::LOCKED_BG_RATE_UP);
+        let g = content::item("shrine_stairs").unwrap();
+        assert_eq!(lock_text(g), copy::LOCKED_COSMETIC);
     }
 
     #[test]

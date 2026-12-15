@@ -312,6 +312,7 @@ pub struct Danmaku {
     best_m: u32,
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
     death: Option<DeathState>,
+    bg_ambient: Vec<&'static str>,
 }
 
 struct DeathState {
@@ -359,7 +360,13 @@ impl Danmaku {
             height_m: 0,
             best_m: 0,
             death: None,
+            bg_ambient: Vec::new(),
         }
+    }
+
+    /// Add the equipped background's two ambient lines to the ambient pool (DESIGN-BACKGROUNDS §6).
+    pub fn set_background(&mut self, bg_id: &str) {
+        self.bg_ambient = crate::content::copy::background_chat(bg_id).to_vec();
     }
 
     /// Turning chat off clears everything on screen and in the queue.
@@ -607,10 +614,24 @@ impl Danmaku {
     /// One ambient line, skipped (and not remembered) when every lane is busy.
     fn ambient(&mut self) {
         let pool = Pool::Ambient;
-        let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
+        let base = pool.lines().len();
+        let total = base + self.bg_ambient.len();
+        if total == 0 {
             return;
+        }
+        let ring = self.memory.recent(pool);
+        let mut fresh: Vec<usize> = (0..total).filter(|i| !ring.contains(i)).collect();
+        self.rng.shuffle(&mut fresh);
+        if fresh.is_empty() {
+            fresh.extend(ring.iter().copied());
+        }
+        let i = fresh[0];
+        let line = if i < base {
+            pool.lines()[i]
+        } else {
+            self.bg_ambient[i - base]
         };
-        if self.try_spawn(pool.lines()[i], pool.premium_chance()) {
+        if self.try_spawn(line, pool.premium_chance()) {
             self.memory.remember(pool, i);
         }
     }

@@ -336,6 +336,24 @@ pub(crate) fn grant_achievement_tracks(
     granted
 }
 
+/// Give saves the item rewards of milestones they already completed before those
+/// rewards existed (DESIGN-BACKGROUNDS §2). Shards are never re-paid.
+/// Returns how many items were newly unlocked.
+pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
+    let mut granted = 0;
+    for a in content::ACHIEVEMENTS {
+        if !save.unlocked_achievements.iter().any(|id| id == a.id) {
+            continue;
+        }
+        if let Some(item_id) = a.reward_item
+            && save.unlock(item_id)
+        {
+            granted += 1;
+        }
+    }
+    granted
+}
+
 /// Award run shards, update cumulative/best stats, then grant achievements.
 pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunReward {
     let shards = run_payout(stats, perk);
@@ -368,6 +386,7 @@ fn meets(a: &AchievementDef, save: &SaveData, stats: Option<&RunStats>) -> bool 
         "bouncy_castle" => save.total_springs_hit >= 25,
         "zero_cycle" => stats.is_some_and(|s| s.height_m >= 1000 && s.pellets_fired == 0),
         "gacha_addict" => save.total_pulls >= 30,
+        "rate_up_regular" => save.total_pulls >= 100,
         _ => false,
     }
 }
@@ -884,6 +903,74 @@ mod tests {
         let mut other = SaveData::default();
         assert_eq!(grant_achievement_tracks(&mut other, &reg), 0);
         assert!(!other.unlocked_bgms.iter().any(|u| u == id));
+    }
+
+    #[test]
+    fn rate_up_regular_grants_the_server_farm() {
+        let mut save = rich_save(300 * 100, 0);
+        let mut rng = Rng::new(11);
+        for _ in 0..10 {
+            pull(&mut save, &mut rng, 10).unwrap();
+        }
+        assert_eq!(save.total_pulls, 100);
+        assert!(
+            save.unlocked_achievements
+                .iter()
+                .any(|id| id == "rate_up_regular")
+        );
+        assert!(save.is_unlocked("server_farm"));
+        // It is not sold in the shop and not in the gacha pools.
+        assert_eq!(price("server_farm", Currency::Sparks), None);
+        assert!(
+            !content::gacha_pool(Rarity::A)
+                .iter()
+                .any(|d| d.id == "server_farm")
+        );
+    }
+
+    #[test]
+    fn partner_verified_grants_the_bedroom() {
+        let mut save = SaveData::default();
+        let r = finish_run(&mut save, &stats(1000), Perk::ComfyVibes);
+        assert!(r.achievements.iter().any(|a| a.id == "partner_verified"));
+        assert!(save.is_unlocked("streamer_bedroom"));
+    }
+
+    #[test]
+    fn load_pass_grants_missing_milestone_items_without_shards() {
+        // A save that completed both milestones before the backgrounds existed.
+        let mut save = SaveData::default();
+        save.unlocked_achievements.push("partner_verified".into());
+        save.unlocked_achievements.push("rate_up_regular".into());
+        save.unlocked_achievements.push("gacha_addict".into());
+        save.shards = 42;
+        assert_eq!(grant_missing_achievement_items(&mut save), 3);
+        assert!(save.is_unlocked("streamer_bedroom"));
+        assert!(save.is_unlocked("server_farm"));
+        assert!(save.is_unlocked("blue_envelope_stack"));
+        assert_eq!(save.shards, 42, "milestones must not re-pay shards");
+        // Idempotent.
+        assert_eq!(grant_missing_achievement_items(&mut save), 0);
+        // Incomplete milestones grant nothing.
+        let mut fresh = SaveData::default();
+        assert_eq!(grant_missing_achievement_items(&mut fresh), 0);
+        assert!(!fresh.is_unlocked("server_farm"));
+    }
+
+    #[test]
+    fn backgrounds_join_the_gacha_pools() {
+        let b = content::gacha_pool(Rarity::B);
+        assert!(b.iter().any(|d| d.id == "shrine_stairs"));
+        assert!(b.iter().any(|d| d.id == "city_pop_rooftop"));
+        let a = content::gacha_pool(Rarity::A);
+        assert!(a.iter().any(|d| d.id == "manga_final_chapter"));
+        assert!(a.iter().any(|d| d.id == "dome_tour_finale"));
+        // Shop prices follow the tier.
+        assert_eq!(price("shrine_stairs", Currency::Sparks), Some(30));
+        assert_eq!(price("shrine_stairs", Currency::Shards), Some(120));
+        assert_eq!(price("dome_tour_finale", Currency::Sparks), Some(75));
+        assert_eq!(price("dome_tour_finale", Currency::Shards), Some(320));
+        assert_eq!(price("streamer_bedroom", Currency::Sparks), None);
     }
 
     #[test]

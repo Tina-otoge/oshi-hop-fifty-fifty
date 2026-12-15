@@ -21,7 +21,7 @@ use macroquad::math::{Rect, Vec2};
 use macroquad::text::{Font, TextParams, draw_text_ex, load_ttf_font_from_bytes, measure_text};
 use macroquad::window::{clear_background, screen_height, screen_width};
 
-pub use background::draw_background;
+pub use background::{draw_background, draw_background_id, draw_background_in};
 pub use characters::{Pose, draw_character};
 pub use cosmetics::{SkinColors, draw_trail_particle, skin_colors};
 pub use palette::rarity_color;
@@ -194,6 +194,28 @@ pub fn logical_camera(offset: Vec2) -> Camera2D {
             (vp.h * dpi).round() as i32,
         )),
         ..Default::default()
+    }
+}
+
+/// Clip subsequent drawing to a logical rect (None = full window). Uses macroquad's
+/// scissor state, converted from logical space to window pixels.
+pub fn set_scissor(logical: Option<Rect>) {
+    let clip = logical.map(|r| {
+        let win = v2(screen_width(), screen_height());
+        let dpi = macroquad::miniquad::window::dpi_scale();
+        let vp = letterbox_viewport(win);
+        let sx = vp.w / LOGICAL_W;
+        let sy = vp.h / LOGICAL_H;
+        (
+            ((vp.x + r.x * sx) * dpi).round() as i32,
+            ((vp.y + r.y * sy) * dpi).round() as i32,
+            (r.w * sx * dpi).round() as i32,
+            (r.h * sy * dpi).round() as i32,
+        )
+    });
+    // SAFETY: scissor only touches the draw-call state, which the next `gl.draw` reads.
+    unsafe {
+        macroquad::window::get_internal_gl().quad_gl.scissor(clip);
     }
 }
 

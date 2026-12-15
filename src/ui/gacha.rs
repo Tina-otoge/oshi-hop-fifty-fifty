@@ -99,6 +99,21 @@ pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
         ItemKind::PlatformSkin => {
             render::draw_platform(PlatformLook::SketchPad, def.id, c, 44.0 * s, time);
         }
+        ItemKind::Background => {
+            render::draw_background_in(
+                Rect::new(c.x - 22.0 * s, c.y - 22.0 * s, 44.0 * s, 44.0 * s),
+                0.0,
+                0.0,
+                0.6,
+                def.id,
+            );
+            render::rounded_rect(
+                Rect::new(c.x - 22.0 * s, c.y - 22.0 * s, 44.0 * s, 44.0 * s),
+                3.0,
+                pal::with_alpha(pal::WHITE, 0.0),
+                Some((pal::INK, 1.5)),
+            );
+        }
         ItemKind::Bgm => render::icons::music_note(c, 34.0 * s, pal::INK),
     }
 }
@@ -110,6 +125,7 @@ pub fn kind_label(kind: ItemKind) -> &'static str {
         ItemKind::Hat => "HAT",
         ItemKind::Trail => "TRAIL",
         ItemKind::PlatformSkin => "PLATFORM",
+        ItemKind::Background => "BACKGROUND",
     }
 }
 
@@ -437,6 +453,15 @@ mod tests {
             sparks_gained: 0,
             fifty_fifty: ff,
             guaranteed,
+        }
+    }
+
+    #[test]
+    fn kind_labels_cover_every_item_kind() {
+        assert_eq!(kind_label(ItemKind::Background), "BACKGROUND");
+        assert_eq!(kind_label(ItemKind::PlatformSkin), "PLATFORM");
+        for def in content::ITEMS {
+            assert!(!kind_label(def.kind).is_empty());
         }
     }
 

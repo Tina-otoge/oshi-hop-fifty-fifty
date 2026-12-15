@@ -29,6 +29,7 @@ pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
         "first_blood" => (save.total_enemies_defeated, 10),
         "bouncy_castle" => (save.total_springs_hit, 25),
         "gacha_addict" => (save.total_pulls, 30),
+        "rate_up_regular" => (save.total_pulls, 100),
         _ => (0, 1),
     };
     if done {
@@ -114,7 +115,11 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     );
     let mut reward = format!("+{} SHARDS", fmt_thousands(a.reward_shards));
     if let Some(item) = a.reward_item.and_then(content::item) {
-        reward = format!("{reward} + {}", item.name);
+        reward = if item.kind == content::ItemKind::Background {
+            format!("{reward} + Background: {}", item.name)
+        } else {
+            format!("{reward} + {}", item.name)
+        };
     }
     let rc = if done { pal::MUTED } else { pal::SHARD };
     render::draw_text(
@@ -171,5 +176,20 @@ mod tests {
         assert_eq!(get("zero_cycle", &s), (0, 1));
         s.unlocked_achievements.push("zero_cycle".into());
         assert_eq!(get("zero_cycle", &s), (1, 1));
+    }
+
+    #[test]
+    fn rate_up_regular_tracks_pulls() {
+        let s = SaveData {
+            total_pulls: 64,
+            ..SaveData::default()
+        };
+        let a = content::achievement("rate_up_regular").unwrap();
+        assert_eq!(progress(a, &s), (64, 100));
+        let done = SaveData {
+            total_pulls: 120,
+            ..SaveData::default()
+        };
+        assert_eq!(progress(a, &done), (100, 100));
     }
 }
