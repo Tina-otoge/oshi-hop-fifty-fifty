@@ -58,7 +58,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
   - Upward-only tracking: `camera_top = min(camera_top, player_y - 340.0)`. Never scrolls downward.
 - **Scoring & Height**:
   - `height_m = floor(max_climb_px / 10.0)` (10 px = 1 meter).
-  - Flavor HUD **Live Viewers**: the displayed count rubber-bands (per-step spring `0.08` plus a smoothed random wobble of `±5%` of target) around the target `max(20, exp(0.2485 * sqrt(height_m) - 2.56)) + enemies_defeated * 15` — anchors: ~20 below 500 m, ~200 at 1,000 m, ~5,000 at 2,000 m. Game-over shows the run's peak.
+  - Flavor HUD **Live Viewers**: the displayed count rubber-bands (per-step spring `0.08` plus a smoothed random wobble of `±5%` of target) around the target `max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15` — anchors: ~50 below 500 m, ~600 at 1,000 m, ~20,000 at 2,000 m. Game-over shows the run's peak.
 - **Run-End Conditions**:
   - **Fall**: Player top drops below `camera_top + 830.0`. Immediately transitions to Game Over.
   - **Enemy Hit** (when not invulnerable and not stomping from above):
@@ -583,7 +583,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - **Regular comments**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
   - **Superchats** (the in-run money; replaces collectible money): on every comment spawn, roll
     `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` where `viewers` is the Live Viewers HUD value
-    (rubber-banded around `max(20, exp(0.2485 * sqrt(height_m) - 2.56)) + enemies_defeated * 15`,
+    (rubber-banded around `max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15`,
     §2.2) -- the more viewers, the more regular
     comments turn into superchats. Milestone bursts roll at `2 x p`, New PB bursts at `3 x p`
     (cap `0.70`). A superchat renders as a rounded-rect pill behind the text in one of Gold

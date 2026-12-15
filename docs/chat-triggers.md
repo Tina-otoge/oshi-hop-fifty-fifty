@@ -66,7 +66,7 @@ a row. Comments never exceed 14 on screen.
 There are no collectible shards in the playfield anymore: money during a run comes from
 superchats. On every in-run comment spawn, roll
 `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` against the Live Viewers HUD value
-(`12 + floor(height_m * 1.7) + enemies_defeated * 15`); milestone bursts roll at `2 x p`,
+(`max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15`, DESIGN §2.2); milestone bursts roll at `2 x p`,
 New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opacity (`30%` alpha)
 colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
 Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`

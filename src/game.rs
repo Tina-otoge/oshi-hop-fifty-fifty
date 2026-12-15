@@ -54,9 +54,9 @@ const VIEWER_SPRING: f32 = 0.08;
 const VIEWER_NOISE: f32 = 0.05;
 
 /// Live-viewer target at `height_m`: stretched exponential through the anchors
-/// (500 m, 20), (1000 m, ~200), (2000 m, ~5000), floored at 20 below 500 m.
+/// (500 m, 50), (1000 m, ~600), (2000 m, ~20000), floored at 50 below 500 m.
 fn viewer_target(height_m: u32) -> f32 {
-    (0.2485 * (height_m as f32).sqrt() - 2.56).exp().max(20.0)
+    (0.268 * (height_m as f32).sqrt() - 2.08).exp().max(50.0)
 }
 
 /// What ended the run (DESIGN §7.3.4); exactly one applies.
@@ -966,11 +966,11 @@ mod tests {
 
     #[test]
     fn viewer_target_matches_height_anchors() {
-        assert_eq!(viewer_target(0), 20.0, "floored at 20 below 500 m");
-        assert_eq!(viewer_target(499), 20.0);
-        assert!((viewer_target(500) - 20.0).abs() <= 1.0);
-        assert!((viewer_target(1000) - 200.0).abs() <= 10.0);
-        assert!((viewer_target(2000) - 5000.0).abs() <= 250.0);
+        assert_eq!(viewer_target(0), 50.0, "floored at 50 below 500 m");
+        assert_eq!(viewer_target(499), 50.0);
+        assert!((viewer_target(500) - 50.0).abs() <= 2.0);
+        assert!((viewer_target(1000) - 600.0).abs() <= 30.0);
+        assert!((viewer_target(2000) - 20000.0).abs() <= 1000.0);
         assert!(viewer_target(2000) > viewer_target(1000));
         assert!(viewer_target(1000) > viewer_target(500));
     }
