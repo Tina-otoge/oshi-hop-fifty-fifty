@@ -76,6 +76,8 @@ a row. Comments never exceed 14 on screen.
 | Stomp combo | 2+ enemy stomps without touching a pad in between; 8 s cooldown | Up to 3 lines, `Combo` | planned |
 | Clutch glass save | A glass decoy shatters under the player and they land on a pad within 1.5 s; 10 s cooldown | 2 lines, `Clutch` | planned |
 | Wrap frenzy | 3 screen wraps within 4 s; 15 s cooldown | 1-2 lines, `Dizzy` | planned |
+| Moving-pad streak | Landings in a row on moving pads (`moving_streak.md`): 4 = 1-2 lines, 7 = 3 lines, then every +3 = 3 lines; landing on any other pad resets it; 6 s cooldown between reactions | `Moving Streak`, steps scale | planned |
+| **Moving-pad streak 10** (loud) | 10 moving pads in a row | 5 lines, `Moving Streak`, 50% colored | planned |
 
 ### Fresh-pad streak rules
 
@@ -136,3 +138,9 @@ Burst size and trickle speed follow the final height (DESIGN §7.3.4 table).
 
 **Dizzy**: `im dizzy` | `wrap wrap wrap` | `portal gaming` | `which side is she on` |
 `edge lord`
+
+**Moving Streak**: `surfing the pads` | `moving pads only??` | `conveyor queen` |
+`she likes them moving` | `timing god` | `the floor is static` | `ride the wave` |
+`chasing platforms` | `zoom zoom pads` | `how is she timing this` | `MOVING PAD MASTER` |
+`never touched a still pad`
+
