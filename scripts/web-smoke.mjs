@@ -538,8 +538,7 @@ async function main() {
         await page.keyboard.down("ArrowRight");
         await page.waitForTimeout(600);
         await page.keyboard.up("ArrowRight");
-        await page.keyboard.press("Space");
-        record("step", `held ArrowLeft/ArrowRight and pressed Space at ${elapsed()} ms`);
+        record("step", `held ArrowLeft/ArrowRight at ${elapsed()} ms`);
         await page.waitForTimeout(3_000);
         await snap("07-play.png");
 
