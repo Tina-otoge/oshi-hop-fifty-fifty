@@ -26,7 +26,7 @@ const LIST_TOP: f32 = 8.0;
 #[derive(Default)]
 pub struct Shop {
     focus: usize,
-    /// 0 = sparks pill, 1 = shards pill.
+    /// 0 = sparks pill, 1 = money pill.
     col: usize,
     scroll: Scroll,
     /// (row, seconds left) of a red "can't afford" flash.
@@ -45,7 +45,7 @@ pub fn shop_items() -> Vec<&'static ItemDef> {
 fn pills(def: &ItemDef, row: Rect) -> Vec<(Currency, u32, Rect)> {
     let mut out = Vec::new();
     let mut x = row.x + row.w - 92.0;
-    for cur in [Currency::Shards, Currency::Sparks] {
+    for cur in [Currency::Money, Currency::Sparks] {
         if let Some(p) = economy::price(def.id, cur) {
             out.push((cur, p, Rect::new(x, row.y + 6.0, 84.0, 48.0)));
             x -= 92.0;
@@ -66,8 +66,8 @@ impl Shop {
             Err(e) => {
                 cx.sfx(Sfx::UiDenied);
                 self.deny = Some((i, 0.45));
-                if e == ShopError::CantAfford && cur == Currency::Shards {
-                    cx.toasts.push(copy::NOT_ENOUGH_SHARDS, pal::DANGER);
+                if e == ShopError::CantAfford && cur == Currency::Money {
+                    cx.toasts.push(copy::NOT_ENOUGH_MONEY, pal::DANGER);
                 }
             }
         }
@@ -209,11 +209,11 @@ impl Shop {
         for (k, &(cur, price, pr)) in options.iter().enumerate() {
             let label = match cur {
                 Currency::Sparks => format!("{price} SPK"),
-                Currency::Shards => format!("{price} SHD"),
+                Currency::Money => format!("${price}"),
             };
             let afford = match cur {
                 Currency::Sparks => cx.save.sparks >= price,
-                Currency::Shards => cx.save.shards >= price,
+                Currency::Money => cx.save.money >= price,
             };
             let style = if afford { Style::Gold } else { Style::Disabled };
             let focused = i == self.focus && k == self.col.min(options.len() - 1);

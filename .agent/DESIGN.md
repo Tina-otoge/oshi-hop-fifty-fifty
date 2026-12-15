@@ -115,7 +115,7 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 
 ### 3.1 Currencies
 1. **Moneys** (`MONEY`): Earned every run.
-   - Height payout: `floor(height_m / 12)` (min `5` shards if `height_m >= 20`).
+   - Height payout: `floor(height_m / 12)` (min `5` money if `height_m >= 20`).
    - In-run **Superchats** from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height) + enemy defeats (`+5` / `+8` / `+12`).
    - Achievement one-time payouts (see Section 3.6).
    - Target pacing: average 2-minute run yields `80 - 170 money` (1-2 single pulls per run, 10-pull every ~3 runs).
@@ -388,7 +388,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 #### Gameplay HUD
 ```
 +------------------------------------------+
-| 1,240m    o LIVE 2,120   <>+42 (S) (||)  |  (58px bar; o = drawn red live dot, <> = drawn shard
+| 1,240m    o LIVE 2,120   <>+42 (S) (||)  |  (58px bar; o = drawn red live dot, <> = drawn $ money icon
 |                                          |   prism Superchat payout toast, (S) = icon: shield, (||) = icon: pause, 52x48)
 | BEST 2,100m                              |
 +------------------------------------------+
@@ -567,7 +567,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - Size distribution: `17 px` (`75%`), `15 px` (`15%`), `20 px` (`10%` -- hype/emphasis).
   - Outline: `1.8 px` `#181622` dark ink outline on every comment so text stays crisp on both cream paper (`#FAF7F0`) and dark Night/Cosmic skies (`#1A1D2E` / `#120F24`).
   - **Regular comments**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
-  - **Superchats** (the in-run money; replaces collectible shards): on every comment spawn, roll
+  - **Superchats** (the in-run money; replaces collectible money): on every comment spawn, roll
     `p = clamp(0.02 + viewers * 0.00001, 0.02, 0.25)` where `viewers` is the Live Viewers HUD value
     (rubber-banded around `max(20, exp(0.2485 * sqrt(height_m) - 2.56)) + enemies_defeated * 15`,
     §2.2) -- the more viewers, the more regular
@@ -576,7 +576,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
     amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` SFX and the `+N`
-    flies into the HUD shard counter (`x = 305..416`, §13.4); the amount is
+    flies into the HUD money counter (`x = 305..416`, §13.4); the amount is
     `N = rand(4..10) + floor(height_m / 500)` money. After death (§7.3.4) colored comments stay
     cosmetic: no roll, no sound, no payout.
 

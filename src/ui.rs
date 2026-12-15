@@ -156,7 +156,7 @@ impl Ctx {
             .to_vec();
         for id in new {
             if let Some(a) = content::achievement(&id) {
-                let text = format!("MILESTONE: {} +{} SHARDS", a.name, a.reward_shards);
+                let text = format!("MILESTONE: {} +${}", a.name, a.reward_money);
                 self.toasts.push(text, pal::RARITY_S);
                 let bg = match a.reward_item {
                     Some("streamer_bedroom") => Some(content::copy::NEW_BG_PARTNER),

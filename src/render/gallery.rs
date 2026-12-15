@@ -315,7 +315,7 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, pa
         "S-PITY 14/25",
         11.0,
         v2(450.0, 750.0),
-        pal::SHARD,
+        pal::MONEY,
         Align::Right,
         None,
     );

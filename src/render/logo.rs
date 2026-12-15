@@ -48,7 +48,7 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
             let bow = BOWS[i] * scale + (t * 2.3 + i as f32 * 0.9).sin() * 1.2 * scale;
             let cx = x + w / 2.0;
             // Sticker underlay: thick white outline stamped first, then ink rim, then fill.
-            let fill = if i < 4 { pal::MINT } else { pal::SHARD };
+            let fill = if i < 4 { pal::MINT } else { pal::MONEY };
             draw_text_rot(
                 font,
                 &ch.to_string(),
@@ -144,7 +144,7 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     icons::sparkle(
         v2(c.x - total / 2.0 - s * 0.42, top + s * 0.22),
         s * 0.24,
-        pal::SHARD,
+        pal::MONEY,
         t + 1.7,
     );
     drawn

@@ -43,7 +43,8 @@ pub struct Tuning {
     pub spurt_time: f32,
     pub halo_time: f32,
     pub ghost_bounces: u8,
-    pub shard_value: u32,
+    /// Bonus Money on every superchat payout (Trashcan Diver: +2).
+    pub superchat_bonus: u32,
     pub enemy_bonus: f32,
     pub start_shield: bool,
     pub stomp_vy: f32,
@@ -62,7 +63,7 @@ impl Tuning {
             spurt_time: 2.6,
             halo_time: 1.6,
             ghost_bounces: 1,
-            shard_value: 3,
+            superchat_bonus: 0,
             enemy_bonus: 0.0,
             start_shield: false,
             stomp_vy: STOMP_VY,
@@ -70,7 +71,7 @@ impl Tuning {
         };
         match perk {
             Perk::ComfyVibes => {}
-            Perk::TrashcanDiver => t.shard_value = 4,
+            Perk::TrashcanDiver => t.superchat_bonus = 2,
             Perk::PebbleTax => t.enemy_bonus = 0.5,
             Perk::BlueEnvelopeDodge => t.start_shield = true,
             Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.25),
@@ -103,7 +104,7 @@ impl Tuning {
         t
     }
 
-    /// Shards for defeating an enemy worth `base` (Pebble Tax rounds up).
+    /// Money for defeating an enemy worth `base` (Pebble Tax rounds up).
     pub fn enemy_reward(&self, base: u32) -> u32 {
         (base as f32 * (1.0 + self.enemy_bonus)).ceil() as u32
     }

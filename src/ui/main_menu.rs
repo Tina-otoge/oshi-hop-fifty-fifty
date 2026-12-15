@@ -87,14 +87,14 @@ impl MainMenu {
         render::fill_rect(bar, pal::with_alpha(pal::PAPER, 0.9));
         render::fill_rect(Rect::new(0.0, 36.0, 480.0, 2.0), pal::CARD_SHADOW);
         let s = &cx.save;
-        render::shard_icon(v2(22.0, 18.0), 14.0);
-        let shards = format!("SHARDS: {}", fmt_thousands(s.shards));
+        render::money_icon(&f.bold, v2(22.0, 18.0), 16.0, pal::MONEY);
+        let money = format!("MONEY: {}", fmt_thousands(s.money));
         render::draw_text(
             &f.bold,
-            &shards,
+            &money,
             16.0,
             v2(34.0, 12.0),
-            pal::SHARD,
+            pal::MONEY,
             Align::Left,
             None,
         );
@@ -132,7 +132,7 @@ impl MainMenu {
             .filter(|d| s.is_unlocked(d.id))
             .count();
         let total = content::items_of_kind(ItemKind::Character).count();
-        let can_pull = s.shards >= economy::SINGLE_PULL_PRICE;
+        let can_pull = s.money >= economy::SINGLE_PULL_PRICE;
         let labels = [
             copy::MENU_ITEMS[0].to_string(),
             format!("{} {owned}/{total}", copy::MENU_ITEMS[1]),

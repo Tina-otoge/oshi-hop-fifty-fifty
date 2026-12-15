@@ -196,7 +196,7 @@ impl App {
             "gacha" => self.go(cx, Dest::Gacha),
             "gacha_results" => {
                 self.go(cx, Dest::Gacha);
-                cx.save.shards = cx.save.shards.max(economy::TEN_PULL_PRICE);
+                cx.save.money = cx.save.money.max(economy::TEN_PULL_PRICE);
                 if let Screen::Gacha(g) = &mut self.screen {
                     g.do_pull(cx, 10);
                 }
@@ -245,7 +245,7 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
         v2(240.0, 340.0),
         pal::INK,
         Align::Center,
-        Some((pal::SHARD, 2.0)),
+        Some((pal::MONEY, 2.0)),
     );
     if let Some(p) = progress {
         // DESIGN §14.6, only while MIDI tracks are queued.

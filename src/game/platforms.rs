@@ -34,7 +34,6 @@ pub const LAG_MIN_M: f32 = 1200.0;
 pub const LAG_CLEAR_X: f32 = 56.0;
 /// Vertical reach of that check: `MAX_GAP` plus a Lag Spike's and a pad's half heights.
 pub const LAG_CLEAR_Y: f32 = 160.0;
-pub const SHARD_ARC_CHANCE: f32 = 0.10;
 /// Horizontal span of one full wrap (player wraps -16 <-> 496).
 pub const WRAP_SPAN: f32 = 512.0;
 
@@ -80,6 +79,8 @@ pub struct Platform {
     pub bounces_left: u8,
     pub vanish: Option<f32>,
     pub shatter: Option<f32>,
+    /// Landed on at least once this run (fresh-pad streak, docs/chat-triggers.md).
+    pub used: bool,
 }
 
 impl Platform {
@@ -95,6 +96,7 @@ impl Platform {
             bounces_left: 1,
             vanish: None,
             shatter: None,
+            used: false,
         }
     }
 
@@ -219,8 +221,6 @@ pub struct Generator {
     next_band_bottom: f32,
     recent: VecDeque<Vec2>,
     pub ghost_bounces: u8,
-    /// Busy Bee: single Shard crystals become pairs (arcs of 1 or 2 become 2).
-    pub busy_bee: bool,
     /// Teaching pads still to place on the first screen (owner request): a one-time
     /// Ghost Ping pad, then a glass decoy, each beside the guaranteed path.
     intro: IntroPads,
@@ -251,7 +251,6 @@ impl Generator {
             next_band_bottom: FLOOR_Y - ENEMY_MIN_M * 10.0,
             recent,
             ghost_bounces,
-            busy_bee: false,
             intro: IntroPads::Ghost,
         }
     }
@@ -342,7 +341,6 @@ impl Generator {
                 anim: SPRING_ANIM,
             });
         }
-        let mut has_power = false;
         if kind == PlatformKind::Normal && p.spring.is_none() && self.rng.chance(band.power) {
             let r = self.rng.next_f32();
             let pk = if r < 0.30 {
@@ -357,10 +355,6 @@ impl Generator {
                 kind: pk,
                 phase: self.rng.range_f32(0.0, std::f32::consts::TAU),
             });
-            has_power = true;
-        }
-        if !has_power && self.rng.chance(SHARD_ARC_CHANCE) {
-            self.shard_arc(p.x, y, out);
         }
         if band.breakable > 0.0 && self.rng.chance(band.breakable) {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
@@ -400,24 +394,6 @@ impl Generator {
         }
         out.platforms.push(pad);
         self.intro = next;
-    }
-
-    fn shard_arc(&mut self, cx: f32, top: f32, out: &mut Spawns) {
-        let n = if self.busy_bee {
-            self.rng.range_i32(2, 3)
-        } else {
-            self.rng.range_i32(1, 3)
-        };
-        let base_y = top - self.rng.range_f32(36.0, 56.0);
-        for i in 0..n {
-            let k = i as f32 - (n - 1) as f32 / 2.0;
-            let x = (cx + k * 24.0).clamp(16.0, 464.0);
-            out.pickups.push(Pickup {
-                pos: Vec2::new(x, base_y + k * k * 8.0),
-                kind: PickupKind::Shard,
-                phase: i as f32 * 0.6,
-            });
-        }
     }
 
     fn enemy_band(&mut self, out: &mut Spawns) {

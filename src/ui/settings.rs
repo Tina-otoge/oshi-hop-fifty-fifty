@@ -357,7 +357,7 @@ impl Settings {
         );
         super::caption(
             f,
-            "Shards, unlocks and milestones will be lost.",
+            "Money, unlocks and milestones will be lost.",
             240.0,
             350.0,
         );

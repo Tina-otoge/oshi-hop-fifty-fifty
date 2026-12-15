@@ -14,7 +14,7 @@ use super::shapes::{Mesh, arc_pts, ellipse_pts, rounded_rect_pts, v2};
 use super::{Align, draw_text, text_in_rect, text_width};
 
 /// Bar colors cycling across an equalizer.
-pub const EQ_COLORS: [Color; 3] = [pal::MINT, pal::SHARD, pal::RARITY_B];
+pub const EQ_COLORS: [Color; 3] = [pal::MINT, pal::MONEY, pal::RARITY_B];
 /// Padlock body / shackle (DESIGN §15).
 pub const LOCK_BODY: Color = pal::rgb(0x94A3B8);
 pub const LOCK_SHACKLE: Color = pal::CARD_SHADOW;
@@ -593,10 +593,10 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     });
     cell(1, 5, "tap_ripple", &|c, s| tap_ripple(c, s, pal::INK, t));
     cell(2, 5, "tap_zone L", &|c, s| {
-        tap_zone(c, s, pal::SHARD, ZoneSide::Left, t)
+        tap_zone(c, s, pal::MONEY, ZoneSide::Left, t)
     });
     cell(3, 5, "tap_zone R", &|c, s| {
-        tap_zone(c, s, pal::SHARD, ZoneSide::Right, t)
+        tap_zone(c, s, pal::MONEY, ZoneSide::Right, t)
     });
     cell(0, 6, "pause", &|c, s| pause(c, s, pal::INK));
     cell(1, 6, "shield", &|c, s| shield(c, s, pal::GOLD));
@@ -638,7 +638,7 @@ mod tests {
     #[test]
     fn equalizer_colors_cycle() {
         assert_eq!(eq_color(0), pal::MINT);
-        assert_eq!(eq_color(1), pal::SHARD);
+        assert_eq!(eq_color(1), pal::MONEY);
         assert_eq!(eq_color(2), pal::RARITY_B);
         assert_eq!(eq_color(5), pal::RARITY_B);
     }

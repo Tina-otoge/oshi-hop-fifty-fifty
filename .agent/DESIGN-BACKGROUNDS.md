@@ -78,10 +78,10 @@ obeys 1.3 is no worse than today. If QA finds a failure, see open question 4 (ri
 | # | id | Display name | Mood (also the shop/gacha flavor line) | Regime by band (0/1/2/3) | Unlock | Exchange Shop |
 |---|---|---|---|---|---|---|
 | 0 | `sketchbook_page` | Sketchbook Page | `Where every debut starts: graph paper and big dreams.` | L / L / D / D | Default (free) | -- |
-| 1 | `shrine_stairs` | Thousand-Step Shrine | `Every step up is a prayer for a rate-up.` | L / L / D / D | B-Rank gacha | `30 Sparks` / `120 Shards` |
-| 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | B-Rank gacha | `30 Sparks` / `120 Shards` |
-| 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | A-Rank gacha | `75 Sparks` / `320 Shards` |
-| 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | A-Rank gacha | `75 Sparks` / `320 Shards` |
+| 1 | `shrine_stairs` | Thousand-Step Shrine | `Every step up is a prayer for a rate-up.` | L / L / D / D | B-Rank gacha | `30 Sparks` / `120 money` |
+| 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | B-Rank gacha | `30 Sparks` / `120 money` |
+| 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | A-Rank gacha | `75 Sparks` / `320 money` |
+| 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | A-Rank gacha | `75 Sparks` / `320 money` |
 | 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (reach 1,000m) | not sold |
 | 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Rate-Up Regular** (new: 100 total pulls) | not sold |
 
@@ -89,10 +89,10 @@ Gacha: backgrounds join the uniform within-tier pool (B pool +2, A pool +2). Dup
 item of that rank. Wardrobe list order = the table order.
 
 Milestone changes:
-- **Partner Verified**: reward becomes `+200 Shards` + Background **Just Chatting Corner**. Saves that already
-  completed it receive the background on load (no Shards re-paid).
+- **Partner Verified**: reward becomes `+200 money` + Background **Just Chatting Corner**. Saves that already
+  completed it receive the background on load (no money re-paid).
 - **Rate-Up Regular** (new achievement, id `rate_up_regular`): `Perform 100 total pulls on the Banner.`,
-  reward `+300 Shards` + Background **Rate-Up Server Farm**. Uses the same pull counter as Gacha Addict;
+  reward `+300 money` + Background **Rate-Up Server Farm**. Uses the same pull counter as Gacha Addict;
   saves already at >= 100 pulls complete it on the next achievement check.
 
 ---
@@ -213,7 +213,7 @@ Layers:
 
 Contrast note: dark regime from 0 m, so the run starts in "Night" conditions that every skin already
 handles. Penlights are 2 px wide (rule 8) so they never read as CRT neon pad edges; confetti is rects, not
-orbs, so it never reads as a Whale Shield or Shard. Spotlights are 0.06 alpha so white chat text keeps its
+orbs, so it never reads as a Whale Shield or Money. Spotlights are 0.06 alpha so white chat text keeps its
 outline contrast. QA: `endfield_industrial` moving pad and `hollow_crt_neon` at 0 m.
 `// nod: generic idol dome concerts and penlight seas`
 
@@ -241,7 +241,7 @@ Layers:
 
 Contrast note: the fairy-light wire is 1 px and the bulbs are <= 5 px, so nothing near the center reads as
 a pad or pickup. Window shafts are white at 0.10 and tilted, never horizontal. Stickers are 5-point and
-lime, distinct from the cosmic 4-point gold stars and from Shards.
+lime, distinct from the cosmic 4-point gold stars and from money.
 `// nod: generic indie streamer bedroom setup`
 
 ### 6. `server_farm` -- Rate-Up Server Farm (Milestone: Rate-Up Regular)
@@ -305,11 +305,11 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band, so it neve
   (duplicates keep the existing `Duplicate! Converted into Spark Tokens.`)
 - Shop row: title = display name; subtitle = `Background - ` + mood line from section 2; price pills as for
   other items of that rank.
-- Milestone toast (pushed right after the existing `MILESTONE: ... +N SHARDS` toast, mint color):
+- Milestone toast (pushed right after the existing `MILESTONE: ... +N MONEY` toast, mint color):
   `NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.` /
   `NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.`
-- Milestones screen reward text: `+200 Shards + Background: Just Chatting Corner`,
-  `+300 Shards + Background: Rate-Up Server Farm`
+- Milestones screen reward text: `+200 money + Background: Just Chatting Corner`,
+  `+300 money + Background: Rate-Up Server Farm`
 - Counts: wherever cosmetics are counted, add `6 unlockable backgrounds` (7 including the default).
 - Optional (cut first if short on time): 2 extra ambient danmaku lines per equipped background, added to
   the ambient pool only while it is equipped:

@@ -223,8 +223,8 @@ Fields per character:
   6. Spots, `circle` `#FFFFFF`: (-9,-40) r 2.6, (2,-44) r 2.2, (10.5,-39) r 2.0, (-15,-36.5)
      r 1.4, (15.5,-36) r 1.2.
 - **Hat anchor**: `(0, -47.5)`.
-- **Perk: Compost Credit**. UI: `Shattering a Copium Glass pad gives +2 Shards.` Shows the
-  existing Shard pickup popup at the pad. Hook: the glass shatter event (`break_pad`).
+- **Perk: Compost Credit**. UI: `Shattering a Copium Glass pad gives +2 money.` Shows the
+  existing Money pickup popup at the pad. Hook: the glass shatter event (`break_pad`).
 - **Blurb**: `Forest mushroom with a cozy cap. Thrives in the dark, streams at 4 AM.`
 - **Reveal**: `I grew here overnight! Please don't put me in soup.`
 
@@ -243,10 +243,9 @@ Fields per character:
   6. Hair: an `arc_pts((0,-27), 11, 10.6, 200, 340, 14)` `detail` in `#15803D`, then
      `bangs(#15803D, -10.4, 10.4, -31.0, 4, 1.4)`.
 - **Hat anchor**: `(0, -46)`.
-- **Perk: Tongue Snack**. UI: `Shard crystals within 44 px get licked up from a distance.` A
-  permanent Shard magnet of radius 44 px: the crystal flies to the player over 0.12 s while a
-  `#FB7185` tongue `line` (width 1.6) flicks from the mouth to the crystal. Hook: the existing
-  Final Spurt magnet code (90 px), given a second, always-on radius.
+- **Perk: Tongue Snack**. UI: `Superchats get licked up for +2 bonus money.` When a Superchat
+  spawns, a `#FB7185` tongue `line` (width 1.6) flicks from the mouth toward the comment over
+  0.12 s and its `+N` payout gains `+2`. Hook: the superchat spawn event.
 - **Blurb**: `Frog-hood chatter. Catches snacks, compliments and flies.`
 - **Reveal**: `Ribbit! Wait, that's not my line. ...It is, actually.`
 
@@ -287,9 +286,8 @@ Fields per character:
   5. `hair_cap(#F59E0B, 13)`, `bangs(#F59E0B, -11, 11, -32.5, 5, 2.5)`. Bob sides:
      `sil [(12.6,-32),(9.4,-31.8),(9.8,-22),(13.6,-21.5)]` and its mirror, `#F59E0B`.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Busy Bee**. UI: `Single Shard crystals spawn as pairs.` Shard arcs of size 1 become
-  size 2, so the range goes from 1-3 to 2-3 (about +17% crystals). Hook: the shard-arc
-  generator.
+- **Perk: Busy Bee**. UI: `Superchats come in pairs: +50% superchat chance.` Multiplies the
+  viewer-scaled superchat roll by `1.5`. Hook: the superchat chance roll in danmaku.
 - **Blurb**: `Busy bee idol. Pollinates the chat with good vibes.`
 - **Reveal**: `Bzz bzz! I brought honey. And chaos. Mostly honey.`
 
@@ -336,8 +334,9 @@ Fields per character:
      `#FFFFFF` at (-6,-46) r 6, (6,-46) r 6, (0,-50) r 7; pleats: `line` x = -5, 0, 5 from
      y -40 to -36, width 0.8, `#CBD5E1`.
 - **Hat anchor**: `(0, -56)`.
-- **Perk: Gather Round**. UI: `Final Spurt Shoes pull Shards from 140 px away (was 90 px).`
-  Hook: the Spurt magnet radius (new `Tuning.spurt_magnet`).
+- **Perk: Gather Round**. UI: `While flying, Superchats pay double.` Doubles the `+N` payout of
+  any Superchat that spawns while a flight power-up is active. Hook: the flight-active flag on
+  the superchat payout.
 - **Blurb**: `Pocket-sized chef. Cooks with feeling, measures with vibes.`
 - **Reveal**: `Order up! One fresh chef, hot off the banner!`
 
@@ -361,7 +360,7 @@ Fields per character:
   5. Cowlick: `sil_line [(1,-40),(3,-47),(7,-49.5),(6,-46)]` width 1.8 `#1E293B`; the tip
      wobbles by `sin(t*6)*1`.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Clocked In**. UI: `Paid overtime: +1 Shard for every 10 s a run lasts past 2:00.`
+- **Perk: Clocked In**. UI: `Paid overtime: +1 Money for every 10 s a run lasts past 2:00.`
   `floor(max(0, run_seconds - 120) / 10)`, added to the run payout. Hook: `run_payout` (needs
   the run duration in `RunStats`).
 - **Blurb**: `Corporate streamer on her fourth coffee. The stream is technically a meeting.`
@@ -408,7 +407,7 @@ Fields per character:
   7. Seed: `sil_ellipse((f*6,-13), 2.2, 3.4, f*20, #1C1917)` with a center `line` stripe
      `#F5F5F4`.
 - **Hat anchor**: `(0, -43)`.
-- **Perk: Stuffed Cheeks**. UI: `Run Shard payout rounds up to the next multiple of 5.` Worth
+- **Perk: Stuffed Cheeks**. UI: `Run Money payout rounds up to the next multiple of 5.` Worth
   +0 to +4 per run. Hook: `finish_run`.
 - **Blurb**: `Hamster streamer. Every snack is stored for later. Later never comes.`
 - **Reveal**: `Squeak! I stuffed my cheeks with pity. It tastes like copium.`
@@ -463,7 +462,7 @@ Fields per character:
      -10),(f*9.4,-10)]` `#92400E`.
 - **Hat anchor**: `(0, -43)`.
 - **Perk: Bulwark**. UI: `When a Whale Shield breaks you stay safe for 1.6 s (was 0.8), and a
-  spare shield pays +25 Shards (was +15).` Hook: the shield break invulnerability and the
+  spare shield pays +25 money (was +15).` Hook: the shield break invulnerability and the
   second-pickup bonus.
 - **Blurb**: `Knight of the Custard Order. Wobbly, but never yields.`
 - **Reveal**: `Sir Flan, at your service! The jiggle is part of the armor.`
@@ -756,7 +755,7 @@ Twin-Wan's or Shore-Echo's.
      `#FFFFFF` dot, at (b*17,-40) and (f*16,-46), bobbing ±1.5 with offset phases.
 - **Hat anchor**: `(0, -41)`.
 - **Perk: Foxfire**. UI: `Your foxfire pops a Slime or Salt Cloud you pass within 40 px,
-  once every 8 s.` Counts as a stomp pop (same Shards and chat event, no bounce). The two
+  once every 8 s.` Counts as a stomp pop (same money and chat event, no bounce). The two
   `extra` wisps dim while recharging. Hook: enemy update + a perk timer.
 - **Blurb**: `Shrine fox who answers every prayer with a stream schedule.`
 - **Reveal**: `Your offering was accepted! ...Next time, bring fried tofu.`
@@ -841,7 +840,7 @@ Twin-Wan's or Shore-Echo's.
   7. `hair_cap(#4338CA, 13)`, `bangs(#4338CA, -11, 11, -32.5, 3, 3.0)`,
      `side_locks(#4338CA, 9.0)`.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Bow Before Me**. UI: `Lag Spikes bow to you: stomp them from above (+12 Shards).
+- **Perk: Bow Before Me**. UI: `Lag Spikes bow to you: stomp them from above (+12 money).
   Stomps bounce 10% higher.` A Lag Spike counts as stompable when the player lands on it from
   above; side contact still hurts. Stomp `vy = -860`. Hook: the stompable flag per enemy kind
   and `Tuning.stomp_vy`.
@@ -874,8 +873,8 @@ Twin-Wan's or Shore-Echo's.
   8. `extra` sparkles: two drawn 4-point stars (8 vertices, outer r 2.4, inner r 0.8) at
      (f*15,-44) and (b*18,-48), alpha `0.4 + 0.6*abs(sin(t*3 + k))`, `#FEF08A`.
 - **Hat anchor**: `(0, -45)`.
-- **Perk: Encore**. UI: `Every 500 m, fans superchat +10 Shards. Your Live Viewers count
-  doubles.` +10 Shards at 500, 1000, 1500, ... m, added to the run payout and announced with
+- **Perk: Encore**. UI: `Every 500 m, fans superchat +10 money. Your Live Viewers count
+  doubles.` +10 money at 500, 1000, 1500, ... m, added to the run payout and announced with
   one danmaku superchat line: `ENCORE! ENCORE!`. The viewer HUD shows x2 (cosmetic). Hook:
   the milestone events, `run_payout` and danmaku.
 - **Blurb**: `Top-of-the-chart idol. Her mic is real, her stage fright is not.`
@@ -906,7 +905,7 @@ Twin-Wan's or Shore-Echo's.
 - **Hat anchor**: `(0, -44)` (the tusk pokes through the hat, which is intended).
 - **Perk: Deep Pockets**. UI: `Whale Shields absorb 2 hits (the aura cracks after the
   first).` Picking up a Whale Shield while cracked refills it to 2; picking one up at 2 hits
-  pays the normal +15 Shards. The cracked aura shows 3 short dark crack `line`s on the ring.
+  pays the normal +15 money. The cracked aura shows 3 short dark crack `line`s on the ring.
   Hook: a shield hit counter.
 - **Blurb**: `A true whale. Has never seen pity because she never stops pulling.`
 - **Reveal**: `Did someone say ten-pull? I brought my whole wallet!`
@@ -949,11 +948,11 @@ Twin-Wan's or Shore-Echo's.
 | Binky | B | cosmetic | Zipline flip anim, particles | no gameplay |
 | Dream Drift | B | power-up exit | `POWER_EXIT_VY` | Gold-Sprint extends duration, this extends the exit |
 | Compost Credit | B | economy (glass) | glass shatter event | the only glass-income perk |
-| Tongue Snack | B | economy (reach) | Spurt magnet code | permanent but small; Racco gives more per crystal |
+| Tongue Snack | B | economy (superchat bonus) | superchat spawn event | flat +2 per superchat, no roll |
 | Belly Slide | B | movement sidegrade | `DECEL` | a tradeoff, not a buff |
-| Busy Bee | B | economy (spawn) | shard-arc generator | about +17% crystals vs Racco's +33% value |
+| Busy Bee | B | economy (superchat chance) | superchat chance roll | +50% chance, stacks with viewer count |
 | Doodle Mark | B | cosmetic | platform render flag | no gameplay |
-| Gather Round | B | economy (Spurt) | Spurt magnet radius | only during Spurt |
+| Gather Round | B | economy (flight) | flight-active flag + superchat payout | only during flight, doubles payout |
 | Clocked In | B | economy (long runs) | `run_payout` + duration | zero on short runs; Comfy pays on all runs |
 | Costume Party | B | cosmetic | enemy render, pop particles | no gameplay |
 | Stuffed Cheeks | B | economy (flat) | `finish_run` | +0 to 4 flat |
@@ -977,7 +976,7 @@ Twin-Wan's or Shore-Echo's.
 | Deep Pockets | S | defense (shield) | shield hit counter | Sensei starts shielded; Kuji needs a pickup |
 | Glass Charm | S | movement (decoys) | glass landing | decoys only |
 
-Economy sanity check: a typical 2-minute, 1000 m run pays 80 to 170 Shards. No new perk adds
+Economy sanity check: a typical 2-minute, 1000 m run pays 80 to 170 money. No new perk adds
 more than about 25 to that run (Encore +20, Clocked In +0 at 2:00, Busy Bee about +6, Tongue
 Snack about +5, Stuffed Cheeks +2 on average).
 
@@ -998,7 +997,7 @@ Current: base 4%, soft pity from `pity_s >= 15` (+8% per pull), hard pity at 25,
 with a guarantee.
 - Expected pulls per S is about **13.5** (computed from the curve above).
 - Because a loss guarantees the next S, a **specific target** always costs 1.5 S on average,
-  about **20 pulls (900 to 1000 Shards)**, and at most 50 pulls. That does not depend on the
+  about **20 pulls (900 to 1000 money)**, and at most 50 pulls. That does not depend on the
   pool size, so going from 4 to 11 S-ranks changes nothing for "I want *her*".
 - What changes: on a loss, each specific other S is 1/10 instead of 1/3, so finishing the S
   collection goes from about 5 S drops to about 15. That is the part to fix.
@@ -1009,7 +1008,7 @@ with a guarantee.
    characters the player does not own. If they own all of them, pick among all non-target S
    (as today). Same banner copy (`LOST THE 50/50...`). Result: every S drop is a new
    character until the S collection is complete, so the full 11 cost about 11 S drops, about
-   150 pulls or 6,700 Shards, instead of about 200 pulls. The drama is unchanged.
+   150 pulls or 6,700 money, instead of about 200 pulls. The drama is unchanged.
 3. **Default target**: on a fresh save and whenever the current target becomes owned, the
    target switches to the first unowned S in roster order (§5). The player can still pick any
    S. Toast when it auto-switches: `Target Oshi moved to <Name> (you already have <Old>).`
@@ -1023,25 +1022,25 @@ with a guarantee.
   where most character perks live.
 - With A-pity 10, the effective A rate goes from about 24% to about 25.6%. A specific A item
   per pull goes from about 2.0% (12 items) to about 1.1% (23 items). The Exchange Shop is the
-  intended route to a specific A: 320 Shards is about 6.4 pulls.
+  intended route to a specific A: 320 money is about 6.4 pulls.
 - A specific B item per pull goes from about 8.2% to about 3.4%. That is fine: B is the
   filler tier, and B dupes keep paying Sparks.
 - Pull prices, A-pity 10, and dupe Sparks (B 10 / 15, A 25, S 60) are unchanged.
 
 ### 4.4 Exchange Shop (characters use their rank's price)
-| Tier | Sparks | Shards | Notes |
+| Tier | Sparks | money | Notes |
 |---|---|---|---|
 | B character / item | 30 | 120 | unchanged |
 | A character / item | 75 | 320 | unchanged |
-| S character | 150 | not for Shards | unchanged; still the "spark your oshi" moment |
+| S character | 150 | not for money | unchanged; still the "spark your oshi" moment |
 
 Order inside each shop tab: characters first, then the rest, then by roster order.
 
 ### 4.5 Optional milestones (cheap, they make the roster feel like a goal)
 | Name | Condition | Reward |
 |---|---|---|
-| **Ensemble Cast** | Own 12 characters | `+250 Shards` |
-| **Full Roster** | Own all 38 characters | `+1000 Shards` |
+| **Ensemble Cast** | Own 12 characters | `+250 money` |
+| **Full Roster** | Own all 38 characters | `+1000 money` |
 
 ---
 

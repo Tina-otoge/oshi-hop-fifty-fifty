@@ -8,10 +8,8 @@ pub const PICKUP_HIT: f32 = 28.0;
 pub const PICKUP_LIFT: f32 = 18.0;
 pub const BOB_AMP: f32 = 4.0;
 pub const BOB_HZ: f32 = 2.5;
-pub const MAGNET_RADIUS: f32 = 90.0;
-pub const MAGNET_SPEED: f32 = 640.0;
-pub const SHIELD_DUP_SHARDS: u32 = 15;
-pub const SHIELD_KNOCK_SHARDS: u32 = 15;
+pub const SHIELD_DUP_MONEY: u32 = 15;
+pub const SHIELD_KNOCK_MONEY: u32 = 15;
 pub const SHIELD_INVULN: f32 = 0.8;
 
 pub const SLIME_BOB: f32 = 8.0;
@@ -25,7 +23,6 @@ pub enum PickupKind {
     Spurt,
     Halo,
     Shield,
-    Shard,
 }
 
 #[derive(Clone, Debug)]
@@ -44,18 +41,6 @@ impl Pickup {
 
     pub fn hit_rect(&self, time: f32) -> Rect {
         rect_around(self.center(time), Vec2::splat(PICKUP_HIT))
-    }
-
-    /// Final Spurt magnet: shards within range drift toward `target`.
-    pub fn magnetize(&mut self, target: Vec2) {
-        if self.kind != PickupKind::Shard {
-            return;
-        }
-        let d = target - self.pos;
-        let len = d.length();
-        if len < MAGNET_RADIUS && len > 1e-3 {
-            self.pos += d / len * (MAGNET_SPEED * DT).min(len);
-        }
     }
 }
 

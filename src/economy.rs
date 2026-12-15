@@ -28,9 +28,9 @@ pub const SPARKS_A: u32 = 25;
 pub const SPARKS_S: u32 = 60;
 
 pub const SHOP_B_SPARKS: u32 = 30;
-pub const SHOP_B_SHARDS: u32 = 120;
+pub const SHOP_B_MONEY: u32 = 120;
 pub const SHOP_A_SPARKS: u32 = 75;
-pub const SHOP_A_SHARDS: u32 = 320;
+pub const SHOP_A_MONEY: u32 = 320;
 pub const SHOP_S_SPARKS: u32 = 150;
 
 pub const COMFY_VIBES_BONUS: f32 = 0.05;
@@ -38,8 +38,9 @@ pub const COMFY_VIBES_BONUS: f32 = 0.05;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunStats {
     pub height_m: u32,
-    pub pickup_shards: u32,
-    pub enemy_shards: u32,
+    /// Money paid by superchats during the run (DESIGN §7.3.1).
+    pub superchat_money: u32,
+    pub enemy_money: u32,
     pub enemies_defeated: u32,
     /// Enemies popped by landing on them; Zero Cycle needs this to stay at 0.
     pub enemies_stomped: u32,
@@ -63,14 +64,14 @@ pub struct PullResult {
 
 #[derive(Clone, Debug)]
 pub struct RunReward {
-    pub shards: u32,
+    pub money: u32,
     pub new_best: bool,
     pub achievements: Vec<&'static AchievementDef>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Currency {
-    Shards,
+    Money,
     Sparks,
 }
 
@@ -108,11 +109,11 @@ pub fn expected_pulls_per_s() -> f32 {
 fn price_of(rarity: Rarity, currency: Currency) -> Option<u32> {
     match (rarity, currency) {
         (Rarity::B, Currency::Sparks) => Some(SHOP_B_SPARKS),
-        (Rarity::B, Currency::Shards) => Some(SHOP_B_SHARDS),
+        (Rarity::B, Currency::Money) => Some(SHOP_B_MONEY),
         (Rarity::A, Currency::Sparks) => Some(SHOP_A_SPARKS),
-        (Rarity::A, Currency::Shards) => Some(SHOP_A_SHARDS),
+        (Rarity::A, Currency::Money) => Some(SHOP_A_MONEY),
         (Rarity::S, Currency::Sparks) => Some(SHOP_S_SPARKS),
-        (Rarity::S, Currency::Shards) => None,
+        (Rarity::S, Currency::Money) => None,
     }
 }
 
@@ -246,7 +247,7 @@ fn do_pull(save: &mut SaveData, rng: &mut Rng, result: &mut PullResult) {
     result.sparks_gained = sparks;
 }
 
-/// Perform `count` pulls (1 or 10), charging shards up front. Applies pity,
+/// Perform `count` pulls (1 or 10), charging money up front. Applies pity,
 /// hard/soft pity, A-pity, the S-Rank 50/50 + guarantee, and dupe sparks.
 /// Calls `check_achievements` (Gacha Addict) before returning.
 pub fn pull(save: &mut SaveData, rng: &mut Rng, count: u32) -> Result<Vec<PullResult>, ShopError> {
@@ -255,10 +256,10 @@ pub fn pull(save: &mut SaveData, rng: &mut Rng, count: u32) -> Result<Vec<PullRe
         10 => TEN_PULL_PRICE,
         _ => return Err(ShopError::NotForSale),
     };
-    if save.shards < cost {
+    if save.money < cost {
         return Err(ShopError::CantAfford);
     }
-    save.shards -= cost;
+    save.money -= cost;
     let mut out = Vec::with_capacity(count as usize);
     for _ in 0..count {
         let mut r = PullResult {
@@ -276,8 +277,8 @@ pub fn pull(save: &mut SaveData, rng: &mut Rng, count: u32) -> Result<Vec<PullRe
     Ok(out)
 }
 
-/// Run payout: height (`floor(h/12)`, min 5 if h >= 20) + collected pickups and
-/// enemy shards. Comfy Vibes adds +5% to the height component (rounded up).
+/// Run payout: height (`floor(h/12)`, min 5 if h >= 20) + superchat and
+/// enemy money. Comfy Vibes adds +5% to the height component (rounded up).
 pub fn run_payout(stats: &RunStats, perk: Perk) -> u32 {
     let mut height = if stats.height_m >= 20 {
         (stats.height_m / 12).max(5)
@@ -291,7 +292,7 @@ pub fn run_payout(stats: &RunStats, perk: Perk) -> u32 {
     if perk == Perk::ClockedIn {
         bonus = stats.run_seconds.saturating_sub(120) / 10;
     }
-    height + stats.pickup_shards + stats.enemy_shards + bonus
+    height + stats.superchat_money + stats.enemy_money + bonus
 }
 
 /// Unlock every registry track that this achievement grants. Registry tracks
@@ -338,7 +339,7 @@ pub(crate) fn grant_achievement_tracks(
 }
 
 /// Give saves the item rewards of milestones they already completed before those
-/// rewards existed (DESIGN-BACKGROUNDS §2). Shards are never re-paid.
+/// rewards existed (DESIGN-BACKGROUNDS §2). Money are never re-paid.
 /// Returns how many items were newly unlocked.
 pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
     let mut granted = 0;
@@ -355,10 +356,10 @@ pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
     granted
 }
 
-/// Award run shards, update cumulative/best stats, then grant achievements.
+/// Award run money, update cumulative/best stats, then grant achievements.
 pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunReward {
-    let shards = run_payout(stats, perk);
-    save.shards += shards;
+    let money = run_payout(stats, perk);
+    save.money += money;
     save.total_enemies_defeated += stats.enemies_defeated;
     save.total_springs_hit += stats.springs_hit;
     let new_best = stats.height_m > save.best_height_m;
@@ -367,7 +368,7 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunRewar
     }
     let achievements = check_achievements(save, Some(stats));
     RunReward {
-        shards,
+        money,
         new_best,
         achievements,
     }
@@ -392,7 +393,7 @@ fn meets(a: &AchievementDef, save: &SaveData, stats: Option<&RunStats>) -> bool 
     }
 }
 
-/// Grant every newly met achievement once (shards + item unlock), returning
+/// Grant every newly met achievement once (money + item unlock), returning
 /// them in table order. Safe to call at any time; already unlocked ones are
 /// skipped.
 pub fn check_achievements(
@@ -406,7 +407,7 @@ pub fn check_achievements(
         }
         if meets(a, save, stats) {
             save.unlocked_achievements.push(a.id.to_string());
-            save.shards += a.reward_shards;
+            save.money += a.reward_money;
             if let Some(item_id) = a.reward_item {
                 save.unlock(item_id);
             }
@@ -434,14 +435,14 @@ pub fn buy(save: &mut SaveData, item_id: &str, currency: Currency) -> Result<(),
         return Err(ShopError::AlreadyOwned);
     }
     let balance = match currency {
-        Currency::Shards => save.shards,
+        Currency::Money => save.money,
         Currency::Sparks => save.sparks,
     };
     if balance < cost {
         return Err(ShopError::CantAfford);
     }
     match currency {
-        Currency::Shards => save.shards -= cost,
+        Currency::Money => save.money -= cost,
         Currency::Sparks => save.sparks -= cost,
     }
     save.unlock(item_id);
@@ -452,9 +453,9 @@ pub fn buy(save: &mut SaveData, item_id: &str, currency: Currency) -> Result<(),
 mod tests {
     use super::*;
 
-    fn rich_save(shards: u32, sparks: u32) -> SaveData {
+    fn rich_save(money: u32, sparks: u32) -> SaveData {
         SaveData {
-            shards,
+            money,
             sparks,
             ..SaveData::default()
         }
@@ -544,15 +545,15 @@ mod tests {
     }
 
     #[test]
-    fn insufficient_shards_error() {
+    fn insufficient_money_error() {
         let mut save = rich_save(49, 0);
         let mut rng = Rng::new(1);
         assert_eq!(pull(&mut save, &mut rng, 1), Err(ShopError::CantAfford));
-        assert_eq!(save.shards, 49);
+        assert_eq!(save.money, 49);
         assert_eq!(save.total_pulls, 0);
-        save.shards = 449;
+        save.money = 449;
         assert_eq!(pull(&mut save, &mut rng, 10), Err(ShopError::CantAfford));
-        assert_eq!(save.shards, 449);
+        assert_eq!(save.money, 449);
         assert_eq!(pull(&mut save, &mut rng, 3), Err(ShopError::NotForSale));
     }
 
@@ -623,11 +624,11 @@ mod tests {
     #[test]
     fn shop_prices() {
         assert_eq!(price("cardboard_crown", Currency::Sparks), Some(30));
-        assert_eq!(price("cardboard_crown", Currency::Shards), Some(120));
+        assert_eq!(price("cardboard_crown", Currency::Money), Some(120));
         assert_eq!(price("racco", Currency::Sparks), Some(75));
-        assert_eq!(price("racco", Currency::Shards), Some(320));
+        assert_eq!(price("racco", Currency::Money), Some(320));
         assert_eq!(price("twin_wan", Currency::Sparks), Some(150));
-        assert_eq!(price("twin_wan", Currency::Shards), None);
+        assert_eq!(price("twin_wan", Currency::Money), None);
         assert_eq!(price("sketchbook_mint", Currency::Sparks), None);
         assert_eq!(price("trashcan_lid_hat", Currency::Sparks), None);
         assert_eq!(price("nope", Currency::Sparks), None);
@@ -646,10 +647,10 @@ mod tests {
             Err(ShopError::AlreadyOwned)
         );
 
-        // Shard purchase of an A item.
-        save.shards = 320;
-        assert_eq!(buy(&mut save, "racco", Currency::Shards), Ok(()));
-        assert_eq!(save.shards, 0);
+        // Money purchase of an A item.
+        save.money = 320;
+        assert_eq!(buy(&mut save, "racco", Currency::Money), Ok(()));
+        assert_eq!(save.money, 0);
         assert!(save.is_unlocked("racco"));
 
         // Cannot afford.
@@ -666,7 +667,7 @@ mod tests {
         // S-Rank is sparks-only.
         save.sparks = 1000;
         assert_eq!(
-            buy(&mut save, "twin_wan", Currency::Shards),
+            buy(&mut save, "twin_wan", Currency::Money),
             Err(ShopError::WrongCurrency)
         );
         assert_eq!(buy(&mut save, "twin_wan", Currency::Sparks), Ok(()));
@@ -674,15 +675,15 @@ mod tests {
 
         // Defaults and achievement items are not for sale.
         assert_eq!(
-            buy(&mut save, "mochi_tan", Currency::Shards),
+            buy(&mut save, "mochi_tan", Currency::Money),
             Err(ShopError::NotForSale)
         );
         assert_eq!(
-            buy(&mut save, "golden_whale_crown", Currency::Shards),
+            buy(&mut save, "golden_whale_crown", Currency::Money),
             Err(ShopError::NotForSale)
         );
         assert_eq!(
-            buy(&mut save, "nope", Currency::Shards),
+            buy(&mut save, "nope", Currency::Money),
             Err(ShopError::NotForSale)
         );
     }
@@ -699,11 +700,11 @@ mod tests {
         // Comfy Vibes: +5% on the height component, rounded up.
         assert_eq!(run_payout(&stats(120), Perk::ComfyVibes), 11);
         assert_eq!(run_payout(&stats(250), Perk::ComfyVibes), 21);
-        // Pickups and enemy shards are added verbatim.
+        // Superchat and enemy money are added verbatim.
         let s = RunStats {
             height_m: 120,
-            pickup_shards: 7,
-            enemy_shards: 9,
+            superchat_money: 7,
+            enemy_money: 9,
             ..RunStats::default()
         };
         assert_eq!(run_payout(&s, Perk::PebbleTax), 10 + 7 + 9);
@@ -736,7 +737,7 @@ mod tests {
             ..RunStats::default()
         };
         let r = finish_run(&mut save, &s, Perk::ComfyVibes);
-        assert_eq!(r.shards, 27); // 300/12 = 25, +5% -> 26.25 ceil 27
+        assert_eq!(r.money, 27); // 300/12 = 25, +5% -> 26.25 ceil 27
         assert!(r.new_best);
         assert_eq!(save.best_height_m, 300);
         assert_eq!(save.total_enemies_defeated, 4);
@@ -754,11 +755,11 @@ mod tests {
         let first = finish_run(&mut save, &s, Perk::ComfyVibes);
         assert!(first.achievements.iter().any(|a| a.id == "debut_stream"));
         let payout = run_payout(&s, Perk::ComfyVibes);
-        assert_eq!(save.shards, payout + 100);
+        assert_eq!(save.money, payout + 100);
         // The same achievement is never granted twice.
         let second = finish_run(&mut save, &s, Perk::ComfyVibes);
         assert!(second.achievements.is_empty());
-        assert_eq!(save.shards, payout * 2 + 100);
+        assert_eq!(save.money, payout * 2 + 100);
     }
 
     #[test]
@@ -774,7 +775,7 @@ mod tests {
         assert!(ids.contains(&"front_page_trending"));
         assert!(save.is_unlocked("pulling_at_3am"));
         assert_eq!(
-            save.shards,
+            save.money,
             run_payout(&s, Perk::ComfyVibes) + 100 + 200 + 350
         );
 
@@ -938,18 +939,18 @@ mod tests {
     }
 
     #[test]
-    fn load_pass_grants_missing_milestone_items_without_shards() {
+    fn load_pass_grants_missing_milestone_items_without_money() {
         // A save that completed both milestones before the backgrounds existed.
         let mut save = SaveData::default();
         save.unlocked_achievements.push("partner_verified".into());
         save.unlocked_achievements.push("rate_up_regular".into());
         save.unlocked_achievements.push("gacha_addict".into());
-        save.shards = 42;
+        save.money = 42;
         assert_eq!(grant_missing_achievement_items(&mut save), 3);
         assert!(save.is_unlocked("streamer_bedroom"));
         assert!(save.is_unlocked("server_farm"));
         assert!(save.is_unlocked("blue_envelope_stack"));
-        assert_eq!(save.shards, 42, "milestones must not re-pay shards");
+        assert_eq!(save.money, 42, "milestones must not re-pay money");
         // Idempotent.
         assert_eq!(grant_missing_achievement_items(&mut save), 0);
         // Incomplete milestones grant nothing.
@@ -968,9 +969,9 @@ mod tests {
         assert!(a.iter().any(|d| d.id == "dome_tour_finale"));
         // Shop prices follow the tier.
         assert_eq!(price("shrine_stairs", Currency::Sparks), Some(30));
-        assert_eq!(price("shrine_stairs", Currency::Shards), Some(120));
+        assert_eq!(price("shrine_stairs", Currency::Money), Some(120));
         assert_eq!(price("dome_tour_finale", Currency::Sparks), Some(75));
-        assert_eq!(price("dome_tour_finale", Currency::Shards), Some(320));
+        assert_eq!(price("dome_tour_finale", Currency::Money), Some(320));
         assert_eq!(price("streamer_bedroom", Currency::Sparks), None);
     }
 

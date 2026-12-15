@@ -23,7 +23,7 @@ pub const LOCKED_CHARACTER_S: &str = "LOCKED - Pull on Banner or Spark for 150";
 pub const LOCKED_CHARACTER_A: &str = "LOCKED - Pull on Banner or Spark for 75";
 pub const LOCKED_COSMETIC: &str = "LOCKED - Pull on Banner or Buy in Spark Shop";
 pub const LOCKED_MILESTONE: &str = "LOCKED - Complete Milestone";
-pub const NOT_ENOUGH_SHARDS: &str = "NOT ENOUGH SHARDS! CLIMB HIGHER!";
+pub const NOT_ENOUGH_MONEY: &str = "NOT ENOUGH MONEY! CLIMB HIGHER!";
 pub const ALL_OWNED: &str = "WHALE STATUS ACHIEVED! EVERYTHING OWNED.";
 
 // Unlockable backgrounds (DESIGN-BACKGROUNDS §6).
@@ -215,6 +215,46 @@ pub const CHAT_SPRING_STREAK: &[&str] = &[
     "W physics",
     "speedrun strat?!",
     "wheeeee",
+];
+
+pub const CHAT_GLASS_BREAK: &[&str] = &[
+    "there it goes",
+    "glass again?",
+    "not the glass",
+    "o7 pad",
+    "it broke",
+    "shattered",
+    "another one bites",
+    "rip that pad",
+    "glass pad down",
+    "saw that coming",
+];
+
+/// Glass reactions once the chat has had enough (DESIGN 7.3.6).
+pub const CHAT_GLASS_BREAK_HOT: &[&str] = &[
+    "THE GLASS AGAIN",
+    "stop breaking them!!",
+    "why is it always glass",
+    "glass magnet oshi",
+    "ITS ALWAYS GLASS",
+    "she hates glass pads",
+    "glass collector",
+    "all those pads gone??",
+    "THE SHATTERING",
+    "glass on glass crime",
+];
+
+pub const CHAT_GLASS_BREAK_FRENZY: &[&str] = &[
+    "GLASS GLASS GLASS",
+    "SHE KEEPS DOING IT",
+    "GLASS KILLER",
+    "MONEY EVERYWHERE",
+    "CHAT IS SHAKING",
+    "NOT AGAIN NOT AGAIN",
+    "GLASS GENOCIDE",
+    "THE GLASS CURSE",
+    "SCREEN FULL OF MONEY",
+    "MY HEART EVERY TIME",
 ];
 
 pub const CHAT_POWER_UP: &[&str] = &[
@@ -448,6 +488,9 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_CAUSE_ENEMY,
     CHAT_CAUSE_GLASS,
     CHAT_WAITING,
+    CHAT_GLASS_BREAK,
+    CHAT_GLASS_BREAK_HOT,
+    CHAT_GLASS_BREAK_FRENZY,
     BG_CHAT_SHRINE,
     BG_CHAT_CITY,
     BG_CHAT_MANGA,
@@ -498,7 +541,7 @@ pub fn all() -> Vec<&'static str> {
         LOCKED_CHARACTER_A,
         LOCKED_COSMETIC,
         LOCKED_MILESTONE,
-        NOT_ENOUGH_SHARDS,
+        NOT_ENOUGH_MONEY,
         ALL_OWNED,
         PULL_S_WON,
         PULL_S_GUARANTEED,
@@ -573,6 +616,13 @@ mod tests {
         assert_eq!(CHAT_CAUSE_ENEMY.len(), 14);
         assert_eq!(CHAT_CAUSE_GLASS.len(), 14);
         assert_eq!(CHAT_WAITING.len(), 12);
+    }
+
+    #[test]
+    fn glass_break_pools_grow_with_intensity() {
+        assert_eq!(CHAT_GLASS_BREAK.len(), 10);
+        assert_eq!(CHAT_GLASS_BREAK_HOT.len(), 10);
+        assert_eq!(CHAT_GLASS_BREAK_FRENZY.len(), 10);
     }
 
     #[test]

@@ -113,7 +113,7 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
         Align::Left,
         None,
     );
-    let mut reward = format!("+{} SHARDS", fmt_thousands(a.reward_shards));
+    let mut reward = format!("+${}", fmt_thousands(a.reward_money));
     if let Some(item) = a.reward_item.and_then(content::item) {
         reward = if item.kind == content::ItemKind::Background {
             format!("{reward} + Background: {}", item.name)
@@ -121,7 +121,7 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
             format!("{reward} + {}", item.name)
         };
     }
-    let rc = if done { pal::MUTED } else { pal::SHARD };
+    let rc = if done { pal::MUTED } else { pal::MONEY };
     render::draw_text(
         &f.bold,
         &reward,

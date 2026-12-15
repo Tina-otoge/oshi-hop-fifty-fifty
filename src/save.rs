@@ -26,7 +26,9 @@ pub const TILT_SENSITIVITY_MAX: f32 = 1.6;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct SaveData {
-    pub shards: u32,
+    /// Serialized as `"money"`; `"shards"` is accepted from older saves.
+    #[serde(default, alias = "shards")]
+    pub money: u32,
     pub sparks: u32,
     pub best_height_m: u32,
     pub total_enemies_defeated: u32,
@@ -75,7 +77,7 @@ fn default_background() -> String {
 impl Default for SaveData {
     fn default() -> Self {
         Self {
-            shards: 0,
+            money: 0,
             sparks: 0,
             best_height_m: 0,
             total_enemies_defeated: 0,
@@ -448,7 +450,7 @@ mod tests {
     #[test]
     fn default_is_starter_state() {
         let s = SaveData::default();
-        assert_eq!(s.shards, 0);
+        assert_eq!(s.money, 0);
         assert_eq!(s.sparks, 0);
         assert!(s.is_unlocked("mochi_tan"));
         assert!(s.is_unlocked("sketchbook_debut"));
@@ -470,13 +472,13 @@ mod tests {
         // A pre-backgrounds save: no equipped_background, no unlocked_backgrounds.
         fs::write(
             &path,
-            br#"{"shards": 500, "unlocked_platforms": ["sketchbook_mint", "idol_stage_pastel"],
+            br#"{"money": 500, "unlocked_platforms": ["sketchbook_mint", "idol_stage_pastel"],
                  "equipped_platform": "idol_stage_pastel", "best_height_m": 1200,
                  "unlocked_achievements": ["partner_verified"]}"#,
         )
         .unwrap();
         let s = SaveData::load(&path);
-        assert_eq!(s.shards, 500);
+        assert_eq!(s.money, 500);
         assert_eq!(s.equipped_platform, "idol_stage_pastel");
         assert_eq!(s.equipped_background, "sketchbook_page");
         assert!(s.unlocked_backgrounds.is_empty());
@@ -489,8 +491,8 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         // `pellets_fired` lived on the old run-only RunStats (never serialized); a save
         // written by a future/older build must still load rather than fail.
-        fs::write(&path, br#"{"shards": 7, "pellets_fired": 12}"#).unwrap();
-        assert_eq!(SaveData::load(&path).shards, 7);
+        fs::write(&path, br#"{"money": 7, "pellets_fired": 12}"#).unwrap();
+        assert_eq!(SaveData::load(&path).money, 7);
     }
 
     #[test]
@@ -539,7 +541,7 @@ mod tests {
     fn roundtrip() {
         let path = temp_path("roundtrip");
         let mut s = SaveData {
-            shards: 321,
+            money: 321,
             sparks: 44,
             pity_s: 7,
             guaranteed_target: true,
@@ -590,9 +592,9 @@ mod tests {
     fn partial_save_uses_defaults() {
         let path = temp_path("partial");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, br#"{"shards": 99, "best_height_m": 512}"#).unwrap();
+        fs::write(&path, br#"{"money": 99, "best_height_m": 512}"#).unwrap();
         let s = SaveData::load(&path);
-        assert_eq!(s.shards, 99);
+        assert_eq!(s.money, 99);
         assert_eq!(s.best_height_m, 512);
         assert_eq!(s.sparks, 0);
         assert!(s.is_unlocked("mochi_tan"));
@@ -731,13 +733,13 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            br#"{"shards": 42, "equipped_bgm": "schale_coffee_break",
+            br#"{"money": 42, "equipped_bgm": "schale_coffee_break",
                 "unlocked_bgms": ["sketchbook_debut", "schale_coffee_break"],
                 "some_future_field": true}"#,
         )
         .unwrap();
         let s = SaveData::load(&path);
-        assert_eq!(s.shards, 42);
+        assert_eq!(s.money, 42);
         assert!(s.unlocked_bgms.contains(&"sketchbook_debut".to_string()));
         assert_eq!(s, SaveData::load(&path), "loading is stable");
     }

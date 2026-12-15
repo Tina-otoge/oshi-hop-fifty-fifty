@@ -212,7 +212,7 @@ impl CharSelect {
             c.perk_name,
             16.0,
             v2(196.0, 140.0),
-            pal::SHARD,
+            pal::MONEY,
             Align::Left,
             None,
         );

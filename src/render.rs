@@ -29,7 +29,7 @@ pub use palette::rarity_color;
 pub use platforms::{PlatformLook, draw_platform};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,
-    rounded_rect, shard_icon, v2,
+    rounded_rect, v2,
 };
 
 pub const LOGICAL_W: f32 = 480.0;
@@ -151,6 +151,20 @@ pub fn draw_text_rot(
     }
     draw_text_ex(s, x, base, p);
     Rect::new(x, pos.y, w, size * CAP_HEIGHT)
+}
+
+/// `$` money glyph centered on `c` (cap-height centered), with a stamped ink outline.
+pub fn money_icon(font: &Font, c: Vec2, size: f32, color: Color) {
+    let y = c.y - size * CAP_HEIGHT / 2.0;
+    draw_text(
+        font,
+        "$",
+        size,
+        v2(c.x, y),
+        color,
+        Align::Center,
+        Some((palette::INK, 1.5)),
+    );
 }
 
 /// Center `s` inside `rect` both horizontally and vertically (cap-height based).

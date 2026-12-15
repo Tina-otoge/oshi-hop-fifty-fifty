@@ -236,7 +236,7 @@ impl PullAnim {
                 cx,
                 "NEW!",
                 v2(cxp, tag_y),
-                pal::SHARD,
+                pal::MONEY,
                 pal::WHITE,
                 Align::Center,
             );

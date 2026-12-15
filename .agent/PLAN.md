@@ -176,7 +176,7 @@ pub struct ItemDef { pub id: &'static str, pub name: &'static str, pub kind: Ite
 pub enum Perk { ComfyVibes, TrashcanDiver, PebbleTax, BlueEnvelopeDodge, DoubleBark, FlashFreezeDash, FinalSpurt, EchoResonance }
 pub struct CharacterDef { pub id, pub name, pub archetype, pub perk: Perk, pub perk_name, pub perk_desc: &'static str }
 pub struct BgmDef { pub id, pub title, pub mood: &'static str, pub bpm: u32 }
-pub struct AchievementDef { pub id, pub name, pub desc: &'static str, pub reward_shards: u32, pub reward_item: Option<&'static str> }
+pub struct AchievementDef { pub id, pub name, pub desc: &'static str, pub reward_money: u32, pub reward_item: Option<&'static str> }
 pub static ITEMS: &[ItemDef]; pub static CHARACTERS: &[CharacterDef]; pub static BGMS: &[BgmDef]; pub static ACHIEVEMENTS: &[AchievementDef];
 pub fn item(id: &str) -> Option<&'static ItemDef>; pub fn character(id) -> Option<&'static CharacterDef>; pub fn bgm(id) -> Option<&'static BgmDef>;
 pub fn items_of_kind(kind) -> impl Iterator<Item=&'static ItemDef>; pub fn gacha_pool(r: Rarity) -> Vec<&'static ItemDef>;
@@ -192,15 +192,15 @@ Derive `Debug, Clone, Copy, PartialEq, Eq` on the enums.
 
 `economy.rs` (pure):
 ```rust
-pub struct RunStats { pub height_m: u32, pub pickup_shards: u32, pub enemy_shards: u32, pub enemies_defeated: u32, pub enemies_stomped: u32, pub springs_hit: u32, pub run_seconds: u32 }
+pub struct RunStats { pub height_m: u32, pub pickup_money: u32, pub enemy_money: u32, pub enemies_defeated: u32, pub enemies_stomped: u32, pub springs_hit: u32, pub run_seconds: u32 }
 pub struct PullResult { pub item_id: &'static str, pub rarity: Rarity, pub is_new: bool, pub sparks_gained: u32, pub fifty_fifty: Option<bool /*won*/> }
-pub enum Currency { Shards, Sparks }
+pub enum Currency { money, Sparks }
 pub enum ShopError { AlreadyOwned, NotForSale, CantAfford, WrongCurrency }
 pub fn pull(save: &mut SaveData, rng: &mut Rng, count: u32) -> Result<Vec<PullResult>, ShopError>  // count 1 or 10; charges, pity, 50/50, sparks, total_pulls
 pub fn price(item_id, Currency) -> Option<u32>; pub fn buy(save, item_id, Currency) -> Result<(), ShopError>
 pub fn run_payout(stats: &RunStats, perk: Perk) -> u32   // DESIGN §3.1 incl. Comfy Vibes (pickup/enemy perk bonuses are applied in-game when collected)
 pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunReward   // payout + totals + best + achievements
-pub struct RunReward { pub shards: u32, pub new_best: bool, pub achievements: Vec<&'static AchievementDef> }
+pub struct RunReward { pub money: u32, pub new_best: bool, pub achievements: Vec<&'static AchievementDef> }
 pub fn check_achievements(save: &mut SaveData, stats: Option<&RunStats>) -> Vec<&'static AchievementDef>  // grants rewards once; also called after pulls
 ```
 
@@ -259,11 +259,11 @@ pub struct Loadout { pub character: &'static str, pub hat: &'static str, pub tra
     pub steer: f32,          // -1..1 (keyboard: left/right; touch zones/drag/tilt resolved by app per DESIGN §13)
     pub drag_target_x: Option<f32>, // logical x when DRAG steering is active (game eases toward it)
 }
-pub enum GameEvent { Sfx(crate::audio::sfx::Sfx), ShardsGained(u32), Shake(f32, f32), Died /* chat is now in-game danmaku: set_chat/take_chat_memory */ }
+pub enum GameEvent { Sfx(crate::audio::sfx::Sfx), MoneyGained(u32), Shake(f32, f32), Died /* chat is now in-game danmaku: set_chat/take_chat_memory */ }
 impl GameState {
     pub fn new(loadout: Loadout, seed: u64) -> Self;
     pub fn update(&mut self, input: &GameInput) -> Vec<GameEvent>; // exactly one fixed 1/60 s step
-    pub fn draw(&self, fonts: &crate::render::Fonts, show_touch_hud: bool); // playfield + in-game HUD (height, shards, viewers, power-up timer); NOT pause/game-over overlays
+    pub fn draw(&self, fonts: &crate::render::Fonts, show_touch_hud: bool); // playfield + in-game HUD (height, money, viewers) + the power-up timer drawn above the character; NOT pause/game-over overlays
     pub fn is_over(&self) -> bool;            // true once death animation finished
     pub fn stats(&self) -> crate::economy::RunStats;
     pub fn height_m(&self) -> u32;

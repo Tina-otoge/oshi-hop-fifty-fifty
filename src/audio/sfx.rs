@@ -12,7 +12,7 @@ pub enum Sfx {
     EnemyPop,
     ShieldBreak,
     PowerupStart,
-    ShardPickup,
+    Superchat,
     GameOver,
     UiMove,
     UiConfirm,
@@ -32,7 +32,7 @@ pub const ALL: &[Sfx] = &[
     Sfx::EnemyPop,
     Sfx::ShieldBreak,
     Sfx::PowerupStart,
-    Sfx::ShardPickup,
+    Sfx::Superchat,
     Sfx::GameOver,
     Sfx::UiMove,
     Sfx::UiConfirm,
@@ -55,7 +55,7 @@ impl Sfx {
             Sfx::EnemyPop => "enemy_pop",
             Sfx::ShieldBreak => "shield_break",
             Sfx::PowerupStart => "powerup_start",
-            Sfx::ShardPickup => "shard_pickup",
+            Sfx::Superchat => "superchat",
             Sfx::GameOver => "game_over",
             Sfx::UiMove => "ui_move",
             Sfx::UiConfirm => "ui_confirm",
@@ -169,11 +169,13 @@ fn recipe_more(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             }
             0.65
         }
-        Sfx::ShardPickup => {
+        Sfx::Superchat => {
             let lo = square(0.5, note("E6"), 0.033, held(0.003));
             let hi = square(0.5, note("B6"), 0.07, pluck(0.005));
+            let coin = Voice::new(Wave::Triangle, note("G6"), 0.05, pluck(0.004), 0.7);
             v.push((0.0, lo));
             v.push((0.035, decaying(hi)));
+            v.push((0.09, decaying(coin)));
             0.55
         }
         Sfx::GameOver => {

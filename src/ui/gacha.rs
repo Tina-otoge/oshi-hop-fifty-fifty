@@ -204,7 +204,7 @@ impl Gacha {
             }
             Err(ShopError::CantAfford) => {
                 cx.sfx(Sfx::UiDenied);
-                cx.toasts.push(copy::NOT_ENOUGH_SHARDS, pal::DANGER);
+                cx.toasts.push(copy::NOT_ENOUGH_MONEY, pal::DANGER);
             }
             Err(_) => cx.sfx(Sfx::UiDenied),
         }
@@ -387,9 +387,9 @@ impl Gacha {
             );
         }
 
-        let shards = cx.save.shards;
+        let money = cx.save.money;
         let style = |cost: u32| {
-            if shards >= cost {
+            if money >= cost {
                 Style::Gold
             } else {
                 Style::Disabled

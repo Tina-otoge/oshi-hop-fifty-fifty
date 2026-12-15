@@ -10,6 +10,7 @@
 use std::collections::VecDeque;
 
 use macroquad::color::Color;
+use macroquad::math::Rect;
 
 use super::DeathContext;
 use crate::content::copy;
@@ -57,12 +58,33 @@ const ACTIVITY_CAP_M: f32 = 5000.0;
 const AMBIENT_MIN_INTERVAL: f32 = 2.4;
 const AMBIENT_NUM: f32 = 2.6;
 const LANE_GUARD: usize = 8;
+/// Waiting/lurker lines only once the player has sat on the game over screen this long.
+const DEATH_WAITING_AFTER: f32 = 10.0;
+/// Glass-break escalation: the reaction switches pools at these break counts.
+const GLASS_HOT_FROM: u32 = 3;
+const GLASS_FRENZY_FROM: u32 = 6;
+/// Ceiling for a glass-break burst: later breaks cannot fill the whole band.
+const GLASS_BREAK_MAX_LINES: usize = 5;
 /// Quiet-stream PB spends the last reserved budget slot even after two others.
 const QUIET_PB_RESERVED_AFTER: u32 = 2;
 const REGULAR_ALPHA: f32 = 158.0 / 255.0;
 const REGULAR_OUTLINE_ALPHA: f32 = 0.72;
-const PREMIUM_ALPHA: f32 = 190.0 / 255.0;
+/// After-death colored comments are cosmetic (no payout); in-run they are superchats.
+const COLORED_ALPHA: f32 = 190.0 / 255.0;
 const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
+/// Superchat pill: low-opacity colored background, strong text (DESIGN §7.3.1).
+const SUPERCHAT_BG_ALPHA: f32 = 0.30;
+const SUPERCHAT_ALPHA: f32 = 0.90;
+/// Superchat roll: `clamp(0.02 + viewers * 0.00001, 0.02, 0.25)`, milestone/PB
+/// multipliers and the Busy Bee boost on top, capped at 0.60 (DESIGN §7.3.1).
+const SUPERCHAT_BASE: f32 = 0.02;
+const SUPERCHAT_PER_VIEWER: f32 = 0.00001;
+const SUPERCHAT_CAP: f32 = 0.25;
+const SUPERCHAT_ROLL_CAP: f32 = 0.60;
+/// Superchat amount: `rand(4..10) + floor(height_m / 500)` Money.
+const SUPERCHAT_MIN: i32 = 4;
+const SUPERCHAT_SPREAD: i32 = 7;
+const SUPERCHAT_PER_M: u32 = 500;
 const PREMIUM_COLORS: [Color; 5] = [
     rgb(0xFACC15),
     rgb(0x38BDF8),
@@ -96,9 +118,12 @@ pub enum Pool {
     CauseEnemy,
     CauseGlass,
     Waiting,
+    GlassBreak,
+    GlassBreakHot,
+    GlassBreakFrenzy,
 }
 
-const POOL_COUNT: usize = 23;
+const POOL_COUNT: usize = Pool::GlassBreakFrenzy as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -138,6 +163,9 @@ impl Pool {
             Pool::CauseEnemy => copy::CHAT_CAUSE_ENEMY,
             Pool::CauseGlass => copy::CHAT_CAUSE_GLASS,
             Pool::Waiting => copy::CHAT_WAITING,
+            Pool::GlassBreak => copy::CHAT_GLASS_BREAK,
+            Pool::GlassBreakHot => copy::CHAT_GLASS_BREAK_HOT,
+            Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
         }
     }
 
@@ -156,12 +184,22 @@ impl Pool {
         }
     }
 
+    /// After-death colored share (cosmetic only, DESIGN §7.3.4).
     fn premium_chance(self) -> f32 {
         match self {
             Pool::NewPb | Pool::PbDeath => 0.50,
             Pool::HighRun => 0.35,
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::M5000 | Pool::M7500 => 0.35,
             _ => 0.18,
+        }
+    }
+
+    /// In-run superchat multiplier for burst pools (DESIGN §7.3.1): milestones x2, PB x3.
+    fn superchat_mult(self) -> f32 {
+        match self {
+            Pool::NewPb => 3.0,
+            Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::M5000 | Pool::M7500 => 2.0,
+            _ => 1.0,
         }
     }
 
@@ -179,18 +217,17 @@ pub enum ChatEvent {
     EnemyPop,
     /// Pad caught near the bottom of the screen, or a Whale Shield absorbed a hit.
     NearDeath,
+    /// A glass decoy shattered. The reaction grows with each break in the same run.
+    GlassBreak,
 }
 
 impl ChatEvent {
-    fn slot(self) -> usize {
-        self as usize
-    }
-
     fn cooldown(self) -> f32 {
         match self {
             ChatEvent::Boost | ChatEvent::NearDeath => 8.0,
             ChatEvent::PowerUp => 6.0,
             ChatEvent::EnemyPop => 5.0,
+            ChatEvent::GlassBreak => 0.0,
         }
     }
 
@@ -200,7 +237,12 @@ impl ChatEvent {
             ChatEvent::PowerUp => Pool::PowerUp,
             ChatEvent::EnemyPop => Pool::EnemyPop,
             ChatEvent::NearDeath => Pool::NearDeath,
+            ChatEvent::GlassBreak => Pool::GlassBreak,
         }
+    }
+
+    fn slot(self) -> usize {
+        self as usize
     }
 }
 
@@ -251,7 +293,13 @@ impl ChatMemory {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tint {
     Regular,
-    Premium(Color),
+    /// After-death colored comment: cosmetic only, no payout.
+    Colored(Color),
+    /// In-run superchat: pays `amount` Money when it spawns (DESIGN §7.3.1).
+    Superchat {
+        color: Color,
+        amount: u32,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -287,7 +335,9 @@ struct Pending {
     text: &'static str,
     delay: f32,
     retries: u8,
-    premium: f32,
+    /// In-run: superchat multiplier for the viewer-scaled roll. After death: the
+    /// cosmetic colored chance.
+    roll: f32,
 }
 
 /// One run's danmaku stream.
@@ -304,12 +354,22 @@ pub struct Danmaku {
     pops: u32,
     last_boost: Option<f32>,
     ready_at: [f32; 4],
+    /// Glass decoys broken so far this run; drives the reaction's escalation.
+    glass_breaks: u32,
     /// Quiet-stream comments spent (DESIGN §7.3.3), including the PB reserve.
     quiet_used: u32,
     hello_rolled: bool,
     /// Last height seen by `update`; event triggers fire between steps.
     height_m: u32,
     best_m: u32,
+    /// Live viewer count driving the superchat roll (DESIGN §7.3.1); set by the game.
+    viewers: u32,
+    /// Fresh-pad combo; raises chat activity on top of height (DESIGN §7.3.3).
+    combo: u32,
+    /// Busy Bee: +50% superchat chance.
+    superchat_boost: f32,
+    /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
+    superchat_spawns: Vec<(u32, f32)>,
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
     death: Option<DeathState>,
     bg_ambient: Vec<&'static str>,
@@ -355,13 +415,44 @@ impl Danmaku {
             pops: 0,
             last_boost: None,
             ready_at: [0.0; 4],
+            glass_breaks: 0,
             quiet_used: 0,
             hello_rolled: false,
             height_m: 0,
             best_m: 0,
+            viewers: 12,
+            combo: 0,
+            superchat_boost: 1.0,
+            superchat_spawns: Vec::new(),
             death: None,
             bg_ambient: Vec::new(),
         }
+    }
+
+    /// Live viewer count for the superchat roll; the game calls this every step.
+    pub fn set_viewers(&mut self, viewers: u32) {
+        self.viewers = viewers;
+    }
+
+    /// Fresh-pad combo for the activity curve; the game calls this every step.
+    pub fn set_combo(&mut self, combo: u32) {
+        self.combo = combo;
+    }
+
+    /// Chat activity actually used for volume: height curve plus the combo bonus,
+    /// capped at 1.0 (DESIGN §7.3.3).
+    fn activity_total(&self) -> f32 {
+        (activity(self.height_m) + combo_bonus(self.combo)).min(1.0)
+    }
+
+    /// Perk multiplier on the superchat roll (Busy Bee: 1.5).
+    pub fn set_superchat_boost(&mut self, boost: f32) {
+        self.superchat_boost = boost;
+    }
+
+    /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
+    pub fn take_superchat_spawns(&mut self) -> Vec<(u32, f32)> {
+        std::mem::take(&mut self.superchat_spawns)
     }
 
     /// Add the equipped background's two ambient lines to the ambient pool (DESIGN-BACKGROUNDS §6).
@@ -425,7 +516,7 @@ impl Danmaku {
             if p.delay > 0.0 {
                 return true;
             }
-            if self.try_spawn(p.text, p.premium) {
+            if self.try_spawn(p.text, p.roll) {
                 return false;
             }
             p.retries += 1;
@@ -466,7 +557,7 @@ impl Danmaku {
         if self.ambient_t > 0.0 {
             return;
         }
-        let a = activity(height_m);
+        let a = self.activity_total();
         self.ambient_t = ambient_interval(a, &mut self.rng);
         if self.comments.len() >= LANE_GUARD {
             return;
@@ -490,6 +581,10 @@ impl Danmaku {
         if !self.enabled || self.death.is_some() {
             return;
         }
+        if ev == ChatEvent::GlassBreak {
+            self.glass_break();
+            return;
+        }
         let fire = match ev {
             ChatEvent::Boost => {
                 let streak = self
@@ -503,6 +598,8 @@ impl Danmaku {
                 self.pops == 1 || self.rng.chance(0.5)
             }
             ChatEvent::PowerUp | ChatEvent::NearDeath => true,
+            // Handled above: a break always reacts, so it has no cooldown or roll.
+            ChatEvent::GlassBreak => unreachable!("glass breaks return early"),
         };
         if !fire || self.time < self.ready_at[ev.slot()] {
             return;
@@ -519,11 +616,33 @@ impl Danmaku {
             }
             return;
         }
-        let a = activity(height);
+        let a = self.activity_total();
         if self.rng.chance(0.15 + 0.85 * a) {
             let n = scaled_burst(pool.burst_size(), a);
             self.burst_mixed(pool, n, &[]);
         }
+    }
+
+    /// Glass decoys are optional bait, so a break is a deliberate (often funny) moment:
+    /// the chat always reacts, and each break in the run makes it louder. The first break
+    /// is a single line; from the third the pool heats up; from the sixth it is a frenzy.
+    /// Dying on glass is the loudest reaction of all, so a break ignores the quiet-stream
+    /// budget below 1,000 m (one line, like the other loud moments).
+    fn glass_break(&mut self) {
+        self.glass_breaks += 1;
+        let n = glass_break_size(self.glass_breaks);
+        let pool = if self.glass_breaks >= GLASS_FRENZY_FROM {
+            Pool::GlassBreakFrenzy
+        } else if self.glass_breaks >= GLASS_HOT_FROM {
+            Pool::GlassBreakHot
+        } else {
+            Pool::GlassBreak
+        };
+        if self.height_m < QUIET_MAX_M {
+            self.burst_mixed(pool, 1, &[]);
+            return;
+        }
+        self.burst_mixed(pool, n, glass_break_extras(self.glass_breaks));
     }
 
     fn milestone(&mut self, pool: Pool, height_m: u32) {
@@ -531,14 +650,14 @@ impl Danmaku {
             return;
         }
         if height_m < QUIET_MAX_M {
-            let n = milestone_size(pool, activity(height_m), &mut self.rng);
+            let n = milestone_size(pool, self.activity_total(), &mut self.rng);
             if n > 0 && self.quiet_allows(false) {
                 self.quiet_spend();
                 self.burst_mixed(pool, n, &[]);
             }
             return;
         }
-        let n = milestone_size(pool, activity(height_m), &mut self.rng);
+        let n = milestone_size(pool, self.activity_total(), &mut self.rng);
         if n > 0 {
             self.burst_mixed(pool, n, &[]);
         }
@@ -549,14 +668,14 @@ impl Danmaku {
             return;
         }
         if height_m < QUIET_MAX_M {
-            let n = pb_size(height_m);
+            let n = pb_size(height_m, self.activity_total());
             if self.quiet_allows(true) {
                 self.quiet_spend();
                 self.burst_mixed(Pool::NewPb, n, &[]);
             }
             return;
         }
-        let n = pb_size(height_m);
+        let n = pb_size(height_m, self.activity_total());
         self.burst_mixed(Pool::NewPb, n, &[]);
     }
 
@@ -580,7 +699,12 @@ impl Danmaku {
             let (p, idx) = &mut queues[slot];
             if let Some(i) = idx.pop() {
                 self.memory.remember(*p, i);
-                picks.push((*p, p.lines()[i], p.premium_chance()));
+                let roll = if self.death.is_some() {
+                    p.premium_chance()
+                } else {
+                    p.superchat_mult()
+                };
+                picks.push((*p, p.lines()[i], roll));
             } else if queues.iter().all(|(_, ids)| ids.is_empty()) {
                 break;
             }
@@ -597,7 +721,7 @@ impl Danmaku {
 
     fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>) {
         let mut delay = 0.0;
-        for (k, (_, text, premium)) in picks.into_iter().enumerate() {
+        for (k, (_, text, roll)) in picks.into_iter().enumerate() {
             if k > 0 {
                 delay += self.rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
             }
@@ -605,7 +729,7 @@ impl Danmaku {
                 text,
                 delay,
                 retries: 0,
-                premium,
+                roll,
             });
         }
         self.ambient_t = self.ambient_t.max(delay + AMBIENT_AFTER_BURST);
@@ -631,7 +755,7 @@ impl Danmaku {
         } else {
             self.bg_ambient[i - base]
         };
-        if self.try_spawn(line, pool.premium_chance()) {
+        if self.try_spawn(line, 1.0) {
             self.memory.remember(pool, i);
         }
     }
@@ -639,7 +763,7 @@ impl Danmaku {
     /// The quiet stream's single greeting (DESIGN §7.3.3 opener set).
     fn spawn_opener(&mut self) {
         let line = *self.rng.pick(copy::CHAT_OPENERS);
-        self.try_spawn(line, 0.18);
+        self.try_spawn(line, 1.0);
     }
 
     /// Stop the run: queue the death burst and hand the stream over to after-death
@@ -783,7 +907,15 @@ impl Danmaku {
         })
     }
 
-    fn try_spawn(&mut self, text: &'static str, premium: f32) -> bool {
+    /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count, times the
+    /// burst multiplier (`mult`) and the perk boost, capped at `SUPERCHAT_ROLL_CAP`.
+    fn superchat_roll(&self, mult: f32) -> f32 {
+        let base = (SUPERCHAT_BASE + self.viewers as f32 * SUPERCHAT_PER_VIEWER)
+            .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
+        (base * mult * self.superchat_boost).min(SUPERCHAT_ROLL_CAP)
+    }
+
+    fn try_spawn(&mut self, text: &'static str, roll: f32) -> bool {
         if self.comments.len() >= MAX_ACTIVE {
             return false;
         }
@@ -807,10 +939,25 @@ impl Danmaku {
         let lo = BAND_TOP + OUTLINE;
         let hi = BAND_BOTTOM - size * (CAP + DESCENT) - OUTLINE;
         let y = (BAND_TOP + lane as f32 * LANE_H + jitter).clamp(lo, hi);
-        let tint = if self.rng.chance(premium) {
-            Tint::Premium(*self.rng.pick(&PREMIUM_COLORS))
+        let (tint, width) = if self.death.is_some() {
+            // After death, colored comments are cosmetic only: no roll for payout, no sound.
+            if self.rng.chance(roll) {
+                (Tint::Colored(*self.rng.pick(&PREMIUM_COLORS)), width)
+            } else {
+                (Tint::Regular, width)
+            }
+        } else if self.rng.chance(self.superchat_roll(roll)) {
+            let color = *self.rng.pick(&PREMIUM_COLORS);
+            let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
+                + self.height_m / SUPERCHAT_PER_M;
+            self.superchat_spawns.push((amount, y));
+            let suffix = format!(" +{amount}");
+            (
+                Tint::Superchat { color, amount },
+                width + text_width(&suffix, size),
+            )
         } else {
-            Tint::Regular
+            (Tint::Regular, width)
         };
         self.comments.push(Comment {
             text,
@@ -829,26 +976,26 @@ impl Danmaku {
 /// Trickle mix from DESIGN §7.3.4: the first 10 s leans on encouragement, later on
 /// lurkers; a PB swaps half the early encouragement draws for PB lines.
 fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
+    // Lurkers asking whether the stream is still alive only make sense once the player
+    // has actually been sitting on the game over screen for a while.
+    let early = d.elapsed < DEATH_WAITING_AFTER;
     if d.lurkers_only {
-        return if rng.chance(0.55) {
+        return if !early && rng.chance(0.55) {
             Pool::Waiting
         } else {
             Pool::Encourage
         };
     }
-    let early = d.elapsed < 10.0;
     let r = rng.next_f32();
     let mut pool = if early {
-        if r < 0.50 {
+        // The Waiting share is held back, so the remaining 50/30 split (DESIGN §7.3.4)
+        // is renormalized to 62.5% encouragement, then lament or the cause pool.
+        if r < 0.625 {
             Pool::Encourage
-        } else if r < 0.80 {
-            if rng.chance(0.5) {
-                Pool::Lament
-            } else {
-                d.context.cause.pool()
-            }
+        } else if rng.chance(0.5) {
+            Pool::Lament
         } else {
-            Pool::Waiting
+            d.context.cause.pool()
         }
     } else if r < 0.55 {
         Pool::Waiting
@@ -870,6 +1017,15 @@ pub fn activity(height_m: u32) -> f32 {
     } else {
         (height_m as f32 / ACTIVITY_CAP_M).min(1.0)
     }
+}
+
+/// Combo (fresh-pad streak) feeds the same curve: each streak step adds this much
+/// activity, capped, so a hot combo makes chat louder even at low height.
+const COMBO_BONUS_PER: f32 = 0.01;
+const COMBO_BONUS_CAP: f32 = 0.25;
+
+fn combo_bonus(combo: u32) -> f32 {
+    (combo as f32 * COMBO_BONUS_PER).min(COMBO_BONUS_CAP)
 }
 
 /// `max(2.4, 2.6 / activity)`, jittered `x0.75 .. x1.25` per interval; only meaningful
@@ -902,12 +1058,31 @@ fn milestone_size(pool: Pool, activity: f32, rng: &mut Rng) -> usize {
     }
 }
 
-/// New-PB burst: `1-2` in quiet mode (2 at or above 500 m), else `clamp(round(6a), 3, 6)`.
-fn pb_size(height_m: u32) -> usize {
+/// New-PB burst: `1-2` in quiet mode (2 at or above 500 m), else `clamp(round(6a), 3, 6)`
+/// where `a` is the combo-aware activity.
+fn pb_size(height_m: u32, a: f32) -> usize {
     if height_m < QUIET_MAX_M {
         if height_m >= 500 { 2 } else { 1 }
     } else {
-        ((6.0 * activity(height_m)).round() as usize).clamp(3, 6)
+        ((6.0 * a).round() as usize).clamp(3, 6)
+    }
+}
+
+/// Glass-break burst: one line for the first two breaks, then one more per break up to
+/// the frenzy cap. It never depends on height: the *count* is the escalation.
+fn glass_break_size(breaks: u32) -> usize {
+    (breaks as usize).min(GLASS_BREAK_MAX_LINES)
+}
+
+/// From the third break, a couple of the lines also come from the previous stage's pool so
+/// the same small set of hot lines is not replayed over and over in one run.
+fn glass_break_extras(breaks: u32) -> &'static [Pool] {
+    if breaks >= GLASS_FRENZY_FROM {
+        &[Pool::GlassBreakHot, Pool::GlassBreak]
+    } else if breaks >= GLASS_HOT_FROM {
+        &[Pool::GlassBreak]
+    } else {
+        &[]
     }
 }
 
@@ -1043,23 +1218,64 @@ fn glyph_units(c: char) -> u32 {
 /// Draw the stream over the background (callers keep it below gameplay entities).
 pub fn draw(d: &Danmaku, fonts: &Fonts) {
     for c in &d.comments {
-        let (fill, outline_a) = match c.tint {
-            Tint::Regular => (
-                pal::with_alpha(pal::WHITE, REGULAR_ALPHA),
-                REGULAR_OUTLINE_ALPHA,
-            ),
-            Tint::Premium(col) => (pal::with_alpha(col, PREMIUM_ALPHA), PREMIUM_OUTLINE_ALPHA),
-        };
-        let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(outline_a));
-        render::draw_text(
-            &fonts.bold,
-            c.text,
-            c.size,
-            v2(c.x, c.y),
-            fill,
-            Align::Left,
-            Some((outline, OUTLINE)),
-        );
+        match c.tint {
+            Tint::Regular => {
+                let fill = pal::with_alpha(pal::WHITE, REGULAR_ALPHA);
+                let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(REGULAR_OUTLINE_ALPHA));
+                render::draw_text(
+                    &fonts.bold,
+                    c.text,
+                    c.size,
+                    v2(c.x, c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+            }
+            Tint::Colored(col) => {
+                let fill = pal::with_alpha(col, COLORED_ALPHA);
+                let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(PREMIUM_OUTLINE_ALPHA));
+                render::draw_text(
+                    &fonts.bold,
+                    c.text,
+                    c.size,
+                    v2(c.x, c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+            }
+            Tint::Superchat { color, amount } => {
+                // Low-opacity colored pill behind the text, amount appended (DESIGN §7.3.1).
+                let pill = Rect::new(
+                    c.x - 6.0,
+                    c.top() - 2.0,
+                    c.width + 12.0,
+                    c.bottom() - c.top() + 4.0,
+                );
+                render::pill(pill, pal::with_alpha(color, SUPERCHAT_BG_ALPHA), None);
+                let fill = pal::with_alpha(color, SUPERCHAT_ALPHA);
+                let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(PREMIUM_OUTLINE_ALPHA));
+                render::draw_text(
+                    &fonts.bold,
+                    c.text,
+                    c.size,
+                    v2(c.x, c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+                render::draw_text(
+                    &fonts.bold,
+                    &format!(" +{amount}"),
+                    c.size,
+                    v2(c.x + text_width(c.text, c.size), c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+            }
+        }
     }
 }
 
@@ -1269,7 +1485,7 @@ mod tests {
             (4000, 5),
             (5000, 6),
         ] {
-            assert_eq!(pb_size(h), pb, "{h}");
+            assert_eq!(pb_size(h, activity(h)), pb, "{h}");
         }
     }
 
@@ -1361,6 +1577,114 @@ mod tests {
         d.pb_done = false;
         d.update(DT, 520, 300);
         assert_eq!(lines_in_flight(&d).len(), 2, "a PB at 500 m gets 2 lines");
+    }
+
+    #[test]
+    fn every_glass_break_reacts_and_the_reaction_escalates() {
+        // High up the activity rules would normally gate events behind a chance roll;
+        // a glass break always fires, once per break.
+        for breaks in 1..=8u32 {
+            let mut d = Danmaku::new(5);
+            d.update(DT, 3000, 0);
+            for _ in 0..breaks {
+                d.queue.clear();
+                d.event(ChatEvent::GlassBreak);
+                assert!(!d.queue.is_empty(), "break {breaks} got no reaction");
+            }
+            assert_eq!(d.glass_breaks, breaks);
+        }
+
+        let lines_for = |breaks: u32| {
+            let mut d = Danmaku::new(5);
+            d.update(DT, 3000, 0);
+            for _ in 0..breaks {
+                d.queue.clear();
+                d.event(ChatEvent::GlassBreak);
+            }
+            d.queue.len()
+        };
+        assert_eq!(lines_for(1), 1);
+        assert_eq!(lines_for(2), 2);
+        assert_eq!(lines_for(3), 3);
+        assert_eq!(
+            lines_for(8),
+            GLASS_BREAK_MAX_LINES,
+            "later breaks stay capped"
+        );
+
+        // The pool heats up as the run goes on.
+        let pool_for = |breaks: u32| {
+            let mut d = Danmaku::new(5);
+            d.update(DT, 3000, 0);
+            d.queue.clear();
+            for _ in 0..breaks {
+                d.event(ChatEvent::GlassBreak);
+            }
+            d.queue
+                .iter()
+                .map(|p| {
+                    if copy::CHAT_GLASS_BREAK_FRENZY.contains(&p.text) {
+                        Pool::GlassBreakFrenzy
+                    } else if copy::CHAT_GLASS_BREAK_HOT.contains(&p.text) {
+                        Pool::GlassBreakHot
+                    } else {
+                        Pool::GlassBreak
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(pool_for(1).iter().all(|p| *p == Pool::GlassBreak));
+        assert!(pool_for(GLASS_HOT_FROM).contains(&Pool::GlassBreakHot));
+        assert!(pool_for(GLASS_FRENZY_FROM).contains(&Pool::GlassBreakFrenzy));
+    }
+
+    #[test]
+    fn glass_breaks_still_react_in_the_quiet_stream() {
+        let mut d = Danmaku::new(8);
+        d.update(DT, 400, 0);
+        d.event(ChatEvent::GlassBreak);
+        assert_eq!(d.queue.len(), 1, "one line below 1,000 m");
+        d.queue.clear();
+        d.event(ChatEvent::GlassBreak);
+        assert_eq!(d.queue.len(), 1, "and the next break reacts too");
+    }
+
+    #[test]
+    fn glass_breaks_stop_replaying_the_same_short_pool() {
+        let mut d = Danmaku::new(17);
+        d.update(DT, 3000, 0);
+        d.queue.clear();
+        let mut seen: Vec<&'static str> = Vec::new();
+        for _ in 0..12 {
+            d.event(ChatEvent::GlassBreak);
+            for p in &d.queue {
+                if !seen.contains(&p.text) {
+                    seen.push(p.text);
+                }
+            }
+            d.queue.clear();
+        }
+        let window = Pool::GlassBreak.lines().len() / 2;
+        assert!(
+            seen.len() > window,
+            "only {} distinct lines across 12 breaks",
+            seen.len()
+        );
+    }
+
+    #[test]
+    fn glass_breaks_do_not_react_after_death() {
+        let mut d = Danmaku::new(9);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Glass,
+        });
+        d.queue.clear();
+        d.event(ChatEvent::GlassBreak);
+        assert!(d.queue.is_empty());
     }
 
     #[test]
@@ -1496,6 +1820,43 @@ mod tests {
     }
 
     #[test]
+    fn waiting_lines_need_ten_seconds_on_the_game_over_screen() {
+        let ctx = |h| DeathContext {
+            height_m: h,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Fell,
+        };
+        for (seed, h) in [(31, 400), (32, 900), (33, 3000)] {
+            let mut d = Danmaku::new(seed);
+            d.end_run(ctx(h));
+            d.queue.clear();
+            d.comments.clear();
+            let mut first_seen: std::collections::HashMap<&'static str, f32> = Default::default();
+            let mut t = 0.0;
+            while t < 60.0 {
+                d.update(DT, h, 0);
+                t += DT;
+                for c in &d.comments {
+                    first_seen.entry(c.text).or_insert(t);
+                }
+            }
+            let waiting: Vec<_> = first_seen
+                .iter()
+                .filter(|(text, _)| copy::CHAT_WAITING.contains(text))
+                .collect();
+            assert!(!waiting.is_empty(), "{h} m: no waiting line ever appeared");
+            for (text, at) in waiting {
+                assert!(
+                    *at > DEATH_WAITING_AFTER,
+                    "{h} m: waiting line {text:?} at {at:.2} s"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn death_burst_puts_context_first() {
         let mut d = Danmaku::new(13);
         d.end_run(DeathContext {
@@ -1547,6 +1908,111 @@ mod tests {
         d.set_enabled(true);
         d.clear();
         assert!(d.death.is_none(), "clear drops the death pacing");
+    }
+
+    #[test]
+    fn combo_raises_chat_activity() {
+        assert_eq!(combo_bonus(0), 0.0);
+        assert!((combo_bonus(10) - 0.10).abs() < 1e-6);
+        assert_eq!(combo_bonus(25), COMBO_BONUS_CAP);
+        assert_eq!(combo_bonus(100), COMBO_BONUS_CAP, "capped");
+
+        // Same height, more combo -> more comments per minute.
+        let count = |combo: u32| {
+            let mut best = 0;
+            for seed in 0..30 {
+                let mut d = Danmaku::new(seed);
+                d.set_combo(combo);
+                let lines = climb(&mut d, 60.0, 2500, 0.0, 0.6, 0);
+                best = best.max(lines.len());
+            }
+            best
+        };
+        let (plain, hot) = (count(0), count(30));
+        assert!(plain < hot, "combo 0: {plain} vs combo 30: {hot}");
+        // The combined curve is capped at 1.0.
+        let mut d = Danmaku::new(1);
+        d.height_m = 5000;
+        d.set_combo(100);
+        assert_eq!(d.activity_total(), 1.0);
+    }
+
+    #[test]
+    fn superchat_chance_scales_with_viewers_and_boost() {
+        let count = |viewers: u32, boost: f32| {
+            let mut d = Danmaku::new(3);
+            d.set_viewers(viewers);
+            d.set_superchat_boost(boost);
+            let mut n = 0;
+            for _ in 0..3000 {
+                if d.try_spawn("www", 1.0)
+                    && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
+                {
+                    n += 1;
+                }
+                d.comments.clear();
+            }
+            n
+        };
+        let base = count(12, 1.0);
+        let mid = count(5000, 1.0);
+        let high = count(20000, 1.0);
+        let boosted = count(20000, 1.5);
+        assert!(base < mid && mid < high, "{base} {mid} {high}");
+        assert!(boosted > high, "boost {boosted} vs {high}");
+    }
+
+    #[test]
+    fn superchat_payout_amount_scales_with_height() {
+        let mut d = Danmaku::new(5);
+        d.set_viewers(25000);
+        d.height_m = 5000;
+        let mut spawned = false;
+        for _ in 0..500 {
+            if d.try_spawn("www", 1.0)
+                && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
+            {
+                spawned = true;
+                break;
+            }
+            d.comments.clear();
+        }
+        assert!(spawned, "no superchat spawned at a 0.25 roll");
+        let spawns = d.take_superchat_spawns();
+        assert_eq!(spawns.len(), 1, "{spawns:?}");
+        let (amount, y) = spawns[0];
+        // rand(4..10) + floor(5000 / 500)
+        assert!((14..=20).contains(&amount), "{amount} at 5,000 m");
+        assert!((BAND_TOP..=BAND_BOTTOM).contains(&y));
+        assert!(d.take_superchat_spawns().is_empty());
+    }
+
+    #[test]
+    fn no_superchats_after_death() {
+        let mut d = Danmaku::new(7);
+        d.set_viewers(25000);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+        });
+        d.queue.clear();
+        d.comments.clear();
+        for _ in 0..500 {
+            if d.try_spawn("www", 0.5) {
+                assert!(
+                    matches!(
+                        d.comments.last().unwrap().tint,
+                        Tint::Regular | Tint::Colored(_)
+                    ),
+                    "superchat after death"
+                );
+            }
+            d.comments.clear();
+        }
+        assert!(d.take_superchat_spawns().is_empty());
     }
 
     #[test]

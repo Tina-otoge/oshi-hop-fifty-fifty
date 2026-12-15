@@ -444,7 +444,7 @@ fn sketch_sky(m: &mut Mesh, origin: Vec2, camera_y: f32, height_m: f32, time: f3
             let c = if i.is_multiple_of(2) {
                 pal::GOLD
             } else {
-                pal::SHARD
+                pal::MONEY
             };
             let r = 2.0 + 2.0 * tw;
             m.fan(
