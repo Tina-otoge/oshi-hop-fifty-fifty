@@ -85,6 +85,10 @@ const SUPERCHAT_ROLL_CAP: f32 = 0.70;
 const SUPERCHAT_MIN: i32 = 4;
 const SUPERCHAT_SPREAD: i32 = 7;
 const SUPERCHAT_PER_M: u32 = 500;
+/// Superchats only spawn while the run is climbing: `height_m` went up within this
+/// window (owner rule: no superchat while staying in place). One second covers a whole
+/// bounce cycle, so normal climbing never flickers; a stall or a fall turns it off.
+const CLIMB_WINDOW_S: f32 = 1.0;
 const PREMIUM_COLORS: [Color; 5] = [
     rgb(0xFACC15),
     rgb(0x38BDF8),
@@ -365,6 +369,8 @@ pub struct Danmaku {
     hello_rolled: bool,
     /// Last height seen by `update`; event triggers fire between steps.
     height_m: u32,
+    /// `time` of the last step where `height_m` increased; gates superchat spawns.
+    last_rise_t: f32,
     best_m: u32,
     /// Live viewer count driving the superchat roll (DESIGN §7.3.1); set by the game.
     viewers: u32,
@@ -424,6 +430,7 @@ impl Danmaku {
             quiet_used: 0,
             hello_rolled: false,
             height_m: 0,
+            last_rise_t: 0.0,
             best_m: 0,
             viewers: 12,
             combo: 0,
@@ -449,6 +456,13 @@ impl Danmaku {
     /// capped at 1.0 (DESIGN §7.3.3).
     fn activity_total(&self) -> f32 {
         (activity(self.height_m) + combo_bonus(self.combo)).min(1.0)
+    }
+
+    /// The run is climbing: `height_m` went up within the last `CLIMB_WINDOW_S` seconds.
+    /// In-run superchats only spawn while climbing (owner rule: no superchat while
+    /// staying in place, i.e. height not going up).
+    fn climbing(&self) -> bool {
+        self.time - self.last_rise_t <= CLIMB_WINDOW_S
     }
 
     /// Perk multiplier on the superchat roll (Busy Bee: 1.5).
@@ -493,6 +507,9 @@ impl Danmaku {
         }
         self.comments.retain(|c| c.right() >= EXIT_X);
 
+        if height_m > self.height_m {
+            self.last_rise_t = self.time;
+        }
         self.height_m = height_m;
         self.best_m = prior_best_m;
         if self.death.is_none() {
@@ -953,7 +970,7 @@ impl Danmaku {
             } else {
                 (Tint::Regular, width)
             }
-        } else if forced || self.rng.chance(self.superchat_roll(roll)) {
+        } else if self.climbing() && (forced || self.rng.chance(self.superchat_roll(roll))) {
             let color = *self.rng.pick(&PREMIUM_COLORS);
             let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
                 + self.height_m / SUPERCHAT_PER_M;
@@ -1979,6 +1996,59 @@ mod tests {
         assert!((14..=20).contains(&amount), "{amount} at 5,000 m");
         assert!((BAND_TOP..=BAND_BOTTOM).contains(&y));
         assert!(d.take_superchat_spawns().is_empty());
+    }
+
+    #[test]
+    fn no_superchats_while_staying_in_place() {
+        let mut d = Danmaku::new(11);
+        d.set_viewers(25000); // roll capped at 0.40
+        // Climbing: height goes up every step, superchats can spawn.
+        let mut climbed = 0;
+        for i in 1..=60u32 {
+            d.update(DT, i * 2, 0);
+            if d.try_spawn("www", 1.0, false)
+                && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
+            {
+                climbed += 1;
+            }
+            d.comments.clear();
+        }
+        assert!(climbed > 0, "no superchats while climbing");
+        d.take_superchat_spawns();
+        d.queue.clear();
+
+        // Staying in place: height not going up. Let the climb window expire first
+        // (1.5 s > CLIMB_WINDOW_S), then every spawn must stay a regular comment.
+        let h = 120;
+        for _ in 0..90 {
+            d.update(DT, h, 0);
+        }
+        assert!(!d.climbing(), "stall should end the climb window");
+        for _ in 0..60 {
+            d.update(DT, h, 0);
+            if d.try_spawn("www", 1.0, false) {
+                assert!(
+                    matches!(d.comments.last().unwrap().tint, Tint::Regular),
+                    "superchat spawned while staying in place"
+                );
+            }
+            d.comments.clear();
+        }
+        assert!(
+            d.take_superchat_spawns().is_empty(),
+            "superchat paid out while staying in place"
+        );
+
+        // A forced surge is suppressed too while staying in place.
+        d.superchat_surge(3);
+        for _ in 0..120 {
+            d.update(DT, h, 0);
+            d.comments.clear();
+        }
+        assert!(
+            d.take_superchat_spawns().is_empty(),
+            "forced surge paid out while staying in place"
+        );
     }
 
     #[test]

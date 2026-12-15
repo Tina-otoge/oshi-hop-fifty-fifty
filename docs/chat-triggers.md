@@ -64,7 +64,9 @@ a row. Comments never exceed 14 on screen.
 ## Superchats (the in-run money)
 
 There are no collectible shards in the playfield anymore: money during a run comes from
-superchats. On every in-run comment spawn, roll
+superchats. Superchats only spawn while the run is climbing — `height_m` must have gone up
+within the last 1 s (owner rule: no superchat while staying in place, height not going up);
+forced surges are suppressed too. On every in-run comment spawn, roll
 `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` against the Live Viewers HUD value
 (`max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15`, DESIGN §2.2); milestone bursts roll at `2 x p`,
 New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opacity (`30%` alpha)
@@ -130,6 +132,8 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
 - `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
   one-time pad that has now vanished (the "we used the pad we needed" case), the first line
   comes from the vanished-pad lines below, the rest from the general ones.
+- While doomed, the screen darkens a bit (a black veil over the world, fading in over ~0.3 s;
+  the HUD stays on top).
 - The after-death chat keeps its normal cause (`Fell`).
 
 ### Near-miss rules

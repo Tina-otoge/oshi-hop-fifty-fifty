@@ -581,7 +581,10 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - Size distribution: `17 px` (`75%`), `15 px` (`15%`), `20 px` (`10%` -- hype/emphasis).
   - Outline: `1.8 px` `#181622` dark ink outline on every comment so text stays crisp on both cream paper (`#FAF7F0`) and dark Night/Cosmic skies (`#1A1D2E` / `#120F24`).
   - **Regular comments**: `#FFFFFF` fill at **`62%` alpha** (`alpha = 158`, outline at `72%` alpha).
-  - **Superchats** (the in-run money; replaces collectible money): on every comment spawn, roll
+  - **Superchats** (the in-run money; replaces collectible money): only spawn while the run is
+    climbing — `height_m` must have gone up within the last `1 s` (owner rule: no superchat while
+    staying in place, height not going up; forced event surges are suppressed too). On every in-run
+    comment spawn, roll
     `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` where `viewers` is the Live Viewers HUD value
     (rubber-banded around `max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15`,
     §2.2) -- the more viewers, the more regular

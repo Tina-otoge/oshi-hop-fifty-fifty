@@ -1913,6 +1913,7 @@ mod tests {
         );
         let mut spawns = 0;
         for _ in 0..600 {
+            g.max_climb += 10.0; // the run keeps climbing through the surge
             g.chat.update(DT, g.height_m(), 0);
             spawns += g.chat.take_superchat_spawns().len();
         }
@@ -1937,6 +1938,7 @@ mod tests {
         }
         let mut spawns = 0;
         for _ in 0..600 {
+            g.max_climb += 10.0; // the run keeps climbing while the rush is active
             g.chat.update(DT, g.height_m(), 0);
             spawns += g.chat.take_superchat_spawns().len();
         }
