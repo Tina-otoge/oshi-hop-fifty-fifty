@@ -400,7 +400,7 @@ at the end (release tails folded, no click). Tests use generated original MIDI o
 Full queue of owner requests and their specifics: `.agent/HANDOFF.md` (not committed).
 
 ## Web port (branch `web-port`)
-Status: research done, no code yet. Target wasm32-unknown-unknown, macroquad 0.4.16 / miniquad 0.4.11 / quad-snd 0.2.8.
+Status: builds and boots in headless Chromium; see the task list below. Target wasm32-unknown-unknown, macroquad 0.4.16 / miniquad 0.4.11 / quad-snd 0.2.8.
 - Link: Rust >= 1.96 no longer passes `--allow-undefined` on wasm and quad-snd 0.2.8 lacks `#[link(wasm_import_module = "env")]`,
   so build with `RUSTFLAGS="-C link-arg=--allow-undefined"` (verified, ~1.9 MB wasm before wasm-opt).
 - Loader: `mq_js_bundle.js` from the locked macroquad-0.4.16 crate source (sha256 4bf663a4...b5ea0), not the github.io copy.
@@ -408,6 +408,45 @@ Status: research done, no code yet. Target wasm32-unknown-unknown, macroquad 0.4
   with the same JSON + sanitize + `.bak` semantics; any runtime Custom MIDI folder scan -> hidden on web.
 - Audio: WAV-in-memory works via decodeAudioData; audio.js resumes the AudioContext on first gesture. Render only SFX + menu BGM at startup on web, other BGMs lazily.
 - Planned files: `Containerfile.web`, `scripts/build-web.sh`, `web/index.html`, `web/oshi_storage.js`, `make web` / `make web-serve`, CI `web` job, Playwright smoke test.
+
+### Web port: layout and conventions
+- Worktree `/home/tina/Projects/slop-doodlejump/.claude/worktrees/agent-af3dfb95df5a551a3`, branch `web-port`. Never touch the main checkout.
+- All wasm-only Rust code is behind `#[cfg(target_arch = "wasm32")]`; native behavior must not change. Shared-file edits are small seams only
+  (`src/rng.rs`, `src/save.rs`, `src/audio.rs`, one hook line in `src/app.rs` if needed). New wasm code lives in `src/web.rs` (declared in `src/lib.rs` under the cfg).
+- `web/` (repo): `index.html`, `oshi_storage.js` (miniquad plugin). `dist/web/` (git-ignored output): `index.html`, `oshi-hop.wasm`, `mq_js_bundle.js`
+  (copied from the locked macroquad-0.4.16 registry source, sha256 checked), `oshi_storage.js`.
+- `Containerfile.web`: fedora:45, rustup stable minimal + clippy/rustfmt + target `wasm32-unknown-unknown`, `binaryen` (wasm-opt), python3.
+- `scripts/build-web.sh`: `RUSTFLAGS="-C link-arg=--allow-undefined" cargo build --release --locked --target wasm32-unknown-unknown`,
+  `wasm-opt -Oz` when available, assemble dist/web, print sizes (raw and optimized). Runs both in the container and in CI.
+- Makefile: `web-image`, `web` (build in web image, same volume/userns flags as PODMAN_RUN), `web-serve` (container serving dist/web on
+  http://localhost:8080 with `python3 -m http.server`), `web-smoke` (Playwright container, see below).
+- Smoke test: `scripts/web-smoke.mjs` run in `mcr.microsoft.com/playwright:v1.66.0-noble` with `--network host` against `make web-serve`-equivalent
+  server started by the script itself; fails on console errors / "panicked"; writes screenshots to `.local/web-smoke/` (git-ignored).
+- Save on web: localStorage key `oshi-hop/save.json`, corrupt data copied to `oshi-hop/save.json.bak`, then defaults. Same JSON as native.
+
+### Web port: task list
+- W1 build infra (Containerfile.web, build-web.sh, web/index.html, Makefile targets, .gitignore buildtest/) — done 7dd47c1 (wasm 2.14 MB raw, 1.83 MB -Oz)
+- W2 platform seams (rng, save via localStorage plugin + web/oshi_storage.js, gate custom MIDI dir scan / data dir) — done 7210333
+- W3 audio: on wasm `load_with` renders SFX + DEFAULT_BGM only; other BGMs rendered one at a time in a macroquad coroutine driven by
+  the existing per-frame `AudioSystem::update()` (app.rs), requested-but-missing BGM starts when ready — implemented (uncommitted), verify + commit
+- W4 input + page: `src/ui/play.rs` finger_events is the only `Touch::position` read; on wasm divide by `screen_dpi_scale()` (touches are
+  physical px, mouse/screen_width are CSS px). index.html: `var register_plugin;` before the bundle (upstream quad_net block assigns an
+  undeclared global under "use strict" -> page error). — todo
+- W5 Playwright smoke test (`make web-smoke`, `scripts/web-smoke.mjs`) + screenshots. Draft exists (uncommitted). Still needed: drop the
+  `register_plugin` vendor-error tolerance once W4 lands, diagnose the "page closed" failure after ArrowLeft/Right/Space (listen to
+  page `crash`/`close`), localStorage persistence checks (game writes `oshi-hop/save.json`, value survives a reload; corrupt value ->
+  `.bak` copy + defaults, no errors), `make web-lint` (clippy `--target wasm32-unknown-unknown --lib --bins -D warnings` in the web image). — in progress
+- W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, upload `oshi-hop-web`, then run the
+  smoke test in the Playwright image and upload screenshots `if: always()`), run it on web-port — todo
+- W7 README section, PLAN status, PR — todo
+
+### Web port: shared-code seams (keep this list current for the master architect)
+- `src/rng.rs`: `Rng::from_time()` seeds from `miniquad::date::now()` on wasm.
+- `src/save.rs`: load/save split into JSON string helpers; wasm reads/writes localStorage through `src/web.rs` (plugin `web/oshi_storage.js`).
+- Custom MIDI dir scan / data dir: `cfg(not(target_arch = "wasm32"))`.
+- `src/audio.rs`: wasm-only `web_bgm` module + `web` field; `play_bgm` now goes through `start_current_bgm()` (same native behavior);
+  `update()` drives lazy BGM rendering on wasm only. Adapt to master's intro+loop playback when it lands.
+- `src/ui/play.rs`: touch positions divided by the DPI scale on wasm (W4).
 
 ## Git & CI
 - Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. **User explicitly authorized pushing to GitHub and
