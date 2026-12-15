@@ -1,0 +1,5 @@
+dist/
+spike/target/
+# leftovers of the abandoned SFML/Gradle spike (delete android/app, android/gradle*, android/*.kts)
+.gradle/
+.android/

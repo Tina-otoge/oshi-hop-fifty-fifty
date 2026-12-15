@@ -9,8 +9,9 @@
 # NDK_HOME or ANDROID_NDK_HOME, javac 17, zip, cargo-quad-apk on PATH.
 #
 # Usage: scripts/build-android.sh [--crate DIR] [--bin NAME] [--debug]
-#   --crate  crate to package (default: android/spike); ABIs, package id,
-#            label... come from its [package.metadata.android]
+#   --crate  crate to package (default: the root crate once its Cargo.toml
+#            has [package.metadata.android], else android/spike); ABIs,
+#            package id, label... come from its [package.metadata.android]
 #   --bin    bin target whose APK to export (default: the freshest APK)
 #   --debug  unoptimized build (the APK is debug-signed either way)
 # Output: android/dist/oshi-hop.apk
@@ -18,6 +19,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CRATE="$ROOT/android/spike"
+if grep -q '^\[package\.metadata\.android\]' "$ROOT/Cargo.toml"; then
+    CRATE="$ROOT"
+fi
 BIN=""
 PROFILE="release"
 
@@ -26,7 +30,7 @@ while [[ $# -gt 0 ]]; do
         --crate) CRATE="$(cd "$2" && pwd)"; shift 2 ;;
         --bin) BIN="$2"; shift 2 ;;
         --debug) PROFILE="debug"; shift ;;
-        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
