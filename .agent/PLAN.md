@@ -301,6 +301,16 @@ The app (task 6) owns: fixed-timestep accumulator, input mapping (keyboard/mouse
 - Android save data: `Context.getFilesDir()` via JNI (src/save.rs `android_files_dir`) → `/data/user/0/dev.tinaotoge.oshihop/files/save.json`; fallback hardcoded `/data/data/dev.tinaotoge.oshihop/files`. Custom MIDI folder = `data_dir()/midi/`.
 - Lint baseline: `make lint` = clippy `--all-targets -D warnings` + `cargo fmt --check`. Tests: 131 passing before task 12.
 
+## Web port (branch `web-port`)
+Status: research done, no code yet. Target wasm32-unknown-unknown, macroquad 0.4.16 / miniquad 0.4.11 / quad-snd 0.2.8.
+- Link: Rust >= 1.96 no longer passes `--allow-undefined` on wasm and quad-snd 0.2.8 lacks `#[link(wasm_import_module = "env")]`,
+  so build with `RUSTFLAGS="-C link-arg=--allow-undefined"` (verified, ~1.9 MB wasm before wasm-opt).
+- Loader: `mq_js_bundle.js` from the locked macroquad-0.4.16 crate source (sha256 4bf663a4...b5ea0), not the github.io copy.
+- Must gate: `Rng::from_time()` (SystemTime + process::id panic on wasm) -> `miniquad::date::now()`; save fs -> custom localStorage miniquad plugin
+  with the same JSON + sanitize + `.bak` semantics; any runtime Custom MIDI folder scan -> hidden on web.
+- Audio: WAV-in-memory works via decodeAudioData; audio.js resumes the AudioContext on first gesture. Render only SFX + menu BGM at startup on web, other BGMs lazily.
+- Planned files: `Containerfile.web`, `scripts/build-web.sh`, `web/index.html`, `web/oshi_storage.js`, `make web` / `make web-serve`, CI `web` job, Playwright smoke test.
+
 ## Git & CI
 - Repo: `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. **User explicitly authorized pushing to GitHub and
   triggering workflow runs** ("pushing to github and running workflows is part of your task. You have my authorization"). Commit after every completed task
