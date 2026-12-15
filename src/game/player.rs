@@ -45,7 +45,6 @@ pub struct Tuning {
     pub ghost_bounces: u8,
     /// Bonus Money on every superchat payout (Trashcan Diver: +2).
     pub superchat_bonus: u32,
-    pub enemy_bonus: f32,
     pub start_shield: bool,
     pub stomp_vy: f32,
     /// Hits a Whale Shield absorbs before it breaks (Deep Pockets raises it to 2).
@@ -64,7 +63,6 @@ impl Tuning {
             halo_time: 1.6,
             ghost_bounces: 1,
             superchat_bonus: 0,
-            enemy_bonus: 0.0,
             start_shield: false,
             stomp_vy: STOMP_VY,
             shield_hits: 1,
@@ -72,7 +70,6 @@ impl Tuning {
         match perk {
             Perk::ComfyVibes => {}
             Perk::TrashcanDiver => t.superchat_bonus = 2,
-            Perk::PebbleTax => t.enemy_bonus = 0.5,
             Perk::BlueEnvelopeDodge => t.start_shield = true,
             Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.25),
             Perk::DeepPockets => t.shield_hits = 2,
@@ -97,16 +94,12 @@ impl Tuning {
             | Perk::BusyBee
             | Perk::CostumeParty
             | Perk::ClockedIn
+            | Perk::PebbleTax
             | Perk::SafeMode
             | Perk::Regenerate
             | Perk::GlassCharm => {}
         }
         t
-    }
-
-    /// Money for defeating an enemy worth `base` (Pebble Tax rounds up).
-    pub fn enemy_reward(&self, base: u32) -> u32 {
-        (base as f32 * (1.0 + self.enemy_bonus)).ceil() as u32
     }
 }
 

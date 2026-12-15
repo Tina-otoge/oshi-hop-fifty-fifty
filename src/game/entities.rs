@@ -8,8 +8,6 @@ pub const PICKUP_HIT: f32 = 28.0;
 pub const PICKUP_LIFT: f32 = 18.0;
 pub const BOB_AMP: f32 = 4.0;
 pub const BOB_HZ: f32 = 2.5;
-pub const SHIELD_DUP_MONEY: u32 = 15;
-pub const SHIELD_KNOCK_MONEY: u32 = 15;
 pub const SHIELD_INVULN: f32 = 0.8;
 
 pub const SLIME_BOB: f32 = 8.0;
@@ -57,14 +55,6 @@ impl EnemyKind {
             EnemyKind::Slime => Vec2::new(38.0, 28.0),
             EnemyKind::Cloud => Vec2::new(48.0, 30.0),
             EnemyKind::Lag => Vec2::new(34.0, 34.0),
-        }
-    }
-
-    pub fn base_reward(self) -> u32 {
-        match self {
-            EnemyKind::Slime => 5,
-            EnemyKind::Cloud => 8,
-            EnemyKind::Lag => 12,
         }
     }
 

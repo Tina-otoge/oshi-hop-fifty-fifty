@@ -6,7 +6,7 @@
 //! `buy` does not (shop purchases cannot complete a milestone). Callers may
 //! also call `check_achievements` directly.
 
-use crate::content::{self, AchievementDef, ItemDef, Perk, Rarity, Source};
+use crate::content::{self, AchievementDef, ItemDef, Rarity, Source};
 use crate::rng::Rng;
 use crate::save::SaveData;
 
@@ -33,14 +33,18 @@ pub const SHOP_A_SPARKS: u32 = 75;
 pub const SHOP_A_MONEY: u32 = 320;
 pub const SHOP_S_SPARKS: u32 = 150;
 
-pub const COMFY_VIBES_BONUS: f32 = 0.05;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunStats {
     pub height_m: u32,
-    /// Money paid by superchats during the run (DESIGN §7.3.1).
+    /// Money paid by superchats during the run (DESIGN §7.3.1) — the only way
+    /// to gain money in a run.
     pub superchat_money: u32,
-    pub enemy_money: u32,
+    /// Superchats landed this run.
+    pub superchats: u32,
+    /// Largest single superchat payout this run.
+    pub top_superchat: u32,
+    /// Chat comments shown this run, superchats included.
+    pub chat_messages: u32,
     pub enemies_defeated: u32,
     /// Enemies popped by landing on them; Zero Cycle needs this to stay at 0.
     pub enemies_stomped: u32,
@@ -277,22 +281,10 @@ pub fn pull(save: &mut SaveData, rng: &mut Rng, count: u32) -> Result<Vec<PullRe
     Ok(out)
 }
 
-/// Run payout: height (`floor(h/12)`, min 5 if h >= 20) + superchat and
-/// enemy money. Comfy Vibes adds +5% to the height component (rounded up).
-pub fn run_payout(stats: &RunStats, perk: Perk) -> u32 {
-    let mut height = if stats.height_m >= 20 {
-        (stats.height_m / 12).max(5)
-    } else {
-        stats.height_m / 12
-    };
-    if perk == Perk::ComfyVibes {
-        height = (height as f32 * (1.0 + COMFY_VIBES_BONUS)).ceil() as u32;
-    }
-    let mut bonus = 0;
-    if perk == Perk::ClockedIn {
-        bonus = stats.run_seconds.saturating_sub(120) / 10;
-    }
-    height + stats.superchat_money + stats.enemy_money + bonus
+/// Run payout: superchat money only (owner rule: superchats are the only way
+/// to gain money in a run — no height, enemy or time payout).
+pub fn run_payout(stats: &RunStats) -> u32 {
+    stats.superchat_money
 }
 
 /// Unlock every registry track that this achievement grants. Registry tracks
@@ -357,8 +349,8 @@ pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
 }
 
 /// Award run money, update cumulative/best stats, then grant achievements.
-pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunReward {
-    let money = run_payout(stats, perk);
+pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
+    let money = run_payout(stats);
     save.money += money;
     save.total_enemies_defeated += stats.enemies_defeated;
     save.total_springs_hit += stats.springs_hit;
@@ -689,42 +681,17 @@ mod tests {
     }
 
     #[test]
-    fn run_payout_examples() {
-        assert_eq!(run_payout(&stats(0), Perk::ComfyVibes), 0);
-        assert_eq!(run_payout(&stats(19), Perk::TrashcanDiver), 1);
-        // Min 5 once height >= 20.
-        assert_eq!(run_payout(&stats(20), Perk::TrashcanDiver), 5);
-        assert_eq!(run_payout(&stats(60), Perk::TrashcanDiver), 5);
-        assert_eq!(run_payout(&stats(120), Perk::TrashcanDiver), 10);
-        assert_eq!(run_payout(&stats(250), Perk::TrashcanDiver), 20);
-        // Comfy Vibes: +5% on the height component, rounded up.
-        assert_eq!(run_payout(&stats(120), Perk::ComfyVibes), 11);
-        assert_eq!(run_payout(&stats(250), Perk::ComfyVibes), 21);
-        // Superchat and enemy money are added verbatim.
+    fn run_payout_is_superchat_money_only() {
+        // Height, enemies and time pay nothing: superchats are the only money source.
+        assert_eq!(run_payout(&stats(0)), 0);
+        assert_eq!(run_payout(&stats(250)), 0);
         let s = RunStats {
-            height_m: 120,
+            height_m: 250,
             superchat_money: 7,
-            enemy_money: 9,
+            run_seconds: 245,
             ..RunStats::default()
         };
-        assert_eq!(run_payout(&s, Perk::PebbleTax), 10 + 7 + 9);
-    }
-
-    #[test]
-    fn clocked_in_pays_overtime_only_past_two_minutes() {
-        let timed = |secs| RunStats {
-            height_m: 120,
-            run_seconds: secs,
-            ..RunStats::default()
-        };
-        assert_eq!(run_payout(&timed(0), Perk::ClockedIn), 10);
-        assert_eq!(run_payout(&timed(119), Perk::ClockedIn), 10);
-        assert_eq!(run_payout(&timed(120), Perk::ClockedIn), 10);
-        assert_eq!(run_payout(&timed(129), Perk::ClockedIn), 10);
-        assert_eq!(run_payout(&timed(130), Perk::ClockedIn), 11);
-        assert_eq!(run_payout(&timed(245), Perk::ClockedIn), 22);
-        // Overtime is hers alone.
-        assert_eq!(run_payout(&timed(245), Perk::ComfyVibes), 11);
+        assert_eq!(run_payout(&s), 7);
     }
 
     #[test]
@@ -732,18 +699,19 @@ mod tests {
         let mut save = SaveData::default();
         let s = RunStats {
             height_m: 300,
+            superchat_money: 12,
             enemies_defeated: 4,
             springs_hit: 6,
             ..RunStats::default()
         };
-        let r = finish_run(&mut save, &s, Perk::ComfyVibes);
-        assert_eq!(r.money, 27); // 300/12 = 25, +5% -> 26.25 ceil 27
+        let r = finish_run(&mut save, &s);
+        assert_eq!(r.money, 12);
         assert!(r.new_best);
         assert_eq!(save.best_height_m, 300);
         assert_eq!(save.total_enemies_defeated, 4);
         assert_eq!(save.total_springs_hit, 6);
 
-        let r2 = finish_run(&mut save, &stats(100), Perk::ComfyVibes);
+        let r2 = finish_run(&mut save, &stats(100));
         assert!(!r2.new_best);
         assert_eq!(save.best_height_m, 300);
     }
@@ -752,12 +720,12 @@ mod tests {
     fn achievements_granted_once() {
         let mut save = SaveData::default();
         let s = stats(250);
-        let first = finish_run(&mut save, &s, Perk::ComfyVibes);
+        let first = finish_run(&mut save, &s);
         assert!(first.achievements.iter().any(|a| a.id == "debut_stream"));
-        let payout = run_payout(&s, Perk::ComfyVibes);
+        let payout = run_payout(&s);
         assert_eq!(save.money, payout + 100);
         // The same achievement is never granted twice.
-        let second = finish_run(&mut save, &s, Perk::ComfyVibes);
+        let second = finish_run(&mut save, &s);
         assert!(second.achievements.is_empty());
         assert_eq!(save.money, payout * 2 + 100);
     }
@@ -770,17 +738,14 @@ mod tests {
             enemies_stomped: 1,
             ..RunStats::default()
         };
-        let r = finish_run(&mut save, &s, Perk::ComfyVibes);
+        let r = finish_run(&mut save, &s);
         let ids: Vec<&str> = r.achievements.iter().map(|a| a.id).collect();
         assert!(ids.contains(&"front_page_trending"));
         assert!(save.is_unlocked("pulling_at_3am"));
-        assert_eq!(
-            save.money,
-            run_payout(&s, Perk::ComfyVibes) + 100 + 200 + 350
-        );
+        assert_eq!(save.money, run_payout(&s) + 100 + 200 + 350);
 
         let s = stats(5000);
-        let r = finish_run(&mut save, &s, Perk::ComfyVibes);
+        let r = finish_run(&mut save, &s);
         let ids: Vec<&str> = r.achievements.iter().map(|a| a.id).collect();
         assert!(ids.contains(&"whale_ascent_5000"));
         assert!(save.is_unlocked("golden_whale_crown"));
@@ -795,7 +760,7 @@ mod tests {
             springs_hit: 25,
             ..RunStats::default()
         };
-        let r = finish_run(&mut save, &s, Perk::ComfyVibes);
+        let r = finish_run(&mut save, &s);
         let ids: Vec<&str> = r.achievements.iter().map(|a| a.id).collect();
         assert!(ids.contains(&"first_blood"));
         assert!(ids.contains(&"bouncy_castle"));
@@ -933,7 +898,7 @@ mod tests {
     #[test]
     fn partner_verified_grants_the_bedroom() {
         let mut save = SaveData::default();
-        let r = finish_run(&mut save, &stats(1000), Perk::ComfyVibes);
+        let r = finish_run(&mut save, &stats(1000));
         assert!(r.achievements.iter().any(|a| a.id == "partner_verified"));
         assert!(save.is_unlocked("streamer_bedroom"));
     }

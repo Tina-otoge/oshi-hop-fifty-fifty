@@ -11,7 +11,7 @@ use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
-use crate::content::{self, Perk, copy};
+use crate::content::{self, copy};
 use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
 use crate::game::platforms::{Platform, PlatformKind};
@@ -250,11 +250,9 @@ impl Play {
 
     fn finish(&mut self, cx: &mut Ctx) {
         let stats = self.game.stats();
-        let perk =
-            content::character(self.game.loadout.character).map_or(Perk::ComfyVibes, |c| c.perk);
         // No milestone toasts here: the game over panel lists them, and toasts would
         // stack over its buttons.
-        let reward = economy::finish_run(&mut cx.save, &stats, perk);
+        let reward = economy::finish_run(&mut cx.save, &stats);
         cx.persist();
         let quip = *cx.rng.pick(copy::GAME_OVER_QUIPS);
         self.state = State::Over(Box::new(GameOver {
@@ -442,30 +440,37 @@ impl Play {
             Align::Center,
             None,
         );
-        let viewers = format!("Peak Viewers: {}", fmt_thousands(go.viewers));
-        super::caption(&f, &viewers, 240.0, 236.0);
-
-        let pickups = go.stats.superchat_money + go.stats.enemy_money;
-        let height_sh = go.reward.money.saturating_sub(pickups);
         let row = |label: &str, value: String, y: f32, c| {
             render::draw_text(&f.bold, label, 16.0, v2(84.0, y), c, Align::Left, None);
             render::draw_text(&f.bold, &value, 16.0, v2(396.0, y), c, Align::Right, None);
         };
-        row("Height Money:", format!("+${height_sh}"), 272.0, pal::INK);
         row(
-            "Superchats & Pops:",
-            format!("+${pickups}"),
-            300.0,
-            pal::INK,
-        );
-        render::fill_rect(Rect::new(84.0, 326.0, 312.0, 2.0), pal::CARD_SHADOW);
-        row(
-            "TOTAL EARNED:",
-            format!("+${}", go.reward.money),
-            338.0,
+            "MONEY GAINED:",
+            format!("+${}", go.stats.superchat_money),
+            264.0,
             pal::MONEY,
         );
-        let mut y = 372.0;
+        row("TOP VIEWERS:", fmt_thousands(go.viewers), 290.0, pal::INK);
+        row(
+            "TOP SUPERCHAT:",
+            format!("+${}", go.stats.top_superchat),
+            316.0,
+            pal::INK,
+        );
+        row(
+            "SUPERCHATS:",
+            format!("{}", go.stats.superchats),
+            342.0,
+            pal::INK,
+        );
+        row(
+            "CHAT MESSAGES:",
+            format!("{}", go.stats.chat_messages),
+            368.0,
+            pal::INK,
+        );
+        render::fill_rect(Rect::new(84.0, 388.0, 312.0, 2.0), pal::CARD_SHADOW);
+        let mut y = 400.0;
         for a in go.reward.achievements.iter().take(3) {
             let t = format!("MILESTONE: {} +${}", a.name, a.reward_money);
             render::draw_text(
@@ -515,7 +520,7 @@ impl Play {
             ("MAIN MENU".to_string(), Style::Normal),
         ];
         for (i, (label, style)) in labels.iter().enumerate() {
-            if widgets::button(cx, overlay_button(i, 520.0), label, *style, i == go.focus) {
+            if widgets::button(cx, overlay_button(i, 544.0), label, *style, i == go.focus) {
                 choice = Some(i);
             }
         }

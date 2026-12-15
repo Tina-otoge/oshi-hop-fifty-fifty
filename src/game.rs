@@ -19,9 +19,7 @@ use crate::render::Fonts;
 use crate::render::palette::{self as pal, rgb};
 use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
-use entities::{
-    Enemy, EnemyKind, Pickup, PickupKind, SHIELD_DUP_MONEY, SHIELD_INVULN, SHIELD_KNOCK_MONEY,
-};
+use entities::{Enemy, EnemyKind, Pickup, PickupKind, SHIELD_INVULN};
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
 use player::{DT, FLIP_TIME, Flight, HITBOX_H, HITBOX_W, Player, Power, Tuning};
@@ -252,6 +250,7 @@ impl GameState {
         let mut s = self.stats;
         s.height_m = self.height_m();
         s.run_seconds = self.time as u32;
+        s.chat_messages = self.chat.message_count();
         s
     }
 
@@ -282,7 +281,7 @@ impl GameState {
     }
 
     pub fn money(&self) -> u32 {
-        self.stats.superchat_money + self.stats.enemy_money
+        self.stats.superchat_money
     }
 
     fn seed(&mut self) -> u32 {
@@ -338,11 +337,13 @@ impl GameState {
         self.chat.set_viewers(self.viewers());
         self.chat.set_combo(self.fresh_streak);
         self.chat.update(DT, self.height_m(), self.best_m);
-        // Superchats are the in-run money (DESIGN §7.3.1): each one pays out on spawn.
+        // Superchats are the only in-run money (DESIGN §7.3.1): each one pays out on spawn.
         for (amount, y) in self.chat.take_superchat_spawns() {
             let n = amount + self.tune.superchat_bonus;
+            self.stats.superchats += 1;
+            self.stats.top_superchat = self.stats.top_superchat.max(n);
             ev.push(GameEvent::Sfx(Sfx::Superchat));
-            self.gain_money(n, false, Vec2::new(466.0, y), &mut ev);
+            self.gain_money(n, Vec2::new(466.0, y), &mut ev);
         }
         self.spawn_trail();
         self.generate();
@@ -407,9 +408,6 @@ impl GameState {
             }
             if !spring && kind == PlatformKind::Breakable {
                 self.shatter_glass(i);
-                if self.perk == Perk::CompostCredit {
-                    self.gain_money(2, false, self.player.pos - Vec2::new(0.0, 16.0), ev);
-                }
                 self.last_touch = Some((kind, self.time));
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 continue;
@@ -546,12 +544,8 @@ impl GameState {
         }
     }
 
-    fn gain_money(&mut self, n: u32, from_enemy: bool, at: Vec2, ev: &mut Vec<GameEvent>) {
-        if from_enemy {
-            self.stats.enemy_money += n;
-        } else {
-            self.stats.superchat_money += n;
-        }
+    fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
+        self.stats.superchat_money += n;
         ev.push(GameEvent::MoneyGained(n));
         self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
     }
@@ -562,7 +556,6 @@ impl GameState {
         self.enemies[j].dead = true;
         self.stats.enemies_defeated += 1;
         self.chat.event(ChatEvent::EnemyPop);
-        let reward = self.tune.enemy_reward(kind.base_reward());
         ev.push(GameEvent::Sfx(Sfx::EnemyPop));
         let color = match kind {
             EnemyKind::Slime => rgb(0xA78BFA),
@@ -589,7 +582,6 @@ impl GameState {
                 );
             }
         }
-        self.gain_money(reward, true, at - Vec2::new(0.0, 24.0), ev);
     }
 
     fn enemy_contacts(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
@@ -629,7 +621,6 @@ impl GameState {
                     .burst(at, 12, 240.0, 7.0, pal::GOLD, Shape::Diamond, 0.5, seed);
                 self.particles
                     .popup(at - Vec2::new(0.0, 40.0), "SHIELD!", rgb(0xCA8A04));
-                self.gain_money(SHIELD_KNOCK_MONEY, true, at - Vec2::new(0.0, 24.0), ev);
             } else {
                 self.player.start_tumble();
                 self.enemy_death = true;
@@ -655,8 +646,7 @@ impl GameState {
             let at = p.center(self.time);
             match p.kind {
                 PickupKind::Shield if self.player.shield => {
-                    ev.push(GameEvent::Sfx(Sfx::Superchat));
-                    self.gain_money(SHIELD_DUP_MONEY, false, at - Vec2::new(0.0, 16.0), ev);
+                    // Already shielded: the extra orb is simply absorbed.
                 }
                 PickupKind::Shield => {
                     self.player.shield = true;
@@ -1135,9 +1125,6 @@ mod tests {
         assert_eq!(t(Perk::EchoResonance).ghost_bounces, 2);
         assert_eq!(t(Perk::TrashcanDiver).superchat_bonus, 2);
         assert_eq!(base.superchat_bonus, 0);
-        assert_eq!(t(Perk::PebbleTax).enemy_reward(5), 8);
-        assert_eq!(t(Perk::PebbleTax).enemy_reward(12), 18);
-        assert_eq!(base.enemy_reward(8), 8);
         assert!(t(Perk::BlueEnvelopeDodge).start_shield);
         assert!(with_char("sensei_chan").player.shield);
         let db = t(Perk::DoubleBark);
@@ -1209,8 +1196,8 @@ mod tests {
     }
 
     #[test]
-    fn compose_credit_pays_on_glass_and_no_one_else() {
-        for (character, bonus) in [("mochi_tan", 0), ("shroomi", 2)] {
+    fn glass_break_pays_nothing_superchats_are_the_only_money() {
+        for character in ["mochi_tan", "shroomi"] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::Breakable, false);
             let before = g.stats().superchat_money;
@@ -1219,7 +1206,7 @@ mod tests {
                 ev.extend(g.update(&GameInput::default()));
             }
             assert!(ev.contains(&GameEvent::Sfx(Sfx::BreakPad)), "{character}");
-            assert_eq!(g.stats().superchat_money - before, bonus, "{character}");
+            assert_eq!(g.stats().superchat_money - before, 0, "{character}");
         }
     }
 
@@ -1401,7 +1388,13 @@ mod tests {
         assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
         // Racco's +2 bonus is included: every payout is amount + 2, amounts are >= 4.
         assert!(gained >= 6);
-        assert_eq!(g.money(), gained + g.stats().enemy_money);
+        assert_eq!(g.money(), gained);
+        // Every paid superchat is counted, and the top one tracked.
+        let s = g.stats();
+        assert!(s.superchats >= 1);
+        assert!(s.top_superchat >= 6);
+        assert!(s.top_superchat <= s.superchat_money);
+        assert!(s.chat_messages >= s.superchats);
     }
 
     #[test]
@@ -1421,7 +1414,8 @@ mod tests {
             ev.extend(g.update(&GameInput::default()));
         }
         assert!(ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)));
-        assert_eq!(g.stats().enemy_money, 8);
+        // Enemy pops pay nothing anymore; superchats are the only money source.
+        assert_eq!(g.money(), 0);
         assert_eq!(g.stats().enemies_defeated, 1);
         assert_eq!(g.stats().enemies_stomped, 1);
 

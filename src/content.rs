@@ -99,7 +99,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         archetype: "Indie PNGtuber cat-hoodie",
         perk: Perk::ComfyVibes,
         perk_name: "Comfy Vibes",
-        perk_desc: "+5% bonus Money from run height.",
+        perk_desc: "Just cozy vibes, no strings attached.",
         reveal: "",
     },
     CharacterDef {
@@ -175,7 +175,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         archetype: "Crystal rock gremlin VTuber",
         perk: Perk::PebbleTax,
         perk_name: "Pebble Tax",
-        perk_desc: "Defeating enemies awards +50% extra Money (rounded up).",
+        perk_desc: "Pebble Tax: on permanent vacation.",
         reveal: "",
     },
     CharacterDef {
@@ -230,7 +230,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         archetype: "Forest mushroom night owl",
         perk: Perk::CompostCredit,
         perk_name: "Compost Credit",
-        perk_desc: "Shattering a Copium Glass pad gives +2 Money.",
+        perk_desc: "Compost Credit: accepted in good faith.",
         reveal: "I grew here overnight! Please don't put me in soup.",
     },
     CharacterDef {
@@ -257,7 +257,7 @@ pub static CHARACTERS: &[CharacterDef] = &[
         archetype: "Corporate streamer on coffee four",
         perk: Perk::ClockedIn,
         perk_name: "Clocked In",
-        perk_desc: "Paid overtime: +1 Money for every 10 s a run lasts past 2:00.",
+        perk_desc: "Clocked In: overtime no longer pays.",
         reveal: "Sorry, I was in a meeting. ...I am always in a meeting.",
     },
 ];
