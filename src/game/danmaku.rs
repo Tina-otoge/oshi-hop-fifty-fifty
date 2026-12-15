@@ -129,9 +129,13 @@ pub enum Pool {
     Combo67,
     /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
     Event,
+    /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+    ShieldLost,
+    /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
+    ShieldQuickLoss,
 }
 
-const POOL_COUNT: usize = Pool::Event as usize + 1;
+const POOL_COUNT: usize = Pool::ShieldQuickLoss as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -176,6 +180,8 @@ impl Pool {
             Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
             Pool::Combo67 => copy::CHAT_COMBO_67,
             Pool::Event => copy::CHAT_EVENT,
+            Pool::ShieldLost => copy::CHAT_SHIELD_LOST,
+            Pool::ShieldQuickLoss => copy::CHAT_SHIELD_QUICK_LOSS,
         }
     }
 
@@ -191,6 +197,7 @@ impl Pool {
             Pool::SpringStreak | Pool::Event => 3,
             Pool::EnemyPop => 2,
             Pool::Combo67 => 8,
+            Pool::ShieldLost | Pool::ShieldQuickLoss => 3,
             _ => 1,
         }
     }
@@ -230,6 +237,10 @@ pub enum ChatEvent {
     NearDeath,
     /// A glass decoy shattered. The reaction grows with each break in the same run.
     GlassBreak,
+    /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+    ShieldLost,
+    /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
+    ShieldQuickLoss,
 }
 
 impl ChatEvent {
@@ -239,6 +250,7 @@ impl ChatEvent {
             ChatEvent::PowerUp => 6.0,
             ChatEvent::EnemyPop => 5.0,
             ChatEvent::GlassBreak => 0.0,
+            ChatEvent::ShieldLost | ChatEvent::ShieldQuickLoss => 6.0,
         }
     }
 
@@ -249,6 +261,8 @@ impl ChatEvent {
             ChatEvent::EnemyPop => Pool::EnemyPop,
             ChatEvent::NearDeath => Pool::NearDeath,
             ChatEvent::GlassBreak => Pool::GlassBreak,
+            ChatEvent::ShieldLost => Pool::ShieldLost,
+            ChatEvent::ShieldQuickLoss => Pool::ShieldQuickLoss,
         }
     }
 
@@ -365,7 +379,7 @@ pub struct Danmaku {
     pb_done: bool,
     pops: u32,
     last_boost: Option<f32>,
-    ready_at: [f32; 4],
+    ready_at: [f32; 7],
     /// Glass decoys broken so far this run; drives the reaction's escalation.
     glass_breaks: u32,
     /// Quiet-stream comments spent (DESIGN §7.3.3), including the PB reserve.
@@ -429,7 +443,7 @@ impl Danmaku {
             pb_done: false,
             pops: 0,
             last_boost: None,
-            ready_at: [0.0; 4],
+            ready_at: [0.0; 7],
             glass_breaks: 0,
             quiet_used: 0,
             hello_rolled: false,
@@ -616,7 +630,10 @@ impl Danmaku {
                 self.pops += 1;
                 self.pops == 1 || self.rng.chance(0.5)
             }
-            ChatEvent::PowerUp | ChatEvent::NearDeath => true,
+            ChatEvent::PowerUp
+            | ChatEvent::NearDeath
+            | ChatEvent::ShieldLost
+            | ChatEvent::ShieldQuickLoss => true,
             // Handled above: a break always reacts, so it has no cooldown or roll.
             ChatEvent::GlassBreak => unreachable!("glass breaks return early"),
         };

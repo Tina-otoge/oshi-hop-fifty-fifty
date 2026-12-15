@@ -423,7 +423,9 @@ impl GameState {
             pickups: &mut self.pickups,
             enemies: &mut self.enemies,
         };
-        self.generator.fill(self.cam_top, &mut out);
+        // No new enemies while a flight boost (Spurt/Halo) is active.
+        self.generator
+            .fill(self.cam_top, self.player.power.is_some(), &mut out);
     }
 
     /// Exactly one fixed 1/60 s step.
@@ -1796,7 +1798,7 @@ mod tests {
             pickups: &mut pickups,
             enemies: &mut enemies,
         };
-        generator.fill(FLOOR_Y - 6000.0, &mut out);
+        generator.fill(FLOOR_Y - 6000.0, false, &mut out);
         assert!(!pickups.is_empty(), "power-ups still spawn");
         assert!(pickups.iter().all(|p| matches!(
             p.kind,
@@ -1915,6 +1917,76 @@ mod tests {
     }
 
     #[test]
+    fn shield_break_fires_shield_lost_chat() {
+        let mut g = with_char("sensei_chan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.set_chat(ChatMemory::default());
+        // Run at max activity so chat events always fire (chance = 1.0).
+        g.max_climb = 50000.0;
+        // sensei_chan starts with a shield equipped at t=0; advance past 10 s so
+        // the break is NOT a quick loss.
+        for _ in 0..((11.0 / DT) as usize) {
+            g.update(&GameInput::default());
+        }
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        g.enemies.push(Enemy::new(
+            EnemyKind::Lag,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert!(!g.player.shield);
+        let mem = g.chat.take_memory();
+        assert!(
+            !mem.recent(crate::game::danmaku::Pool::ShieldLost).is_empty(),
+            "Shield Lost pool was used"
+        );
+    }
+
+    #[test]
+    fn shield_break_within_10s_fires_quick_loss_chat() {
+        // The chat event is chance-rolled; run several seeds to get a deterministic pass.
+        let mut fired = 0;
+        for seed in 1..20u64 {
+            let mut g = GameState::new(
+                Loadout {
+                    character: "sensei_chan",
+                    ..LOADOUT
+                },
+                seed,
+            );
+            single_pad(&mut g, PlatformKind::Normal, false);
+            g.set_chat(ChatMemory::default());
+            g.max_climb = 50000.0;
+            g.player.pos = Vec2::new(240.0, 450.0);
+            g.player.vel = Vec2::new(0.0, -300.0);
+            g.enemies.push(Enemy::new(
+                EnemyKind::Lag,
+                Vec2::new(240.0, 420.0),
+                0.0,
+                1.0,
+            ));
+            for _ in 0..10 {
+                g.update(&GameInput::default());
+            }
+            if !g.player.shield {
+                let mem = g.chat.take_memory();
+                if !mem
+                    .recent(crate::game::danmaku::Pool::ShieldQuickLoss)
+                    .is_empty()
+                {
+                    fired += 1;
+                }
+            }
+        }
+        assert!(fired > 0, "Shield Quick Loss fired in {fired}/19 seeds");
+    }
+
+    #[test]
     fn unshielded_hit_tumbles_then_dies() {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::Normal, false);
@@ -1963,6 +2035,32 @@ mod tests {
         // Quiet stream: the 250 m milestone is a 35% roll for one line.
         assert!(used <= 1, "{used} 250m lines");
         assert!(seen <= 2, "{seen} comments while climbing to 300 m");
+    }
+
+    #[test]
+    fn no_new_enemies_spawn_while_boost_active() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.power = Some(Power {
+            kind: Flight::Spurt,
+            left: 30.0,
+            total: 30.0,
+        });
+        // Climb far enough that several enemy bands would normally roll.
+        while g.player.power.is_some() && g.height_m() < 1500 {
+            g.pickups.clear();
+            g.update(&GameInput::default());
+        }
+        assert!(
+            g.enemies.is_empty(),
+            "enemies spawned during boost: {}",
+            g.enemies.len()
+        );
+        assert!(
+            g.height_m() >= 1500,
+            "boost ended early at {} m",
+            g.height_m()
+        );
     }
 
     #[test]

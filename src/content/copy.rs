@@ -330,6 +330,34 @@ pub const CHAT_NEAR_DEATH: &[&str] = &[
     "almost clipped!!",
 ];
 
+/// Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+pub const CHAT_SHIELD_LOST: &[&str] = &[
+    "shield down!!",
+    "the shield broke",
+    "o7 shield",
+    "rip the shield",
+    "shield gone www",
+    "that shield had one job",
+    "shield diff failed",
+    "no more safety net",
+    "shield shattered",
+    "whale shield popped",
+];
+
+/// Shield lost less than 10 s after equipping it (docs/chat-triggers.md "Shield quick loss").
+pub const CHAT_SHIELD_QUICK_LOSS: &[&str] = &[
+    "10 SECONDS?!",
+    "instant shield break",
+    "that was fast www",
+    "shield speedrun",
+    "equip and break??",
+    "under 10s shield",
+    "new shield who dis",
+    "shield lasted 0s",
+    "worst shield ever",
+    "shield any% lost",
+];
+
 // After-death chat pools (DESIGN 7.3.5).
 
 pub const CHAT_LAMENT: &[&str] = &[
@@ -520,6 +548,8 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_GLASS_BREAK_FRENZY,
     CHAT_EVENT,
     CHAT_COMBO_67,
+    CHAT_SHIELD_LOST,
+    CHAT_SHIELD_QUICK_LOSS,
     BG_CHAT_SHRINE,
     BG_CHAT_CITY,
     BG_CHAT_MANGA,
@@ -657,6 +687,12 @@ mod tests {
         assert_eq!(CHAT_GLASS_BREAK.len(), 10);
         assert_eq!(CHAT_GLASS_BREAK_HOT.len(), 10);
         assert_eq!(CHAT_GLASS_BREAK_FRENZY.len(), 10);
+    }
+
+    #[test]
+    fn shield_loss_pools_have_ten_lines_each() {
+        assert_eq!(CHAT_SHIELD_LOST.len(), 10);
+        assert_eq!(CHAT_SHIELD_QUICK_LOSS.len(), 10);
     }
 
     #[test]
