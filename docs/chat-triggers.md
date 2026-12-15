@@ -85,6 +85,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown | Up to 3 lines, `Spring Streak` | live |
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
 | Enemy pop | Stomp pop (or a perk pop); 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
+| **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
 | Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
 | Glass break | Every Copium Glass decoy that shatters (any touch): no cooldown, no chance roll, one reaction per break. Escalates with the run's break count: `Glass Break` for breaks 1-2, `Glass Break Hot` for 3-5, `Glass Break Frenzy` from 6; burst = break count capped at 5 lines. Below 1,000 m: 1 line (still every break) | 1 line, then 2, 3, 4, 5 lines; each break more agitated | live |
 | Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
@@ -128,6 +129,16 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   one-time pad that has now vanished (the "we used the pad we needed" case), the first line
   comes from the vanished-pad lines below, the rest from the general ones.
 - The after-death chat keeps its normal cause (`Fell`).
+
+### Near-miss rules
+
+- Checked every step against every alive, collidable enemy: the gap between the player's
+  rect and the enemy's hit rect (hitboxes are already 0.85x the art) reaches 12 px or less
+  without the two overlapping.
+- Not a near-miss: stomps (overlap from above ends in a pop), Whale Shield absorbs,
+  invulnerability frames, knocked-away enemies, and anything during a flight power-up.
+- `Near-miss` is **loud**: it fires even in the quiet stream below 1,000 m and ignores the
+  activity curve, with a 6 s cooldown between reactions.
 
 ### Frenzy (streak 20+)
 
@@ -189,6 +200,10 @@ only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
 **Dizzy**: `im dizzy` | `wrap wrap wrap` | `portal gaming` | `which side is she on` |
 `edge lord`
+
+**Near Miss**: `SO CLOSE` | `near miss!!` | `pixel dodge` | `threaded the needle` |
+`HOW` | `clip that` | `hitbox diff` | `that was not luck` | `clean dodge` |
+`i blinked and missed it` | `close one!!` | `not today` | `grazed it` | `my heart`
 
 **Moving Streak**: `surfing the pads` | `moving pads only??` | `conveyor queen` |
 `she likes them moving` | `timing god` | `the floor is static` | `ride the wave` |
