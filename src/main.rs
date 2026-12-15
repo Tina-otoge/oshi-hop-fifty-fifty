@@ -30,6 +30,7 @@ async fn main() {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--smoke") {
+        slop_doodlejump::content::tracks::install_default();
         let samples = slop_doodlejump::audio::render_all_for_smoke();
         println!("smoke ok ({samples} audio samples rendered)");
         return;
@@ -56,6 +57,7 @@ fn main() {
         };
         let height = arg_value(&args, "--height").unwrap_or(0.0);
         let skin = arg_value(&args, "--skin").unwrap_or(0.0) as usize;
+        let shatter = arg_value(&args, "--shatter");
         let facing = if args.iter().any(|a| a == "--flip") {
             -1.0
         } else {
@@ -63,12 +65,12 @@ fn main() {
         };
         Window::from_config(
             window_conf(),
-            render::gallery::run(Some(path), height, facing, skin),
+            render::gallery::run(Some(path), height, facing, skin, shatter),
         );
         return;
     }
     if args.iter().any(|a| a == "--gallery") {
-        Window::from_config(window_conf(), render::gallery::run(None, 0.0, 1.0, 0));
+        Window::from_config(window_conf(), render::gallery::run(None, 0.0, 1.0, 0, None));
         return;
     }
     Window::from_config(window_conf(), app::run());

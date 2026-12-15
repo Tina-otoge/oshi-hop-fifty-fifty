@@ -1,10 +1,12 @@
-//! MIDI import for the chiptune synth (PLAN task 3c/M1): parses `.mid` bytes
-//! with `midly` and turns them into a [`Song`] the existing synth can render.
+//! MIDI import for the chiptune synth (PLAN tasks 3c/M1 and M1b): parses `.mid`
+//! bytes with `midly`, reduces the arrangement to NES-style roles (lead, bass,
+//! harmony, drums) and turns them into a [`Song`] the existing synth renders.
 //!
-//! The synth schedules every note as its own voice, so one [`Channel`] is
-//! already polyphonic; imported MIDI channels map 1:1 onto synth channels.
+//! Fan arrangements routinely have a dozen melodic channels plus drums. The
+//! default reduction keeps only the roles that carry the tune, so the chiptune
+//! mix stays clean; `MidiOptions::channel_overrides` opts a channel out.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 
@@ -13,10 +15,18 @@ use super::synth::{Adsr, Channel, Filter, Instrument, NoteEvent, Pitch, Song, Wa
 pub const MAX_FILE_BYTES: usize = 1 << 20;
 pub const MAX_LOOP_SECONDS: f32 = 240.0;
 
-const MAX_CHANNELS: usize = 12;
 const STEPS_PER_BAR_DEFAULT: u32 = 16;
 /// MIDI default tempo, 120 bpm.
 const DEFAULT_TEMPO_US: u32 = 500_000;
+/// Notes at or above C4 count as "upper register" when picking the lead.
+const UPPER_REGISTER_MIN: u8 = 60;
+/// Leads averaging this high (G#5) use the thinner 25% pulse to stay soft.
+const HIGH_LEAD_PITCH: f32 = 80.0;
+/// MIDI channel 10 is the General MIDI drum channel.
+const DRUM_CHANNEL: u8 = 9;
+const BASS_PRESET: InstrumentPreset = InstrumentPreset::Triangle;
+/// Auto-assigned harmony sits under the lead, so it gets a quieter gain.
+const HARMONY_GAIN: f32 = 0.085;
 
 const LEAD_ENV: Adsr = Adsr::new(0.006, 0.12, 0.72, 0.05);
 const BASS_ENV: Adsr = Adsr::new(0.005, 0.10, 0.80, 0.04);
@@ -68,19 +78,6 @@ impl InstrumentPreset {
             _ => None,
         }
     }
-
-    fn rank(self) -> u8 {
-        match self {
-            Self::Square12 => 0,
-            Self::Square25 => 1,
-            Self::Square50 => 2,
-            Self::Triangle => 3,
-            Self::Saw => 4,
-            Self::Sine => 5,
-            Self::Drums => 6,
-            Self::Mute => 7,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -113,14 +110,11 @@ pub struct ImportedSong {
     pub loop_seconds: f32,
 }
 
-type NoteGroups = HashMap<(u8, InstrumentPreset), (Vec<NoteEvent>, u64)>;
-
 #[derive(Debug, Clone, Copy)]
 struct PendingNote {
     channel: u8,
     key: u8,
     vel: u8,
-    preset: InstrumentPreset,
     start: u64,
 }
 
@@ -129,9 +123,33 @@ struct RawNote {
     channel: u8,
     key: u8,
     vel: u8,
-    preset: InstrumentPreset,
     start: u64,
     end: u64,
+}
+
+/// A note after tick quantization, still in absolute song steps.
+#[derive(Debug, Clone, Copy)]
+struct Quantized {
+    channel: u8,
+    key: u8,
+    vel: u8,
+    start: u64,
+    len: u64,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct ChannelStats {
+    /// Velocity- and duration-weighted activity above `UPPER_REGISTER_MIN`.
+    upper: u64,
+    total: u64,
+    pitch_weight: u64,
+}
+
+/// Which notes of a channel survive: the top or bottom `n` voices per instant.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VoicePick {
+    Top(usize),
+    Bottom(usize),
 }
 
 pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiError> {
@@ -156,7 +174,6 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
 
     for (track_index, track) in smf.tracks.iter().enumerate() {
         let mut tick = 0u64;
-        let mut programs = [0u8; 16];
         let mut pending: Vec<PendingNote> = Vec::new();
         for event in track {
             tick = tick.saturating_add(u64::from(event.delta.as_int()));
@@ -169,24 +186,16 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                             if vel.as_int() == 0 {
                                 close_note(&mut pending, &mut notes, channel, key, tick);
                             } else {
-                                let preset =
-                                    channel_preset(channel, programs[usize::from(channel)], opts);
-                                if preset != InstrumentPreset::Mute {
-                                    pending.push(PendingNote {
-                                        channel,
-                                        key,
-                                        vel: vel.as_int(),
-                                        preset,
-                                        start: tick,
-                                    });
-                                }
+                                pending.push(PendingNote {
+                                    channel,
+                                    key,
+                                    vel: vel.as_int(),
+                                    start: tick,
+                                });
                             }
                         }
                         MidiMessage::NoteOff { key, .. } => {
                             close_note(&mut pending, &mut notes, channel, key.as_int(), tick);
-                        }
-                        MidiMessage::ProgramChange { program } => {
-                            programs[usize::from(channel)] = program.as_int();
                         }
                         _ => {}
                     }
@@ -221,7 +230,6 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                 channel: note.channel,
                 key: note.key,
                 vel: note.vel,
-                preset: note.preset,
                 start: note.start,
                 end: tick.max(note.start),
             });
@@ -253,14 +261,12 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
 
     let mut min_start = u64::MAX;
     let mut max_end = 0u64;
-    let mut spans: Vec<(u64, u64)> = Vec::with_capacity(notes.len());
     for note in &notes {
         let start = round_div(note.start, quant);
         let end = round_div(note.end, quant);
         let len = end.saturating_sub(start).max(1);
         min_start = min_start.min(start);
         max_end = max_end.max(start.saturating_add(len));
-        spans.push((start, len));
     }
     let bars = max_end.div_ceil(u64::from(steps_per_bar)).max(1);
     let total_steps = match bars.checked_mul(u64::from(steps_per_bar)) {
@@ -272,41 +278,22 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
         return Err(MidiError::TooLong);
     }
 
-    let mut groups: NoteGroups = HashMap::new();
-    for (note, (start, len)) in notes.iter().zip(&spans) {
-        let step = u32::try_from(start - min_start).map_err(|_| MidiError::TooLong)?;
-        let len = u32::try_from(*len).map_err(|_| MidiError::TooLong)?;
-        let pitch = match note.preset {
-            InstrumentPreset::Drums => drum_pitch(note.key),
-            _ => Pitch::Midi(note.key),
-        };
-        let entry = groups.entry((note.channel, note.preset)).or_default();
-        entry.0.push(NoteEvent { step, len, pitch });
-        entry.1 += u64::from(note.vel) + 1;
-    }
+    let quantized: Vec<Quantized> = notes
+        .iter()
+        .map(|note| {
+            let start = round_div(note.start, quant);
+            let len = round_div(note.end, quant).saturating_sub(start).max(1);
+            Quantized {
+                channel: note.channel,
+                key: note.key,
+                vel: note.vel,
+                start: start - min_start,
+                len,
+            }
+        })
+        .collect();
 
-    let mut entries: Vec<_> = groups.into_iter().collect();
-    if entries.len() > MAX_CHANNELS {
-        entries.sort_by(|a, b| {
-            b.1.1
-                .cmp(&a.1.1)
-                .then_with(|| b.1.0.len().cmp(&a.1.0.len()))
-        });
-        entries.truncate(MAX_CHANNELS);
-    }
-    entries.sort_by_key(|((channel, preset), _)| (*channel, preset.rank()));
-
-    let mut channels = Vec::with_capacity(entries.len());
-    for ((_, preset), (mut events, _)) in entries {
-        let Some(inst) = instrument(preset) else {
-            continue;
-        };
-        events.sort_by_key(|n| n.step);
-        channels.push(Channel {
-            inst,
-            notes: events,
-        });
-    }
+    let channels = reduce(&quantized, opts, total_steps as u32);
 
     let song = Song {
         bpm: song_bpm as f32,
@@ -340,32 +327,258 @@ fn close_note(
         channel: note.channel,
         key: note.key,
         vel: note.vel,
-        preset: note.preset,
         start: note.start,
         end: tick.max(note.start),
     });
 }
 
-fn channel_preset(channel: u8, program: u8, opts: &MidiOptions) -> InstrumentPreset {
-    if let Some((_, preset)) = opts.channel_overrides.iter().find(|(ch, _)| *ch == channel) {
-        return *preset;
+fn reduce(notes: &[Quantized], opts: &MidiOptions, total_steps: u32) -> Vec<Channel> {
+    let mut by_channel: BTreeMap<u8, Vec<&Quantized>> = BTreeMap::new();
+    for note in notes {
+        by_channel.entry(note.channel).or_default().push(note);
     }
-    if channel == 9 {
-        InstrumentPreset::Drums
-    } else {
-        preset_from_program(program)
+
+    // First occurrence wins, like the old per-event lookup.
+    let mut overrides: BTreeMap<u8, InstrumentPreset> = BTreeMap::new();
+    for &(channel, preset) in &opts.channel_overrides {
+        overrides.entry(channel).or_insert(preset);
+    }
+
+    let melodic: Vec<(u8, ChannelStats)> = by_channel
+        .iter()
+        .filter(|(channel, _)| **channel != DRUM_CHANNEL && !overrides.contains_key(channel))
+        .map(|(&channel, notes)| (channel, channel_stats(notes)))
+        .collect();
+
+    let lead = melodic
+        .iter()
+        .max_by(|a, b| {
+            a.1.upper
+                .cmp(&b.1.upper)
+                .then_with(|| a.1.total.cmp(&b.1.total))
+                .then_with(|| b.0.cmp(&a.0))
+        })
+        .map(|(channel, _)| *channel);
+
+    let bass = melodic
+        .iter()
+        .filter(|(channel, _)| Some(*channel) != lead)
+        .min_by(|a, b| {
+            a.1.mean_pitch()
+                .partial_cmp(&b.1.mean_pitch())
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.1.total.cmp(&a.1.total))
+                .then_with(|| a.0.cmp(&b.0))
+        })
+        .map(|(channel, _)| *channel);
+
+    let harmony = melodic
+        .iter()
+        .filter(|(channel, _)| Some(*channel) != lead && Some(*channel) != bass)
+        .max_by(|a, b| a.1.total.cmp(&b.1.total).then_with(|| b.0.cmp(&a.0)))
+        .map(|(channel, _)| *channel);
+
+    let mut channels = Vec::with_capacity(3 + overrides.len());
+    if let Some(channel) = lead
+        && let Some(lead_notes) = by_channel.get(&channel)
+    {
+        let preset = lead_preset(channel_stats(lead_notes).mean_pitch());
+        if let Some(inst) = instrument(preset) {
+            let notes = role_events(lead_notes, VoicePick::Top(1), total_steps);
+            channels.push(Channel { inst, notes });
+        }
+    }
+    if let (Some(channel), Some(inst)) = (bass, instrument(BASS_PRESET))
+        && let Some(bass_notes) = by_channel.get(&channel)
+    {
+        let notes = role_events(bass_notes, VoicePick::Bottom(1), total_steps);
+        channels.push(Channel { inst, notes });
+    }
+    if let (Some(channel), Some(mut inst)) = (harmony, instrument(InstrumentPreset::Square12))
+        && let Some(harmony_notes) = by_channel.get(&channel)
+    {
+        inst.gain = HARMONY_GAIN;
+        let notes = role_events(harmony_notes, VoicePick::Top(2), total_steps);
+        channels.push(Channel { inst, notes });
+    }
+
+    for (&channel, &preset) in &overrides {
+        if preset == InstrumentPreset::Mute {
+            continue;
+        }
+        let (Some(inst), Some(channel_notes)) = (instrument(preset), by_channel.get(&channel))
+        else {
+            continue;
+        };
+        let mut events: Vec<NoteEvent> = channel_notes
+            .iter()
+            .map(|note| NoteEvent {
+                step: clamp_step(note.start, total_steps),
+                len: clamp_len(note.start, note.len, total_steps),
+                pitch: note_pitch(note.key, preset),
+            })
+            .collect();
+        events.sort_by_key(|n| n.step);
+        channels.push(Channel {
+            inst,
+            notes: events,
+        });
+    }
+
+    if !overrides.contains_key(&DRUM_CHANNEL)
+        && let (Some(drum_notes), Some(inst)) = (
+            by_channel.get(&DRUM_CHANNEL),
+            instrument(InstrumentPreset::Drums),
+        )
+    {
+        let mut events: Vec<NoteEvent> = drum_notes
+            .iter()
+            .map(|note| NoteEvent {
+                step: clamp_step(note.start, total_steps),
+                len: clamp_len(note.start, note.len, total_steps),
+                pitch: drum_pitch(note.key),
+            })
+            .collect();
+        events.sort_by_key(|n| n.step);
+        channels.push(Channel {
+            inst,
+            notes: events,
+        });
+    }
+
+    channels
+}
+
+fn role_events(notes: &[&Quantized], pick: VoicePick, total_steps: u32) -> Vec<NoteEvent> {
+    let mut events = select_voices(notes, pick, total_steps);
+    events.sort_by_key(|n| n.step);
+    events
+}
+
+fn channel_stats(notes: &[&Quantized]) -> ChannelStats {
+    let mut stats = ChannelStats::default();
+    for note in notes {
+        let weight = u64::from(note.vel) * note.len;
+        stats.total += weight;
+        stats.pitch_weight += u64::from(note.key) * weight;
+        if note.key >= UPPER_REGISTER_MIN {
+            stats.upper += weight;
+        }
+    }
+    stats
+}
+
+impl ChannelStats {
+    fn mean_pitch(&self) -> f32 {
+        if self.total == 0 {
+            0.0
+        } else {
+            self.pitch_weight as f32 / self.total as f32
+        }
     }
 }
 
-fn preset_from_program(program: u8) -> InstrumentPreset {
-    match program {
-        0..=7 | 24..=31 => InstrumentPreset::Square25,
-        8..=15 => InstrumentPreset::Square12,
-        16..=23 | 80..=87 => InstrumentPreset::Square50,
-        32..=39 | 64..=79 => InstrumentPreset::Triangle,
-        40..=63 | 88..=95 => InstrumentPreset::Saw,
-        _ => InstrumentPreset::Square25,
+/// Very high leads get the thinner pulse so they do not pierce the mix.
+fn lead_preset(mean_pitch: f32) -> InstrumentPreset {
+    if mean_pitch >= HIGH_LEAD_PITCH {
+        InstrumentPreset::Square25
+    } else {
+        InstrumentPreset::Square50
     }
+}
+
+fn note_pitch(key: u8, preset: InstrumentPreset) -> Pitch {
+    if preset == InstrumentPreset::Drums {
+        drum_pitch(key)
+    } else {
+        Pitch::Midi(key)
+    }
+}
+
+fn clamp_step(start: u64, total_steps: u32) -> u32 {
+    u32::try_from(start)
+        .unwrap_or(u32::MAX)
+        .min(total_steps.saturating_sub(1))
+}
+
+fn clamp_len(start: u64, len: u64, total_steps: u32) -> u32 {
+    let remaining = u64::from(total_steps).saturating_sub(start).max(1);
+    u32::try_from(len.min(remaining)).unwrap_or(1).max(1)
+}
+
+/// Sweeps the channel step by step and keeps only the best `n` voices sounding
+/// at each instant. A voice that is displaced and later resurfaces is
+/// retriggered, so the result is a true skyline of the original channel.
+fn select_voices(notes: &[&Quantized], pick: VoicePick, total_steps: u32) -> Vec<NoteEvent> {
+    let voices = match pick {
+        VoicePick::Top(n) | VoicePick::Bottom(n) => n,
+    };
+    let mut order: Vec<usize> = (0..notes.len()).collect();
+    order.sort_by_key(|&index| notes[index].start);
+
+    let mut active: Vec<usize> = Vec::new();
+    let mut runs: HashMap<usize, u32> = HashMap::new();
+    let mut events = Vec::new();
+    let mut next = 0usize;
+
+    for step in 0..total_steps {
+        while next < order.len() && notes[order[next]].start <= u64::from(step) {
+            active.push(order[next]);
+            next += 1;
+        }
+        active.retain(|&index| {
+            let note = notes[index];
+            note.start + note.len > u64::from(step)
+        });
+
+        let mut ranked = active.clone();
+        ranked.sort_by(|&a, &b| {
+            let (a, b) = (notes[a], notes[b]);
+            let by_pitch = match pick {
+                VoicePick::Top(_) => b.key.cmp(&a.key),
+                VoicePick::Bottom(_) => a.key.cmp(&b.key),
+            };
+            by_pitch
+                .then_with(|| b.vel.cmp(&a.vel))
+                .then_with(|| a.start.cmp(&b.start))
+        });
+        ranked.truncate(voices);
+
+        let mut closed: Vec<usize> = runs
+            .keys()
+            .copied()
+            .filter(|index| !ranked.contains(index))
+            .collect();
+        closed.sort_unstable();
+        for index in closed {
+            if let Some(start) = runs.remove(&index) {
+                events.push(NoteEvent {
+                    step: start,
+                    len: step.saturating_sub(start).max(1),
+                    pitch: Pitch::Midi(notes[index].key),
+                });
+            }
+        }
+        for &index in &ranked {
+            runs.entry(index).or_insert(step);
+        }
+    }
+
+    let mut open: Vec<(usize, u32)> = runs.into_iter().collect();
+    open.sort_by_key(|(index, _)| *index);
+    for (index, start) in open {
+        let note = notes[index];
+        let end = u64::from(start) + note.len;
+        let len = end
+            .min(u64::from(total_steps))
+            .saturating_sub(u64::from(start));
+        events.push(NoteEvent {
+            step: start,
+            len: u32::try_from(len).unwrap_or(1).max(1),
+            pitch: Pitch::Midi(note.key),
+        });
+    }
+    events
 }
 
 fn drum_pitch(key: u8) -> Pitch {
@@ -508,18 +721,6 @@ mod tests {
         )
     }
 
-    fn program(channel: u8, program: u8, delta: u32) -> midly::TrackEvent<'static> {
-        event(
-            delta,
-            TrackEventKind::Midi {
-                channel: u4::new(channel),
-                message: MidiMessage::ProgramChange {
-                    program: u7::new(program),
-                },
-            },
-        )
-    }
-
     fn meta(delta: u32, message: MetaMessage<'static>) -> midly::TrackEvent<'static> {
         event(delta, TrackEventKind::Meta(message))
     }
@@ -619,26 +820,94 @@ mod tests {
         assert!(imported.loop_seconds > 0.0);
     }
 
+    /// One track per channel, `notes` are `(start step, length, key, velocity)`
+    /// at 24 ticks per sixteenth.
+    fn channel_track(channel: u8, notes: &[(u32, u32, u8, u8)]) -> Vec<midly::TrackEvent<'static>> {
+        let mut events: Vec<(u32, bool, u8, u8)> = Vec::new();
+        for &(step, len, key, vel) in notes {
+            events.push((step * 24, true, key, vel));
+            events.push(((step + len) * 24, false, key, vel));
+        }
+        events.sort_by_key(|&(tick, on, ..)| (tick, u8::from(on)));
+
+        let mut track = Vec::new();
+        let mut last = 0u32;
+        for (tick, on, key, vel) in events {
+            let delta = tick - last;
+            last = tick;
+            track.push(if on {
+                note_on(channel, key, vel, delta)
+            } else {
+                note_off(channel, key, delta)
+            });
+        }
+        track.push(end());
+        track
+    }
+
+    /// Original eight-channel arrangement: two competing upper-register
+    /// melodies, a third quieter one, two mid pads, a low counter-line, a bass
+    /// and drums. Never based on a real song.
+    fn arrangement() -> Vec<u8> {
+        let meta_track = vec![tempo(0, 500_000), end()];
+        let lead = channel_track(
+            0,
+            &[
+                (0, 4, 72, 100),
+                (4, 4, 76, 100),
+                (8, 4, 79, 100),
+                (12, 4, 72, 100),
+                (16, 4, 76, 100),
+                (20, 4, 79, 100),
+                (24, 4, 81, 100),
+                (28, 4, 79, 100),
+            ],
+        );
+        let second = channel_track(
+            1,
+            &[
+                (0, 2, 74, 90),
+                (2, 2, 77, 90),
+                (4, 4, 81, 90),
+                (12, 4, 74, 90),
+                (20, 4, 77, 90),
+                (28, 4, 81, 90),
+            ],
+        );
+        let third = channel_track(2, &[(0, 8, 84, 90), (8, 8, 88, 90), (16, 16, 84, 90)]);
+        let pad_a = channel_track(3, &[(0, 16, 64, 40), (16, 16, 67, 40)]);
+        let pad_b = channel_track(4, &[(0, 16, 60, 35), (16, 16, 62, 35)]);
+        let counter = channel_track(5, &[(0, 8, 55, 70), (8, 8, 57, 70), (16, 16, 59, 70)]);
+        let bass = channel_track(
+            6,
+            &[
+                (0, 4, 36, 110),
+                (4, 4, 40, 110),
+                (8, 4, 43, 110),
+                (12, 4, 36, 110),
+                (16, 4, 36, 110),
+                (20, 4, 40, 110),
+                (24, 4, 43, 110),
+                (28, 4, 36, 110),
+            ],
+        );
+        let drums = channel_track(9, &[(0, 1, 36, 100), (8, 1, 38, 100), (16, 1, 36, 100)]);
+        file(
+            96,
+            vec![
+                meta_track, lead, second, third, pad_a, pad_b, counter, bass, drums,
+            ],
+        )
+    }
+
     #[test]
-    fn polyphonic_chords_share_one_channel() {
-        let track = vec![
-            note_on(0, 60, 90, 0),
-            note_on(0, 64, 90, 0),
-            note_on(0, 67, 90, 0),
-            note_off(0, 60, 24),
-            note_off(0, 64, 0),
-            note_off(0, 67, 0),
-            end(),
-        ];
+    fn skyline_keeps_only_the_top_voice() {
+        let track = channel_track(0, &[(0, 4, 60, 90), (0, 4, 64, 90), (0, 4, 67, 90)]);
         let imported = import(&file(96, vec![track]), &MidiOptions::default()).unwrap();
         assert_eq!(imported.song.channels.len(), 1);
-        let notes = &imported.song.channels[0].notes;
-        assert_eq!(notes.len(), 3);
-        assert_eq!(
-            pitches(&imported.song.channels[0]),
-            vec![Pitch::Midi(60), Pitch::Midi(64), Pitch::Midi(67)]
-        );
-        assert!(notes.iter().all(|n| n.step == 0 && n.len == 1));
+        assert_eq!(pitches(&imported.song.channels[0]), vec![Pitch::Midi(67)]);
+        let note = imported.song.channels[0].notes[0];
+        assert_eq!((note.step, note.len), (0, 4));
     }
 
     #[test]
@@ -668,62 +937,179 @@ mod tests {
     }
 
     #[test]
-    fn maps_gm_programs_to_presets() {
-        let track = vec![
-            program(0, 32, 0),
-            note_on(0, 40, 90, 0),
-            program(1, 0, 0),
-            note_on(1, 60, 90, 0),
-            program(2, 40, 0),
-            note_on(2, 67, 90, 0),
-            note_off(0, 40, 24),
-            note_off(1, 60, 0),
-            note_off(2, 67, 0),
-            end(),
-        ];
-        let imported = import(&file(96, vec![track]), &MidiOptions::default()).unwrap();
-        assert_eq!(imported.song.channels.len(), 3);
+    fn eight_channel_arrangement_reduces_to_roles() {
+        let imported = import(&arrangement(), &MidiOptions::default()).unwrap();
+        assert_eq!(imported.song.channels.len(), 4);
         let waves: Vec<_> = imported.song.channels.iter().map(|c| c.inst.wave).collect();
-        assert_eq!(waves, vec![Wave::Triangle, Wave::Square(0.25), Wave::Saw]);
+        assert_eq!(
+            waves,
+            vec![
+                Wave::Square(0.5),
+                Wave::Triangle,
+                Wave::Square(0.125),
+                Wave::Noise
+            ]
+        );
+
+        let lead = &imported.song.channels[0].notes;
+        assert_eq!(lead.len(), 8);
+        assert_eq!(
+            pitches(&imported.song.channels[0]),
+            vec![
+                Pitch::Midi(72),
+                Pitch::Midi(76),
+                Pitch::Midi(79),
+                Pitch::Midi(72),
+                Pitch::Midi(76),
+                Pitch::Midi(79),
+                Pitch::Midi(81),
+                Pitch::Midi(79),
+            ]
+        );
+
+        let bass = &imported.song.channels[1].notes;
+        assert_eq!(bass.len(), 8);
+        assert!(
+            bass.iter()
+                .all(|n| matches!(n.pitch, Pitch::Midi(k) if k < 44))
+        );
+
+        let harmony = &imported.song.channels[2];
+        assert!(harmony.inst.gain < imported.song.channels[0].inst.gain);
+        assert!(
+            harmony.inst.gain < imported.song.channels[1].inst.gain,
+            "harmony must sit below bass"
+        );
+        let top = top_simultaneous(harmony);
+        assert!(top <= 2, "harmony had {top} simultaneous notes");
+
+        assert_eq!(imported.song.channels[3].inst.wave, Wave::Noise);
+    }
+
+    /// Highest number of notes sounding at the same step.
+    fn top_simultaneous(channel: &Channel) -> usize {
+        let total = channel
+            .notes
+            .iter()
+            .map(|n| n.step + n.len)
+            .max()
+            .unwrap_or(0);
+        (0..total)
+            .map(|step| {
+                channel
+                    .notes
+                    .iter()
+                    .filter(|n| n.step <= step && step < n.step + n.len)
+                    .count()
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     #[test]
-    fn caps_synth_channels_at_twelve() {
-        let mut track = Vec::new();
-        for channel in 0u8..16 {
-            track.push(program(channel, 24, 0));
-            track.push(note_on(channel, 60, 60, 0));
-            track.push(note_off(channel, 60, 24));
-        }
-        track.push(end());
-        let imported = import(&file(96, vec![track]), &MidiOptions::default()).unwrap();
-        assert_eq!(imported.song.channels.len(), 12);
-    }
-
-    #[test]
-    fn applies_channel_overrides_including_mute() {
-        let track = vec![
-            note_on(0, 60, 90, 0),
-            note_on(1, 62, 90, 0),
-            note_on(2, 64, 90, 0),
-            note_off(0, 60, 24),
-            note_off(1, 62, 0),
-            note_off(2, 64, 0),
-            end(),
+    fn bass_keeps_only_the_bottom_voice() {
+        let tracks = vec![
+            channel_track(0, &[(0, 16, 72, 100)]),
+            channel_track(1, &[(0, 4, 36, 90), (0, 4, 43, 90), (0, 4, 48, 90)]),
         ];
+        let imported = import(&file(96, tracks), &MidiOptions::default()).unwrap();
+        assert_eq!(imported.song.channels.len(), 2);
+        assert_eq!(imported.song.channels[1].inst.wave, Wave::Triangle);
+        assert_eq!(pitches(&imported.song.channels[1]), vec![Pitch::Midi(36)]);
+    }
+
+    #[test]
+    fn harmony_keeps_at_most_two_voices() {
+        let mut tracks = vec![
+            channel_track(0, &[(0, 16, 72, 100)]),
+            channel_track(
+                1,
+                &[
+                    (0, 4, 60, 80),
+                    (0, 4, 64, 80),
+                    (0, 4, 67, 80),
+                    (0, 4, 69, 80),
+                ],
+            ),
+        ];
+        for channel in 2u8..8 {
+            tracks.push(channel_track(channel, &[(0, 4, 50 + channel, 30)]));
+        }
+        let imported = import(&file(96, tracks), &MidiOptions::default()).unwrap();
+        assert_eq!(imported.song.channels.len(), 3);
+        let harmony = &imported.song.channels[2];
+        let mut kept = pitches(harmony);
+        kept.sort_by_key(|p| match p {
+            Pitch::Midi(key) => *key,
+            _ => 0,
+        });
+        assert_eq!(kept, vec![Pitch::Midi(67), Pitch::Midi(69)]);
+        assert!(top_simultaneous(harmony) <= 2);
+    }
+
+    #[test]
+    fn channel_overrides_win_and_are_excluded_from_roles() {
         let opts = MidiOptions {
             bpm_scale: 1.0,
             channel_overrides: vec![
                 (0, InstrumentPreset::Sine),
-                (1, InstrumentPreset::Mute),
+                (6, InstrumentPreset::Mute),
                 (2, InstrumentPreset::Drums),
             ],
         };
-        let imported = import(&file(96, vec![track]), &opts).unwrap();
-        assert_eq!(imported.song.channels.len(), 2);
-        assert_eq!(imported.song.channels[0].inst.wave, Wave::Sine);
-        assert_eq!(imported.song.channels[1].inst.wave, Wave::Noise);
-        assert_eq!(pitches(&imported.song.channels[1]), vec![Pitch::Hat]);
+        let imported = import(&arrangement(), &opts).unwrap();
+        let waves: Vec<_> = imported.song.channels.iter().map(|c| c.inst.wave).collect();
+        assert_eq!(
+            waves,
+            vec![
+                Wave::Square(0.5),
+                Wave::Triangle,
+                Wave::Square(0.125),
+                Wave::Sine,
+                Wave::Noise,
+                Wave::Noise,
+            ]
+        );
+        assert_eq!(
+            imported.song.channels[3].notes.first().map(|n| n.pitch),
+            Some(Pitch::Midi(72))
+        );
+        assert_eq!(
+            imported.song.channels[4].notes.first().map(|n| n.pitch),
+            Some(Pitch::Hat)
+        );
+        assert_eq!(
+            imported.song.channels[5].notes.first().map(|n| n.pitch),
+            Some(Pitch::Kick)
+        );
+
+        // Muting the loudest upper channel hands the lead role to the next
+        // most active upper-register channel (ch 2, keys 84/88).
+        let muted = import(
+            &arrangement(),
+            &MidiOptions {
+                bpm_scale: 1.0,
+                channel_overrides: vec![(0, InstrumentPreset::Mute)],
+            },
+        )
+        .unwrap();
+        assert_eq!(muted.song.channels.len(), 4);
+        assert_eq!(
+            muted.song.channels[0].notes.first().map(|n| n.pitch),
+            Some(Pitch::Midi(84))
+        );
+    }
+
+    #[test]
+    fn single_channel_file_becomes_lead_only() {
+        let imported = import(&scale(), &MidiOptions::default()).unwrap();
+        assert_eq!(imported.song.channels.len(), 1);
+        assert_eq!(imported.song.channels[0].inst.wave, Wave::Square(0.5));
+        let notes = &imported.song.channels[0].notes;
+        assert_eq!(
+            notes.iter().map(|n| n.step).collect::<Vec<_>>(),
+            vec![0, 1, 2, 3, 4]
+        );
         assert_eq!(
             InstrumentPreset::from_name("square25"),
             Some(InstrumentPreset::Square25)
@@ -889,5 +1275,31 @@ mod tests {
         assert!(pcm.iter().any(|s| *s != 0));
         let peak = pcm.iter().map(|s| i32::from(*s).abs()).max().unwrap();
         assert!(peak > 1000, "peak {peak}");
+    }
+
+    #[test]
+    fn arrangement_loop_is_clean_and_seamless() {
+        let imported = import(&arrangement(), &MidiOptions::default()).unwrap();
+        let sr = SAMPLE_RATE;
+        let len = imported.song.loop_len(sr);
+        let pcm = render_song(&imported.song, sr);
+        assert_eq!(pcm.len(), len);
+
+        // Pads and bass are still sounding at the last step, so the folded
+        // release tails land on the start of the loop. The seam must not be a
+        // bigger jump than any sample-to-sample step inside the loop.
+        let seam = (i32::from(pcm[len - 1]) - i32::from(pcm[0])).unsigned_abs();
+        let interior = pcm
+            .windows(2)
+            .map(|w| (i32::from(w[1]) - i32::from(w[0])).unsigned_abs())
+            .max()
+            .unwrap();
+        assert!(
+            seam <= interior,
+            "loop seam jumps {seam}, interior max {interior}"
+        );
+
+        // And it must equal continuous two-pass playback exactly.
+        crate::audio::synth::tests::assert_seamless(&imported.song);
     }
 }

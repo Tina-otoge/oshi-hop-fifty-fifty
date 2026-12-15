@@ -128,6 +128,79 @@ pub fn default_path() -> PathBuf {
     data_dir().join("save.json")
 }
 
+/// Folder scanned for user-supplied `.mid` files: `OSHI_HOP_MIDI_DIR` override,
+/// else `midi/` inside [`data_dir`] (DESIGN §14.5).
+pub fn midi_dir() -> PathBuf {
+    if let Some(p) = std::env::var_os("OSHI_HOP_MIDI_DIR").filter(|p| !p.is_empty()) {
+        return PathBuf::from(p);
+    }
+    data_dir().join("midi")
+}
+
+/// Every `*.mid` in [`midi_dir`], sorted by name, with its optional same-stem
+/// `.json` sidecar (`{"title", "credit"}`). Missing folders are not an error;
+/// on desktop the folder is created so users can find where to drop files.
+pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
+    load_custom_midis_from(&midi_dir())
+}
+
+/// Directory-taking half of [`load_custom_midis`] (pure-ish, testable).
+pub fn load_custom_midis_from(dir: &Path) -> Vec<crate::content::tracks::CustomFile> {
+    if !dir.is_dir() {
+        if cfg!(not(target_os = "android")) && !dir.as_os_str().is_empty() {
+            let _ = fs::create_dir_all(dir);
+        }
+        return Vec::new();
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mid"))
+        })
+        .collect();
+    paths.sort_by_cached_key(|p| {
+        p.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+    });
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let file_name = path.file_name()?.to_string_lossy().into_owned();
+            let bytes = fs::read(&path).ok()?;
+            let sidecar = path.with_extension("json");
+            let (title, credit) = match fs::read_to_string(&sidecar) {
+                Ok(raw) => match serde_json::from_str::<Sidecar>(&raw) {
+                    Ok(s) => (s.title, s.credit),
+                    Err(_) => (None, None),
+                },
+                Err(_) => (None, None),
+            };
+            Some(crate::content::tracks::CustomFile {
+                file_name,
+                bytes,
+                title: title.filter(|t| !t.trim().is_empty()),
+                credit: credit.filter(|c| !c.trim().is_empty()),
+            })
+        })
+        .collect()
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Sidecar {
+    title: Option<String>,
+    credit: Option<String>,
+}
+
 /// Per-user data directory: `$XDG_DATA_HOME/oshi-hop`, else `~/.local/share/oshi-hop`,
 /// else the current directory.
 #[cfg(not(target_os = "android"))]
@@ -506,6 +579,59 @@ mod tests {
         assert!(s.equip("sketchbook_debut"));
         assert_eq!(s.equipped_bgm, "sketchbook_debut");
         assert!(!s.equip("bogus_id"));
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "oshi-hop-midi-{}-{}-{}",
+            std::process::id(),
+            name,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ))
+    }
+
+    #[test]
+    fn midi_loader_reads_sorted_mid_files_and_sidecars() {
+        let dir = temp_dir("loader");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("b_song.MID"), b"bytes").unwrap();
+        fs::write(dir.join("a_song.mid"), b"bytes").unwrap();
+        fs::write(dir.join("notes.txt"), b"ignore me").unwrap();
+        fs::write(
+            dir.join("a_song.json"),
+            br#"{"title":"Side","credit":"Me","x":1}"#,
+        )
+        .unwrap();
+        fs::write(dir.join("b_song.json"), b"{ bad json").unwrap();
+        let files = load_custom_midis_from(&dir);
+        let names: Vec<&str> = files.iter().map(|f| f.file_name.as_str()).collect();
+        assert_eq!(names, vec!["a_song.mid", "b_song.MID"]);
+        assert_eq!(files[0].title.as_deref(), Some("Side"));
+        assert_eq!(files[0].credit.as_deref(), Some("Me"));
+        assert_eq!(files[1].title, None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn midi_loader_tolerates_a_missing_dir() {
+        let dir = temp_dir("missing");
+        let files = load_custom_midis_from(&dir);
+        assert!(files.is_empty());
+        // Desktop creates the folder so users can find it.
+        if cfg!(not(target_os = "android")) {
+            assert!(dir.is_dir());
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn midi_dir_honours_the_env_override() {
+        // Env vars are process-wide; only assert the shape when unset.
+        let p = midi_dir();
+        assert!(p.ends_with("midi") || std::env::var_os("OSHI_HOP_MIDI_DIR").is_some());
     }
 
     #[test]

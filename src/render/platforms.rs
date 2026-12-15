@@ -160,73 +160,137 @@ fn conveyor_trim(m: &mut Mesh, r: Rect, skin_id: &str, sk: &SkinColors, dir: f32
     }
 }
 
+/// Pale cyan-blue glass tint, independent of the skin so the decoy reads the same everywhere.
+const GLASS: Color = rgb(0x7DD3FC);
+
+/// Copium Glass decoy: reads as a normal pad intact (`glass_pane`), then breaks into
+/// translucent glass shards.
 fn copium(m: &mut Mesh, r: Rect, sk: &SkinColors, shatter: f32) {
     if shatter <= 0.0 {
-        pad(
-            m,
-            r,
-            sk.breakable,
-            sk.breakable_lip,
-            sk.breakable_edge,
-            sk.neon,
-        );
-        fissure(m, r, Crack::Deep, sk.breakable, sk.breakable_edge, sk, 1.0);
+        glass_pane(m, r, sk, 1.0);
+        glass_fracture(m, r, 1.0);
         return;
     }
     let s = shatter.clamp(0.0, 1.0);
     let a = 1.0 - s * s;
-    let col = |c: Color| pal::fade(c, a);
     let center = v2(r.x + r.w / 2.0, r.y + r.h / 2.0);
     let scale = v2(r.w / PLATFORM_W, r.h / PLATFORM_H);
-    for side in [-1.0f32, 1.0] {
-        let mut half = Mesh::new();
-        split_half(
-            &mut half,
-            side,
-            scale,
-            [
-                col(sk.breakable_edge),
-                col(sk.breakable_lip),
-                col(sk.breakable),
-                col(pal::lerp(sk.breakable, pal::WHITE, 0.35)),
-            ],
+    let fill = pal::with_alpha(skin_tint(sk), 0.42 * a);
+    let edge = pal::with_alpha(pal::WHITE, 0.9 * a);
+    // The pane cracks into angular glass triangles along the fissure. Each spins about its
+    // own centroid while drifting apart and falling, catching the light on its bright edge.
+    for (i, piece) in SHARDS.iter().enumerate() {
+        let mut tri = [Vec2::ZERO; 3];
+        for (p, &(x, y)) in tri.iter_mut().zip(piece.iter()) {
+            *p = center + v2(x * scale.x, y * scale.y);
+        }
+        let mid = (tri[0] + tri[1] + tri[2]) / 3.0;
+        for p in &mut tri {
+            *p = mid + (*p - mid) * 0.85;
+        }
+        let dir = if mid.x < center.x { -1.0 } else { 1.0 };
+        let phase = i as f32;
+        let drift = v2(
+            dir * (10.0 * s + 16.0 * s * s) + phase.sin() * 5.0 * s,
+            -8.0 * s + 170.0 * s * s,
         );
-        let branch: &[(f32, f32)] = if side < 0.0 { &BRANCH_L } else { &BRANCH_R };
-        let pts: Vec<Vec2> = branch.iter().map(|&p| design_local(p, scale)).collect();
-        half.stroke(&pts, 1.3, col(sk.crack), false);
-        let pivot = v2(side * 18.0 * scale.x, 0.0);
-        let dx = side * (1.5 + s * 18.0);
-        let dy = s * 4.0 + s * s * 80.0;
-        half.transform(
-            &Affine::translate(center.x + dx, center.y + dy)
-                .then(&Affine::rotate_about(-side * s * 40.0, pivot)),
-        );
-        m.verts.extend(half.verts);
+        let spin = dir * (s * 70.0 + phase * 11.0 * s);
+        let sparkle = (s * 6.0 + phase * 1.9).sin().max(0.0);
+        shard(m, tri, mid, (fill, edge, sparkle), drift, spin);
     }
-    for (i, &(fx, fy)) in FISSURE[1..4].iter().enumerate() {
-        let k = i as f32 - 1.0;
-        let p = design_local((fx, fy), scale) + center;
-        let c = p + v2(k * 22.0 * s, -26.0 * s + 150.0 * s * s);
-        let sz = 2.6 - 0.4 * i as f32;
-        let mut chip = Mesh::new();
-        chip.tri(
-            v2(-sz, sz),
-            v2(sz, sz * 0.6),
-            v2(0.0, -sz),
-            col(sk.breakable),
+}
+
+/// Glass pane broken into seven lopsided triangles (design space, pad center at the origin).
+const SHARDS: [[(f32, f32); 3]; 7] = [
+    [(-36.0, -7.0), (-18.0, -7.0), (-27.0, 1.5)],
+    [(-18.0, -7.0), (-2.0, -7.0), (-10.0, 2.5)],
+    [(-2.0, -7.0), (14.0, -7.0), (6.0, 0.5)],
+    [(14.0, -7.0), (36.0, -7.0), (24.0, 3.0)],
+    [(-32.0, 7.0), (-8.0, 7.0), (-16.0, -1.0)],
+    [(-8.0, 7.0), (18.0, 7.0), (4.0, 0.0)],
+    [(18.0, 7.0), (36.0, 7.0), (23.0, -2.0)],
+];
+
+/// One glass triangle (absolute screen coords): translucent fill, one lighter facet, a
+/// bright catching edge and an occasional glint, spun about `pivot` and offset by `drift`.
+fn shard(
+    m: &mut Mesh,
+    tri: [Vec2; 3],
+    pivot: Vec2,
+    (fill, edge, sparkle): (Color, Color, f32),
+    drift: Vec2,
+    spin_deg: f32,
+) {
+    let mut mesh = Mesh::new();
+    mesh.tri(tri[0], tri[1], tri[2], fill);
+    mesh.tri(tri[0], tri[1], pivot, pal::lerp(fill, pal::WHITE, 0.35));
+    mesh.stroke(&tri, 1.0, edge, true);
+    if sparkle > 0.0 {
+        mesh.disc(
+            tri[2] + (pivot - tri[2]) * 0.35,
+            1.7,
+            pal::with_alpha(pal::WHITE, sparkle),
         );
-        chip.stroke(
-            &[v2(-sz, sz), v2(sz, sz * 0.6), v2(0.0, -sz)],
-            0.8,
-            col(sk.breakable_edge),
-            true,
-        );
-        chip.transform(
-            &Affine::translate(c.x, c.y)
-                .then(&Affine::rotate_about(k * 300.0 * s + 40.0 * s, Vec2::ZERO)),
-        );
-        m.verts.extend(chip.verts);
     }
+    mesh.transform(
+        &Affine::translate(drift.x, drift.y).then(&Affine::rotate_about(spin_deg, pivot)),
+    );
+    m.verts.extend(mesh.verts);
+}
+
+fn skin_tint(sk: &SkinColors) -> Color {
+    // The skin's breakable color nudges the glass hue without making it opaque.
+    pal::lerp(GLASS, sk.breakable, 0.18)
+}
+
+/// Intact glass pane. It must pass for a solid landable pad at a glance (it is bait): same
+/// footprint and ink outline as a normal pad, mostly opaque icy body, glass only in the tells.
+fn glass_pane(m: &mut Mesh, r: Rect, sk: &SkinColors, a: f32) {
+    let tint = skin_tint(sk);
+    let body = pal::with_alpha(pal::lerp(sk.normal, tint, 0.45), 0.72 * a);
+    let lip = pal::with_alpha(pal::lerp(sk.normal_lip, tint, 0.45), 0.8 * a);
+    let edge = pal::with_alpha(sk.normal_edge, a);
+    if sk.neon {
+        let g = Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
+        m.poly(&rounded_rect_pts(g, 8.0), pal::with_alpha(edge, 0.18 * a));
+    }
+    m.poly(&rounded_rect_pts(r, 4.0), lip);
+    m.poly(
+        &rounded_rect_pts(Rect::new(r.x, r.y, r.w, r.h - 4.0), 4.0),
+        body,
+    );
+    let outer = Rect::new(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0);
+    m.stroke(&rounded_rect_pts(outer, 5.0), 2.0, edge, true);
+    m.rect(
+        Rect::new(r.x + 4.0, r.y + 1.5, r.w - 8.0, 1.5),
+        pal::with_alpha(pal::WHITE, 0.4 * a),
+    );
+    let streak = |m: &mut Mesh, x0: f32, w: f32, alpha: f32| {
+        let top = r.y + 1.0;
+        let bot = r.y + r.h - 2.0;
+        let pts = [
+            v2(r.x + x0, bot),
+            v2(r.x + x0 + w, bot),
+            v2(r.x + x0 + w + 8.0, top),
+            v2(r.x + x0 + 8.0, top),
+        ];
+        m.poly(&pts, pal::with_alpha(pal::WHITE, alpha * a));
+    };
+    streak(m, r.w * 0.20, 3.4, 0.6);
+    streak(m, r.w * 0.30, 1.4, 0.5);
+    let g = v2(r.x + r.w * 0.80, r.y + r.h * 0.38);
+    m.fan(
+        &star_pts(g, 3.2, 1.0, 4, 0.0),
+        pal::with_alpha(pal::WHITE, 0.9 * a),
+    );
+}
+
+/// Thin light hairline crack, the one-time-pad tell without a deep fissure.
+fn glass_fracture(m: &mut Mesh, r: Rect, a: f32) {
+    let pts: Vec<Vec2> = FISSURE[..4].iter().map(|&p| design_pt(r, p)).collect();
+    let shadow: Vec<Vec2> = pts[1..].iter().map(|p| *p + v2(0.8, 0.5)).collect();
+    m.stroke(&shadow, 0.8, pal::with_alpha(pal::INK, 0.3 * a), false);
+    m.stroke(&pts[1..], 1.0, pal::with_alpha(pal::WHITE, a), false);
 }
 
 /// How cracked a pad is drawn. Only one-time pads (they break or vanish after use) get a
@@ -276,28 +340,6 @@ const CHIPS: [[(f32, f32); 3]; 3] = [
 
 fn design_pt(r: Rect, (x, y): (f32, f32)) -> Vec2 {
     v2(r.x + x * r.w / PLATFORM_W, r.y + y * r.h / PLATFORM_H)
-}
-
-/// Design point relative to the pad center, scaled to the pad size.
-fn design_local((x, y): (f32, f32), scale: Vec2) -> Vec2 {
-    v2(
-        (x - PLATFORM_W / 2.0) * scale.x,
-        (y - PLATFORM_H / 2.0) * scale.y,
-    )
-}
-
-fn fissure_x(y: f32) -> f32 {
-    let first = FISSURE[0];
-    if y <= first.1 {
-        return first.0;
-    }
-    for w in FISSURE.windows(2) {
-        let ((x0, y0), (x1, y1)) = (w[0], w[1]);
-        if y <= y1 {
-            return x0 + (x1 - x0) * (y - y0) / (y1 - y0);
-        }
-    }
-    FISSURE[FISSURE.len() - 1].0
 }
 
 /// Fissure, branch cracks and edge chips on top of an already drawn pad.
@@ -350,38 +392,6 @@ fn fissure(m: &mut Mesh, r: Rect, crack: Crack, body: Color, edge: Color, sk: &S
             for w in WEDGES.iter().chain(CHIPS.iter()) {
                 m.poly(&pts(w), core);
             }
-        }
-    }
-}
-
-/// One half of a pad split along `FISSURE`, in coordinates relative to the pad center.
-/// `side` -1 = left half, 1 = right half. `colors` = [edge, lip, body, highlight].
-fn split_half(m: &mut Mesh, side: f32, scale: Vec2, colors: [Color; 4]) {
-    let [edge, lip, body, hl] = colors;
-    let outer = if side < 0.0 { 0.0 } else { PLATFORM_W };
-    // (y0, y1, outer inset, gap from the fissure, color)
-    let layers = [
-        (-2.0, PLATFORM_H + 2.0, -2.0, 0.0, edge),
-        (0.0, PLATFORM_H, 0.0, 1.2, lip),
-        (0.0, PLATFORM_H - 4.0, 0.0, 1.2, body),
-        (1.5, 3.0, 4.0, 2.5, hl),
-    ];
-    for (y0, y1, inset, gap, color) in layers {
-        let ox = outer - side * inset;
-        let mut ys = vec![y0];
-        ys.extend(FISSURE.iter().map(|p| p.1).filter(|&y| y > y0 && y < y1));
-        ys.push(y1);
-        for w in ys.windows(2) {
-            let (ya, yb) = (w[0], w[1]);
-            let xa = fissure_x(ya) - side * gap;
-            let xb = fissure_x(yb) - side * gap;
-            m.quad(
-                design_local((ox, ya), scale),
-                design_local((xa, ya), scale),
-                design_local((xb, yb), scale),
-                design_local((ox, yb), scale),
-                color,
-            );
         }
     }
 }

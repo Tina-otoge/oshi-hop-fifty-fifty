@@ -183,9 +183,24 @@ fn roll_rarity(save: &mut SaveData, rng: &mut Rng) -> Rarity {
     rarity
 }
 
+/// S-Rank items the 50/50 can target: characters only, so a bundled S-Rank
+/// BGM never becomes somebody's 50/50 target (it still drops as an ordinary S).
+pub(crate) fn s_targets(pool: &[&'static ItemDef]) -> Vec<&'static ItemDef> {
+    let chars: Vec<&'static ItemDef> = pool
+        .iter()
+        .copied()
+        .filter(|d| d.kind == content::ItemKind::Character)
+        .collect();
+    if chars.is_empty() {
+        pool.to_vec()
+    } else {
+        chars
+    }
+}
+
 /// Returns (item id, won the 50/50, delivered by the guarantee).
 fn pick_s_target(save: &mut SaveData, rng: &mut Rng) -> (&'static str, bool, bool) {
-    let pool = content::gacha_pool(Rarity::S);
+    let pool = s_targets(&content::gacha_pool(Rarity::S));
     if save.guaranteed_target {
         save.guaranteed_target = false;
         let target = save.target_s_character.clone();
@@ -272,6 +287,49 @@ pub fn run_payout(stats: &RunStats, perk: Perk) -> u32 {
     height + stats.pickup_shards + stats.enemy_shards
 }
 
+/// Unlock every registry track that this achievement grants. Registry tracks
+/// are always BGMs, so this writes `unlocked_bgms` directly; going through
+/// `SaveData::unlock` would need the global registry installed, and the pure
+/// helper is also used by tests with a freshly built registry.
+pub(crate) fn grant_tracks_for(
+    save: &mut SaveData,
+    reg: &content::tracks::Registry,
+    achievement_id: &str,
+) -> usize {
+    let mut newly = 0;
+    for id in reg.achievement_ids(achievement_id) {
+        if save.unlocked_bgms.iter().any(|u| u == id) {
+            continue;
+        }
+        save.unlocked_bgms.push(id.to_owned());
+        newly += 1;
+    }
+    newly
+}
+
+/// Grant every registry track whose unlock achievement is already earned but
+/// whose id never made it into the save (first launch after a MIDI update).
+/// Returns how many were newly unlocked.
+pub fn grant_registry_achievement_tracks(save: &mut SaveData) -> usize {
+    content::tracks::registry().map_or(0, |reg| grant_achievement_tracks(save, reg))
+}
+
+/// Registry-driven half of [`grant_registry_achievement_tracks`], split out so
+/// tests can pass a freshly built registry instead of the global one.
+pub(crate) fn grant_achievement_tracks(
+    save: &mut SaveData,
+    reg: &content::tracks::Registry,
+) -> usize {
+    let mut granted = 0;
+    for a in content::ACHIEVEMENTS {
+        if !save.unlocked_achievements.iter().any(|id| id == a.id) {
+            continue;
+        }
+        granted += grant_tracks_for(save, reg, a.id);
+    }
+    granted
+}
+
 /// Award run shards, update cumulative/best stats, then grant achievements.
 pub fn finish_run(save: &mut SaveData, stats: &RunStats, perk: Perk) -> RunReward {
     let shards = run_payout(stats, perk);
@@ -325,6 +383,9 @@ pub fn check_achievements(
             save.shards += a.reward_shards;
             if let Some(item_id) = a.reward_item {
                 save.unlock(item_id);
+            }
+            if let Some(reg) = content::tracks::registry() {
+                grant_tracks_for(save, reg, a.id);
             }
             granted.push(a);
         }
@@ -761,6 +822,45 @@ mod tests {
         // A rate: base 22%, pushed down by S pulls; loose sanity bounds.
         let a_rate = a_count as f32 / pulls as f32;
         assert!(a_rate > 0.15 && a_rate < 0.25, "A rate {a_rate}");
+    }
+
+    #[test]
+    fn s_target_is_always_a_character() {
+        // Even with a synthetic S-Rank BGM in the pool, the 50/50 picks a character.
+        let mut pool: Vec<&'static ItemDef> = content::gacha_pool(Rarity::S);
+        let bgm: &'static ItemDef = Box::leak(Box::new(ItemDef {
+            id: "synthetic_bgm",
+            name: "Synthetic BGM",
+            kind: content::ItemKind::Bgm,
+            source: Source::Gacha(Rarity::S),
+            blurb: "",
+        }));
+        pool.push(bgm);
+        let targets = s_targets(&pool);
+        assert!(!targets.is_empty());
+        assert!(
+            targets
+                .iter()
+                .all(|d| d.kind == content::ItemKind::Character)
+        );
+    }
+
+    #[test]
+    fn achievement_tracks_unlock_with_their_achievement() {
+        let mut reg = content::tracks::Registry::default();
+        let id = reg.push_test_bundled("midi_achievement_bop", Source::Achievement("debut_stream"));
+        let mut save = SaveData::default();
+        // finish_run consults the global registry, which tests do not install;
+        // drive the pure helper with the local registry instead.
+        save.unlocked_achievements.push("debut_stream".to_owned());
+        assert_eq!(grant_achievement_tracks(&mut save, &reg), 1);
+        assert!(save.unlocked_bgms.iter().any(|u| u == id));
+        assert_eq!(grant_achievement_tracks(&mut save, &reg), 0);
+
+        // Nobody has the achievement yet: nothing is granted.
+        let mut other = SaveData::default();
+        assert_eq!(grant_achievement_tracks(&mut other, &reg), 0);
+        assert!(!other.unlocked_bgms.iter().any(|u| u == id));
     }
 
     #[test]
