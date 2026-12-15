@@ -391,7 +391,6 @@ impl Play {
         self.game.chat_update_after_death(cx.dt);
         let go = &**go;
         widgets::dim(0.5);
-        self.game.draw_chat(&cx.fonts);
         let card = Rect::new(50.0, 116.0, 380.0, 624.0);
         let border = if go.reward.new_best {
             pal::RARITY_S
@@ -499,6 +498,9 @@ impl Play {
                 choice = Some(i);
             }
         }
+        // Owner request: after-death chat scrolls over the result panel. It takes no
+        // input, so the buttons underneath stay tappable.
+        self.game.draw_chat(&cx.fonts);
         let Some(c) = choice else {
             return Nav::Stay;
         };

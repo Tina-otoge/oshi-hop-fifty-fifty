@@ -613,7 +613,7 @@ Derived values (for `h >= 1000`; jitter every interval by a uniform `x0.75 .. x1
 - Acceptance: a simulated `0 -> 900 m` climb with a typical event rate spawns `<= 3` comments; total comments per 60 s of climbing rise monotonically across `500 / 1,000 / 2,500 / 5,000 m`; on-screen count never exceeds `14`. The `shot_chat` debug fill for screenshots is unaffected.
 
 #### 7.3.4 After-Death Chat (Game Over)
-Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, in its normal band `y = 68..398`, **behind** the Game Over panel and buttons (the panel stays fully readable and tappable). Respects `CHAT COMMENTS: OFF`. Uses the same lane, size, color and anti-repetition rules. `RUN IT BACK` clears it instantly; `MAIN MENU` drops it.
+Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, in its normal band `y = 68..398`, **over** the Game Over panel and buttons (owner request; chat takes no input, so the buttons stay tappable). Respects `CHAT COMMENTS: OFF`. Uses the same lane, size, color and anti-repetition rules. `RUN IT BACK` clears it instantly; `MAIN MENU` drops it.
 
 **Context of the death** (computed once at game over; several can apply):
 - `PB`: new personal best this run and prior best `>= 100 m`.

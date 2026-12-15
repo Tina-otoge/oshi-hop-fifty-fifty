@@ -94,7 +94,7 @@ a row. Comments never exceed 14 on screen.
 
 ## After-death triggers (game over screen)
 
-Chat keeps scrolling behind the game over panel (DESIGN §7.3.4).
+Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no input.
 
 | Context | Condition | Pools |
 |---|---|---|
