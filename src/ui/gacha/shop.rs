@@ -189,8 +189,9 @@ impl Shop {
             widgets::focus_ring(r, cx.time);
         }
         if owned {
-            widgets::tag(
+            widgets::tag_icon(
                 cx,
+                &|c, s, col| render::icons::check(c, s, col),
                 "OWNED",
                 v2(r.x + r.w - 12.0, r.y + 21.0),
                 pal::MINT,

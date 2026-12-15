@@ -1,6 +1,7 @@
 //! Wardrobe (DESIGN §5.2, §13.5): live preview stage, HATS / TRAILS / PLATFORMS tabs and a
 //! drag-scrollable list. Unlocked rows equip on tap; locked rows only preview.
 
+use macroquad::color::Color;
 use macroquad::math::Rect;
 
 use super::nav::wrap;
@@ -165,23 +166,32 @@ impl Wardrobe {
             Align::Left,
             None,
         );
-        let (label, bg) = if is_eq {
-            ("EQUIPPED", pal::MINT)
+        let (label, bg, icon): (&str, Color, Option<widgets::IconFn>) = if is_eq {
+            (
+                "EQUIPPED",
+                pal::MINT,
+                Some(&|c, s, col| render::icons::check(c, s, col)),
+            )
         } else if unlocked {
-            ("OWNED", pal::CARD)
+            ("OWNED", pal::CARD, None)
         } else if matches!(def.source, Source::Achievement(_)) {
-            ("LOCKED - MILESTONE", pal::CARD_SHADOW)
+            (
+                "LOCKED - MILESTONE",
+                pal::CARD_SHADOW,
+                Some(&|c, s, col| render::icons::padlock(c, s, col)),
+            )
         } else {
-            ("LOCKED - GACHA", pal::CARD_SHADOW)
+            (
+                "LOCKED - GACHA",
+                pal::CARD_SHADOW,
+                Some(&|c, s, col| render::icons::padlock(c, s, col)),
+            )
         };
-        widgets::tag(
-            cx,
-            label,
-            v2(rr.x + rr.w - 12.0, rr.y + 19.0),
-            bg,
-            pal::INK,
-            Align::Right,
-        );
+        let tag_pos = v2(rr.x + rr.w - 12.0, rr.y + 19.0);
+        match icon {
+            Some(draw) => widgets::tag_icon(cx, draw, label, tag_pos, bg, pal::INK, Align::Right),
+            None => widgets::tag(cx, label, tag_pos, bg, pal::INK, Align::Right),
+        };
         if focused {
             widgets::focus_ring(rr, cx.time);
         }
@@ -238,13 +248,14 @@ impl Wardrobe {
             y += 17.0;
         }
         if !s.is_unlocked(sel.id) {
-            let lines = render::wrap_text(&f.bold, lock_text(sel), 11.0, 196.0);
+            render::icons::padlock(v2(270.0, y + 8.0), 12.0, pal::DANGER);
+            let lines = render::wrap_text(&f.bold, lock_text(sel), 11.0, 180.0);
             for line in lines.iter().take(2) {
                 render::draw_text(
                     &f.bold,
                     line,
                     11.0,
-                    v2(262.0, y + 2.0),
+                    v2(284.0, y + 2.0),
                     pal::DANGER,
                     Align::Left,
                     None,

@@ -283,10 +283,26 @@ impl Settings {
         let minus = Rect::new(MINUS_X, y, 48.0, 48.0);
         let plus = Rect::new(PLUS_X, y, 48.0, 48.0);
         let mut out = None;
-        if widgets::button(cx, minus, "-", Style::Normal, false) {
+        if widgets::icon_button(
+            cx,
+            minus,
+            Some(&|c, s, col| render::icons::minus(c, s, col)),
+            None,
+            22.0,
+            Style::Normal,
+            false,
+        ) {
             out = Some(-1);
         }
-        if widgets::button(cx, plus, "+", Style::Normal, false) {
+        if widgets::icon_button(
+            cx,
+            plus,
+            Some(&|c, s, col| render::icons::plus(c, s, col)),
+            None,
+            22.0,
+            Style::Normal,
+            false,
+        ) {
             out = Some(1);
         }
         let bar = bar_rect(i);

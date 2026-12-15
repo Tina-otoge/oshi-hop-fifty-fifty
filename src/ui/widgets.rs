@@ -5,7 +5,7 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::{Ctx, fmt_thousands};
-use crate::render::{self, Align, palette as pal, v2};
+use crate::render::{self, Align, icons, palette as pal, v2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -88,9 +88,72 @@ pub fn button(cx: &Ctx, r: Rect, label: &str, style: Style, focused: bool) -> bo
     button_ex(cx, r, label, 16.0, style, focused, false)
 }
 
-/// Universal `[< BACK]` at top-left (98x48). Returns true when tapped.
+/// A drawn icon callback `(center, size, color)`, e.g. `&|c, s, col| icons::pause(c, s, col)`.
+pub type IconFn<'a> = &'a dyn Fn(Vec2, f32, Color);
+
+/// Icon button (DESIGN §15): the icon alone centered, or icon + word with an 8 px gap.
+/// The icon follows the button's text color and press feedback matches `button_ex`.
+/// `word` = `None` draws the icon only; `None` icon with a word is just a labeled button.
+pub fn icon_button(
+    cx: &Ctx,
+    r: Rect,
+    icon: Option<IconFn>,
+    word: Option<&str>,
+    icon_size: f32,
+    style: Style,
+    focused: bool,
+) -> bool {
+    let p = &cx.input.pointer;
+    let held = p.held(r);
+    let tapped = p.tapped(r);
+    let dy = if held { 2.0 } else { 0.0 };
+    let rr = Rect::new(r.x, r.y + dy, r.w, r.h);
+    let (fill, border, text) = style_colors(style, held);
+    if !held {
+        let shadow = Rect::new(r.x + 3.0, r.y + 4.0, r.w, r.h);
+        render::fill_rounded_rect(shadow, 12.0, pal::CARD_SHADOW);
+    }
+    let bw = if style == Style::Gold { 3.0 } else { 2.0 };
+    render::rounded_rect(rr, 12.0, fill, Some((border, bw)));
+    let cy = rr.y + rr.h / 2.0;
+    match (icon, word) {
+        (Some(draw), Some(word)) => {
+            let tw = render::text_width(&cx.fonts.bold, word, 16.0);
+            let x = rr.x + (rr.w - (icon_size + 8.0 + tw)) / 2.0;
+            draw(v2(x + icon_size / 2.0, cy), icon_size, text);
+            render::draw_text(
+                &cx.fonts.bold,
+                word,
+                16.0,
+                v2(x + icon_size + 8.0, cy - 16.0 * 0.73 / 2.0),
+                text,
+                Align::Left,
+                None,
+            );
+        }
+        (Some(draw), None) => draw(v2(rr.x + rr.w / 2.0, cy), icon_size, text),
+        (None, Some(word)) => {
+            render::text_in_rect(&cx.fonts.bold, word, 16.0, rr, text);
+        }
+        (None, None) => {}
+    }
+    if focused {
+        focus_ring(rr, cx.time);
+    }
+    tapped
+}
+
+/// Universal BACK at top-left (98x48): drawn back arrow + the word. Returns true when tapped.
 pub fn back_button(cx: &Ctx) -> bool {
-    button_ex(cx, BACK_RECT, "< BACK", 16.0, Style::Normal, false, false)
+    icon_button(
+        cx,
+        BACK_RECT,
+        Some(&|c, s, col| icons::back_arrow(c, s, col)),
+        Some("BACK"),
+        18.0,
+        Style::Normal,
+        false,
+    )
 }
 
 /// Row of tab pills; returns the tapped tab index.
@@ -191,6 +254,38 @@ pub fn header(cx: &Ctx, title: &str, y: f32) {
         Align::Center,
         Some((pal::PAPER, 2.0)),
     );
+}
+
+/// Small status pill with a drawn icon before the word (padlock / check); returns its rect.
+pub fn tag_icon(
+    cx: &Ctx,
+    draw: IconFn,
+    text: &str,
+    pos: Vec2,
+    fill: Color,
+    fg: Color,
+    align: Align,
+) -> Rect {
+    let icon = 12.0;
+    let w = render::text_width(&cx.fonts.bold, text, 11.0) + 14.0 + icon + 4.0;
+    let x = match align {
+        Align::Left => pos.x,
+        Align::Center => pos.x - w / 2.0,
+        Align::Right => pos.x - w,
+    };
+    let r = Rect::new(x, pos.y, w, 18.0);
+    render::pill(r, fill, Some((pal::INK, 1.5)));
+    draw(v2(r.x + 7.0 + icon / 2.0, r.y + r.h / 2.0), icon, fg);
+    render::draw_text(
+        &cx.fonts.bold,
+        text,
+        11.0,
+        v2(r.x + 7.0 + icon + 4.0, r.y + (r.h - 11.0 * 0.73) / 2.0),
+        fg,
+        Align::Left,
+        None,
+    );
+    r
 }
 
 /// Small rarity / status pill with text, sized to fit; returns its rect.

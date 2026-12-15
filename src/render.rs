@@ -7,6 +7,7 @@ pub mod characters;
 pub mod cosmetics;
 pub mod gallery;
 pub mod hats;
+pub mod icons;
 pub mod palette;
 pub mod platforms;
 pub mod shapes;

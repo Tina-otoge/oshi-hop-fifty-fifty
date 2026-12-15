@@ -153,12 +153,11 @@ impl PullAnim {
         let rr = Rect::new(r.x + (r.w - w) / 2.0, r.y, w, r.h);
         if !face {
             render::panel_colored(rr, pal::rgb(0x1E1B2E), color);
-            render::text_in_rect(
-                &cx.fonts.bold,
-                "?",
-                if big { 64.0 } else { 34.0 },
-                rr,
+            render::icons::sealed_card(
+                v2(rr.x + rr.w / 2.0, rr.y + rr.h / 2.0),
+                rr.h * 0.55,
                 color,
+                cx.time,
             );
             return;
         }

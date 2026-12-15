@@ -59,13 +59,7 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
         None,
     );
 
-    let blink = 0.6 + 0.4 * (g.time * 4.0).sin().abs();
-    render::circle(
-        v2(168.0, 22.0),
-        5.0,
-        pal::with_alpha(pal::DANGER, blink),
-        None,
-    );
+    render::icons::live_dot(v2(168.0, 22.0), 10.0, pal::DANGER, g.time);
     let live = format!("LIVE {}", fmt_thousands(g.viewers()));
     render::draw_text(
         &fonts.bold,
@@ -90,16 +84,18 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
     );
     if g.player.shield {
         let x = (r.x + r.w + 8.0).min(394.0);
-        let badge = Rect::new(x, 11.0, 22.0, 22.0);
-        render::rounded_rect(badge, 5.0, pal::GOLD, Some((pal::INK, 2.0)));
-        render::text_in_rect(&fonts.bold, "S", 11.0, badge, pal::INK);
+        render::icons::shield(v2(x + 9.0, 22.0), 18.0, pal::GOLD);
     }
 
     render::rounded_rect(PAUSE_RECT, 8.0, pal::CARD, Some((pal::INK, 2.0)));
-    let cx = PAUSE_RECT.x + PAUSE_RECT.w / 2.0;
-    for dx in [-6.0, 3.0] {
-        render::fill_rect(Rect::new(cx + dx, 18.0, 3.5, 22.0), pal::INK);
-    }
+    render::icons::pause(
+        v2(
+            PAUSE_RECT.x + PAUSE_RECT.w / 2.0,
+            PAUSE_RECT.y + PAUSE_RECT.h / 2.0,
+        ),
+        22.0,
+        pal::INK,
+    );
 
     if let Some(p) = g.player.power {
         let (label, col) = match p.kind {
@@ -126,7 +122,7 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
     }
 }
 
-pub fn draw_touch_hud(g: &GameState, fonts: &Fonts) {
+pub fn draw_touch_hud(g: &GameState, _fonts: &Fonts) {
     let c = v2(SHOOT_CENTER.0, SHOOT_CENTER.1);
     let cd = g.shoot_cooldown01();
     render::circle(
@@ -153,16 +149,16 @@ pub fn draw_touch_hud(g: &GameState, fonts: &Fonts) {
 
     let a = g.touch_hint_alpha();
     if a > 0.0 {
-        for (x, s) in [(18.0, "<"), (406.0, ">")] {
+        for (x, dir) in [(18.0, -1.0), (406.0, 1.0)] {
             let r = Rect::new(x, 730.0, 56.0, 40.0);
             render::pill(r, pal::with_alpha(pal::INK, 0.16 * a), None);
-            render::text_in_rect(
-                &fonts.bold,
-                s,
-                16.0,
-                r,
-                pal::with_alpha(rgb(0xFFFFFF), 0.8 * a),
-            );
+            let c = v2(r.x + r.w / 2.0, r.y + r.h / 2.0);
+            let col = pal::with_alpha(rgb(0xFFFFFF), 0.8 * a);
+            if dir < 0.0 {
+                render::icons::chevron_left(c, 22.0, col);
+            } else {
+                render::icons::chevron_right(c, 22.0, col);
+            }
         }
     }
 }

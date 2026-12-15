@@ -8,7 +8,7 @@ use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
 use crate::content::{self, ItemKind, copy};
 use crate::economy;
-use crate::render::{self, Align, palette as pal, v2};
+use crate::render::{self, Align, icons, palette as pal, v2};
 
 /// Focus layout: PLAY / 3 rows of 2 / QUIT.
 const ROWS: [usize; 5] = [1, 2, 2, 2, 1];
@@ -144,11 +144,7 @@ impl MainMenu {
         let labels = [
             copy::MENU_ITEMS[0].to_string(),
             format!("{} {owned}/{total}", copy::MENU_ITEMS[1]),
-            if can_pull {
-                format!("{} [!]", copy::MENU_ITEMS[2])
-            } else {
-                copy::MENU_ITEMS[2].to_string()
-            },
+            copy::MENU_ITEMS[2].to_string(),
             copy::MENU_ITEMS[3].to_string(),
             copy::MENU_ITEMS[4].to_string(),
             copy::MENU_ITEMS[5].to_string(),
@@ -167,6 +163,10 @@ impl MainMenu {
                 hit = Some(i);
             }
         }
+        if can_pull {
+            let r = rects()[2];
+            icons::notification_dot(v2(r.x + r.w - 10.0, r.y + 10.0), 12.0, pal::DANGER, cx.time);
+        }
 
         let best = format!("BEST: {}m", fmt_thousands(s.best_height_m));
         render::draw_text(
@@ -180,7 +180,7 @@ impl MainMenu {
         );
         render::draw_text(
             &f.bold,
-            "[TAP OR ARROWS+ENTER]",
+            "TAP, OR ARROWS AND ENTER",
             11.0,
             v2(462.0, 746.0),
             pal::MUTED,
