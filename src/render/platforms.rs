@@ -160,7 +160,10 @@ fn conveyor_trim(m: &mut Mesh, r: Rect, skin_id: &str, sk: &SkinColors, dir: f32
     }
 }
 
-/// Pale cyan-blue glass tint, independent of the skin so the decoy reads the same everywhere.
+/// Pale cyan-blue the intact pane's body is tinted toward; kept close enough to the skin's
+/// own pad that the decoy passes for a solid platform at a glance.
+const GLASS_PALE: Color = rgb(0xE0F2FE);
+/// Shatter shard tint, independent of the skin so falling glass reads the same everywhere.
 const GLASS: Color = rgb(0x7DD3FC);
 
 /// Copium Glass decoy: reads as a normal pad intact (`glass_pane`), then breaks into
@@ -244,26 +247,25 @@ fn skin_tint(sk: &SkinColors) -> Color {
 }
 
 /// Intact glass pane. It must pass for a solid landable pad at a glance (it is bait): same
-/// footprint and ink outline as a normal pad, mostly opaque icy body, glass only in the tells.
+/// footprint and ink outline as a normal pad, body tinted only partway toward icy pale.
 fn glass_pane(m: &mut Mesh, r: Rect, sk: &SkinColors, a: f32) {
-    let tint = skin_tint(sk);
-    let body = pal::with_alpha(pal::lerp(sk.normal, tint, 0.45), 0.72 * a);
-    let lip = pal::with_alpha(pal::lerp(sk.normal_lip, tint, 0.45), 0.8 * a);
+    let body = pal::with_alpha(pal::lerp(sk.normal, GLASS_PALE, 0.36), 0.72 * a);
+    let lip = pal::with_alpha(pal::lerp(sk.normal_lip, GLASS_PALE, 0.30), 0.8 * a);
     let edge = pal::with_alpha(sk.normal_edge, a);
     if sk.neon {
         let g = Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0);
-        m.poly(&rounded_rect_pts(g, 8.0), pal::with_alpha(edge, 0.18 * a));
+        m.poly(&rounded_rect_pts(g, 8.0), pal::with_alpha(edge, 0.2 * a));
     }
+    let outer = Rect::new(r.x - 2.0, r.y - 2.0, r.w + 4.0, r.h + 4.0);
+    m.poly(&rounded_rect_pts(outer, 6.0), edge);
     m.poly(&rounded_rect_pts(r, 4.0), lip);
     m.poly(
         &rounded_rect_pts(Rect::new(r.x, r.y, r.w, r.h - 4.0), 4.0),
         body,
     );
-    let outer = Rect::new(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0);
-    m.stroke(&rounded_rect_pts(outer, 5.0), 2.0, edge, true);
     m.rect(
         Rect::new(r.x + 4.0, r.y + 1.5, r.w - 8.0, 1.5),
-        pal::with_alpha(pal::WHITE, 0.4 * a),
+        pal::with_alpha(pal::WHITE, 0.35 * a),
     );
     let streak = |m: &mut Mesh, x0: f32, w: f32, alpha: f32| {
         let top = r.y + 1.0;
@@ -276,12 +278,12 @@ fn glass_pane(m: &mut Mesh, r: Rect, sk: &SkinColors, a: f32) {
         ];
         m.poly(&pts, pal::with_alpha(pal::WHITE, alpha * a));
     };
-    streak(m, r.w * 0.20, 3.4, 0.6);
-    streak(m, r.w * 0.30, 1.4, 0.5);
+    streak(m, r.w * 0.20, 3.0, 0.45);
+    streak(m, r.w * 0.30, 1.2, 0.35);
     let g = v2(r.x + r.w * 0.80, r.y + r.h * 0.38);
     m.fan(
-        &star_pts(g, 3.2, 1.0, 4, 0.0),
-        pal::with_alpha(pal::WHITE, 0.9 * a),
+        &star_pts(g, 2.6, 0.9, 4, 0.0),
+        pal::with_alpha(pal::WHITE, 0.75 * a),
     );
 }
 
@@ -289,8 +291,8 @@ fn glass_pane(m: &mut Mesh, r: Rect, sk: &SkinColors, a: f32) {
 fn glass_fracture(m: &mut Mesh, r: Rect, a: f32) {
     let pts: Vec<Vec2> = FISSURE[..4].iter().map(|&p| design_pt(r, p)).collect();
     let shadow: Vec<Vec2> = pts[1..].iter().map(|p| *p + v2(0.8, 0.5)).collect();
-    m.stroke(&shadow, 0.8, pal::with_alpha(pal::INK, 0.3 * a), false);
-    m.stroke(&pts[1..], 1.0, pal::with_alpha(pal::WHITE, a), false);
+    m.stroke(&shadow, 0.8, pal::with_alpha(pal::INK, 0.18 * a), false);
+    m.stroke(&pts[1..], 0.9, pal::with_alpha(pal::WHITE, 0.9 * a), false);
 }
 
 /// How cracked a pad is drawn. Only one-time pads (they break or vanish after use) get a
