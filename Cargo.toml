@@ -13,3 +13,23 @@ opt-level = 3
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# APK packaging with cargo-quad-apk (`make android`, scripts/build-android.sh).
+# It builds the bin named like the package as a cdylib.
+[package.metadata.android]
+package_name = "dev.tinaotoge.oshihop"
+label = "OSHI HOP: 50/50"
+version_code = 1
+version_name = "0.1.0"
+android_version = 36
+target_sdk_version = 36
+min_sdk_version = 26
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"]
+fullscreen = true
+opengles_version_major = 2
+opengles_version_minor = 0
+
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "portrait"
+# targetSdk >= 31 requires an explicit value on activities with intent filters
+"android:exported" = "true"

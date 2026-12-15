@@ -1,6 +1,9 @@
+#[cfg(not(target_os = "android"))]
 use macroquad::Window;
 use macroquad::window::Conf;
-use slop_doodlejump::{app, render};
+use slop_doodlejump::app;
+#[cfg(not(target_os = "android"))]
+use slop_doodlejump::render;
 
 fn window_conf() -> Conf {
     Conf {
@@ -9,11 +12,21 @@ fn window_conf() -> Conf {
         window_height: 800,
         high_dpi: true,
         window_resizable: true,
-        sample_count: 4,
+        // miniquad's EGL setup asserts on a matching config, and not every Android
+        // GPU/driver exposes 4x MSAA ones; phones' high DPI hides the aliasing anyway.
+        sample_count: if cfg!(target_os = "android") { 1 } else { 4 },
+        fullscreen: cfg!(target_os = "android"),
         ..Default::default()
     }
 }
 
+#[cfg(target_os = "android")]
+#[macroquad::main(window_conf)]
+async fn main() {
+    app::run().await;
+}
+
+#[cfg(not(target_os = "android"))]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--smoke") {
@@ -61,6 +74,7 @@ fn main() {
     Window::from_config(window_conf(), app::run());
 }
 
+#[cfg(not(target_os = "android"))]
 fn arg_value(args: &[String], name: &str) -> Option<f32> {
     let i = args.iter().position(|a| a == name)?;
     args.get(i + 1)?.parse().ok()

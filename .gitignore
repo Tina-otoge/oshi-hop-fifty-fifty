@@ -1,3 +1,7 @@
 /target/
 .cargo-home/
 .local/
+/dist/
+/.android-scratch/
+/.audio-check/
+/vendor/

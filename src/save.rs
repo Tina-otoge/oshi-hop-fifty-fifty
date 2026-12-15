@@ -120,23 +120,58 @@ fn unlocked_list(save: &SaveData, kind: ItemKind) -> &Vec<String> {
     }
 }
 
-/// Path to the save file: `OSHI_HOP_SAVE` override, else
-/// `$XDG_DATA_HOME/oshi-hop/save.json`, else `~/.local/share/oshi-hop/save.json`.
+/// Path to the save file: `OSHI_HOP_SAVE` override, else `save.json` in [`data_dir`].
 pub fn default_path() -> PathBuf {
     if let Some(p) = std::env::var_os("OSHI_HOP_SAVE").filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
     }
+    data_dir().join("save.json")
+}
+
+/// Per-user data directory: `$XDG_DATA_HOME/oshi-hop`, else `~/.local/share/oshi-hop`,
+/// else the current directory.
+#[cfg(not(target_os = "android"))]
+pub fn data_dir() -> PathBuf {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|p| !p.is_empty()) {
-        return PathBuf::from(xdg).join("oshi-hop").join("save.json");
+        return PathBuf::from(xdg).join("oshi-hop");
     }
     if let Some(home) = std::env::var_os("HOME").filter(|p| !p.is_empty()) {
         return PathBuf::from(home)
             .join(".local")
             .join("share")
-            .join("oshi-hop")
-            .join("save.json");
+            .join("oshi-hop");
     }
-    PathBuf::from("save.json")
+    PathBuf::new()
+}
+
+/// Per-user data directory: the app's internal files dir (`Context.getFilesDir()`).
+#[cfg(target_os = "android")]
+pub fn data_dir() -> PathBuf {
+    android_files_dir().unwrap_or_else(|| PathBuf::from("/data/data/dev.tinaotoge.oshihop/files"))
+}
+
+#[cfg(target_os = "android")]
+fn android_files_dir() -> Option<PathBuf> {
+    use macroquad::miniquad::native::android::{self, ndk_utils};
+    // SAFETY: miniquad sets ACTIVITY (a global ref) before user code runs; the JNI calls
+    // only use the activity and the objects they return.
+    unsafe {
+        let activity = android::ACTIVITY;
+        if activity.is_null() {
+            return None;
+        }
+        let env = android::attach_jni_env();
+        let file = ndk_utils::call_object_method!(env, activity, "getFilesDir", "()Ljava/io/File;");
+        if file.is_null() {
+            return None;
+        }
+        let path =
+            ndk_utils::call_object_method!(env, file, "getAbsolutePath", "()Ljava/lang/String;");
+        if path.is_null() {
+            return None;
+        }
+        Some(PathBuf::from(ndk_utils::get_utf_str!(env, path)))
+    }
 }
 
 impl SaveData {
