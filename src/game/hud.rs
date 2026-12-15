@@ -118,11 +118,10 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     } else if n > 50 {
         (84.0 + (t * 6.0).sin() * 8.0, pal::RARITY_S, 0.92, 7.0)
     } else if n > 20 {
-        // Way brighter pink: MONEY mixed 55% toward white, still at low opacity.
         (
             72.0 + (t * 5.0).sin() * 6.0,
             pal::shade(pal::MONEY, 0.55),
-            0.3,
+            0.85,
             4.0,
         )
     } else {
