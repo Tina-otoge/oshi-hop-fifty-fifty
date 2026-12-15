@@ -26,7 +26,11 @@ pub const STATIC_MAX_X: f32 = 436.0;
 pub const MAX_GAP: f32 = 136.0;
 pub const GHOST_VANISH: f32 = 0.20;
 pub const SHATTER_TIME: f32 = 0.6;
-pub const GEN_AHEAD: f32 = 250.0;
+/// Pads are generated this far above the camera top. Must exceed `ENEMY_BAND + 80`
+/// by a margin: an enemy band rolls ~`ENEMY_BAND + 80` px below the pad frontier,
+/// so with a smaller GEN_AHEAD the band would land inside the visible screen and
+/// enemies would pop in mid-screen instead of scrolling in from the top like pads.
+pub const GEN_AHEAD: f32 = 620.0;
 pub const ENEMY_MIN_M: f32 = 350.0;
 pub const ENEMY_BAND: f32 = 420.0;
 pub const LAG_MIN_M: f32 = 1200.0;
@@ -290,6 +294,8 @@ impl Generator {
         while self.prev_y > cam_top - GEN_AHEAD {
             self.step(out);
             // Wait until the pads just above the band exist too, for the clearance check.
+            // The band lands `ENEMY_BAND + 80` px below the frontier; GEN_AHEAD is large
+            // enough that this stays above the camera top, so enemies never spawn on screen.
             while self.prev_y < self.next_band_bottom - ENEMY_BAND - 80.0 {
                 self.enemy_band(out);
                 self.next_band_bottom -= ENEMY_BAND;
@@ -635,6 +641,40 @@ mod tests {
                 assert!(height_m_at(e.pos.y) >= 800.0);
             }
         }
+    }
+
+    #[test]
+    fn enemies_enter_from_the_top_not_mid_screen() {
+        // Simulate real play: the camera climbs in small steps and fill is called
+        // every frame. Every enemy must spawn above the current screen top.
+        let mut total = 0;
+        for seed in 0..16u64 {
+            let mut platforms = Generator::initial_platforms();
+            let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+            let mut g = Generator::new(seed, 1);
+            let mut cam_top = 0.0f32;
+            while cam_top > FLOOR_Y - 10_000.0 {
+                let before = enemies.len();
+                {
+                    let mut out = Spawns {
+                        platforms: &mut platforms,
+                        pickups: &mut pickups,
+                        enemies: &mut enemies,
+                    };
+                    g.fill(cam_top, &mut out);
+                }
+                for e in &enemies[before..] {
+                    assert!(
+                        e.pos.y <= cam_top - 40.0,
+                        "seed {seed}: enemy at {:?} spawned on screen at cam_top {cam_top}",
+                        e.pos
+                    );
+                }
+                cam_top -= 8.0;
+            }
+            total += enemies.len();
+        }
+        assert!(total > 20, "expected enemies over 16 seeds, got {total}");
     }
 
     #[test]
