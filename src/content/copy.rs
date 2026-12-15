@@ -271,6 +271,19 @@ pub const CHAT_EVENT: &[&str] = &[
     "clip it clip it",
 ];
 
+/// Combo 67 surge (docs/chat-triggers.md): the chat celebrates the meme number.
+/// Duplicate strings are deliberate: the surge should show SIX SEVEEEEN more than once.
+pub const CHAT_COMBO_67: &[&str] = &[
+    "SIX SEVEEEEN",
+    "6 7",
+    "SIX SEVEEEEN",
+    "67 67 67",
+    "SIX SEVEEEEN",
+    "SIX SEVEN",
+    "6 7 6 7 6 7",
+    "SIX SEVEEEEN",
+];
+
 pub const CHAT_POWER_UP: &[&str] = &[
     "FINAL SPURT!!",
     "free height www",
@@ -506,6 +519,7 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_GLASS_BREAK_HOT,
     CHAT_GLASS_BREAK_FRENZY,
     CHAT_EVENT,
+    CHAT_COMBO_67,
     BG_CHAT_SHRINE,
     BG_CHAT_CITY,
     BG_CHAT_MANGA,
@@ -606,10 +620,14 @@ mod tests {
     #[test]
     fn chat_lines_are_short_and_unique_per_pool() {
         for pool in CHAT_POOLS {
+            // CHAT_COMBO_67 repeats its lines on purpose (combo 67 surge).
+            let unique = !std::ptr::eq(*pool, CHAT_COMBO_67);
             for (i, line) in pool.iter().enumerate() {
                 assert!(line.len() <= 28, "too long: {line}");
                 assert!(line.is_ascii(), "non-ASCII chat: {line}");
-                assert!(!pool[..i].contains(line), "duplicate: {line}");
+                if unique {
+                    assert!(!pool[..i].contains(line), "duplicate: {line}");
+                }
             }
         }
         for line in CHAT_OPENERS {

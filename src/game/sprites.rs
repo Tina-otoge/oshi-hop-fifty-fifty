@@ -45,6 +45,15 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     if let Some((kind, progress)) = g.active_event() {
         draw_event_glow(kind, progress, g.time, fonts);
     }
+    // Doomed (docs/chat-triggers.md): the run can no longer be saved, so the world dims
+    // a little. Drawn last in world space; the HUD renders on top of it afterwards.
+    let doom = g.doomed_alpha();
+    if doom > 0.0 {
+        render::fill_rect(
+            Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
+            pal::with_alpha(pal::INK, doom),
+        );
+    }
 }
 
 /// Special event (DESIGN §2.7): the whole screen glows in the event color with a pulsing

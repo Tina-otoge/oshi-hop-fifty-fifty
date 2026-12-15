@@ -594,7 +594,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
     amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` fanfare SFX, the `+N`
     flies into the HUD money counter (`x = 305..416`, §13.4), and the amount is pinned at the
-    top of the screen in a banner just under the HUD bar with a `4 s` countdown timer
+    top of the screen in a banner just under the HUD bar with a `40 s` countdown timer
     (bar + seconds label, fading out over the last `0.5 s`); consecutive superchats inside
     the window refresh the timer and build a hype train on the banner (`HYPE xN`, capped
     `x9`). The amount is
