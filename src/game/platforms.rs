@@ -214,6 +214,8 @@ pub struct Generator {
     next_band_bottom: f32,
     recent: VecDeque<Vec2>,
     pub ghost_bounces: u8,
+    /// Busy Bee: single Shard crystals become pairs (arcs of 1 or 2 become 2).
+    pub busy_bee: bool,
 }
 
 impl Generator {
@@ -227,6 +229,7 @@ impl Generator {
             next_band_bottom: FLOOR_Y - ENEMY_MIN_M * 10.0,
             recent,
             ghost_bounces,
+            busy_bee: false,
         }
     }
 
@@ -352,7 +355,11 @@ impl Generator {
     }
 
     fn shard_arc(&mut self, cx: f32, top: f32, out: &mut Spawns) {
-        let n = self.rng.range_i32(1, 3);
+        let n = if self.busy_bee {
+            self.rng.range_i32(2, 3)
+        } else {
+            self.rng.range_i32(1, 3)
+        };
         let base_y = top - self.rng.range_f32(36.0, 56.0);
         for i in 0..n {
             let k = i as f32 - (n - 1) as f32 / 2.0;

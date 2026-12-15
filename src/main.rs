@@ -66,6 +66,8 @@ fn main() {
         let height = arg_value(&args, "--height").unwrap_or(0.0);
         let skin = arg_value(&args, "--skin").unwrap_or(0.0) as usize;
         let shatter = arg_value(&args, "--shatter");
+        // `--page n` is 1-based on the command line.
+        let page = arg_value(&args, "--page").unwrap_or(1.0).max(1.0) as usize - 1;
         let facing = if args.iter().any(|a| a == "--flip") {
             -1.0
         } else {
@@ -73,12 +75,15 @@ fn main() {
         };
         Window::from_config(
             window_conf(),
-            render::gallery::run(Some(path), height, facing, skin, shatter),
+            render::gallery::run(Some(path), height, facing, skin, shatter, page),
         );
         return;
     }
     if args.iter().any(|a| a == "--gallery") {
-        Window::from_config(window_conf(), render::gallery::run(None, 0.0, 1.0, 0, None));
+        Window::from_config(
+            window_conf(),
+            render::gallery::run(None, 0.0, 1.0, 0, None, 0),
+        );
         return;
     }
     Window::from_config(window_conf(), app::run());

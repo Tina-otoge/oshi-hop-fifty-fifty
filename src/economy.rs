@@ -43,6 +43,8 @@ pub struct RunStats {
     pub enemies_defeated: u32,
     pub springs_hit: u32,
     pub pellets_fired: u32,
+    /// Whole seconds the run lasted (Clocked In).
+    pub run_seconds: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,7 +286,11 @@ pub fn run_payout(stats: &RunStats, perk: Perk) -> u32 {
     if perk == Perk::ComfyVibes {
         height = (height as f32 * (1.0 + COMFY_VIBES_BONUS)).ceil() as u32;
     }
-    height + stats.pickup_shards + stats.enemy_shards
+    let mut bonus = 0;
+    if perk == Perk::ClockedIn {
+        bonus = stats.run_seconds.saturating_sub(120) / 10;
+    }
+    height + stats.pickup_shards + stats.enemy_shards + bonus
 }
 
 /// Unlock every registry track that this achievement grants. Registry tracks
@@ -681,6 +687,23 @@ mod tests {
             ..RunStats::default()
         };
         assert_eq!(run_payout(&s, Perk::PebbleTax), 10 + 7 + 9);
+    }
+
+    #[test]
+    fn clocked_in_pays_overtime_only_past_two_minutes() {
+        let timed = |secs| RunStats {
+            height_m: 120,
+            run_seconds: secs,
+            ..RunStats::default()
+        };
+        assert_eq!(run_payout(&timed(0), Perk::ClockedIn), 10);
+        assert_eq!(run_payout(&timed(119), Perk::ClockedIn), 10);
+        assert_eq!(run_payout(&timed(120), Perk::ClockedIn), 10);
+        assert_eq!(run_payout(&timed(129), Perk::ClockedIn), 10);
+        assert_eq!(run_payout(&timed(130), Perk::ClockedIn), 11);
+        assert_eq!(run_payout(&timed(245), Perk::ClockedIn), 22);
+        // Overtime is hers alone.
+        assert_eq!(run_payout(&timed(245), Perk::ComfyVibes), 11);
     }
 
     #[test]

@@ -28,8 +28,9 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     for p in &g.pickups {
         draw_pickup(p, g.cam_top, g.time, fonts);
     }
+    let pumpkins = g.perk == crate::content::Perk::CostumeParty;
     for e in &g.enemies {
-        draw_enemy(e, g.cam_top, fonts);
+        draw_enemy(e, g.cam_top, fonts, pumpkins);
     }
     g.particles.draw_trail(g.cam_top, g.loadout.trail);
     draw_player(g, 0.0);
@@ -141,7 +142,7 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
     }
 }
 
-fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
+fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts, pumpkin_hat: bool) {
     let c = e.center() - v2(0.0, cam_top);
     if !visible(c.y) {
         return;
@@ -212,6 +213,9 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
         m.transform(&xf);
     }
     m.draw();
+    if pumpkin_hat && e.knock.is_none() {
+        draw_pumpkin_hat(&mut Mesh::new(), c, e.kind);
+    }
     if e.kind == EnemyKind::Slime && e.knock.is_none() {
         render::draw_text(
             &fonts.bold,
@@ -223,6 +227,20 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
             None,
         );
     }
+}
+
+/// Costume Party: a 10 x 6 px pumpkin with a stem on top of each enemy.
+fn draw_pumpkin_hat(m: &mut Mesh, c: Vec2, kind: EnemyKind) {
+    let top = match kind {
+        EnemyKind::Slime => c.y - 20.0,
+        EnemyKind::Cloud => c.y - 16.0,
+        EnemyKind::Lag => c.y - 17.0,
+    };
+    let p = v2(c.x, top);
+    m.ellipse(p, 5.0, 3.0, rgb(0xF97316));
+    m.stroke(&ellipse_pts(p, 5.0, 3.0, 0.0, 16), 2.0, pal::INK, true);
+    m.rect(Rect::new(p.x - 1.0, p.y - 4.5, 2.0, 2.5), rgb(0x15803D));
+    m.draw();
 }
 
 fn draw_pellet(p: &Pellet, cam_top: f32) {

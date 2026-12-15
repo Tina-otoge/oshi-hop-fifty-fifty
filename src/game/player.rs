@@ -47,6 +47,9 @@ pub struct Tuning {
     pub shard_value: u32,
     pub enemy_bonus: f32,
     pub start_shield: bool,
+    pub stomp_vy: f32,
+    /// Hits a Whale Shield absorbs before it breaks (Deep Pockets raises it to 2).
+    pub shield_hits: u8,
 }
 
 impl Tuning {
@@ -64,12 +67,16 @@ impl Tuning {
             shard_value: 3,
             enemy_bonus: 0.0,
             start_shield: false,
+            stomp_vy: STOMP_VY,
+            shield_hits: 1,
         };
         match perk {
             Perk::ComfyVibes => {}
             Perk::TrashcanDiver => t.shard_value = 4,
             Perk::PebbleTax => t.enemy_bonus = 0.5,
             Perk::BlueEnvelopeDodge => t.start_shield = true,
+            Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.25),
+            Perk::DeepPockets => t.shield_hits = 2,
             Perk::DoubleBark => {
                 t.spring_vy = higher(t.spring_vy, 0.12);
                 t.zipline_vy = higher(t.zipline_vy, 0.12);
@@ -87,6 +94,14 @@ impl Tuning {
                 t.jump_vy = -752.0;
                 t.ghost_bounces = 2;
             }
+            Perk::Binky
+            | Perk::CompostCredit
+            | Perk::BusyBee
+            | Perk::CostumeParty
+            | Perk::ClockedIn
+            | Perk::SafeMode
+            | Perk::Regenerate
+            | Perk::GlassCharm => {}
         }
         t
     }
