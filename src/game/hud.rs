@@ -82,7 +82,7 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
     );
     if g.player.shield {
         let x = (r.x + r.w + 8.0).min(394.0);
-        render::icons::shield(v2(x + 9.0, 22.0), 18.0, pal::GOLD);
+        render::icons::shield(v2(x + 9.0, 22.0), 18.0, pal::SILVER);
     }
 
     render::rounded_rect(PAUSE_RECT, 8.0, pal::CARD, Some((pal::INK, 2.0)));

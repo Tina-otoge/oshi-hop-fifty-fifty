@@ -29,7 +29,7 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
         draw_platform(p, g.loadout.skin, g.cam_top, g.time);
     }
     for p in &g.pickups {
-        draw_pickup(p, g.cam_top, g.time, fonts);
+        draw_pickup(p, g.cam_top, g.time);
     }
     let pumpkins = g.perk == crate::content::Perk::CostumeParty;
     for e in &g.enemies {
@@ -168,7 +168,7 @@ fn outlined(m: &mut Mesh, pts: &[Vec2], fill: Color) {
     m.stroke(pts, 2.0, pal::INK, true);
 }
 
-fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
+fn draw_pickup(p: &Pickup, cam_top: f32, time: f32) {
     let c = p.center(time) - v2(0.0, cam_top);
     if !visible(c.y) {
         return;
@@ -209,17 +209,8 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
             m.draw();
         }
         PickupKind::Shield => {
-            render::circle(c, 13.0, pal::with_alpha(pal::GOLD_LIGHT, 0.4), None);
-            render::icons::shield(c, 26.0, pal::GOLD);
-            render::draw_text(
-                &fonts.bold,
-                "$",
-                12.0,
-                c - v2(0.0, 3.0),
-                rgb(0xA16207),
-                Align::Center,
-                None,
-            );
+            render::circle(c, 13.0, pal::with_alpha(pal::SILVER_LIGHT, 0.5), None);
+            render::icons::shield(c, 26.0, pal::SILVER);
         }
     }
 }

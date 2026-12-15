@@ -84,7 +84,7 @@ Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2
 |---|---|---|---|
 | **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Gold medieval heater shield (`icons::shield`, `26 px`, `#FACC15`) with tiny `$` mark inside, over a soft `#FEF08A` 40% glow | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
+| **Whale Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
@@ -950,7 +950,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 - **Top HUD Bar**: `58 px` tall (`y = 0..58`), translucent `#FAF7F0` (`88%` alpha), bottom `2 px` `#CBD5E1` border:
   - `x = 12..155`: Distance `1,240m` (`22 px` Bold) + `BEST 2,100m` (`11 px` Bold).
   - `x = 160..300`: Drawn red live dot + `LIVE 2,120` (`12 px` Bold).
-  - `x = 305..416`: Pink Money prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, gold) when Whale Shield is active.
+  - `x = 305..416`: Pink Money prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, silver) when Whale Shield is active.
   - `x = 424..476, y = 5..53`: **Pause Button** (`52 x 48 px` tap target, `#FFFFFF` fill, `2 px` `#24222E` border, icon: pause 22 px).
   - **Bottom-left now-playing chip** (owner request): a pill at `x = 12, y = 772, h = 26 px` with (icon: music note, `14 px`) + the playing track's display title (`11 px` Bold, `...`-truncated to fit, pill right edge `<= 396`). `#FAF7F0` at `85%` alpha fill, `1.5 px` `#24222E` outline. Drawn by the app above every other element (result screen and pause overlay included) on the main menu and at all times during a run (running, paused, game over), for every track (built-in, bundled, custom; slot-override titles included); source is `audio.current_bgm()` with the equipped BGM as fallback. Tapping the chip toggles the master mute (save flag `muted`; the icon switches to a struck-through note and the MASTER/BGM/SFX slider values are preserved, not zeroed).
 - **Bottom Safe Margin**: Keep `y = 776..800` (`24 px`) free of interactive controls so Android bottom swipe-up gesture navigation never clashes with taps.
@@ -1065,7 +1065,7 @@ Every symbol that is not a real word is drawn from this set (rule §10.9). Each 
 | `tap_zone(Left/Right)` | `#F472B6` | Phone outline: rounded rect `0.7 x 1.0`, radius `0.1`, ink 2 px, white fill; its left (or right) half filled with the color at 35% alpha; a `tap_ripple` at `0.4 s` centered in that half. | Touch hint (ZONES) |
 | `pause` | `#24222E` | Two rounded rects `x -0.26..-0.08` and `x 0.08..0.26`, `y -0.30..0.30`, radius `0.05`. | HUD pause button 22 px (`[||]`) |
 | `check` | `#34D399` | Polyline `(-0.32,0.02) -> (-0.08,0.28) -> (0.34,-0.26)`, stroke `0.16 s`, round caps, on an ink stroke `3 px` wider. | `EQUIPPED` / `OWNED` pills (12 px, before the word) |
-| `shield` | `#FACC15` | Medieval heater shield: flat top at `y -0.44`, half-width `0.42`, straight sides down to `y 0.14`, then an arc (center `y 0.05`, r `0.43`) curving to a point at `y 0.48`. Fill `#FEF08A` at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..245 deg`, radius `0.28`, 2 px). | HUD Whale Shield indicator (`[S]`) |
+| `shield` | `#D7DEE8` | Medieval heater shield: flat top at `y -0.44`, half-width `0.42`, straight sides down to `y 0.14`, then an arc (center `y 0.05`, r `0.43`) curving to a point at `y 0.48`. Fill white at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..245 deg`, radius `0.28`, 2 px). | HUD Whale Shield indicator (`[S]`) |
 | `live_dot` | `#F43F5E` | Circle r `0.5`, no outline; alpha pulse `0.6..1.0` at `1 Hz`. | HUD `LIVE` (`*`) |
 
 Buttons with an icon (`icon_button`): icon centered, or icon + word with `8 px` between them; the icon follows the button's text color (ink on white, white on filled buttons); press feedback as in §13.5.

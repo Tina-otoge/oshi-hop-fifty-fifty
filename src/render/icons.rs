@@ -229,8 +229,8 @@ pub fn shield(c: Vec2, s: f32, color: Color) {
     let inner = outline(1.0 - ink_width(s) / s - 2.0 / s);
     let mut m = Mesh::new();
     m.poly(&outer, pal::INK);
-    ring(&mut m, &outer, &mid, color);
-    ring(&mut m, &mid, &inner, with_alpha(pal::GOLD_LIGHT, 0.6));
+    m.poly(&mid, color);
+    m.poly(&inner, pal::lerp(color, pal::WHITE, 0.7));
     let glint = arc_pts(
         c,
         0.28 * s,
@@ -628,7 +628,7 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
         tap_zone(c, s, pal::MONEY, ZoneSide::Right, t)
     });
     cell(0, 6, "pause", &|c, s| pause(c, s, pal::INK));
-    cell(1, 6, "shield", &|c, s| shield(c, s, pal::GOLD));
+    cell(1, 6, "shield", &|c, s| shield(c, s, pal::SILVER));
     cell(2, 6, "live_dot", &|c, s| live_dot(c, s, pal::DANGER, t));
     cell(3, 6, "music_note_muted", &|c, s| {
         music_note_muted(c, s, pal::INK)
