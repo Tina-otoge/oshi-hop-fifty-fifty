@@ -105,10 +105,8 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         return;
     }
     let t = g.time;
-    // Deeper rose instead of raw MONEY: the bright pink reads as too loud mid-screen.
-    let pink = pal::shade(pal::MONEY, -0.35);
     let rainbow = |t: f32| {
-        let cols = [pink, pal::RARITY_A, pal::CYAN, pal::LIME, pal::GOLD];
+        let cols = [pal::MONEY, pal::RARITY_A, pal::CYAN, pal::LIME, pal::GOLD];
         let x = t * 2.0;
         let i = (x.floor() as usize) % cols.len();
         pal::lerp(cols[i], cols[(i + 1) % cols.len()], x - x.floor())
@@ -119,7 +117,7 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     } else if n > 50 {
         (84.0 + (t * 6.0).sin() * 8.0, pal::RARITY_S, 0.92, 7.0)
     } else if n > 20 {
-        (72.0 + (t * 5.0).sin() * 6.0, pink, 0.75, 4.0)
+        (72.0 + (t * 5.0).sin() * 6.0, pal::MONEY, 0.5, 4.0)
     } else {
         (60.0, pal::MUTED, 0.32, 0.0)
     };
