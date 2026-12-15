@@ -76,7 +76,7 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         }
         x += widths[i] + gap;
     }
-    // "50/50" gold plate, slightly rotated, overlapping the wordmark's bottom-right.
+    // "50/50" gold plate, slightly rotated, pinned to the wordmark's bottom-right corner.
     let ps = s * 0.52;
     let plate_txt = "50/50";
     let pw = text_width(font, plate_txt, ps);
@@ -84,7 +84,7 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     let plate_h = ps * 1.05;
     let plate = Rect::new(
         c.x + total / 2.0 - plate_w * 0.72,
-        top + s * 0.62,
+        top + s * 0.68,
         plate_w,
         plate_h,
     );
@@ -131,13 +131,13 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     );
     draw_live_chip(
         font,
-        v2(c.x + total / 2.0 + s * 0.06, top - s * 0.50),
+        v2(c.x + total / 2.0 + s * 0.08, top - s * 0.62),
         s * 0.46,
         t,
     );
     icons::sparkle(
-        v2(c.x + total / 2.0 + s * 0.42, top - s * 0.16),
-        s * 0.34,
+        v2(c.x + total / 2.0 + s * 0.88, top - s * 0.40),
+        s * 0.30,
         pal::RARITY_S,
         t,
     );
@@ -233,18 +233,21 @@ fn draw_live_chip(font: &Font, c: Vec2, s: f32, t: f32) {
     m.poly(&rounded_rect_pts(r, h / 2.0), pal::CARD);
     m.stroke(&rounded_rect_pts(r, h / 2.0), 1.8, pal::INK, true);
     m.draw();
-    icons::live_dot(v2(r.x + h * 0.42, r.y + h / 2.0), s * 0.30, pal::DANGER, t);
     let txt = "LIVE";
     let ts = s * 0.52;
     let tw = text_width(font, txt, ts);
+    let dot_r = s * 0.30;
+    let gap = s * 0.22;
+    // Center the dot + word group inside the pill.
+    let gx = r.x + (r.w - (dot_r * 2.0 + gap + tw)) / 2.0;
+    icons::live_dot(v2(gx + dot_r, r.y + h / 2.0), dot_r, pal::DANGER, t);
     draw_text(
         font,
         txt,
         ts,
-        v2(r.x + r.w - s * 0.18, r.y + h / 2.0 - ts * 0.73 / 2.0),
+        v2(gx + dot_r * 2.0 + gap, r.y + h / 2.0 - ts * 0.73 / 2.0),
         pal::INK,
-        Align::Right,
+        Align::Left,
         None,
     );
-    let _ = tw;
 }
