@@ -2,6 +2,7 @@
 //! samples are wrapped in an in-memory WAV and handed to macroquad. Any load
 //! failure is logged once and the system goes silent instead of panicking.
 
+pub mod midi;
 pub mod sfx;
 pub mod songs;
 pub mod synth;
