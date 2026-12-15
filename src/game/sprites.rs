@@ -200,17 +200,13 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
             m.draw();
         }
         PickupKind::Shield => {
-            render::circle(c, 12.0, pal::with_alpha(pal::GOLD_LIGHT, 0.4), None);
-            let mut m = Mesh::new();
-            let pts = ellipse_pts(c, 12.0, 12.0, 0.0, 28);
-            m.stroke(&pts, 4.0, pal::INK, true);
-            m.stroke(&pts, 2.5, pal::GOLD, true);
-            m.draw();
+            render::circle(c, 13.0, pal::with_alpha(pal::GOLD_LIGHT, 0.4), None);
+            render::icons::shield(c, 26.0, pal::GOLD);
             render::draw_text(
                 &fonts.bold,
                 "$",
                 12.0,
-                c - v2(0.0, 4.5),
+                c - v2(0.0, 3.0),
                 rgb(0xA16207),
                 Align::Center,
                 None,

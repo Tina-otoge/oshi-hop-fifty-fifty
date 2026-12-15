@@ -84,7 +84,7 @@ Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2
 |---|---|---|---|
 | **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Gold orb (`#FACC15` rim, `#FEF08A` 40% fill) with tiny `$` mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
+| **Whale Shield** | Gacha whales | Gold medieval heater shield (`icons::shield`, `26 px`, `#FACC15`) with tiny `$` mark inside, over a soft `#FEF08A` 40% glow | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
