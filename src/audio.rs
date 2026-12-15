@@ -9,6 +9,7 @@ pub mod synth;
 pub mod wav;
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use macroquad::audio::{PlaySoundParams, Sound};
 
@@ -16,14 +17,28 @@ use crate::content::tracks;
 
 pub use sfx::Sfx;
 
+/// One uploaded BGM. Songs with a loop region have their one-shot intro and
+/// seamless body as separate buffers; the intro plays once, then the body loops.
+struct Bgm {
+    /// Whole song when there is no intro, else the intro buffer.
+    intro: Sound,
+    /// The looping part, when the song has a loop region.
+    body: Option<Sound>,
+    /// Musical length of the intro; the body starts here. Shorter than the
+    /// intro buffer when its release tail rings into the body.
+    intro_len: Duration,
+}
+
 pub struct AudioSystem {
     enabled: bool,
     warned: bool,
     sfx: HashMap<Sfx, Sound>,
-    bgms: HashMap<String, Sound>,
+    bgms: HashMap<String, Bgm>,
     current: Option<String>,
-    /// Whether `current` is actually looping on the device.
+    /// Whether `current` is actually playing on the device.
     bgm_playing: bool,
+    /// While the intro of `current` plays; the body starts when it elapses.
+    intro_deadline: Option<Instant>,
     master: f32,
     bgm_vol: f32,
     sfx_vol: f32,
@@ -75,17 +90,15 @@ impl AudioSystem {
         }
         for id in ids {
             let is_midi = tracks::song(id).is_some();
-            let pcm = tracks::song(id)
+            let song = tracks::song(id)
                 .cloned()
                 .or_else(|| songs::song(id))
-                .map(|s| synth::render_song(&s, synth::SAMPLE_RATE))
-                .unwrap_or_default();
-            match sys.upload(&pcm).await {
-                Some(sound) => {
-                    sys.bgms.insert(id.to_owned(), sound);
-                }
+                .unwrap_or_else(empty_song);
+            let bgm = match sys.upload_bgm(&song).await {
+                Some(bgm) => bgm,
                 None => return sys,
-            }
+            };
+            sys.bgms.insert(id.to_owned(), bgm);
             if is_midi {
                 done += 1;
                 on_progress(LoadProgress { done, total });
@@ -104,6 +117,7 @@ impl AudioSystem {
             bgms: HashMap::new(),
             current: None,
             bgm_playing: false,
+            intro_deadline: None,
             master: 1.0,
             bgm_vol: 1.0,
             sfx_vol: 1.0,
@@ -124,6 +138,29 @@ impl AudioSystem {
         }
     }
 
+    /// Uploads a song, splitting it at the loop point when it has an intro.
+    /// The two buffers share the sample at the join, so the handoff is as
+    /// gapless as the loop wrap itself.
+    async fn upload_bgm(&mut self, song: &synth::Song) -> Option<Bgm> {
+        if song.intro_steps() == 0 {
+            let pcm = synth::render_song(song, synth::SAMPLE_RATE);
+            return self.upload(&pcm).await.map(|intro| Bgm {
+                intro,
+                body: None,
+                intro_len: Duration::ZERO,
+            });
+        }
+        let intro_pcm = synth::render_intro(song, synth::SAMPLE_RATE);
+        let body_pcm = synth::render_loop(song, synth::SAMPLE_RATE);
+        let body = self.upload(&body_pcm).await?;
+        let intro = self.upload(&intro_pcm).await?;
+        Some(Bgm {
+            intro,
+            body: Some(body),
+            intro_len: samples_duration(song.intro_len(synth::SAMPLE_RATE)),
+        })
+    }
+
     fn fail(&mut self, what: &str) {
         if !self.warned {
             eprintln!("audio: {what}; continuing without sound");
@@ -132,18 +169,41 @@ impl AudioSystem {
         self.enabled = false;
     }
 
-    /// Registers (or replaces) a BGM from raw 44.1 kHz mono samples, e.g. a
-    /// rendered custom MIDI file. Restarts it if it is the current track.
+    /// Registers (or replaces) a whole-song BGM from raw 44.1 kHz mono samples,
+    /// e.g. a rendered custom MIDI file. Restarts it if it is the current track.
     pub async fn add_bgm_samples(&mut self, id: String, samples: Vec<i16>) {
         let Some(sound) = self.upload(&samples).await else {
             return;
         };
+        self.replace_bgm(
+            id,
+            Bgm {
+                intro: sound,
+                body: None,
+                intro_len: Duration::ZERO,
+            },
+        );
+    }
+
+    /// Like [`AudioSystem::add_bgm_samples`] for an imported song, keeping the
+    /// intro/loop split.
+    pub async fn add_bgm_song(&mut self, id: String, song: &synth::Song) {
+        let Some(bgm) = self.upload_bgm(song).await else {
+            return;
+        };
+        self.replace_bgm(id, bgm);
+    }
+
+    fn replace_bgm(&mut self, id: String, bgm: Bgm) {
         let was_current = self.current.as_deref() == Some(id.as_str());
         if was_current {
             self.stop_bgm();
         }
-        if let Some(old) = self.bgms.insert(id.clone(), sound) {
-            macroquad::audio::stop_sound(&old);
+        if let Some(old) = self.bgms.insert(id.clone(), bgm) {
+            macroquad::audio::stop_sound(&old.intro);
+            if let Some(body) = &old.body {
+                macroquad::audio::stop_sound(body);
+            }
         }
         if was_current {
             self.play_bgm(&id);
@@ -178,7 +238,9 @@ impl AudioSystem {
         }
     }
 
-    /// Loops `id`, stopping the previous track. No-op if `id` is already current.
+    /// Plays `id`, stopping the previous track. No-op if `id` is already
+    /// current. Songs with a loop region play their intro once and then loop
+    /// the body; the rest loop whole through the device's own looping.
     pub fn play_bgm(&mut self, id: &str) {
         if self.current.as_deref() == Some(id) {
             return;
@@ -188,25 +250,36 @@ impl AudioSystem {
         if !self.enabled {
             return;
         }
-        if let Some(sound) = self.bgms.get(id) {
-            let params = PlaySoundParams {
-                looped: true,
-                volume: self.bgm_volume(),
-            };
-            macroquad::audio::play_sound(sound, params);
-            self.bgm_playing = true;
-        }
+        let Some(bgm) = self.bgms.get(id) else {
+            return;
+        };
+        let volume = self.bgm_volume();
+        macroquad::audio::play_sound(
+            &bgm.intro,
+            PlaySoundParams {
+                looped: bgm.body.is_none(),
+                volume,
+            },
+        );
+        // A marked song's body starts when the intro's musical length is up;
+        // the intro's release tail can ring a little into it.
+        self.intro_deadline = bgm.body.as_ref().map(|_| Instant::now() + bgm.intro_len);
+        self.bgm_playing = true;
     }
 
     pub fn stop_bgm(&mut self) {
-        if let Some(sound) = self.playing_bgm() {
-            macroquad::audio::stop_sound(sound);
+        if let Some(bgm) = self.playing_bgm() {
+            macroquad::audio::stop_sound(&bgm.intro);
+            if let Some(body) = &bgm.body {
+                macroquad::audio::stop_sound(body);
+            }
         }
         self.current = None;
         self.bgm_playing = false;
+        self.intro_deadline = None;
     }
 
-    fn playing_bgm(&self) -> Option<&Sound> {
+    fn playing_bgm(&self) -> Option<&Bgm> {
         if !self.enabled || !self.bgm_playing {
             return None;
         }
@@ -222,13 +295,51 @@ impl AudioSystem {
         self.master = master.clamp(0.0, 1.0);
         self.bgm_vol = bgm.clamp(0.0, 1.0);
         self.sfx_vol = sfx.clamp(0.0, 1.0);
-        if let Some(sound) = self.playing_bgm() {
-            macroquad::audio::set_sound_volume(sound, self.bgm_volume());
+        if let Some(bgm) = self.playing_bgm() {
+            let volume = self.bgm_volume();
+            macroquad::audio::set_sound_volume(&bgm.intro, volume);
+            if let Some(body) = &bgm.body {
+                macroquad::audio::set_sound_volume(body, volume);
+            }
         }
     }
 
-    /// Per-frame hook; macroquad mixes on its own thread, so nothing to do yet.
-    pub fn update(&mut self) {}
+    /// Per-frame hook: starts the loop body when the intro's time is up. The
+    /// intro keeps ringing (release tail) and is stopped once it has ended.
+    pub fn update(&mut self) {
+        let Some(deadline) = self.intro_deadline else {
+            return;
+        };
+        if Instant::now() < deadline {
+            return;
+        }
+        self.intro_deadline = None;
+        let Some(body) = self.playing_bgm().and_then(|b| b.body.clone()) else {
+            return;
+        };
+        macroquad::audio::play_sound(
+            &body,
+            PlaySoundParams {
+                looped: true,
+                volume: self.bgm_volume(),
+            },
+        );
+    }
+}
+
+fn samples_duration(samples: usize) -> Duration {
+    Duration::from_secs_f64(samples as f64 / f64::from(synth::SAMPLE_RATE))
+}
+
+fn empty_song() -> synth::Song {
+    synth::Song {
+        bpm: 120.0,
+        steps_per_bar: 16,
+        bars: 1,
+        loop_start: 0,
+        loop_end: 0,
+        channels: Vec::new(),
+    }
 }
 
 /// Renders every song and SFX without touching macroquad; returns the total sample
@@ -290,5 +401,33 @@ mod tests {
         a.update();
         a.stop_bgm();
         assert_eq!(a.current_bgm(), None);
+    }
+
+    #[test]
+    fn looped_song_splits_into_intro_and_body() {
+        let song = synth::Song {
+            bpm: 120.0,
+            steps_per_bar: 16,
+            bars: 2,
+            loop_start: 16,
+            loop_end: 0,
+            channels: Vec::new(),
+        };
+        assert_eq!(
+            synth::render_intro(&song, synth::SAMPLE_RATE).len(),
+            song.intro_len(synth::SAMPLE_RATE)
+        );
+        assert_eq!(
+            synth::render_loop(&song, synth::SAMPLE_RATE).len(),
+            song.body_len(synth::SAMPLE_RATE)
+        );
+        assert_eq!(
+            synth::render_song(&song, synth::SAMPLE_RATE).len(),
+            song.pass_len(synth::SAMPLE_RATE)
+        );
+        assert_eq!(
+            samples_duration(song.intro_len(synth::SAMPLE_RATE)),
+            Duration::from_secs(2)
+        );
     }
 }

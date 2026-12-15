@@ -959,6 +959,8 @@ mod tests {
 
     #[test]
     fn bgm_tempos_and_counts() {
+        // Seven built-in chiptune tracks; bundled MIDI adds the other three of
+        // the ten in DESIGN §4 ("7 original chiptune + 3 owner MIDI").
         assert_eq!(BGMS.len(), 7);
         let bpms: Vec<u32> = BGMS.iter().map(|b| b.bpm).collect();
         assert_eq!(bpms, vec![132, 142, 126, 118, 164, 136, 106]);

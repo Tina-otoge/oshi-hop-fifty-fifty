@@ -375,6 +375,18 @@ bass (lowest mean pitch channel; bottom voice per instant), one harmony/arp chan
 notes), and drums (MIDI ch 10 → noise kit). Explicit `channels` overrides in the manifest win over auto roles. Loop = whole song, clean
 at the end (release tails folded, no click). Tests use generated original MIDI only.
 
+**Loop markers (intro + body):** a file with `loopStart`/`loopEnd` marker (or `CuePoint`) meta events, matched case-insensitively,
+plays `[0, loopStart)` once and then repeats `[loopStart, loopEnd)` forever. Manifest `loop_start`/`loop_end` (MIDI ticks) override
+either marker. The importer maps markers to 16th steps (`round_div(tick, ticks_per_beat/4)`) and **skips leading-silence trimming
+when markers exist**, so tick 0 stays step 0; marker-less files trim as before and loop whole. `MAX_LOOP_SECONDS` (300) applies to the
+loop body only; the intro may be longer, and the total render budget still counts the whole pass. A region that is empty/reversed is
+ignored. `Song` carries `loop_start`/`loop_end` steps (`loop_end == 0` = end): `render_intro` is a one-shot buffer (full release
+tails, may ring past the loop point), `render_loop` is the exact `body_len` body with tails folded across the splice, and `render_song`
+is intro + body once. Playback (`audio.rs`) uploads both buffers, plays the intro unlooped, and starts the body (looped) from
+`update()` when the intro's musical length has elapsed, so the intro's remaining release tail blends under the body's head; a song
+without markers stays one looped buffer as before. Timing is wall-clock (`Instant` + `update()`), the same on desktop and Android,
+which keeps the platform-specific surface at two small `macroquad::audio` calls. Tests: generated original MIDI only.
+
 ## UI requests (session 3, from the owner)
 - **Glass decoy pad** (`PlatformLook::CopiumGlass` / `PlatformKind::Breakable`, src/render/platforms.rs): translucent pale cyan-blue
   body (low-alpha fill, background shows through), thin bright rim, one or two diagonal white specular streaks, a small glint; keep

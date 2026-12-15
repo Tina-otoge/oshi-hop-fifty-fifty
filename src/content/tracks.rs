@@ -60,6 +60,9 @@ pub struct RegisteredTrack {
     pub origin: TrackOrigin,
     pub credit: &'static str,
     pub song: &'static Song,
+    /// Listing order: bundled tracks follow the manifest (DESIGN §4.8 order),
+    /// files the manifest does not list sort after it by title.
+    order: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -72,9 +75,9 @@ struct SlotOverride {
 
 #[derive(Default)]
 pub struct Registry {
-    /// Sorted by title.
+    /// Manifest order.
     bundled: Vec<RegisteredTrack>,
-    /// Sorted by title.
+    /// Sorted by filename, so custom tracks keep the alphabetical order.
     custom: Vec<RegisteredTrack>,
     overrides: Vec<SlotOverride>,
     broken: Vec<BrokenMidi>,
@@ -120,7 +123,7 @@ impl Registry {
         self.track(id).map(|t| t.origin)
     }
 
-    /// Bundled tracks, then custom tracks (each sorted by title).
+    /// Bundled tracks in manifest order, then custom tracks alphabetically.
     pub fn tracks_of_origin(&self, origin: TrackOrigin) -> &[RegisteredTrack] {
         match origin {
             TrackOrigin::Bundled => &self.bundled,
@@ -170,20 +173,24 @@ impl Registry {
     /// grants without the global `OnceLock`.
     #[cfg(test)]
     pub(crate) fn push_test_bundled(&mut self, id: &'static str, source: Source) -> &'static str {
-        let def = leak_bgm(id, id, 120);
+        let def = leak_bgm(id, id, "", 120);
         let item = leak_item(id, id, source);
         let song = Box::leak(Box::new(crate::audio::synth::Song {
             bpm: 120.0,
             steps_per_bar: 16,
             bars: 1,
+            loop_start: 0,
+            loop_end: 0,
             channels: Vec::new(),
         }));
+        let order = self.bundled.len();
         self.bundled.push(RegisteredTrack {
             def,
             item,
             origin: TrackOrigin::Bundled,
             credit: BUILTIN_CREDIT,
             song,
+            order,
         });
         id
     }
@@ -202,6 +209,11 @@ struct ManifestEntry {
     unlock: Option<String>,
     bpm_scale: Option<f32>,
     channels: HashMap<String, String>,
+    /// Loop markers in MIDI ticks; these win over the file's own markers.
+    loop_start: Option<u64>,
+    loop_end: Option<u64>,
+    /// Jukebox sub-line for bundled tracks (DESIGN §4.8 mood column).
+    mood: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -306,15 +318,24 @@ pub fn build(
                     _ => format!("midi_{}", snake(stem_of(file))),
                 };
                 let id = unique_id(&base, &mut used);
-                let def = leak_bgm(id, title, imported.bpm);
+                let mood = match entry.and_then(|e| e.mood.as_deref()) {
+                    Some(mood) => leak(mood.to_owned()),
+                    None => "",
+                };
+                let def = leak_bgm(id, title, mood, imported.bpm);
                 let item = leak_item(id, title, source);
                 let song = Box::leak(Box::new(imported.song));
+                let order = entries
+                    .iter()
+                    .position(|it| it.replaces.is_none() && same_file(&it.file, file))
+                    .unwrap_or(usize::MAX);
                 reg.bundled.push(RegisteredTrack {
                     def,
                     item,
                     origin: TrackOrigin::Bundled,
                     credit,
                     song,
+                    order,
                 });
             }
             Err(e) => eprintln!("midi: skipping bundled {file} ({e:?})"),
@@ -347,15 +368,18 @@ pub fn build(
                     &format!("custom_{}", snake(stem_of(&c.file_name))),
                     &mut used,
                 );
-                let def = leak_bgm(id, title, imported.bpm);
+                let def = leak_bgm(id, title, "", imported.bpm);
                 let item = leak_item(id, title, Source::Default);
                 let song = Box::leak(Box::new(imported.song));
+                // The custom list starts alphabetically; `order` must not
+                // disturb that.
                 reg.custom.push(RegisteredTrack {
                     def,
                     item,
                     origin: TrackOrigin::Custom,
                     credit,
                     song,
+                    order: usize::MAX,
                 });
             }
             Err(e) => reg.broken.push(BrokenMidi {
@@ -366,7 +390,12 @@ pub fn build(
     }
 
     for list in [&mut reg.bundled, &mut reg.custom] {
-        list.sort_by(|a, b| a.def.title.cmp(b.def.title).then(a.def.id.cmp(b.def.id)));
+        list.sort_by(|a, b| {
+            a.order
+                .cmp(&b.order)
+                .then_with(|| a.def.title.cmp(b.def.title))
+                .then_with(|| a.def.id.cmp(b.def.id))
+        });
     }
     reg
 }
@@ -440,6 +469,8 @@ fn options(entry: Option<&ManifestEntry>) -> MidiOptions {
     if let Some(scale) = entry.bpm_scale {
         opts.bpm_scale = scale;
     }
+    opts.loop_start = entry.loop_start;
+    opts.loop_end = entry.loop_end;
     for (channel, preset) in &entry.channels {
         let Ok(channel) = channel.trim().parse::<u8>() else {
             continue;
@@ -513,11 +544,16 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
-fn leak_bgm(id: &'static str, title: &'static str, bpm: u32) -> &'static BgmDef {
+fn leak_bgm(
+    id: &'static str,
+    title: &'static str,
+    mood: &'static str,
+    bpm: u32,
+) -> &'static BgmDef {
     Box::leak(Box::new(BgmDef {
         id,
         title,
-        mood: "",
+        mood,
         bpm: bpm.max(1),
     }))
 }
@@ -627,6 +663,7 @@ pub(crate) fn test_midi_bytes() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::synth::Pitch;
     use midly::num::{u4, u7, u15, u24, u28};
     use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 
@@ -849,7 +886,9 @@ mod tests {
     }
 
     #[test]
-    fn bundled_tracks_are_sorted_by_title_after_built_ins() {
+    fn bundled_tracks_follow_manifest_order_after_built_ins() {
+        // DESIGN §4.8 lists tracks 8-10 in manifest order, which is not
+        // alphabetical ("Unpaid Overtime" before "Kunai Commute").
         let files = as_pairs(vec![
             bundled("z.mid", midi(None, None)),
             bundled("a.mid", midi(None, None)),
@@ -860,7 +899,71 @@ mod tests {
         let all = reg.all_bgms();
         assert_eq!(all[0].id, content::BGMS[0].id);
         let tail: Vec<&str> = all[content::BGMS.len()..].iter().map(|b| b.title).collect();
-        assert_eq!(tail, vec!["Alpha", "Zeta"]);
+        assert_eq!(tail, vec!["Zeta", "Alpha"]);
+    }
+
+    #[test]
+    fn bundled_tracks_missing_from_the_manifest_sort_by_title_last() {
+        let files = as_pairs(vec![
+            bundled("z.mid", midi(None, None)),
+            bundled("a.mid", midi(None, None)),
+        ]);
+        let json = r#"{"tracks":[{"file":"z.mid","title":"Zeta"}]}"#;
+        let reg = build(&files, manifest(json), Vec::new());
+        let tail: Vec<&str> = reg.bundled.iter().map(|t| t.def.title).collect();
+        assert_eq!(tail, vec!["Zeta", "A"]);
+    }
+
+    #[test]
+    fn manifest_mood_and_loop_overrides_apply() {
+        let files = as_pairs(vec![bundled("x.mid", midi(None, None))]);
+        let json = r#"{"tracks":[{"file":"x.mid","id":"x","title":"X",
+            "mood":"Sunny lo-fi loop","loop_start":48,"loop_end":96}]}"#;
+        let reg = build(&files, manifest(json), Vec::new());
+        assert_eq!(reg.track("x").unwrap().def.mood, "Sunny lo-fi loop");
+        let song = reg.song("x").unwrap();
+        assert_eq!(song.intro_steps(), 2);
+        assert_eq!(song.body_steps(), 2);
+    }
+
+    /// Every bundled `.mid` in `assets/midi/` must import cleanly, loop for a
+    /// sensible length and carry notes on a lead channel. Guards the shipped
+    /// assets against importer regressions without pinning their contents.
+    #[test]
+    fn every_bundled_midi_imports_with_a_sane_loop() {
+        assert!(!bundled::BUNDLED.is_empty(), "assets/midi is empty");
+        for (file, bytes) in bundled::BUNDLED {
+            let imported = midi::import(bytes, &MidiOptions::default())
+                .unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            assert!(
+                (20.0..=midi::MAX_LOOP_SECONDS).contains(&imported.song.body_seconds()),
+                "{file}: loop is {:.1} s",
+                imported.song.body_seconds()
+            );
+            let lead = imported.song.channels.iter().any(|c| {
+                c.notes
+                    .iter()
+                    .any(|n| matches!(n.pitch, Pitch::Midi(k) if k >= 60))
+            });
+            assert!(lead, "{file}: no melodic lead notes");
+        }
+    }
+
+    #[test]
+    fn missing_bundled_files_are_hidden_and_never_break_the_build() {
+        // A manifest entry whose file is absent must not add a row, a broken
+        // row or a shop/gacha item.
+        let json =
+            r#"{"tracks":[{"file":"ghost.mid","id":"ghost","rarity":"A","unlock":"gacha"}]}"#;
+        let reg = build(&[], manifest(json), Vec::new());
+        assert!(reg.track("ghost").is_none());
+        assert!(reg.broken.is_empty());
+        assert!(reg.gacha_items(Rarity::A).iter().all(|i| i.id != "ghost"));
+        let files = as_pairs(vec![bundled("broken.mid", b"nope".to_vec())]);
+        let json = r#"{"tracks":[{"file":"broken.mid","id":"bad","rarity":"A","unlock":"gacha"}]}"#;
+        let reg = build(&files, manifest(json), Vec::new());
+        assert!(reg.track("bad").is_none());
+        assert!(reg.broken.is_empty());
     }
 
     #[test]
