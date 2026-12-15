@@ -88,7 +88,8 @@ pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "racco",
         name: "Racco",
-        archetype: "Galactic trashcan trailblazer (HSR)",
+        // nod: Honkai: Star Rail
+        archetype: "Space-faring trashcan diver",
         perk: Perk::TrashcanDiver,
         perk_name: "Trashcan Diver",
         perk_desc: "Shard crystal pickups give +4 Shards instead of +3.",
@@ -104,7 +105,8 @@ pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "sensei_chan",
         name: "Sensei-Chan",
-        archetype: "Halo academy student (Blue Archive)",
+        // nod: Blue Archive
+        archetype: "Halo-wearing academy student",
         perk: Perk::BlueEnvelopeDodge,
         perk_name: "Blue Envelope Dodge",
         perk_desc: "Starts every run with a free Whale Shield.",
@@ -120,7 +122,8 @@ pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "gnomie_roo",
         name: "Gnomie-Roo",
-        archetype: "Shark-maid hollow agent (ZZZ)",
+        // nod: Zenless Zone Zero
+        archetype: "Shark-tailed maid agent",
         perk: Perk::FlashFreezeDash,
         perk_name: "Flash Freeze Dash",
         perk_desc: "+12% max horizontal speed (425 px/s) and +15% air acceleration.",
@@ -128,7 +131,8 @@ pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "gold_sprint",
         name: "Gold-Sprint",
-        archetype: "Chaotic turf horse-girl (Umamusume)",
+        // nod: Umamusume
+        archetype: "Chaotic turf-racing horse-girl",
         perk: Perk::FinalSpurt,
         perk_name: "Final Spurt",
         perk_desc: "Final Spurt Shoes & Echo Halo last +25% longer (3.25 s / 2.0 s).",
@@ -136,7 +140,8 @@ pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "shore_echo",
         name: "Shore-Echo",
-        archetype: "Ethereal wave-resonator (WuWa)",
+        // nod: Wuthering Waves
+        archetype: "Ethereal tide-singer",
         perk: Perk::EchoResonance,
         perk_name: "Echo Resonance",
         perk_desc: "Normal jump +6% higher and Ghost Ping pads survive 2 bounces.",
@@ -158,26 +163,30 @@ pub static BGMS: &[BgmDef] = &[
     },
     BgmDef {
         id: "schale_coffee_break",
-        title: "Schale Coffee Break",
-        mood: "Breezy sunny lobby future-chiptune (Blue Archive nod)",
+        // nod: Blue Archive
+        title: "Club Room Coffee Break",
+        mood: "Breezy sunny club-room future-chiptune",
         bpm: 126,
     },
     BgmDef {
         id: "hollow_cassette",
+        // nod: Zenless Zone Zero
         title: "Hollow Cassette",
-        mood: "Funky urban CRT groove (Zenless Zone Zero nod)",
+        mood: "Funky late-night CRT city groove",
         bpm: 118,
     },
     BgmDef {
         id: "turf_final_spurt",
+        // nod: Umamusume
         title: "Turf Final Spurt",
-        mood: "High-energy gallop race fanfare (Umamusume nod)",
+        mood: "High-energy gallop race fanfare",
         bpm: 164,
     },
     BgmDef {
         id: "endfield_conveyor",
-        title: "Endfield Conveyor",
-        mood: "Punchy industrial synth-arpeggio (Arknights: Endfield nod)",
+        // nod: Arknights: Endfield
+        title: "Outpost Conveyor",
+        mood: "Punchy frontier-factory synth arpeggio",
         bpm: 136,
     },
     BgmDef {
@@ -238,7 +247,8 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Gnomie-Roo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Shark-maid hollow agent with a very chunky tail.",
+        // nod: Zenless Zone Zero
+        blurb: "Shark-tailed maid agent with a very chunky tail.",
     },
     ItemDef {
         id: "gold_sprint",
@@ -260,7 +270,8 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Racco",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Galactic trashcan trailblazer. Finds treasure in bins.",
+        // nod: Honkai: Star Rail
+        blurb: "Space-faring trashcan diver. Finds treasure in bins.",
     },
     ItemDef {
         id: "pebbo",
@@ -285,7 +296,8 @@ pub static ITEMS: &[ItemDef] = &[
     },
     ItemDef {
         id: "schale_coffee_break",
-        name: "Schale Coffee Break",
+        // nod: Blue Archive
+        name: "Club Room Coffee Break",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
         blurb: "Sunny lobby chiptune for a quick coffee run.",
@@ -335,7 +347,8 @@ pub static ITEMS: &[ItemDef] = &[
     },
     ItemDef {
         id: "endfield_conveyor",
-        name: "Endfield Conveyor",
+        // nod: Arknights: Endfield
+        name: "Outpost Conveyor",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::B),
         blurb: "Industrial synth arpeggios that never stop moving.",
@@ -377,7 +390,8 @@ pub static ITEMS: &[ItemDef] = &[
     },
     ItemDef {
         id: "endfield_industrial",
-        name: "Endfield Industrial",
+        // nod: Arknights: Endfield
+        name: "Outpost Industrial",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::B),
         blurb: "Steel-grey platforms with yellow corner brackets.",
@@ -568,6 +582,57 @@ mod tests {
     fn all_content_strings_ascii() {
         for s in all_strings() {
             assert!(s.is_ascii(), "non-ASCII content: {s}");
+        }
+    }
+
+    /// Every UI string reachable from the static tables and copy pools. Ids and
+    /// MIDI credits are excluded: ids are stable internal keys and owner-supplied
+    /// attribution is not a nod.
+    fn player_visible_strings() -> Vec<&'static str> {
+        let mut out = Vec::new();
+        for i in ITEMS {
+            out.extend([i.name, i.blurb]);
+        }
+        for c in CHARACTERS {
+            out.extend([c.name, c.archetype, c.perk_name, c.perk_desc]);
+        }
+        for b in BGMS {
+            out.extend([b.title, b.mood]);
+        }
+        for a in ACHIEVEMENTS {
+            out.extend([a.name, a.desc]);
+        }
+        out.extend(copy::all());
+        out
+    }
+
+    #[test]
+    fn no_franchise_names_in_player_visible_text() {
+        const BANNED: &[&str] = &[
+            "endfield",
+            "arknights",
+            "blue archive",
+            "schale",
+            "zenless",
+            "zzz",
+            "hsr",
+            "honkai",
+            "star rail",
+            "umamusume",
+            "wuwa",
+            "wuthering",
+            "waveplate",
+            "genshin",
+            "hololive",
+        ];
+        for s in player_visible_strings() {
+            let lower = s.to_lowercase();
+            for word in BANNED {
+                assert!(
+                    !lower.contains(word),
+                    "franchise name {word:?} in player-visible text: {s}"
+                );
+            }
         }
     }
 
