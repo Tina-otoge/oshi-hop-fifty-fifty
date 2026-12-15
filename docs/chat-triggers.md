@@ -79,6 +79,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | Trigger | Condition | Reaction | Status |
 |---|---|---|---|
 | Ambient | Timer from the activity curve; one "hello" roll at 30 m below 1,000 m | 1 line, `Ambient` pool | live |
+| **Too few viewers** | Live Viewers under 100 (roughly below 700 m); once per run, rolled at the 30 m `hello` roll below 1,000 m at 60%; spends the quiet-stream budget | 1-2 lines, `Too Few Viewers` | planned |
 | Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
 | Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown | Up to 3 lines, `Spring Streak` | live |
@@ -157,6 +158,10 @@ and the rest split between `Lament` and the cause pool; below 1,000 m it is enco
 only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
 ## New pools (pure ASCII, 28 characters max)
+
+**Too Few Viewers**: `where is everyone` | `its so quiet in here` | `just us today?` |
+`empty stream arc` | `hello? anyone?` | `crickets` | `viewers: 20 lmao` |
+`the algorithm forgot us` | `mods asleep` | `say something lol`
 
 **Streak Hype**: `no repeats??` | `fresh pads only` | `clean route` | `she's cooking` |
 `10 new pads in a row` | `dont look back` | `route planning arc` | `efficient climb`
