@@ -31,9 +31,9 @@ pub(crate) fn mochi_tan(sk: &mut Sketch, cx: &Ctx) {
         14,
     );
     sk.detail(cap, pink);
-    bangs(sk, pink, -9.5, 9.5, -31.0, 4, 2.6);
-    sk.ellipse(v2(-9.0, -24.5), 2.4, 5.0, 8.0, pink);
-    sk.ellipse(v2(9.0, -24.5), 2.4, 5.0, -8.0, pink);
+    bangs(sk, pink, -10.4, 10.4, -31.0, 5, 1.4);
+    sk.ellipse(v2(-10.9, -25.5), 1.8, 4.0, 8.0, pink);
+    sk.ellipse(v2(10.9, -25.5), 1.8, 4.0, -8.0, pink);
     sk.sil(
         pts(&[(2.0, -16.5), (6.5, -16.5), (8.0, -9.5), (4.0, -9.0)]),
         mint,
@@ -72,20 +72,25 @@ pub(crate) fn racco(sk: &mut Sketch, cx: &Ctx) {
     body(sk, cx, coat, coat, dark);
     sk.line(pts(&[(0.0, -18.0), (0.0, -3.5)]), 1.4, pal::GOLD);
     sk.line(pts(&[(-9.6, -5.0), (9.6, -5.0)]), 1.2, pal::GOLD);
-    for spike in [
-        [(-12.0, -33.0), (-16.0, -43.5), (-6.0, -38.5)],
-        [(-7.5, -38.5), (-6.0, -50.0), (0.0, -40.5)],
-        [(-1.0, -40.5), (4.5, -50.5), (7.0, -38.5)],
-        [(5.0, -38.5), (14.0, -45.0), (12.5, -32.0)],
+    for tuft in [
+        [
+            (-12.5, -34.0),
+            (-15.5, -40.0),
+            (-12.0, -44.0),
+            (-6.0, -38.5),
+        ],
+        [(-7.5, -38.5), (-6.0, -45.5), (-2.5, -44.5), (0.0, -40.5)],
+        [(-0.5, -40.5), (2.5, -45.5), (6.0, -44.0), (7.5, -38.5)],
+        [(6.5, -38.5), (11.5, -42.5), (13.5, -39.5), (12.5, -33.0)],
     ] {
-        sk.sil(pts(&spike), hair);
+        sk.sil(pts(&tuft), hair);
     }
     head(sk, 12.0);
     face(sk, cx, Eyes::Normal);
     hair_cap(sk, hair, 13.0);
-    bangs(sk, hair, -11.5, 11.5, -32.5, 4, 4.0);
-    sk.line(pts(&[(-3.0, -39.5), (-5.5, -49.0)]), 1.8, pal::GOLD);
-    sk.detail(pts(&[(2.5, -33.0), (6.0, -33.0), (3.0, -27.5)]), pal::GOLD);
+    bangs(sk, hair, -11.5, 11.5, -32.5, 4, 2.4);
+    sk.line(pts(&[(-3.0, -38.5), (-5.0, -44.5)]), 1.8, pal::GOLD);
+    sk.detail(pts(&[(2.5, -33.0), (5.5, -33.0), (3.8, -30.2)]), pal::GOLD);
 }
 
 pub(crate) fn pebbo(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
@@ -132,7 +137,7 @@ pub(crate) fn sensei_chan(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
     let blue = rgb(0x7DD3FC);
     let navy = rgb(0x1E3A8A);
     sk.sil(
-        rounded_rect_pts(Rect::new(-13.5, -38.0, 27.0, 25.0), 6.0),
+        rounded_rect_pts(Rect::new(-13.5, -38.0, 27.0, 17.5), 6.0),
         blue,
     );
     body(sk, cx, pal::WHITE, pal::WHITE, rgb(0x1E293B));
@@ -159,7 +164,7 @@ pub(crate) fn sensei_chan(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
         pts(&[(-11.0, -33.0), (11.0, -33.0), (10.4, -30.6), (-10.4, -30.6)]),
         blue,
     );
-    let lock = [(-13.2, -32.0), (-9.4, -32.0), (-9.4, -18.5), (-13.2, -18.5)];
+    let lock = [(-13.2, -32.0), (-9.4, -32.0), (-9.4, -21.5), (-13.2, -21.5)];
     sk.sil(pts(&lock), blue);
     sk.sil(mirror(&lock), blue);
     let bob = (cx.t * 2.0).sin() * 0.8;
