@@ -27,7 +27,9 @@ use events::{
 };
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
-use player::{DT, FLIP_TIME, Flight, HITBOX_H, HITBOX_W, Player, Power, Tuning};
+use player::{
+    DT, FLIP_TIME, Flight, GRAVITY, HITBOX_H, HITBOX_W, Player, Power, TERMINAL_VY, Tuning,
+};
 
 /// Hazel-Hex's soft bounce off Copium Glass before it shatters.
 const GLASS_CHARM_VY: f32 = -560.0;
@@ -46,9 +48,48 @@ const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
 pub const COMBO_MIN_SHOW: u32 = 5;
 /// Fresh-pad combo cap: 100 is the max.
 pub const COMBO_MAX: u32 = 100;
+/// Combo milestone that triggers the SIX SEVEEEEN comments surge (docs/chat-triggers.md).
+pub const COMBO_SIX_SEVEN: u32 = 67;
+
+/// Used-pad re-landings that crack the combo instead of resetting it, by combo tier
+/// (docs/chat-triggers.md "Fresh-pad streak rules"): muted (<= 20) resets immediately,
+/// pink (21..50) gets 1 crack, yellow (51..99) gets 3, rainbow (100) gets 5. One more
+/// consecutive reuse past the allowance resets the combo to 0.
+fn combo_crack_allowance(streak: u32) -> u32 {
+    if streak >= COMBO_MAX {
+        5
+    } else if streak > 50 {
+        3
+    } else if streak > 20 {
+        1
+    } else {
+        0
+    }
+}
+/// Doomed screen darkening (docs/chat-triggers.md): peak overlay alpha, faded in over
+/// `DOOMED_FADE_S` so the veil eases in instead of popping.
+pub const DOOMED_ALPHA: f32 = 0.28;
+pub const DOOMED_FADE_S: f32 = 0.3;
+/// Horizontal-reach margin for a doomed-check rescue, in px of travel at max speed.
+const RESCUE_MARGIN: f32 = 8.0;
+
+/// Seconds to fall `d` px starting at downward speed `vy` under GRAVITY, capped at
+/// TERMINAL_VY (exact constant-acceleration integration).
+fn fall_time(d: f32, vy: f32) -> f32 {
+    if d <= 0.0 {
+        return 0.0;
+    }
+    let t_term = ((TERMINAL_VY - vy) / GRAVITY).max(0.0);
+    let d_term = vy * t_term + 0.5 * GRAVITY * t_term * t_term;
+    if d <= d_term {
+        ((vy * vy + 2.0 * GRAVITY * d).sqrt() - vy) / GRAVITY
+    } else {
+        t_term + (d - d_term) / TERMINAL_VY
+    }
+}
 
 /// Pinned superchat banner: seconds it stays on screen after the latest superchat.
-pub const HYPE_WINDOW_S: f32 = 4.0;
+pub const HYPE_WINDOW_S: f32 = 40.0;
 /// Hype-train level cap shown on the pinned banner.
 pub const HYPE_MAX: u32 = 9;
 
@@ -153,6 +194,9 @@ pub struct GameState {
     pad_streak: u32,
     /// Landings in a row on pads not landed on before this run (fresh-pad streak).
     fresh_streak: u32,
+    /// Consecutive used-pad landings that cracked the combo instead of resetting it;
+    /// cleared by a fresh-pad landing or a spring bounce.
+    combo_cracks: u32,
     shield_hits: u8,
     shield_broken_t: Option<f32>,
     shield_regen_used: bool,
@@ -182,6 +226,10 @@ pub struct GameState {
     money_rush_t: f32,
     /// Pinned superchat banner + hype train, if a superchat paid out recently.
     hype: Option<Hype>,
+    /// The run can no longer be saved (docs/chat-triggers.md "Doomed"); latched once per
+    /// run, and `doomed_t` fades the screen darkening in while it holds.
+    doomed: bool,
+    doomed_t: f32,
 }
 
 impl GameState {
@@ -214,6 +262,7 @@ impl GameState {
             stats: RunStats::default(),
             pad_streak: 0,
             fresh_streak: 0,
+            combo_cracks: 0,
             shield_hits,
             shield_broken_t: None,
             shield_regen_used: false,
@@ -235,6 +284,8 @@ impl GameState {
             event_cooldown_until_m: 0,
             money_rush_t: 0.0,
             hype: None,
+            doomed: false,
+            doomed_t: 0.0,
         };
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
@@ -423,6 +474,7 @@ impl GameState {
         self.update_event(&mut ev);
         self.generate();
         self.cull();
+        self.update_doomed();
         self.check_death(&mut ev);
         ev
     }
@@ -478,6 +530,19 @@ impl GameState {
     /// The running special event as `(kind, progress 0..1)` for the screen glow.
     pub fn active_event(&self) -> Option<(EventKind, f32)> {
         self.event.map(|a| (a.kind, a.progress(self.height_m())))
+    }
+
+    /// The run can no longer be saved (docs/chat-triggers.md "Doomed"); latched once per run.
+    pub fn doomed(&self) -> bool {
+        self.doomed
+    }
+
+    /// Screen-darkening overlay alpha while doomed, faded in over `DOOMED_FADE_S`.
+    pub fn doomed_alpha(&self) -> f32 {
+        if !self.doomed {
+            return 0.0;
+        }
+        (self.doomed_t / DOOMED_FADE_S).min(1.0) * DOOMED_ALPHA
     }
 }
 
@@ -557,6 +622,8 @@ impl GameState {
                 // A bunny bounce always extends the combo, even when the pad
                 // underneath was already landed on this run.
                 self.fresh_streak = (self.fresh_streak + 1).min(COMBO_MAX);
+                self.combo_cracks = 0;
+                self.note_combo_milestone();
             } else {
                 self.count_fresh_landing(i);
             }
@@ -610,14 +677,31 @@ impl GameState {
     }
 
     /// Fresh-pad streak (docs/chat-triggers.md "Fresh-pad streak rules"): a bounce off a
-    /// pad not landed on this run extends the combo; landing on a used pad resets it to 0.
+    /// pad not landed on this run extends the combo. Landing on a used pad cracks the combo
+    /// while it is pink or better (the streak holds) and only resets it to 0 once the
+    /// consecutive reuses outnumber the tier's cracks ([`combo_crack_allowance`]).
     /// Capped at [`COMBO_MAX`]. Spring (bunny) bounces bypass this and always extend.
     fn count_fresh_landing(&mut self, i: usize) {
         if self.platforms[i].used {
-            self.fresh_streak = 0;
+            if self.combo_cracks < combo_crack_allowance(self.fresh_streak) {
+                self.combo_cracks += 1;
+            } else {
+                self.fresh_streak = 0;
+                self.combo_cracks = 0;
+            }
         } else {
             self.platforms[i].used = true;
             self.fresh_streak = (self.fresh_streak + 1).min(COMBO_MAX);
+            self.combo_cracks = 0;
+            self.note_combo_milestone();
+        }
+    }
+
+    /// Combo milestone: reaching 67 makes the chat surge with SIX SEVEEEEN lines
+    /// (docs/chat-triggers.md "Combo 67").
+    fn note_combo_milestone(&mut self) {
+        if self.fresh_streak == COMBO_SIX_SEVEN {
+            self.chat.combo67_surge();
         }
     }
 
@@ -879,6 +963,81 @@ impl GameState {
         self.platforms.retain(|p| p.y < limit && !p.finished());
         self.pickups.retain(|p| p.pos.y < limit);
         self.enemies.retain(|e| !e.dead && e.pos.y < limit);
+    }
+
+    /// Doomed (docs/chat-triggers.md): checked every step while the player is falling with
+    /// no flight power-up active. Rescues are solid pads (glass decoys excluded, ghost
+    /// pads only while bounces remain), springs and stompable enemies between the feet
+    /// and the fall line; a rescue is reachable when the player can cover the horizontal
+    /// gap (screen wrap included) at max speed within the time left to fall to it. Doomed
+    /// when nothing is reachable and nothing else can save the run — a Whale Shield never
+    /// applies to falls, an unused Safe Mode means not doomed. Latched once per run.
+    fn update_doomed(&mut self) {
+        if self.doomed {
+            self.doomed_t += DT;
+            return;
+        }
+        if self.over
+            || self.player.vel.y <= 0.0
+            || self.player.power.is_some()
+            || (self.perk == Perk::SafeMode && !self.safe_mode_used)
+        {
+            return;
+        }
+        let feet = self.player.pos.y;
+        let fall_y = self.cam_top + FALL_LINE;
+        let alive = self.player.tumble.is_none();
+        let mut reachable = false;
+        if alive {
+            for p in &self.platforms {
+                if !p.solid() || p.kind == PlatformKind::Breakable {
+                    continue;
+                }
+                let half = platforms::PAD_W / 2.0;
+                if (feet..fall_y).contains(&p.y)
+                    && self.rescue_reachable(p.y - feet, p.x - half, p.x + half)
+                {
+                    reachable = true;
+                }
+                if let Some(sx) = p.spring_x() {
+                    let top = p.y - SPRING_H;
+                    if (feet..fall_y).contains(&top)
+                        && self.rescue_reachable(top - feet, sx - SPRING_HALF_W, sx + SPRING_HALF_W)
+                    {
+                        reachable = true;
+                    }
+                }
+            }
+            for e in &self.enemies {
+                if e.dead || !e.collidable() || !e.kind.stompable() {
+                    continue;
+                }
+                let r = e.hit_rect();
+                if (feet..fall_y).contains(&r.y)
+                    && self.rescue_reachable(r.y - feet, r.x, r.x + r.w)
+                {
+                    reachable = true;
+                }
+            }
+        }
+        if !reachable {
+            self.doomed = true;
+            self.doomed_t += DT;
+        }
+    }
+
+    /// Can the player cover the horizontal gap to a rescue span `lo..hi` while falling
+    /// `d` px to it? Horizontal reach is max speed times the time left, minus a margin.
+    fn rescue_reachable(&self, d: f32, lo: f32, hi: f32) -> bool {
+        let t = fall_time(d, self.player.vel.y);
+        let reach = self.tune.max_speed * t;
+        let x = self.player.pos.x;
+        [x, x + 480.0, x - 480.0].iter().any(|cx| {
+            let gap = (lo - (cx + HITBOX_W / 2.0))
+                .max((cx - HITBOX_W / 2.0) - hi)
+                .max(0.0);
+            gap + RESCUE_MARGIN <= reach
+        })
     }
 
     fn check_death(&mut self, ev: &mut Vec<GameEvent>) {
@@ -1307,6 +1466,89 @@ mod tests {
         assert!((base - 820.0).abs() < 1e-3, "{base}");
         let boosted = stomp("oni_giri");
         assert!((boosted / base - 1.25f32.sqrt()).abs() < 1e-3, "{boosted}");
+    }
+
+    /// Clear the world and drop the player into the empty lower screen (cam_top stays 0,
+    /// and the generator only refills above `cam_top - GEN_AHEAD`, so nothing spawns
+    /// in the fall band).
+    fn empty_fall(g: &mut GameState, x: f32, y: f32, vy: f32) {
+        g.platforms.clear();
+        g.pickups.clear();
+        g.enemies.clear();
+        g.player.pos = Vec2::new(x, y);
+        g.player.vel = Vec2::new(0.0, vy);
+    }
+
+    #[test]
+    fn doomed_when_no_rescue_below() {
+        let mut g = with_char("mochi_tan");
+        empty_fall(&mut g, 240.0, 700.0, 100.0);
+        assert!(!g.doomed());
+        g.update(&GameInput::default());
+        assert!(g.doomed(), "falling with nothing below is doomed");
+        assert!(g.doomed_alpha() > 0.0 && g.doomed_alpha() <= DOOMED_ALPHA);
+        // The flag latches even once a reachable pad appears below.
+        for _ in 0..9 {
+            g.update(&GameInput::default());
+        }
+        g.platforms.push(Platform::new(
+            PlatformKind::Normal,
+            240.0,
+            g.player.pos.y + 20.0,
+        ));
+        g.update(&GameInput::default());
+        assert!(g.doomed(), "doomed latches once per run");
+        // The darkening fades in toward its cap.
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert!((g.doomed_alpha() - DOOMED_ALPHA).abs() < 1e-6);
+    }
+
+    #[test]
+    fn not_doomed_while_a_pad_is_reachable() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.pos = Vec2::new(240.0, 600.0);
+        g.player.vel = Vec2::new(0.0, 100.0);
+        g.update(&GameInput::default());
+        assert!(!g.doomed(), "a pad directly below is a reachable rescue");
+        assert_eq!(g.doomed_alpha(), 0.0);
+    }
+
+    #[test]
+    fn doomed_when_the_only_pad_is_out_of_reach() {
+        let mut g = with_char("mochi_tan");
+        empty_fall(&mut g, 464.0, 700.0, TERMINAL_VY);
+        // Falling at terminal speed with little fall line left: the center pad is the
+        // furthest from the right edge even accounting for the screen wrap, and there is
+        // almost no time left to steer across.
+        g.platforms
+            .push(Platform::new(PlatformKind::Normal, 240.0, 780.0));
+        g.update(&GameInput::default());
+        assert!(g.doomed(), "the far pad cannot be reached in the time left");
+    }
+
+    #[test]
+    fn safe_mode_means_not_doomed_until_used() {
+        let mut g = with_char("beep_ko");
+        empty_fall(&mut g, 240.0, 700.0, 500.0);
+        g.update(&GameInput::default());
+        assert!(!g.doomed(), "an unused Safe Mode can still save the run");
+        // First fall past the line: Safe Mode relaunches instead of dooming.
+        g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H - 2.0);
+        g.player.vel = Vec2::new(0.0, 100.0);
+        for _ in 0..2 {
+            g.update(&GameInput::default());
+        }
+        assert!(!g.is_over());
+        assert!(!g.doomed());
+        // Second fall with Safe Mode spent: doomed fires before the actual fall.
+        g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H + 50.0);
+        g.player.vel = Vec2::new(0.0, TERMINAL_VY);
+        g.update(&GameInput::default());
+        assert!(g.doomed());
+        assert!(g.is_over());
     }
 
     #[test]
@@ -1782,12 +2024,117 @@ mod tests {
         bounce_once(&mut g);
         assert_eq!(g.fresh_streak, COMBO_MAX, "capped, not COMBO_MAX + 1");
         assert!(g.platforms[0].used);
+        for _ in 0..5 {
+            bounce_once(&mut g);
+            assert_eq!(
+                g.fresh_streak, COMBO_MAX,
+                "rainbow combo cracks on a used pad instead of resetting"
+            );
+        }
         bounce_once(&mut g);
-        assert_eq!(g.fresh_streak, 0, "used pad resets even at the cap");
+        assert_eq!(
+            g.fresh_streak, 0,
+            "sixth consecutive reuse at the cap resets"
+        );
         g.platforms[0].used = false;
         g.fresh_streak = COMBO_MAX;
         bounce_once(&mut g);
         assert_eq!(g.fresh_streak, COMBO_MAX);
+    }
+
+    #[test]
+    fn used_pad_cracks_by_combo_tier_before_resetting() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+
+        // Muted tier (<= 20): a used pad resets immediately.
+        g.fresh_streak = 20;
+        g.combo_cracks = 0;
+        g.platforms[0].used = true;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 0, "muted combo resets on a used pad");
+
+        // Pink tier (21..50): one crack, reset on the second consecutive reuse.
+        g.fresh_streak = 21;
+        g.combo_cracks = 0;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 21, "pink: first reuse cracks, streak holds");
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 0, "pink: second consecutive reuse resets");
+
+        // Yellow tier (51..99): three cracks, reset on the fourth.
+        g.fresh_streak = 51;
+        g.combo_cracks = 0;
+        for _ in 0..3 {
+            g.count_fresh_landing(0);
+            assert_eq!(g.fresh_streak, 51, "yellow: cracks hold the streak");
+        }
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 0, "yellow: fourth consecutive reuse resets");
+
+        // Rainbow (100): five cracks, reset on the sixth.
+        g.fresh_streak = COMBO_MAX;
+        g.combo_cracks = 0;
+        for _ in 0..5 {
+            g.count_fresh_landing(0);
+            assert_eq!(g.fresh_streak, COMBO_MAX, "rainbow: cracks hold the cap");
+        }
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 0, "rainbow: sixth consecutive reuse resets");
+    }
+
+    #[test]
+    fn fresh_pad_landing_clears_combo_cracks() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.fresh_streak = 30; // pink
+        g.platforms[0].used = true;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 30, "cracked once");
+        g.platforms[0].used = false;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 31, "fresh pad extends the streak");
+        g.count_fresh_landing(0);
+        assert_eq!(
+            g.fresh_streak, 31,
+            "crack count was cleared by the fresh pad"
+        );
+        g.count_fresh_landing(0);
+        assert_eq!(
+            g.fresh_streak, 0,
+            "second consecutive reuse after a fresh pad resets"
+        );
+    }
+
+    #[test]
+    fn combo_67_triggers_a_six_seveeeen_surge() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.fresh_streak = COMBO_SIX_SEVEN - 1;
+        let mut max_six_seven = 0;
+        let mut first_bounce_streak = None;
+        for _ in 0..600 {
+            let ev = g.update(&GameInput::default());
+            if first_bounce_streak.is_none() && ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
+                first_bounce_streak = Some(g.fresh_streak);
+            }
+            let on_screen = g
+                .chat
+                .comments()
+                .iter()
+                .filter(|c| c.text == "SIX SEVEEEEN")
+                .count();
+            max_six_seven = max_six_seven.max(on_screen);
+        }
+        assert_eq!(
+            first_bounce_streak,
+            Some(COMBO_SIX_SEVEN),
+            "first landing on the fresh pad at 66 -> 67"
+        );
+        assert!(
+            max_six_seven >= 2,
+            "combo 67 should surge multiple SIX SEVEEEEN at once, max on screen: {max_six_seven}"
+        );
     }
 
     #[test]

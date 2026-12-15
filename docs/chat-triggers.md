@@ -73,7 +73,7 @@ New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opaci
 colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
 Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`
 (`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` fanfare SFX on spawn, the `+N`
-flying into the HUD shard counter, and the amount pinned at the top of the screen with a `4 s`
+flying into the HUD shard counter, and the amount pinned at the top of the screen with a `40 s`
 countdown timer and a hype train (`HYPE xN` per consecutive superchat inside the window, capped
 `x9`). After death, colored comments are cosmetic only (no roll,
 no sound, no payout). Full visual spec: DESIGN §7.3.1.
@@ -96,6 +96,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
 | **Streak +10** (loud) | Streak reaches 30, 40, 50, ... while in frenzy | 4 lines, `Streak Frenzy`, 70% colored/gold | planned |
 | **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
+| **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, several `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
 | **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
 | **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
 | Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |
@@ -111,13 +112,18 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 ### Fresh-pad streak rules
 
 - A landing counts when the player auto-jumps off a platform (springs, conveyors, ghost pads
-  and glass decoys included). Landing on a pad already landed on this run resets the streak to 0.
+  and glass decoys included). Landing on a pad already landed on this run cracks the combo
+  instead of resetting it while the combo is colored: pink (21-50) allows 1 crack, yellow
+  (51-99) allows 3, rainbow (100) allows 5; one more consecutive reuse past the allowance
+  resets the streak to 0. At 20 or below a used pad still resets immediately. A fresh-pad
+  landing or a spring bounce clears the crack count.
 - Bouncing on a spring (bunny) always extends the streak, even when the pad underneath was
   already landed on this run (pad, then its bunny = 2 combo).
 - Flight power-ups, enemy stomps and screen wraps neither count nor break the streak.
 - From 5, a low-opacity `N combo` counter shows in the middle of the screen (big `N`,
   `combo` on the next line); above 20 it picks up color and a wobble, above 50 gold with
   an outline and a stronger pulse, and 100 (the cap) cycles the rainbow.
+- At exactly 67 the combo fires the loud **Combo 67** surge (see the trigger table).
 
 ### Doomed rules
 
@@ -190,6 +196,10 @@ only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
 **Streak Lost**: `NOOO THE STREAK` | `it was so clean` | `streak diff` | `pain.` |
 `we were so back` | `rip streak` | `the old pad got her`
+
+**Combo 67** (the pool lists `SIX SEVEEEEN` several times on purpose, so one surge shows
+it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7 6 7` |
+`SIX SEVEEEN`
 
 **Money Rush**: `money money money` | `shards printer` | `cha-ching` | `rich arc` |
 `the economy is booming` | `pull fund secured` | `stonks`
