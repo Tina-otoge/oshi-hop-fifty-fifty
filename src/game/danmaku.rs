@@ -125,6 +125,8 @@ pub enum Pool {
     GlassBreak,
     GlassBreakHot,
     GlassBreakFrenzy,
+    /// Combo 67 surge lines (docs/chat-triggers.md): multiple SIX SEVEEEEN per burst.
+    Combo67,
     /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
     Event,
 }
@@ -172,6 +174,7 @@ impl Pool {
             Pool::GlassBreak => copy::CHAT_GLASS_BREAK,
             Pool::GlassBreakHot => copy::CHAT_GLASS_BREAK_HOT,
             Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
+            Pool::Combo67 => copy::CHAT_COMBO_67,
             Pool::Event => copy::CHAT_EVENT,
         }
     }
@@ -187,6 +190,7 @@ impl Pool {
             Pool::M5000 | Pool::M7500 => 8,
             Pool::SpringStreak | Pool::Event => 3,
             Pool::EnemyPop => 2,
+            Pool::Combo67 => 8,
             _ => 1,
         }
     }
@@ -731,6 +735,14 @@ impl Danmaku {
     /// Special event started (DESIGN §2.7): a small announcement burst.
     pub fn event_burst(&mut self, n: usize) {
         self.burst_mixed(Pool::Event, n, &[]);
+    }
+
+    /// Combo 67 surge (docs/chat-triggers.md): a loud burst of SIX SEVEEEEN lines every
+    /// time the fresh-pad combo hits 67. Not chance-rolled and not limited by the
+    /// quiet-stream budget, like the other loud moments.
+    pub fn combo67_surge(&mut self) {
+        let n = Pool::Combo67.burst_size();
+        self.burst_mixed(Pool::Combo67, n, &[]);
     }
 
     /// Special-event superchat surge (DESIGN §2.7): `n` lines, each forced to spawn as
@@ -1390,6 +1402,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn combo67_surge_queues_a_burst_with_multiple_six_seveeeen() {
+        let mut d = Danmaku::new(9);
+        d.combo67_surge();
+        let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
+        assert_eq!(texts.len(), Pool::Combo67.burst_size());
+        let six_seven = texts.iter().filter(|&&t| t == "SIX SEVEEEEN").count();
+        assert!(
+            six_seven >= 2,
+            "surge should include multiple SIX SEVEEEEN, got {six_seven}: {texts:?}"
+        );
     }
 
     #[test]
