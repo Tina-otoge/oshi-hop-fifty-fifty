@@ -428,10 +428,10 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
 - W1 build infra (Containerfile.web, build-web.sh, web/index.html, Makefile targets, .gitignore buildtest/) — done 7dd47c1 (wasm 2.14 MB raw, 1.83 MB -Oz)
 - W2 platform seams (rng, save via localStorage plugin + web/oshi_storage.js, gate custom MIDI dir scan / data dir) — done 7210333
 - W3 audio: on wasm `load_with` renders SFX + DEFAULT_BGM only; other BGMs rendered one at a time in a macroquad coroutine driven by
-  the existing per-frame `AudioSystem::update()` (app.rs), requested-but-missing BGM starts when ready — implemented (uncommitted), verify + commit
+  the existing per-frame `AudioSystem::update()` (app.rs), requested-but-missing BGM starts when ready — done e8e28ac
 - W4 input + page: `src/ui/play.rs` finger_events is the only `Touch::position` read; on wasm divide by `screen_dpi_scale()` (touches are
   physical px, mouse/screen_width are CSS px). index.html: `var register_plugin;` before the bundle (upstream quad_net block assigns an
-  undeclared global under "use strict" -> page error). — todo
+  undeclared global under "use strict" -> page error). — done bab5897
 - W5 Playwright smoke test (`make web-smoke`, `scripts/web-smoke.mjs`) + screenshots. Draft exists (uncommitted). Still needed: drop the
   `register_plugin` vendor-error tolerance once W4 lands, diagnose the "page closed" failure after ArrowLeft/Right/Space (listen to
   page `crash`/`close`), localStorage persistence checks (game writes `oshi-hop/save.json`, value survives a reload; corrupt value ->
