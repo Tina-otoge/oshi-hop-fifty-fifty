@@ -214,7 +214,14 @@ pub fn shield(c: Vec2, s: f32, color: Color) {
         let side = 0.1422 * k;
         let a0 = 0.2158_f32;
         let mut p = vec![at(c, s, -w, top), at(c, s, w, top), at(c, s, w, side)];
-        p.extend(arc_pts(v2(c.x, c.y + 0.05 * k), 0.43 * k, 0.43 * k, a0, PI - a0, 24));
+        p.extend(arc_pts(
+            v2(c.x, c.y + 0.05 * k),
+            0.43 * k,
+            0.43 * k,
+            a0,
+            PI - a0,
+            24,
+        ));
         p
     };
     let outer = outline(1.0);
@@ -299,6 +306,15 @@ pub fn music_note(c: Vec2, s: f32, color: Color) {
     m.poly(&flag, color);
     m.poly(&stem, color);
     m.stroke(&flag, 1.5, pal::INK, true);
+    m.draw();
+}
+
+/// Muted state of `music_note`: greyed note with a diagonal strike in `color`.
+pub fn music_note_muted(c: Vec2, s: f32, color: Color) {
+    music_note(c, s, pal::MUTED);
+    let mut m = Mesh::new();
+    let strike = pts(c, s, &[(-0.44, 0.44), (0.44, -0.44)]);
+    m.stroke(&strike, 2.5, color, false);
     m.draw();
 }
 
@@ -614,6 +630,9 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     cell(0, 6, "pause", &|c, s| pause(c, s, pal::INK));
     cell(1, 6, "shield", &|c, s| shield(c, s, pal::GOLD));
     cell(2, 6, "live_dot", &|c, s| live_dot(c, s, pal::DANGER, t));
+    cell(3, 6, "music_note_muted", &|c, s| {
+        music_note_muted(c, s, pal::INK)
+    });
 }
 
 #[cfg(test)]

@@ -128,7 +128,19 @@ impl Ctx {
     pub fn apply_volumes(&mut self) {
         let s = &self.save;
         self.audio
-            .set_volumes(s.master_volume, s.bgm_volume, s.sfx_volume);
+            .set_volumes(effective_master(s), s.bgm_volume, s.sfx_volume);
+    }
+
+    /// Flip the master mute (now-playing chip tap); the slider values stay as set.
+    pub fn toggle_mute(&mut self) {
+        self.save.muted = !self.save.muted;
+        self.sfx(if self.save.muted {
+            Sfx::UiMove
+        } else {
+            Sfx::UiConfirm
+        });
+        self.apply_volumes();
+        self.persist();
     }
 
     /// Menus loop the equipped BGM (no-op if it is already playing).
@@ -210,6 +222,11 @@ impl Toasts {
             y -= 48.0;
         }
     }
+}
+
+/// Master volume as heard: 0 while muted, with the saved slider value preserved.
+pub fn effective_master(s: &SaveData) -> f32 {
+    if s.muted { 0.0 } else { s.master_volume }
 }
 
 /// `1420` -> `"1,420"`.
@@ -416,6 +433,18 @@ mod tests {
         assert_eq!(fmt_thousands(999), "999");
         assert_eq!(fmt_thousands(1420), "1,420");
         assert_eq!(fmt_thousands(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn mute_zeroes_the_effective_master_but_keeps_the_slider() {
+        let s = SaveData {
+            master_volume: 0.8,
+            ..SaveData::default()
+        };
+        assert_eq!(effective_master(&s), 0.8);
+        let s = SaveData { muted: true, ..s };
+        assert_eq!(effective_master(&s), 0.0);
+        assert_eq!(s.master_volume, 0.8);
     }
 
     #[test]

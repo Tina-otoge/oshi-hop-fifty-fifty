@@ -5,6 +5,7 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::{Ctx, fmt_thousands};
+use crate::content;
 use crate::render::{self, Align, icons, palette as pal, v2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,6 +307,60 @@ pub fn tag(cx: &Ctx, text: &str, pos: Vec2, fill: Color, fg: Color, align: Align
 pub fn dim(alpha: f32) {
     let r = Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H);
     render::fill_rect(r, pal::with_alpha(pal::rgb(0x0F1020), alpha));
+}
+
+/// Truncate `s` with `...` so it fits `max_w` at `size` in `font`.
+fn fit_text(font: &macroquad::text::Font, s: &str, size: f32, max_w: f32) -> String {
+    if render::text_width(font, s, size) <= max_w {
+        return s.to_owned();
+    }
+    let mut out = String::new();
+    for ch in s.chars() {
+        let candidate = format!("{out}{ch}...");
+        if render::text_width(font, &candidate, size) > max_w {
+            break;
+        }
+        out.push(ch);
+    }
+    format!("{out}...")
+}
+
+/// Global now-playing chip (DESIGN §13.4, owner request): bottom-left pill with the drawn
+/// music-note icon and the playing track's title. Drawn by the app above every other
+/// element (main menu, run, pause and result screen alike) and tappable as a master
+/// mute toggle. Returns true when tapped.
+pub fn now_playing_chip(cx: &Ctx) -> bool {
+    let id = cx
+        .audio
+        .current_bgm()
+        .map(str::to_owned)
+        .unwrap_or_else(|| cx.save.equipped_bgm.clone());
+    let title = content::tracks::display_title(&id);
+    if title.is_empty() {
+        return false;
+    }
+    let size = 11.0;
+    let text = fit_text(&cx.fonts.bold, title, size, 220.0);
+    let tw = render::text_width(&cx.fonts.bold, &text, size);
+    let r = Rect::new(12.0, 772.0, 36.0 + tw, 26.0);
+    let p = &cx.input.pointer;
+    let dy = if p.held(r) { 2.0 } else { 0.0 };
+    let rr = Rect::new(r.x, r.y + dy, r.w, r.h);
+    render::pill(rr, pal::with_alpha(pal::PAPER, 0.85), Some((pal::INK, 1.5)));
+    let icon_c = v2(rr.x + 15.0, rr.y + rr.h / 2.0);
+    if cx.save.muted {
+        icons::music_note_muted(icon_c, 14.0, pal::INK);
+    } else {
+        icons::music_note(icon_c, 14.0, pal::INK);
+    }
+    render::text_in_rect(
+        &cx.fonts.bold,
+        &text,
+        size,
+        Rect::new(rr.x + 28.0, rr.y, tw, rr.h),
+        pal::INK,
+    );
+    p.tapped(r)
 }
 
 /// Draw the equipped/preview chibi standing on a platform, bouncing.

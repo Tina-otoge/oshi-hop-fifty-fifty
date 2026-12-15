@@ -271,49 +271,6 @@ fn overlay_button(i: usize, top: f32) -> Rect {
     Rect::new(110.0, top + i as f32 * 64.0, 260.0, 52.0)
 }
 
-/// Truncate `s` with `...` so it fits `max_w` at `size` in `font`.
-fn fit_text(font: &macroquad::text::Font, s: &str, size: f32, max_w: f32) -> String {
-    if render::text_width(font, s, size) <= max_w {
-        return s.to_owned();
-    }
-    let mut out = String::new();
-    for ch in s.chars() {
-        let candidate = format!("{out}{ch}...");
-        if render::text_width(font, &candidate, size) > max_w {
-            break;
-        }
-        out.push(ch);
-    }
-    format!("{out}...")
-}
-
-/// Owner request: the playing OST's name stays in the bottom-left corner of the
-/// play screen at all times, next to a drawn music note icon (DESIGN §13.4).
-fn draw_ost_badge(cx: &Ctx) {
-    let id = cx
-        .audio
-        .current_bgm()
-        .map(str::to_owned)
-        .unwrap_or_else(|| cx.save.equipped_bgm.clone());
-    let title = content::tracks::display_title(&id);
-    if title.is_empty() {
-        return;
-    }
-    let size = 11.0;
-    let text = fit_text(&cx.fonts.bold, title, size, 220.0);
-    let tw = render::text_width(&cx.fonts.bold, &text, size);
-    let r = Rect::new(12.0, 772.0, 36.0 + tw, 26.0);
-    render::pill(r, pal::with_alpha(pal::PAPER, 0.85), Some((pal::INK, 1.5)));
-    render::icons::music_note(v2(r.x + 15.0, r.y + r.h / 2.0), 14.0, pal::INK);
-    render::text_in_rect(
-        &cx.fonts.bold,
-        &text,
-        size,
-        Rect::new(r.x + 28.0, r.y, tw, r.h),
-        pal::INK,
-    );
-}
-
 impl Play {
     /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
     pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
@@ -330,7 +287,6 @@ impl Play {
             }
         }
         self.game.draw(&cx.fonts, cx.touch_hud_visible());
-        draw_ost_badge(cx);
         match &self.state {
             State::Running => Nav::Stay,
             State::Paused { .. } => self.pause_frame(cx),

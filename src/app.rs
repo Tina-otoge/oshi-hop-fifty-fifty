@@ -25,7 +25,7 @@ use crate::ui::play::Play;
 use crate::ui::settings::Settings;
 use crate::ui::title::Title;
 use crate::ui::wardrobe::Wardrobe;
-use crate::ui::{Ctx, Dest, Nav};
+use crate::ui::{Ctx, Dest, Nav, widgets};
 
 pub const STEP: f32 = 1.0 / 60.0;
 /// Most fixed steps per rendered frame (avoids a spiral of death after a hitch).
@@ -129,6 +129,11 @@ impl App {
             Screen::Achievements(s) => s.frame(cx),
             Screen::Settings(s) => s.frame(cx),
         }
+    }
+
+    /// Screens where the global now-playing chip is shown (owner request).
+    fn now_playing_visible(&self) -> bool {
+        matches!(self.screen, Screen::MainMenu(_) | Screen::Play)
     }
 
     fn go(&mut self, cx: &mut Ctx, dest: Dest) {
@@ -379,6 +384,13 @@ async fn run_app(shot: Option<ShotRequest>) {
         render::begin_logical(cx.shake.offset());
         let nav = app.frame(&mut cx);
         cx.toasts.draw(&cx.fonts);
+        // Owner request: the now-playing chip floats above every other element
+        // (result screen included) on the main menu and during a run, and its tap
+        // toggles the master mute.
+        if app.now_playing_visible() && widgets::now_playing_chip(&cx) {
+            cx.toggle_mute();
+            cx.input.pointer.consume();
+        }
         if !cx.input.pointer.down {
             cx.flush();
         }

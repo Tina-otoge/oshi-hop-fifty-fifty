@@ -61,6 +61,8 @@ pub struct SaveData {
     pub master_volume: f32,
     pub bgm_volume: f32,
     pub sfx_volume: f32,
+    /// Master mute (now-playing chip toggle); the slider values are kept as set.
+    pub muted: bool,
     /// `"zones"` | `"drag"` | `"tilt"` (DESIGN §13.2).
     pub touch_control_mode: String,
     /// Tilt steering sensitivity, stepped `0.6..=1.6`.
@@ -103,6 +105,7 @@ impl Default for SaveData {
             master_volume: 0.8,
             bgm_volume: 0.7,
             sfx_volume: 0.8,
+            muted: false,
             touch_control_mode: DEFAULT_TOUCH_CONTROL_MODE.to_string(),
             tilt_sensitivity: DEFAULT_TILT_SENSITIVITY,
             touch_hud_mode: DEFAULT_TOUCH_HUD_MODE.to_string(),
@@ -630,6 +633,22 @@ mod tests {
         assert_eq!(s.touch_control_mode, DEFAULT_TOUCH_CONTROL_MODE);
         assert_eq!(s.touch_hud_mode, DEFAULT_TOUCH_HUD_MODE);
         assert_eq!(s.tilt_sensitivity, TILT_SENSITIVITY_MAX);
+        // Pre-mute saves load unmuted.
+        assert!(!s.muted);
+    }
+
+    #[test]
+    fn muted_flag_roundtrips() {
+        let path = temp_path("muted");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        assert!(!SaveData::default().muted);
+        let s = SaveData {
+            muted: true,
+            ..SaveData::default()
+        };
+        s.save(&path).unwrap();
+        assert!(SaveData::load(&path).muted);
+        fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 
     #[test]
