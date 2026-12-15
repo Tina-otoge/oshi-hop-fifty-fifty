@@ -117,7 +117,7 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     } else if n > 50 {
         (84.0 + (t * 6.0).sin() * 8.0, pal::RARITY_S, 0.92, 7.0)
     } else if n > 20 {
-        (72.0 + (t * 5.0).sin() * 6.0, pal::MONEY, 0.5, 4.0)
+        (72.0 + (t * 5.0).sin() * 6.0, pal::MONEY, 0.3, 4.0)
     } else {
         (60.0, pal::MUTED, 0.32, 0.0)
     };
