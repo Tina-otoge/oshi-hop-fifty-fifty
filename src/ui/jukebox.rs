@@ -9,7 +9,7 @@ use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, Scroll, item_rarity, rarity_char};
 use crate::audio::Sfx;
-use crate::content::{self, BGMS, BgmDef};
+use crate::content::{self, BgmDef, tracks};
 use crate::render::{self, Align, palette as pal, v2};
 
 const VIEW: Rect = Rect {
@@ -58,9 +58,10 @@ impl Jukebox {
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        let bgms = tracks::all_bgms();
         if !self.init {
             self.init = true;
-            self.focus = BGMS
+            self.focus = bgms
                 .iter()
                 .position(|b| b.id == cx.save.equipped_bgm)
                 .unwrap_or(0);
@@ -71,7 +72,7 @@ impl Jukebox {
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
-        let n = BGMS.len();
+        let n = bgms.len();
         if keys.s {
             self.toggle_shuffle(cx);
         } else if keys.up || keys.down {
@@ -81,9 +82,9 @@ impl Jukebox {
             cx.sfx(Sfx::UiMove);
         }
         if keys.space {
-            self.preview(cx, &BGMS[self.focus]);
+            self.preview(cx, bgms[self.focus]);
         } else if keys.enter {
-            self.use_track(cx, &BGMS[self.focus]);
+            self.use_track(cx, bgms[self.focus]);
         }
         let content_h = n as f32 * (ROW_H + ROW_GAP);
         let (input, dt) = (cx.input, cx.dt);
@@ -91,7 +92,7 @@ impl Jukebox {
 
         widgets::screen_bg(cx);
         let mut action: Option<(usize, bool)> = None;
-        for (i, b) in BGMS.iter().enumerate() {
+        for (i, b) in bgms.iter().enumerate() {
             let y = VIEW.y + 4.0 + i as f32 * (ROW_H + ROW_GAP) - self.scroll.offset;
             if y + ROW_H < VIEW.y || y > VIEW.y + VIEW.h {
                 continue;
@@ -108,9 +109,9 @@ impl Jukebox {
         if let Some((i, use_it)) = action {
             self.focus = i;
             if use_it {
-                self.use_track(cx, &BGMS[i]);
+                self.use_track(cx, bgms[i]);
             } else {
-                self.preview(cx, &BGMS[i]);
+                self.preview(cx, bgms[i]);
             }
         }
         if self.draw_deck(cx) {

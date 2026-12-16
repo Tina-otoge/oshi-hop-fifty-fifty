@@ -183,6 +183,8 @@ struct ManifestEntry {
     file: String,
     id: Option<String>,
     title: Option<String>,
+    /// The owner's manifest spells this key `credits`.
+    #[serde(alias = "credits")]
     credit: Option<String>,
     composer: Option<String>,
     rarity: Option<String>,
@@ -827,6 +829,18 @@ mod tests {
         let song = reg.song("x").unwrap();
         assert_eq!(song.intro_steps(), 2);
         assert_eq!(song.body_steps(), 2);
+    }
+
+    #[test]
+    fn credits_key_is_an_alias_for_credit() {
+        let files = as_pairs(vec![bundled("x.mid", midi(None, None))]);
+        let json = r#"{"tracks":[{"file":"x.mid","title":"X","credits":"Owner Arrangement"}]}"#;
+        let reg = build(&files, manifest(json), Vec::new());
+        assert_eq!(reg.bundled[0].credit, "Owner Arrangement");
+        assert_eq!(
+            parse_manifest(manifest(json))[0].credit.as_deref(),
+            Some("Owner Arrangement")
+        );
     }
 
     /// Every bundled `.mid` in `assets/midi/` must import cleanly, loop for a
