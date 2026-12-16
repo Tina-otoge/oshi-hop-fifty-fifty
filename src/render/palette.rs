@@ -26,6 +26,8 @@ pub const MONEY: Color = hex(0xF472B6);
 pub const ORIGIN_ORIGINAL: Color = hex(0x0F9F6E);
 /// Origin accent for parody items.
 pub const ORIGIN_PARODY: Color = hex(0xA855F7);
+/// Origin accent for signature items (unlocked by owning 5 copies of an oshi).
+pub const ORIGIN_SIGNATURE: Color = hex(0xEA580C);
 /// Sky-cyan accent (equalizer bars, blue-envelope trail).
 pub const SKY: Color = hex(0x38BDF8);
 pub const DANGER: Color = hex(0xF43F5E);

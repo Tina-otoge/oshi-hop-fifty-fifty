@@ -109,13 +109,14 @@ pub(crate) fn page_slice<'a>(items: &'a [&'static ItemDef], page: usize) -> &'a 
 }
 
 /// Small procedural icon for any item (cards, banner previews). `s` ~ 1.0 fits a 48 px box.
-pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
+/// `hat` is worn by character icons ("" for none).
+pub fn item_icon(def: &ItemDef, hat: &str, c: Vec2, s: f32, time: f32) {
     match def.kind {
         ItemKind::Character => {
             let mut pose = Pose::new(v2(c.x, c.y + 22.0 * s));
             pose.scale = v2(s, s);
             pose.time = time;
-            render::draw_character(def.id, "none", &pose);
+            render::draw_character(def.id, hat, &pose);
         }
         ItemKind::Hat => {
             let mut pose = Pose::new(v2(c.x, c.y + 30.0 * s));
@@ -210,11 +211,22 @@ impl Gacha {
         self.page = page;
     }
 
-    /// QA capture (`--shot-screen gacha_preview`): open the overlay on `id`.
-    pub fn shot_preview(&mut self, cx: &mut Ctx, id: &str) {
+    /// QA capture (`--shot-screen gacha_stage`): the Stage banner without the
+    /// signature hats in its pool.
+    pub fn show_stage(&mut self) {
+        self.tab = 1;
+        self.page = 0;
+    }
+
+    /// QA capture (`--shot-screen gacha_preview` / `gacha_preview_5`): open the
+    /// overlay on `id`, optionally on the 5-copies view.
+    pub fn shot_preview(&mut self, cx: &mut Ctx, id: &str, signature: bool) {
         if let Some(def) = content::item(id) {
             self.preview
                 .open_on(cx, def, Banner::ALL[self.tab].has_pity());
+            if signature {
+                self.preview.show_signature();
+            }
         }
     }
 
@@ -552,6 +564,14 @@ impl Gacha {
                     cx.toasts
                         .push(copy::gacha_line("all_owned"), pal::ORIGIN_ORIGINAL);
                 }
+                let sigs: Vec<&'static str> = results
+                    .iter()
+                    .filter_map(|r| r.signature_unlocked)
+                    .collect();
+                for hat in sigs {
+                    cx.toasts
+                        .push(super::signature_unlock_text(hat), pal::ORIGIN_SIGNATURE);
+                }
                 self.anim = Some(pull::PullAnim::new(results));
                 cx.input.pointer.consume();
             }
@@ -574,7 +594,12 @@ impl Gacha {
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
         let fill = if owned { pal::rgb(0xE2E8F0) } else { pal::CARD };
         render::panel_colored(rr, fill, border);
-        item_icon(def, v2(rr.x + 30.0, rr.y + 42.0), 0.6, cx.time);
+        let icon_hat = if def.kind == ItemKind::Character {
+            content::signature_item(def.id).map_or("none", |h| h.id)
+        } else {
+            "none"
+        };
+        item_icon(def, icon_hat, v2(rr.x + 30.0, rr.y + 42.0), 0.6, cx.time);
         let name_color = if owned { pal::MUTED } else { pal::INK };
         let mut y = rr.y + 14.0;
         for line in render::wrap_text(&cx.fonts.bold, content::item_name(def), 10.0, 76.0)
@@ -640,6 +665,7 @@ mod tests {
             item_id: "x",
             is_new,
             level_up: None,
+            signature_unlocked: None,
             fifty_fifty: ff,
             guaranteed,
         }

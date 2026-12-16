@@ -252,23 +252,41 @@ pub fn origin_color(def: &ItemDef) -> Color {
     match content::origin(def) {
         content::Origin::Original => pal::ORIGIN_ORIGINAL,
         content::Origin::Parody => pal::ORIGIN_PARODY,
+        content::Origin::Signature => pal::ORIGIN_SIGNATURE,
     }
 }
 
+/// Toast/line for a newly unlocked signature item.
+pub fn signature_unlock_text(hat_id: &str) -> String {
+    let name = content::item(hat_id).map_or("", content::item_name);
+    format!("NEW HAT: {}", name.to_uppercase())
+}
+
+/// Lock hint for a signature item: "LOCKED - 5 COPIES OF <OSHI NAME>".
+pub fn signature_lock_text(oshi_id: &str) -> String {
+    let name = content::item(oshi_id).map_or("", content::item_name);
+    format!(
+        "LOCKED - {} COPIES OF {}",
+        content::SIGNATURE_COPIES,
+        name.to_uppercase()
+    )
+}
+
 /// Lock hint for an item the player does not own (DESIGN §7.1, DESIGN-BACKGROUNDS §6).
-pub fn lock_text(def: &ItemDef) -> &'static str {
+pub fn lock_text(def: &ItemDef) -> String {
     use content::copy;
     if def.kind == content::ItemKind::Background {
         return match def.source {
-            Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER,
-            Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP,
-            _ => copy::gacha_line("locked_cosmetic"),
+            Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER.to_string(),
+            Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP.to_string(),
+            _ => copy::gacha_line("locked_cosmetic").to_string(),
         };
     }
     match (def.kind, def.source) {
-        (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE,
-        (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi"),
-        _ => copy::gacha_line("locked_cosmetic"),
+        (_, Source::Signature(oshi)) => signature_lock_text(oshi),
+        (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE.to_string(),
+        (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi").to_string(),
+        _ => copy::gacha_line("locked_cosmetic").to_string(),
     }
 }
 
@@ -479,5 +497,30 @@ mod tests {
         assert_eq!(lock_text(m), copy::LOCKED_MILESTONE);
         let b = content::item("sakura_petals").unwrap();
         assert_eq!(lock_text(b), copy::gacha_line("locked_cosmetic"));
+    }
+
+    #[test]
+    fn signature_lock_text_names_the_oshi_and_the_copy_count() {
+        let hat = content::item("lucky_gems").unwrap();
+        assert_eq!(lock_text(hat), "LOCKED - 5 COPIES OF PEBBO");
+        let lid = content::item("trashcan_lid_hat").unwrap();
+        assert_eq!(lock_text(lid), "LOCKED - 5 COPIES OF RACCO");
+        assert_eq!(signature_unlock_text("x_hair_clip"), "NEW HAT: X CLIP");
+    }
+
+    #[test]
+    fn origin_color_covers_all_three_origins() {
+        assert_eq!(
+            origin_color(content::item("sakura_petals").unwrap()),
+            pal::ORIGIN_ORIGINAL
+        );
+        assert_eq!(
+            origin_color(content::item("blue_envelope_tears").unwrap()),
+            pal::ORIGIN_PARODY
+        );
+        assert_eq!(
+            origin_color(content::item("x_hair_clip").unwrap()),
+            pal::ORIGIN_SIGNATURE
+        );
     }
 }

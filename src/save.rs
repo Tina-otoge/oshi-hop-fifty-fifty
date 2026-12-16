@@ -448,6 +448,22 @@ impl SaveData {
         Some(next)
     }
 
+    /// Copies of an owned character. The level counts the copies (the first
+    /// pull is level 1, every duplicate adds one), so this is the level.
+    pub fn character_copies(&self, id: &str) -> u32 {
+        if !self.is_unlocked(id) {
+            return 0;
+        }
+        self.character_level(id)
+    }
+
+    /// Grant the signature item of an oshi once it owns enough copies.
+    /// Returns the newly unlocked hat id, if any.
+    pub fn grant_signature_item(&mut self, oshi_id: &str) -> Option<&'static str> {
+        let hat = content::signature_unlocked_at(oshi_id, self.character_copies(oshi_id))?;
+        self.unlock(hat).then_some(hat)
+    }
+
     /// Highest outfit index this character's level unlocks (0 = default look).
     pub fn max_outfit(&self, id: &str) -> u8 {
         content::max_outfit(self.character_level(id))
@@ -603,6 +619,12 @@ impl SaveData {
                 .unwrap_or(1)
                 .clamp(1, content::MAX_CHARACTER_LEVEL);
             *outfit = (*outfit).min(content::max_outfit(level));
+        }
+
+        // Signature items follow the copy count: saves that already hold the
+        // oshi at 5+ copies get the hat; owned hats are never taken away.
+        for (_, oshi) in content::SIGNATURE_ITEMS {
+            self.grant_signature_item(oshi);
         }
 
         self.master_volume = self.master_volume.clamp(0.0, 1.0);
@@ -926,6 +948,31 @@ mod tests {
         s.character_outfits.insert("mochi_tan".into(), 2);
         s.sanitize();
         assert_eq!(s.character_outfit("mochi_tan"), 1); // lv2 clamps outfit to 1
+    }
+
+    #[test]
+    fn sanitize_grants_signature_items_at_five_copies() {
+        // A save that already held the oshi at 5 copies gets its hat on load.
+        let path = temp_path("signature_sanitize");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"unlocked_characters": ["mochi_tan", "twin_wan", "gnomie_roo"],
+                 "character_levels": {"twin_wan": 5, "gnomie_roo": 3},
+                 "unlocked_hats": ["none"]}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        assert!(s.is_unlocked("x_hair_clip"));
+        assert!(!s.is_unlocked("shark_tail"), "3 copies is not enough");
+        assert_eq!(s.character_copies("twin_wan"), 5);
+
+        // A hat the player already owns stays owned even below the threshold.
+        let mut s = SaveData::default();
+        s.unlock("shark_tail");
+        s.unlock("gnomie_roo");
+        s.sanitize();
+        assert!(s.is_unlocked("shark_tail"));
     }
 
     #[test]

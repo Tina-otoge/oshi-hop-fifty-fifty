@@ -137,10 +137,12 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
   - **Oshi Banner** (characters only): the player picks any gacha oshi as the **pity target**. A counter advances on every oshi-banner pull, single or 10-pull. Pulls 1-9 of a cycle are uniform random over every gacha oshi, target included. The **10th pull of a cycle is a 50/50**: win -> the target; lose -> a uniform random other oshi, and the next cycle's 10th pull is guaranteed to be the target (hard pity). The counter resets after every 10th pull. With **no target set** every pull is plain random and the counter is frozen (it neither advances nor resets).
     - Counter rules: setting, switching or clearing the target never resets the count; clearing freezes it and it resumes from the same value when a target is set again. Clearing also drops any pending guarantee.
     - Default after a save migration: no target.
-  - **Stage Banner** (platform skins, backgrounds, hats, trails) and **BGM Banner** (gacha BGMs): uniform random over the banner's items, no pity.
+  - **Stage Banner** (platform skins, backgrounds, hats, trails) and **BGM Banner** (gacha BGMs): uniform random over the banner's items, no pity. The 14 signature hats (§3.5) are on no banner: they unlock at 5 copies of their oshi.
 - **Banner screen**: each banner shows its pool as a paged `3 x 4` grid (12 cards per page) with PREV / NEXT chevrons and a `n / m` page counter. Unowned items sort first, owned items last (stable order inside each group); owned cards are greyed and carry an `OWNED` sticker. Tapping any card (or Enter on the focused card) opens the **item preview overlay** below. The header shows the target and `50/50 IN n PULLS`, or `GUARANTEED IN n PULLS` while the guarantee is up. No target -> `NO PITY TARGET - PULLS ARE RANDOM`. The target's card carries a `TARGET` sticker.
-- **Preview overlay** (any banner, any item kind, owned or not): a `424 x 592` card centered at `(28, 104)` over a `55%` dim, with the item's origin accent as a 3 px inner border plus the panel border. It shows a large preview (`384 x 228`), the name (`22 px` Bold), the blurb cached when it opens (`13 px`, `content::blurb`, registry tracks fall back to their mood line), and the hint `TAP OUTSIDE, BACK OR ESC TO CLOSE`. Per kind: characters bounce (idle, `2x`); hats are worn by the equipped oshi with its trail and platform; trails show on the equipped oshi; platform skins draw SketchPad / Conveyor / Copium Glass samples; backgrounds show the framed stage background cycling its bands; BGMs play the track (reusing the Jukebox preview) with the 12-bar equalizer and resume the previously playing BGM on close. The oshi banner adds the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle with the same behavior as before (the grid no longer has a separate target button). BACK, right click, Escape or a tap outside the panel closes it.
-- **Origin accent (display only, never odds, never text)**: every item is classified in `content::origin`. **Parody** = the item references an existing work: every character except the starter oshi, every bundled track in `assets/bgm` (MIDI or recorded), the platform skins `endfield_industrial` and `blue_envelope_stack`, and the trail `blue_envelope_tears`. Everything else is **Original**, including the 7 built-in AI-composed BGMs (their moods may echo games, but they are not remixes) and player-supplied custom MIDI. Cards, rows, stage pills and the overlay use `ORIGIN_ORIGINAL` (mint `#0F9F6E`) or `ORIGIN_PARODY` (violet `#A855F7`) in place of the old rarity colors. The words ORIGINAL / PARODY never appear in the UI.
+- **Preview overlay** (any banner, any item kind, owned or not): a `424 x 592` card centered at `(28, 104)` over a `55%` dim, with the item's origin accent as a 3 px inner border plus the panel border. It shows a large preview (`384 x 228`), the name (`22 px` Bold), the blurb cached when it opens (`13 px`, `content::blurb`, registry tracks fall back to their mood line), and the hint `TAP OUTSIDE, BACK OR ESC TO CLOSE`. Per kind: characters bounce (idle, `2x`); hats are worn by the equipped oshi with its trail and platform; trails show on the equipped oshi; platform skins draw SketchPad / Conveyor / Copium Glass samples; backgrounds show the framed stage background cycling its bands; BGMs play the track (reusing the Jukebox preview) with the 12-bar equalizer and resume the previously playing BGM on close. The oshi banner adds the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle with the same behavior as before (the grid no longer has a separate target button). Tapping an oshi that has a signature item shows left/right chevron arrows flanking the art with a `1 COPY` subtitle (the oshi with no hat); the right arrow switches to the oshi WEARING her signature item with `5 COPIES`. Left goes back; an arrow is drawn only when it leads somewhere, and keyboard Left/Right do the same. Oshis without a signature item show the plain preview, no arrows and no copy subtitle. BACK, right click, Escape or a tap outside the panel closes it.
+- **Origin accent (display only, never odds, never text)**: every item is classified in `content::origin`. **Parody** = the item references an existing work: every character except the starter oshi, every bundled track in `assets/bgm` (MIDI or recorded), the platform skins `endfield_industrial` and `blue_envelope_stack`, and the trail `blue_envelope_tears`. **Signature** = the 14 character accessories unlocked by owning 5 copies of their oshi (§3.5); they are never in a gacha pool. Everything else is **Original**, including the 7 built-in AI-composed BGMs (their moods may echo games, but they are not remixes) and player-supplied custom MIDI. Cards, rows, stage pills and the overlay use `ORIGIN_ORIGINAL` (mint `#0F9F6E`), `ORIGIN_PARODY` (violet `#A855F7`) or `ORIGIN_SIGNATURE` (orange `#EA580C`) in place of the old rarity colors. The words ORIGINAL / PARODY / SIGNATURE never appear in the UI.
+- **Signature unlock line**: the pull that raises an oshi to 5 copies shows a `NEW HAT: <NAME>` toast and a `NEW HAT: <NAME>` line on the results summary; its card carries a `5 COPIES` sticker. The wardrobe's locked hint for these items reads `LOCKED - 5 COPIES OF <OSHI NAME>` (from `content::item_name`).
+- **Banner grid thumbnails**: oshi cards on the banner grid draw the oshi wearing her signature item, so the grid already shows the 5-copies look before the preview is opened.
 
 ### 3.3 Playable Characters
 > **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
@@ -156,10 +158,11 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 
 **Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n`.
 
-> Since 2026-12-16, 13 signature accessories that used to be part of a sprite are Stage Banner hats
+> Since 2026-12-16, 14 signature accessories that used to be part of a sprite (Racco's trashcan lid
+> included) are signature hats unlocked by owning 5 copies of their oshi, never by gacha
 > (X Clip, Shark Tail, Victory Ribbon, Echo Butterflies, Pet Jellyfish, Boom Staff, Lucky Gems,
-> Student Halo, Stage Lamp, Travel Box, Pastel Mic, Bass Guitar, Pocket Bat; §3.5). The rows below
-> still mention them as part of the original look.
+> Student Halo, Stage Lamp, Travel Box, Pastel Mic, Bass Guitar, Pocket Bat, Trashcan Lid; §3.5).
+> The rows below still mention them as part of the original look.
 
 | # | Name | Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
@@ -181,12 +184,19 @@ Anchor point: top of character head `(0, -40)` (or back `(-12, -16)` for Copium 
 2. **Stream Headphones**: `28 px` arched neon-pink band (`#EC4899`) with two `6 x 10 px` cyan earcups (`#22D3EE`) on head sides.
 3. **Copium Tank**: `9 x 16 px` emerald canister (`#10B981`) strapped to back with white middle stripe and periodic tiny pale-green puff circles.
 4. **Red Superchat Badge**: Small `22 x 12 px` crimson pill (`#E11D48`) with white `$50` label orbiting gently `18 px` to the right of head.
-5. **Trashcan Lid Hat** *(Achievement: Zero Cycle)*: Tilted `24 x 6 px` silver disc (`#94A3B8`) with a small arch handle (`#475569`) on top.
+5. **Trashcan Lid Hat** *(Signature: Racco)*: Tilted `24 x 6 px` silver disc (`#94A3B8`) with a small arch handle (`#475569`) on top.
 6. **Golden Whale Crown** *(Achievement: 5000m Whale Ascent)*: Gleaming `22 x 12 px` gold crown (`#FACC15`) with crimson center diamond (`#EF4444`) and twinkling sparkle dot every `0.6 s`.
 
-Signature accessories, moved off their oshi's sprite into the Stage Banner on 2026-12-16 (owner). Each
-draws exactly as the sprite used to, so its original oshi looks unchanged wearing it. All are
-`Source::Gacha` and classify as **Parody** (they echo a character's design):
+Signature accessories, moved off their oshi's sprite into their own unlock on 2026-12-16 (owner).
+Each draws exactly as the sprite used to, so its original oshi looks unchanged wearing it. They are
+**not** in any gacha pool: each is `Source::Signature(<oshi id>)` and unlocks when the player owns
+**5 copies** of its oshi (§3.3 levels: the level counts the copies, so 5 copies == level 5). The
+unlock fires the moment the fifth copy lands (single or 10-pull), shows a toast and a results line,
+and save sanitize grants it to any save already holding the oshi at 5+ copies. Saves that already
+own the hat keep it. They classify as **Signature** and use `ORIGIN_SIGNATURE` (orange `#EA580C`).
+The hat -> oshi table is `content::SIGNATURE_ITEMS` and also covers Racco's trashcan lid:
+
+7. **X Clip** (`x_hair_clip`, nod Re:Zero): two crossed white `#F8FAFC` lines, `3 px`, width `1.2`, on the front-side hair (`f*7, -35`).
 
 7. **X Clip** (`x_hair_clip`, nod Re:Zero): two crossed white `#F8FAFC` lines, `3 px`, width `1.2`, on the front-side hair (`f*7, -35`).
 8. **Shark Tail** (`shark_tail`, nod Zenless Zone Zero): navy `#1E293B` tail ellipse plus fin behind the body, crimson stripe, swaying.
@@ -229,7 +239,7 @@ Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast bann
 | **5000m Whale Ascent** | Reach `5,000m` in a single run | `+600 money` + Hat **Golden Whale Crown** |
 | **First Blood** | Defeat `10` enemies total | `+120 money` |
 | **Bouncy Castle** | Bounce on `25` Hop-Boo Springs total | `+150 money` |
-| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 money` + Hat **Trashcan Lid Hat** |
+| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 money` |
 | **Gacha Addict** | Perform `30` total pulls on the Banner | `+200 money` + Platform Skin **Blue Envelope Stack** |
 
 ---
@@ -511,6 +521,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 | Money Accent (Pink-Gold) | `#F472B6` | Currency highlights, badges |
 | Origin Original | `#0F9F6E` | Border/accent for original items (no text) |
 | Origin Parody | `#A855F7` | Border/accent for parody items (no text) |
+| Origin Signature | `#EA580C` | Border/accent for the 14 signature items, and their unlock lines (no origin text) |
 | 50/50 Gold | `#FACC15` | Won/guaranteed 50/50 meteor, card & flash |
 | Danger / Live Dot | `#F43F5E` | Live indicator, errors |
 

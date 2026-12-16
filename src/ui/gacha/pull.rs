@@ -199,7 +199,7 @@ impl PullAnim {
         } else {
             (r.y + 52.0, 0.9, 11.0)
         };
-        item_icon(def, v2(cxp, icon_y), scale, cx.time);
+        item_icon(def, "none", v2(cxp, icon_y), scale, cx.time);
         let ny = if big { r.y + 200.0 } else { r.y + 80.0 };
         let max_w = r.w - 10.0;
         let mut y = ny;
@@ -255,6 +255,15 @@ impl PullAnim {
                 pal::WHITE,
                 Align::Center,
             );
+        } else if res.level_up == Some(crate::content::SIGNATURE_COPIES) {
+            widgets::tag(
+                cx,
+                "5 COPIES",
+                v2(cxp, tag_y),
+                pal::ORIGIN_SIGNATURE,
+                pal::WHITE,
+                Align::Center,
+            );
         } else if let Some(lv) = res.level_up {
             let t = format!("LV {lv}");
             widgets::tag(cx, &t, v2(cxp, tag_y), pal::MINT, pal::INK, Align::Center);
@@ -294,12 +303,29 @@ impl PullAnim {
             );
         }
         let levels = self.results.iter().filter(|r| r.level_up.is_some()).count();
+        let sig = self
+            .results
+            .iter()
+            .find_map(|r| r.signature_unlocked.and_then(content::item));
+        if let Some(hat) = sig {
+            let line = super::super::signature_unlock_text(hat.id);
+            render::draw_text(
+                &f.bold,
+                &line,
+                14.0,
+                v2(240.0, y + 56.0),
+                pal::ORIGIN_SIGNATURE,
+                Align::Center,
+                Some((pal::WHITE, 1.5)),
+            );
+        }
+        let next_y = if sig.is_some() { 24.0 } else { 0.0 };
         if levels > 0 {
             render::draw_text(
                 &f.regular,
                 copy::gacha_line("duplicate_level"),
                 13.0,
-                v2(240.0, y + 56.0),
+                v2(240.0, y + 56.0 + next_y),
                 pal::CARD_SHADOW,
                 Align::Center,
                 None,
@@ -313,13 +339,13 @@ impl PullAnim {
                 &f.bold,
                 &t,
                 16.0,
-                v2(240.0, y + 78.0),
+                v2(240.0, y + 78.0 + next_y),
                 pal::MINT,
                 Align::Center,
                 Some((pal::WHITE, 1.0)),
             );
         } else if self.results.iter().all(|r| !r.is_new) {
-            super::super::caption(f, copy::gacha_line("duplicate"), 240.0, y + 56.0);
+            super::super::caption(f, copy::gacha_line("duplicate"), 240.0, y + 56.0 + next_y);
         }
         render::draw_text(
             &f.bold,

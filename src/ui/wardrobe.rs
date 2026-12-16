@@ -264,6 +264,7 @@ impl Wardrobe {
             Source::Default => "DEFAULT",
             Source::Gacha => "GACHA",
             Source::Achievement(_) => "MILESTONE",
+            Source::Signature(_) => "5 COPIES",
         };
         render::draw_text(
             &cx.fonts.bold,
@@ -285,6 +286,12 @@ impl Wardrobe {
         } else if matches!(def.source, Source::Achievement(_)) {
             (
                 "LOCKED - MILESTONE",
+                pal::CARD_SHADOW,
+                Some(&|c, s, col| render::icons::padlock(c, s, col)),
+            )
+        } else if matches!(def.source, Source::Signature(_)) {
+            (
+                "LOCKED - 5 COPIES",
                 pal::CARD_SHADOW,
                 Some(&|c, s, col| render::icons::padlock(c, s, col)),
             )
@@ -360,7 +367,7 @@ impl Wardrobe {
         }
         if !s.is_unlocked(sel.id) {
             render::icons::padlock(v2(270.0, y + 8.0), 12.0, pal::DANGER);
-            let lines = render::wrap_text(&f.bold, lock_text(sel), 11.0, 180.0);
+            let lines = render::wrap_text(&f.bold, &lock_text(sel), 11.0, 180.0);
             for line in lines.iter().take(2) {
                 render::draw_text(
                     &f.bold,
