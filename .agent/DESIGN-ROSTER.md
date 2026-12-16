@@ -899,9 +899,11 @@ trim, black cape with crimson lining, dark wood staff with a red orb.
 ## 2b. Signature cues that are now hats (owner, 2026-12-16)
 
 Thirteen oshis used to draw one signature accessory as part of their sprite. The owner moved each
-one into the gacha as a hat anyone can wear (`src/render/hats.rs`, Stage Banner). The sprite no
-longer draws it, so an oshi's old look is reproduced by equipping the hat. The recipes above still
-describe the original drawings; where they mention one of these cues, the cue now lives in the hat:
+one into a hat anyone can wear (`src/render/hats.rs`). Since the signature unlock rework the hats
+are **not** in the Stage Banner pool: each is a `Source::Signature` item that unlocks at **5 copies**
+of its oshi (`content::SIGNATURE_ITEMS` is the hat -> oshi table). The sprite no longer draws it, so
+an oshi's old look is reproduced by equipping the hat. The recipes above still describe the original
+drawings; where they mention one of these cues, the cue now lives in the hat:
 
 | id | Hat | oshi | id | Hat | oshi |
 |---|---|---|---|---|---|
@@ -913,10 +915,12 @@ describe the original drawings; where they mention one of these cues, the cue no
 | `hazel_hex` | `boom_staff` Boom Staff | Kaboomin | `pebbo` | `lucky_gems` Lucky Gems | Pebbo |
 | `sensei_chan` | `student_halo` Student Halo | Sensei-Chan | | | |
 
-Racco's trashcan lid was already an achievement hat (`trashcan_lid_hat`) and is unchanged. Hat
-bodies draw at the same local coordinates the sprite used: head items offset from `hat_anchor`,
-back items in `draw_back`, hand items at the `body` arm nub (`hand()`), companions beside the head.
-Details and colors are in DESIGN §3.5.
+Racco's trashcan lid (`trashcan_lid_hat`) is her signature item too, and follows the same rules
+(5 copies of Racco). Hat bodies draw at the same local coordinates the sprite used: head items
+offset from `hat_anchor`, back items in `draw_back`, hand items at the `body` arm nub (`hand()`),
+companions beside the head. Details and colors are in DESIGN §3.5; the signature items carry the
+`ORIGIN_SIGNATURE` accent (orange `#EA580C`) everywhere origin colors show, and oshis without a
+signature item are Mochi-tan, Momo-Lop, Overtime-Oto, Peli-Can and Chen-Ching.
 
 ---
 

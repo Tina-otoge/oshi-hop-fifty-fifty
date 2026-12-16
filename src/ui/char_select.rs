@@ -339,8 +339,8 @@ impl CharSelect {
             );
         }
         if !unlocked {
-            let how = def.map_or("", lock_text);
-            let how = how.strip_prefix("LOCKED - ").unwrap_or(how);
+            let how = def.map_or(String::new(), lock_text);
+            let how = how.strip_prefix("LOCKED - ").unwrap_or(&how);
             let bw = lock_badge_width(cx);
             let tw = render::text_width(&f.bold, how, 13.0);
             let start = 240.0 - (bw + 8.0 + tw) / 2.0;

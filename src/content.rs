@@ -17,12 +17,14 @@ pub enum ItemKind {
     Background,
 }
 
-/// Whether an item is entirely original or references an existing work.
-/// Display only: it never changes odds, pools or prices.
+/// Whether an item is entirely original, references an existing work, or is
+/// unlocked by collecting one oshi's copies. Display only: it never changes
+/// odds, pools or prices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     Original,
     Parody,
+    Signature,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,8 @@ pub enum Source {
     Gacha,
     /// Achievement-exclusive unlock; holds the achievement id.
     Achievement(&'static str),
+    /// Unlocked by owning [`SIGNATURE_COPIES`] copies of an oshi; holds its id.
+    Signature(&'static str),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -81,6 +85,44 @@ pub const MAX_CHARACTER_LEVEL: u32 = 5;
 pub const OUTFIT_LEVEL: u32 = 2;
 /// Level that unlocks the second alternative outfit.
 pub const OUTFIT2_LEVEL: u32 = 5;
+/// Copies of one oshi that unlock its signature item. The level equals the
+/// number of copies owned (the first copy is level 1), so this is level 5.
+pub const SIGNATURE_COPIES: u32 = 5;
+
+/// Signature item each oshi unlocks at [`SIGNATURE_COPIES`] copies. This table
+/// is the only hat -> oshi mapping; each hat's `Source::Signature` repeats it
+/// and a test keeps the two in sync.
+pub static SIGNATURE_ITEMS: &[(&str, &str)] = &[
+    ("x_hair_clip", "twin_wan"),
+    ("shark_tail", "gnomie_roo"),
+    ("victory_ribbon", "gold_sprint"),
+    ("echo_butterflies", "shore_echo"),
+    ("pet_jellyfish", "kuji_ra"),
+    ("boom_staff", "hazel_hex"),
+    ("lucky_gems", "pebbo"),
+    ("student_halo", "sensei_chan"),
+    ("stage_lamp", "beep_ko"),
+    ("travel_box", "oni_giri"),
+    ("pastel_mic", "lotl_lulu"),
+    ("bass_guitar", "shroomi"),
+    ("pocket_bat", "vamp_pip"),
+    ("trashcan_lid_hat", "racco"),
+];
+
+/// The signature item hat worn by `oshi_id`, if that oshi has one.
+pub fn signature_item(oshi_id: &str) -> Option<&'static ItemDef> {
+    let hat = SIGNATURE_ITEMS.iter().find(|(_, oshi)| *oshi == oshi_id)?.0;
+    item(hat)
+}
+
+/// Signature unlock for the owner of `copies` copies of `oshi_id`: the hat id
+/// once the copy count reaches [`SIGNATURE_COPIES`].
+pub fn signature_unlocked_at(oshi_id: &str, copies: u32) -> Option<&'static str> {
+    if copies < SIGNATURE_COPIES {
+        return None;
+    }
+    signature_item(oshi_id).map(|d| d.id)
+}
 
 /// Highest outfit index a character of this level may wear (0 = default look).
 pub fn max_outfit(level: u32) -> u8 {
@@ -412,96 +454,98 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Hat,
         source: Source::Gacha,
     },
-    // Signature accessory hats, once drawn as part of their oshi's sprite.
+    // Signature accessory hats, once drawn as part of their oshi's sprite. Not
+    // pullable: each unlocks at `SIGNATURE_COPIES` copies of its oshi
+    // (`SIGNATURE_ITEMS`), racco's trashcan lid included.
     ItemDef {
         id: "x_hair_clip",
         // nod: Re:Zero (Rem)
         name: "X Clip",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("twin_wan"),
     },
     ItemDef {
         id: "shark_tail",
         // nod: Zenless Zone Zero (Ellen Joe)
         name: "Shark Tail",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("gnomie_roo"),
     },
     ItemDef {
         id: "victory_ribbon",
         // nod: Umamusume (Gold Ship)
         name: "Victory Ribbon",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("gold_sprint"),
     },
     ItemDef {
         id: "echo_butterflies",
         // nod: Wuthering Waves (The Shorekeeper)
         name: "Echo Butterflies",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("shore_echo"),
     },
     ItemDef {
         id: "pet_jellyfish",
         // nod: Genshin Impact (Sangonomiya Kokomi)
         name: "Pet Jellyfish",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("kuji_ra"),
     },
     ItemDef {
         id: "boom_staff",
         // nod: KonoSuba (Megumin)
         name: "Boom Staff",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("hazel_hex"),
     },
     ItemDef {
         id: "lucky_gems",
         name: "Lucky Gems",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("pebbo"),
     },
     ItemDef {
         id: "student_halo",
         // nod: Blue Archive (Sensei)
         name: "Student Halo",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("sensei_chan"),
     },
     ItemDef {
         id: "stage_lamp",
         // nod: Undertale (Mettaton)
         name: "Stage Lamp",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("beep_ko"),
     },
     ItemDef {
         id: "travel_box",
         // nod: Demon Slayer (Nezuko Kamado)
         name: "Travel Box",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("oni_giri"),
     },
     ItemDef {
         id: "pastel_mic",
         // nod: Pokemon (Jigglypuff)
         name: "Pastel Mic",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("lotl_lulu"),
     },
     ItemDef {
         id: "bass_guitar",
         // nod: Bocchi the Rock! (Hitori Gotoh)
         name: "Bass Guitar",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("shroomi"),
     },
     ItemDef {
         id: "pocket_bat",
         // nod: Shadowverse (Vampy)
         name: "Pocket Bat",
         kind: ItemKind::Hat,
-        source: Source::Gacha,
+        source: Source::Signature("vamp_pip"),
     },
     ItemDef {
         id: "sakura_petals",
@@ -551,7 +595,7 @@ pub static ITEMS: &[ItemDef] = &[
         id: "trashcan_lid_hat",
         name: "Trashcan Lid Hat",
         kind: ItemKind::Hat,
-        source: Source::Achievement("zero_cycle"),
+        source: Source::Signature("racco"),
     },
     ItemDef {
         id: "golden_whale_crown",
@@ -627,7 +671,7 @@ pub static ACHIEVEMENTS: &[AchievementDef] = &[
         name: "Zero Cycle",
         desc: "Reach 1,000m in a run without stomping a single enemy.",
         reward_money: 250,
-        reward_item: Some("trashcan_lid_hat"),
+        reward_item: None,
     },
     AchievementDef {
         id: "gacha_addict",
@@ -686,32 +730,24 @@ pub fn gacha_pool() -> Vec<&'static ItemDef> {
         .collect()
 }
 
-/// Non-BGM, non-character items that reference an existing work.
+/// Non-BGM, non-character items that reference an existing work. Signature
+/// items are classified separately in [`origin`] (`Origin::Signature`).
 // nod: Blue Archive (the blue envelope pull reveal) for both envelope items.
 pub static PARODY_ITEMS: &[&str] = &[
     "endfield_industrial",
     "blue_envelope_tears",
     "blue_envelope_stack",
-    "x_hair_clip",
-    "shark_tail",
-    "victory_ribbon",
-    "echo_butterflies",
-    "pet_jellyfish",
-    "boom_staff",
-    "lucky_gems",
-    "student_halo",
-    "stage_lamp",
-    "travel_box",
-    "pastel_mic",
-    "bass_guitar",
-    "pocket_bat",
 ];
 
 /// Display-only origin classification (DESIGN §3, shown as border/accent color
 /// only): every character except the starter is a parody, as are bundled
-/// tracks and the listed items. Everything else is original, player-supplied
+/// tracks and the listed items. Signature items (one per oshi, unlocked by
+/// copies) get their own accent. Everything else is original, player-supplied
 /// custom MIDI included.
 pub fn origin(def: &ItemDef) -> Origin {
+    if matches!(def.source, Source::Signature(_)) {
+        return Origin::Signature;
+    }
     let parody = match def.kind {
         ItemKind::Character => def.id != "mochi_tan",
         // The built-in tracks are AI-composed originals, even where the mood echoes
@@ -881,6 +917,13 @@ mod tests {
                 .count(),
             4
         );
+        // Signature items are never pullable.
+        for (hat, _) in SIGNATURE_ITEMS {
+            assert!(
+                pool.iter().all(|i| i.id != *hat),
+                "{hat} must not be in the gacha pool"
+            );
+        }
     }
 
     #[test]
@@ -1063,8 +1106,7 @@ mod tests {
             let def = item(c.id).unwrap();
             assert_eq!(origin(def), Origin::Parody, "{}", c.id);
         }
-        // The exact non-character parodies: two platform skins, a trail and the
-        // thirteen signature-accessory hats.
+        // The exact non-character parodies: two platform skins and a trail.
         let mut parody: Vec<&str> = ITEMS
             .iter()
             .filter(|i| i.kind != ItemKind::Character && origin(i) == Origin::Parody)
@@ -1075,26 +1117,59 @@ mod tests {
             "blue_envelope_stack",
             "blue_envelope_tears",
             "endfield_industrial",
-            "x_hair_clip",
-            "shark_tail",
-            "victory_ribbon",
-            "echo_butterflies",
-            "pet_jellyfish",
-            "boom_staff",
-            "lucky_gems",
-            "student_halo",
-            "stage_lamp",
-            "travel_box",
-            "pastel_mic",
-            "bass_guitar",
-            "pocket_bat",
         ];
         expected.sort_unstable();
         assert_eq!(parody, expected);
+        // Every signature item, all 14, carries the signature accent.
+        let signature: Vec<&str> = ITEMS
+            .iter()
+            .filter(|i| origin(i) == Origin::Signature)
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(signature.len(), 14);
+        for (hat, _) in SIGNATURE_ITEMS {
+            assert!(signature.contains(hat), "{hat} is not a signature item");
+        }
         assert_eq!(origin(item("mochi_tan").unwrap()), Origin::Original);
         assert_eq!(origin(item("sakura_petals").unwrap()), Origin::Original);
         assert_eq!(origin(item("pulling_at_3am").unwrap()), Origin::Original);
         assert_eq!(origin(item("sketchbook_debut").unwrap()), Origin::Original);
+    }
+
+    #[test]
+    fn signature_table_matches_the_hats() {
+        // The hat -> oshi table covers exactly the 14 signature items.
+        let from_items: Vec<(&str, &str)> = ITEMS
+            .iter()
+            .filter_map(|i| match i.source {
+                Source::Signature(oshi) => Some((i.id, oshi)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(from_items.len(), SIGNATURE_ITEMS.len());
+        for (hat, oshi) in &from_items {
+            assert_eq!(
+                SIGNATURE_ITEMS.iter().find(|(h, _)| h == hat),
+                Some(&(*hat, *oshi)),
+                "{hat} disagrees with SIGNATURE_ITEMS"
+            );
+            assert!(character(oshi).is_some(), "{oshi} is not an oshi");
+            assert_eq!(signature_item(oshi).map(|d| d.id), Some(*hat));
+        }
+        for (_, oshi) in SIGNATURE_ITEMS {
+            assert_eq!(signature_unlocked_at(oshi, SIGNATURE_COPIES - 1), None);
+            assert!(signature_unlocked_at(oshi, SIGNATURE_COPIES).is_some());
+        }
+        // Oshis without a signature item.
+        for oshi in [
+            "mochi_tan",
+            "momo_lop",
+            "overtime_oto",
+            "peli_can",
+            "chen_ching",
+        ] {
+            assert!(signature_item(oshi).is_none(), "{oshi}");
+        }
     }
 
     #[test]

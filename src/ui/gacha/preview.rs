@@ -9,7 +9,7 @@ use super::super::widgets::{self, Style};
 use super::super::{Ctx, origin_color};
 use crate::audio::{Sfx, spectrum};
 use crate::content::{self, ItemDef, ItemKind};
-use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
+use crate::render::{self, Align, PlatformLook, Pose, icons, palette as pal, v2};
 
 const PANEL: Rect = Rect {
     x: 28.0,
@@ -33,6 +33,23 @@ const NAME_Y: f32 = 368.0;
 const BLURB_Y: f32 = 404.0;
 const HINT_Y: f32 = 626.0;
 const CLOSE_HINT: &str = "TAP OUTSIDE, BACK OR ESC TO CLOSE";
+/// Copy-count arrows inside the art, shown only for an oshi with a signature item.
+const LEFT_ARROW: Rect = Rect {
+    x: 54.0,
+    y: 210.0,
+    w: 40.0,
+    h: 56.0,
+};
+const RIGHT_ARROW: Rect = Rect {
+    x: 386.0,
+    y: 210.0,
+    w: 40.0,
+    h: 56.0,
+};
+/// Copy-count subtitle, between the name and the blurb (which shifts down by
+/// `VERSION_SHIFT` while it is shown).
+const VERSION_Y: f32 = 389.0;
+const VERSION_SHIFT: f32 = 18.0;
 
 /// Restore request left by `close`: `None` = the preview played no BGM, `Some(None)` =
 /// stop the preview track, `Some(Some(id))` = resume that track.
@@ -49,6 +66,8 @@ pub struct Preview {
     bgm_before: Option<Option<String>>,
     /// The item's banner has the pity toggle (oshi banner only).
     pity: bool,
+    /// `true` shows the 5-copies version (oshi wearing its signature hat).
+    signature: bool,
     eq: [f32; spectrum::BANDS],
 }
 
@@ -83,6 +102,7 @@ impl Preview {
         self.item = Some(def);
         self.lines = lines;
         self.pity = pity;
+        self.signature = false;
         self.bgm_before = (def.kind == ItemKind::Bgm).then(|| now_playing.map(str::to_owned));
         if def.kind == ItemKind::Bgm {
             Some(def.id)
@@ -91,11 +111,46 @@ impl Preview {
         }
     }
 
+    /// Whether this preview has the two copy-count versions (a gacha oshi with a
+    /// signature item).
+    fn has_versions(&self) -> bool {
+        self.item.is_some_and(|d| {
+            d.kind == ItemKind::Character
+                && matches!(d.source, content::Source::Gacha)
+                && content::signature_item(d.id).is_some()
+        })
+    }
+
+    /// Signature hat to draw in the 5-copies view, if that view is showing.
+    fn shown_hat(&self) -> Option<&'static str> {
+        if !self.signature || !self.has_versions() {
+            return None;
+        }
+        content::signature_item(self.item?.id).map(|h| h.id)
+    }
+
+    /// Switch copy-count view; `false` when there is nothing to switch.
+    fn set_signature(&mut self, on: bool) -> bool {
+        if !self.has_versions() || self.signature == on {
+            return false;
+        }
+        self.signature = on;
+        true
+    }
+
+    /// QA capture: show the 5-copies version (no-op without a signature item).
+    pub fn show_signature(&mut self) {
+        if self.has_versions() {
+            self.signature = true;
+        }
+    }
+
     /// Close and report the BGM to restore.
     fn close(&mut self) -> BgmRestore {
         self.item = None;
         self.lines.clear();
         self.pity = false;
+        self.signature = false;
         self.bgm_before.take()
     }
 
@@ -134,7 +189,11 @@ impl Preview {
             Align::Center,
             None,
         );
-        let mut y = BLURB_Y;
+        let versions = self.has_versions();
+        if versions {
+            self.draw_versions(cx);
+        }
+        let mut y = BLURB_Y + if versions { VERSION_SHIFT } else { 0.0 };
         for line in &self.lines {
             render::draw_text(
                 &f.regular,
@@ -150,6 +209,20 @@ impl Preview {
         super::super::caption(f, CLOSE_HINT, PANEL.x + PANEL.w / 2.0, HINT_Y);
 
         let mut close = cx.input.keys.back;
+        if self.has_versions() {
+            let keys = cx.input.keys;
+            let switched = if keys.left {
+                self.set_signature(false)
+            } else if keys.right {
+                self.set_signature(true)
+            } else {
+                self.versions_tapped(cx)
+            };
+            if switched {
+                cx.sfx(Sfx::UiMove);
+                cx.input.pointer.consume();
+            }
+        }
         if self.pity {
             close |= self.draw_toggle(cx, def);
         }
@@ -165,7 +238,7 @@ impl Preview {
             ItemKind::Character => {
                 let mut pose = bounce_pose(v2(ART.x + ART.w / 2.0, ART.y + ART.h - 24.0), cx.time);
                 pose.scale = v2(2.6, 2.6);
-                render::draw_character(def.id, "none", &pose);
+                render::draw_character(def.id, self.shown_hat().unwrap_or("none"), &pose);
             }
             ItemKind::Hat => wardrobe::preview(
                 cx,
@@ -229,6 +302,55 @@ impl Preview {
                 Some((pal::with_alpha(accent, 0.6), 1.5)),
             );
         }
+    }
+
+    /// Copy-count arrows and the "1 COPY" / "5 COPIES" subtitle. An arrow is drawn
+    /// only when it switches to the other version.
+    fn draw_versions(&self, cx: &Ctx) {
+        let f = &cx.fonts;
+        let label = if self.signature { "5 COPIES" } else { "1 COPY" };
+        if self.signature {
+            widgets::icon_button(
+                cx,
+                LEFT_ARROW,
+                Some(&|c, s, col| icons::chevron_left(c, s, col)),
+                None,
+                22.0,
+                Style::Normal,
+                false,
+            );
+        } else {
+            widgets::icon_button(
+                cx,
+                RIGHT_ARROW,
+                Some(&|c, s, col| icons::chevron_right(c, s, col)),
+                None,
+                22.0,
+                Style::Normal,
+                false,
+            );
+        }
+        render::draw_text(
+            &f.bold,
+            label,
+            14.0,
+            v2(PANEL.x + PANEL.w / 2.0, VERSION_Y),
+            pal::ORIGIN_SIGNATURE,
+            Align::Center,
+            None,
+        );
+    }
+
+    /// Arrow tap handling; returns true when the view switched.
+    fn versions_tapped(&mut self, cx: &Ctx) -> bool {
+        let p = cx.input.pointer;
+        if self.signature && p.tapped(LEFT_ARROW) {
+            return self.set_signature(false);
+        }
+        if !self.signature && p.tapped(RIGHT_ARROW) {
+            return self.set_signature(true);
+        }
+        false
     }
 
     /// Pity toggle on the oshi banner; returns true when it was tapped and acted on.

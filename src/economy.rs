@@ -97,6 +97,9 @@ pub struct PullResult {
     pub is_new: bool,
     /// `Some(new_level)` when this pull was a duplicate character (DESIGN §3.3).
     pub level_up: Option<u32>,
+    /// Hat id unlocked by this pull because its oshi reached
+    /// `content::SIGNATURE_COPIES` copies.
+    pub signature_unlocked: Option<&'static str>,
     /// `Some(won)` only on the oshi banner's 10th pull of a cycle.
     pub fifty_fifty: Option<bool>,
     /// Target delivered by the post-loss guarantee rather than a won 50/50.
@@ -186,6 +189,11 @@ fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut Pull
     result.item_id = def.id;
     result.is_new = is_new;
     result.level_up = level_up;
+    result.signature_unlocked = if level_up == Some(content::SIGNATURE_COPIES) {
+        save.grant_signature_item(def.id)
+    } else {
+        None
+    };
 }
 
 /// Perform `count` pulls (1 or 10) on a banner, charging money up front. Calls
@@ -210,6 +218,7 @@ pub fn pull(
             item_id: "",
             is_new: false,
             level_up: None,
+            signature_unlocked: None,
             fifty_fifty: None,
             guaranteed: false,
         };
@@ -667,6 +676,82 @@ mod tests {
     }
 
     #[test]
+    fn signature_items_stay_off_every_banner() {
+        let everything: Vec<&str> = Banner::ALL
+            .iter()
+            .flat_map(|b| b.pool())
+            .map(|d| d.id)
+            .collect();
+        for (hat, _) in content::SIGNATURE_ITEMS {
+            assert!(
+                everything.iter().all(|id| *id != *hat),
+                "{hat} must not be pullable"
+            );
+        }
+    }
+
+    #[test]
+    fn the_fifth_copy_unlocks_the_signature_item() {
+        // Single pulls: the copy that raises twin_wan to 5 unlocks the X Clip,
+        // and no earlier copy does.
+        let mut save = rich_save(100_000);
+        let mut rng = Rng::new(7);
+        let mut copies = 0;
+        let mut unlocks = Vec::new();
+        for _ in 0..2000 {
+            let results = oshi(&mut save, &mut rng, 1);
+            let r = results[0];
+            if r.item_id == "twin_wan" {
+                copies += 1;
+                if let Some(hat) = r.signature_unlocked {
+                    unlocks.push((copies, r.level_up, hat));
+                }
+            }
+            if copies >= 5 {
+                break;
+            }
+        }
+        assert!(copies >= 5, "twin_wan never reached 5 copies");
+        assert_eq!(
+            unlocks,
+            vec![(5, Some(5), "x_hair_clip")],
+            "only the fifth copy unlocks the hat"
+        );
+        assert!(save.is_unlocked("x_hair_clip"));
+
+        // 10-pulls unlock it inside the batch as well.
+        let mut save = rich_save(1_000_000);
+        save.unlock("twin_wan");
+        save.character_levels.insert("twin_wan".into(), 4);
+        assert!(!save.is_unlocked("x_hair_clip"));
+        let mut rng = Rng::new(11);
+        let mut found = None;
+        for _ in 0..400 {
+            let results = oshi(&mut save, &mut rng, 10);
+            if let Some(hat) = results.iter().find_map(|r| r.signature_unlocked) {
+                found = Some(hat);
+                break;
+            }
+        }
+        assert_eq!(found, Some("x_hair_clip"));
+        assert!(save.is_unlocked("x_hair_clip"));
+    }
+
+    #[test]
+    fn oshis_without_a_signature_item_never_grant_one() {
+        let mut save = rich_save(100_000);
+        save.unlock("peli_can");
+        for _ in 0..10 {
+            save.level_up_character("peli_can");
+        }
+        assert_eq!(
+            save.character_copies("peli_can"),
+            content::MAX_CHARACTER_LEVEL
+        );
+        assert_eq!(save.grant_signature_item("peli_can"), None);
+    }
+
+    #[test]
     fn banner_pools_split_by_kind() {
         let oshi = Banner::Oshi.pool();
         assert!(oshi.iter().all(|d| d.kind == content::ItemKind::Character));
@@ -789,7 +874,6 @@ mod tests {
                 .iter()
                 .any(|a| a.id == "zero_cycle")
         );
-        assert!(save.is_unlocked("trashcan_lid_hat"));
 
         let mut save2 = SaveData::default();
         s.enemies_stomped = 1;
