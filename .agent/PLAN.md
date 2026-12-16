@@ -38,7 +38,7 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 |---|---|
 | `app.rs` | Screen state machine, fixed 60 Hz timestep, input mapping, shot mode |
 | `content.rs`, `content/` | Static item/character/achievement tables; `copy.rs` (all player-facing strings and chat pools), `tracks.rs` (BGM registry: built-in + bundled + custom MIDI), `backgrounds.rs` |
-| `economy.rs` | Banners, pulls, pity, 50/50, run payout, achievements (pure) |
+| `economy.rs` | Banners, pulls, the oshi 10-pull 50/50 cycle, run payout, achievements (pure) |
 | `save.rs` | `SaveData` (serde, `#[serde(default)]`), atomic write, data/MIDI dirs |
 | `game.rs`, `game/` | Run simulation: player, platforms + generator, entities, events, danmaku chat, HUD, particles |
 | `audio.rs`, `audio/` | Synth, built-in songs, SFX, WAV encoding, MIDI importer |
@@ -57,8 +57,8 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 - No per-frame allocation-heavy drawing (Android). Static background layers are cached as prebuilt `Mesh`
   vertex lists; no render targets.
 - Icons are drawn (`render/icons.rs`: `fn name(c: Vec2, size: f32, color: Color)`, 2 px ink outline) and
-  used through `widgets::icon_button`. B/A/S letters inside a drawn rank badge and `+N` number gains are
-  fine.
+  used through `widgets::icon_button`. Real-word labels (`ORIGINAL`, `PARODY`, `OWNED`, `TARGET`) and `+N`
+  number gains are fine.
 
 ## Save and data paths
 - Save: env `OSHI_HOP_SAVE`, else `data_dir()/save.json`. Desktop `data_dir()` =

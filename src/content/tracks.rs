@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use crate::audio::midi::{self, ImportedSong, InstrumentPreset, MidiOptions};
 use crate::audio::synth::Song;
 use crate::content::ini::Ini;
-use crate::content::{self, BgmDef, ItemDef, ItemKind, Rarity, Source};
+use crate::content::{self, BgmDef, ItemDef, ItemKind, Source};
 use crate::render::icons::TrackIcon;
 
 mod bundled {
@@ -144,10 +144,10 @@ impl Registry {
             .collect()
     }
 
-    pub fn gacha_items(&self, rarity: Rarity) -> Vec<&'static ItemDef> {
+    pub fn gacha_items(&self) -> Vec<&'static ItemDef> {
         self.tracks()
             .map(|t| t.item)
-            .filter(|i| i.source == Source::Gacha(rarity))
+            .filter(|i| i.source == Source::Gacha)
             .collect()
     }
 
@@ -459,17 +459,15 @@ fn options(sidecar: &Sidecar) -> MidiOptions {
     }
 }
 
-/// Rarity is being removed from the game; bundled tracks keep the historical
-/// B-Rank default and only the unlock source varies.
 fn source_for(sidecar: &Sidecar, file: &str) -> Source {
     match sidecar.unlock.as_deref() {
-        None | Some("gacha") => Source::Gacha(Rarity::B),
+        None | Some("gacha") => Source::Gacha,
         Some("default") => Source::Default,
         Some(id) => match content::achievement(id) {
             Some(a) => Source::Achievement(a.id),
             None => {
                 eprintln!("midi: {file}: unknown achievement {id:?} in unlock; using gacha");
-                Source::Gacha(Rarity::B)
+                Source::Gacha
             }
         },
     }
@@ -729,10 +727,7 @@ mod tests {
         let ids: Vec<_> = reg.bundled.iter().map(|t| t.def.id).collect();
         assert!(ids.contains(&"a_song"));
         assert!(ids.contains(&"midi_b_tune"));
-        assert_eq!(
-            reg.track("a_song").unwrap().item.source,
-            Source::Gacha(Rarity::B)
-        );
+        assert_eq!(reg.track("a_song").unwrap().item.source, Source::Gacha);
     }
 
     #[test]
@@ -748,7 +743,7 @@ mod tests {
             let track = reg.track(id);
             assert_eq!(track.is_some(), present, "{id}");
             if let Some(track) = track {
-                assert_eq!(track.item.source, Source::Gacha(Rarity::B));
+                assert_eq!(track.item.source, Source::Gacha);
             }
         }
         assert!(reg.broken.is_empty());
@@ -797,9 +792,9 @@ mod tests {
         )];
         let reg = build(&files, Vec::new());
         let id = reg.bundled[0].item.id;
-        let pool = reg.gacha_items(Rarity::B);
+        let pool = reg.gacha_items();
         assert!(pool.iter().any(|i| i.id == id));
-        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha);
     }
 
     #[test]
@@ -811,7 +806,7 @@ mod tests {
         )];
         let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled[0].item.source, Source::Default);
-        assert_eq!(reg.gacha_items(Rarity::B).len(), 0);
+        assert_eq!(reg.gacha_items().len(), 0);
     }
 
     #[test]
@@ -822,9 +817,7 @@ mod tests {
         assert_eq!(track.item.source, Source::Default);
         assert_eq!(track.item.kind, ItemKind::Bgm);
         assert!(track.def.id.starts_with("custom_my_tune"));
-        for r in [Rarity::B, Rarity::A, Rarity::S] {
-            assert!(reg.gacha_items(r).is_empty());
-        }
+        assert!(reg.gacha_items().is_empty());
         assert_eq!(reg.items_of_kind(ItemKind::Bgm)[0].id, track.def.id);
     }
 
@@ -889,12 +882,12 @@ mod tests {
         let files = vec![bundled(
             "x.mid",
             midi(None, None),
-            ini("title = X\nrarity = S\nmystery = 1\nchannel.9 = drums"),
+            ini("title = X\nmystery = 1\nchannel.9 = drums"),
         )];
         let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 1);
         assert_eq!(reg.bundled[0].def.title, "X");
-        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha);
     }
 
     #[test]
@@ -942,7 +935,7 @@ mod tests {
         let reg = build(&[], Vec::new());
         assert!(reg.track("ghost").is_none());
         assert!(reg.broken.is_empty());
-        assert!(reg.gacha_items(Rarity::B).iter().all(|i| i.id != "ghost"));
+        assert!(reg.gacha_items().iter().all(|i| i.id != "ghost"));
         let files = vec![bundled(
             "broken.mid",
             b"nope".to_vec(),
@@ -1154,7 +1147,7 @@ mod tests {
         let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 1);
         assert_eq!(reg.bundled[0].def.bpm, 120);
-        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha);
         assert_eq!(reg.bundled[0].icon, TrackIcon::MusicNote);
     }
 }

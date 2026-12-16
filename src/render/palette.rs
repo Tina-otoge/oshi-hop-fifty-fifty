@@ -22,9 +22,12 @@ pub const CARD_SHADOW: Color = hex(0xCBD5E1);
 pub const MINT: Color = hex(0x34D399);
 pub const MINT_LIGHT: Color = hex(0x6EE7B7);
 pub const MONEY: Color = hex(0xF472B6);
-pub const RARITY_B: Color = hex(0x38BDF8);
-pub const RARITY_A: Color = hex(0xA855F7);
-pub const RARITY_S: Color = hex(0xFACC15);
+/// Accent for ORIGINAL items (a deeper mint than `MINT` so it reads on white cards).
+pub const ORIGIN_ORIGINAL: Color = hex(0x0F9F6E);
+/// Accent for PARODY items.
+pub const ORIGIN_PARODY: Color = hex(0xA855F7);
+/// Sky-cyan accent (equalizer bars, blue-envelope trail).
+pub const SKY: Color = hex(0x38BDF8);
 pub const DANGER: Color = hex(0xF43F5E);
 pub const GACHA_SKY: Color = hex(0x0F1020);
 pub const LOCKED: Color = hex(0x334155);
@@ -109,16 +112,6 @@ pub fn match_luminance(c: Color, reference: Color) -> Color {
     Color::new(ch(c.r), ch(c.g), ch(c.b), c.a)
 }
 
-/// Border/accent color for a rarity letter (`'B'`, `'A'`, `'S'`); anything else is muted.
-pub fn rarity_color(rank: char) -> Color {
-    match rank.to_ascii_uppercase() {
-        'B' => RARITY_B,
-        'A' => RARITY_A,
-        'S' => RARITY_S,
-        _ => MUTED,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,7 +119,6 @@ mod tests {
     #[test]
     fn hex_unpacks_channels() {
         assert_eq!(INK, Color::from_rgba(0x24, 0x22, 0x2E, 255));
-        assert_eq!(rarity_color('s'), RARITY_S);
     }
 
     #[test]

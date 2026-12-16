@@ -37,22 +37,43 @@ pub const MENU_ITEMS: &[&str] = &[
 pub const PAUSE_TITLE: &str = "STREAM PAUSED";
 pub const PAUSE_ITEMS: &[&str] = &["RESUME", "RESTART", "SETTINGS", "MAIN MENU"];
 
-// Empty / locked states.
-pub const LOCKED_CHARACTER_S: &str = "LOCKED - Pull on the Oshi Banner";
-pub const LOCKED_CHARACTER_A: &str = "LOCKED - Pull on the Oshi Banner";
-pub const LOCKED_COSMETIC: &str = "LOCKED - Pull on the Stage or BGM Banner";
+// Empty / locked states. The gacha-source hints live in `assets/gacha_lines.md`.
 pub const LOCKED_MILESTONE: &str = "LOCKED - Complete Milestone";
-pub const NOT_ENOUGH_MONEY: &str = "NOT ENOUGH MONEY! CLIMB HIGHER!";
-pub const ALL_OWNED: &str = "WHALE STATUS ACHIEVED! EVERYTHING OWNED.";
 
 // Unlockable backgrounds (DESIGN-BACKGROUNDS §6).
 pub const BACKGROUND_TAB: &str = "BACKGROUNDS";
 pub const STAGE_LOCKED: &str = "LOCKED";
 pub const LOCKED_BG_PARTNER: &str = "LOCKED - Milestone: Partner Verified (1,000m)";
 pub const LOCKED_BG_RATE_UP: &str = "LOCKED - Milestone: Rate-Up Regular (100 pulls)";
-pub const PULL_BACKGROUND: &str = "NEW STREAM SET! Chat says it looks expensive.";
 pub const NEW_BG_PARTNER: &str = "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.";
 pub const NEW_BG_RATE_UP: &str = "NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.";
+
+/// Gacha result and toast lines from `assets/gacha_lines.md` (`key: text`),
+/// loaded once.
+pub fn gacha_line(key: &str) -> &'static str {
+    static LINES: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    LINES
+        .get_or_init(|| {
+            text_lines(include_str!("../../assets/gacha_lines.md"))
+                .filter_map(|l| l.split_once(':'))
+                .map(|(k, text)| (k.trim(), text.trim()))
+                .collect()
+        })
+        .get(key)
+        .copied()
+        .unwrap_or("")
+}
+
+/// Every key in `assets/gacha_lines.md`, sorted (tests + reviewability).
+pub fn gacha_line_keys() -> Vec<&'static str> {
+    let mut keys: Vec<&'static str> = text_lines(include_str!("../../assets/gacha_lines.md"))
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, _)| k.trim())
+        .collect();
+    keys.sort_unstable();
+    keys
+}
 
 // Niconico danmaku chat pools (DESIGN 7.3.3). Every line, once the optional trailing
 // attribute marker is stripped, is <= 28 characters (not bytes). Lines are ASCII or
@@ -1254,25 +1275,6 @@ pub fn background_chat(bg_id: &str) -> &'static [&'static str] {
     }
 }
 
-// Gacha pull result lines (DESIGN 7.4).
-pub const PULL_S_WON: &str = "50/50 WON!! GOLD METEOR CAME HOME!";
-pub const PULL_S_GUARANTEED: &str = "GUARANTEED PITY PAID OFF! WELCOME HOME!";
-pub const PULL_S_LOST: &str = "LOST THE 50/50... NEXT S-RANK IS GUARANTEED!";
-pub const PULL_A_BEST: &str = "PURPLE GLOW! SOLID PULL!";
-pub const PULL_B_ONLY: &str = "Blue envelope pain. Stay strong, Sensei.";
-pub const PULL_DUPLICATE: &str = "Duplicate! Already owned.";
-pub const PULL_DUPLICATE_LEVEL: &str = "Duplicate character! Powered up a level.";
-
-/// The six pull-result lines in DESIGN 7.4 order.
-pub const PULL_LINES: &[&str] = &[
-    PULL_S_WON,
-    PULL_S_GUARANTEED,
-    PULL_S_LOST,
-    PULL_A_BEST,
-    PULL_B_ONLY,
-    PULL_DUPLICATE,
-];
-
 /// True when every char of `s` can be drawn: ASCII and Latin-1 are in Liberation
 /// Sans, the rest must be in the embedded kaomoji font subset.
 pub fn chat_line_is_displayable(s: &str) -> bool {
@@ -1290,23 +1292,11 @@ pub fn all() -> Vec<&'static str> {
         TITLE,
         TITLE_PROMPT,
         PAUSE_TITLE,
-        LOCKED_CHARACTER_S,
-        LOCKED_CHARACTER_A,
-        LOCKED_COSMETIC,
         LOCKED_MILESTONE,
-        NOT_ENOUGH_MONEY,
-        ALL_OWNED,
-        PULL_S_WON,
-        PULL_S_GUARANTEED,
-        PULL_S_LOST,
-        PULL_A_BEST,
-        PULL_B_ONLY,
-        PULL_DUPLICATE,
         BACKGROUND_TAB,
         STAGE_LOCKED,
         LOCKED_BG_PARTNER,
         LOCKED_BG_RATE_UP,
-        PULL_BACKGROUND,
         NEW_BG_PARTNER,
         NEW_BG_RATE_UP,
     ];
@@ -1314,7 +1304,7 @@ pub fn all() -> Vec<&'static str> {
     out.extend_from_slice(MENU_ITEMS);
     out.extend_from_slice(PAUSE_ITEMS);
     out.extend(game_over_quips());
-    out.extend_from_slice(PULL_LINES);
+    out.extend(text_lines(include_str!("../../assets/gacha_lines.md")));
     for pool in CHAT_POOLS {
         out.extend_from_slice(pool);
     }
@@ -1340,6 +1330,34 @@ mod tests {
                 continue;
             }
             assert!(s.is_ascii(), "non-ASCII copy: {s}");
+        }
+    }
+
+    /// Keys the code asks `gacha_line` for; keep in sync with the call sites.
+    const USED_GACHA_KEYS: &[&str] = &[
+        "won_5050",
+        "lost_5050",
+        "guaranteed",
+        "result_new",
+        "result_dupes_only",
+        "duplicate",
+        "duplicate_level",
+        "new_background",
+        "not_enough_money",
+        "all_owned",
+        "locked_oshi",
+        "locked_cosmetic",
+    ];
+
+    #[test]
+    fn gacha_lines_file_matches_the_code() {
+        let mut used = USED_GACHA_KEYS.to_vec();
+        used.sort_unstable();
+        assert_eq!(gacha_line_keys(), used, "unused or missing keys");
+        for key in USED_GACHA_KEYS {
+            let text = gacha_line(key);
+            assert!(!text.is_empty(), "missing gacha line {key}");
+            assert!(text.is_ascii(), "{key}: {text}");
         }
     }
 

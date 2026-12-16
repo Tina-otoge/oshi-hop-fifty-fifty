@@ -75,18 +75,17 @@ obeys 1.3 is no worse than today. If QA finds a failure, see open question 4 (ri
 
 ## 2. Catalogue
 
-| # | id | Display name | Mood (also the shop/gacha flavor line) | Regime by band (0/1/2/3) | Unlock | Exchange Shop |
-|---|---|---|---|---|---|---|
-| 0 | `sketchbook_page` | Sketchbook Page | `Where every debut starts: graph paper and big dreams.` | L / L / D / D | Default (free) | -- |
-| 1 | `shrine_stairs` | Thousand-Step Shrine | `Every step up is a prayer for a rate-up.` | L / L / D / D | B-Rank gacha | `30 Sparks` / `120 money` |
-| 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | B-Rank gacha | `30 Sparks` / `120 money` |
-| 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | A-Rank gacha | `75 Sparks` / `320 money` |
-| 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | A-Rank gacha | `75 Sparks` / `320 money` |
-| 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (reach 1,000m) | not sold |
-| 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Rate-Up Regular** (new: 100 total pulls) | not sold |
+| # | id | Display name | Mood (also the gacha flavor line) | Regime by band (0/1/2/3) | Unlock |
+|---|---|---|---|---|---|
+| 0 | `sketchbook_page` | Sketchbook Page | `Where every debut starts: graph paper and big dreams.` | L / L / D / D | Default (free) |
+| 1 | `shrine_stairs` | Thousand-Step Shrine | `Every step up is a prayer for a rate-up.` | L / L / D / D | Gacha (Stage Banner) |
+| 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | Gacha (Stage Banner) |
+| 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | Gacha (Stage Banner) |
+| 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | Gacha (Stage Banner) |
+| 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (reach 1,000m) |
+| 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Rate-Up Regular** (100 total pulls) |
 
-Gacha: backgrounds join the uniform within-tier pool (B pool +2, A pool +2). Duplicates pay Sparks like any
-item of that rank. Wardrobe list order = the table order.
+Gacha: backgrounds join the Stage Banner's uniform pool (§3.2 of DESIGN). A duplicate background is just a duplicate. Wardrobe list order = the table order.
 
 Milestone changes:
 - **Partner Verified**: reward becomes `+200 money` + Background **Just Chatting Corner**. Saves that already
@@ -274,7 +273,7 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band, so it neve
   width = measured label width + 24 px, gap 6 px, the row centered on x 240 (about 68 / 82 / 124 / 152 px,
   total ~444 px). `Q/E`, left/right and tap cycle all 4 tabs (wrap).
 - **List rows** (444x56, existing style): a 40x40 swatch at row x+8 (four 10 px horizontal stripes of the
-  band 0..3 `base` colors, 2 px ink outline, 6 px corner radius), name text shifted right by 48 px, rarity
+  band 0..3 `base` colors, 2 px ink outline, 6 px corner radius), name text shifted right by 48 px, ORIGINAL/PARODY
   pill as for other items. Locked rows: same swatch in full color plus a 16 px padlock icon from
   `icons.rs` at the swatch's bottom-right corner.
 - **Preview stage** (top 220 px): the focused background drawn clipped to the stage, with the chibi
@@ -297,14 +296,12 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band, so it neve
 
 ## 6. Copy (ASCII)
 - Tab label: `BACKGROUNDS`
-- Row lock text (gacha items): existing `LOCKED - Pull on Banner or Buy in Spark Shop`
+- Row lock text (gacha items): `LOCKED - Pull on the Stage or BGM Banner`
 - Row lock text (milestones): `LOCKED - Milestone: Partner Verified (1,000m)` /
   `LOCKED - Milestone: Rate-Up Regular (100 pulls)`
 - Stage lock pill: `LOCKED`
 - Gacha card kind tag: `BACKGROUND`; card line under the name: `NEW STREAM SET! Chat says it looks expensive.`
-  (duplicates keep the existing `Duplicate! Converted into Spark Tokens.`)
-- Shop row: title = display name; subtitle = `Background - ` + mood line from section 2; price pills as for
-  other items of that rank.
+  (duplicates keep the existing `Duplicate. Already in the collection.`)
 - Milestone toast (pushed right after the existing `MILESTONE: ... +N MONEY` toast, mint color):
   `NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.` /
   `NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.`

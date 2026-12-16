@@ -34,12 +34,13 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 15] = [
+pub const SHOT_SCREENS: [&str; 16] = [
     "title",
     "main_menu",
     "char_select",
     "char_select_locked",
     "gacha",
+    "gacha_page2",
     "gacha_results",
     "wardrobe",
     "jukebox",
@@ -200,6 +201,12 @@ impl App {
                 }
             }
             "gacha" => self.go(cx, Dest::Gacha),
+            "gacha_page2" => {
+                self.go(cx, Dest::Gacha);
+                if let Screen::Gacha(g) = &mut self.screen {
+                    g.show_page(1);
+                }
+            }
             "gacha_results" => {
                 self.go(cx, Dest::Gacha);
                 cx.save.money = cx.save.money.max(economy::TEN_PULL_PRICE);
@@ -435,7 +442,11 @@ fn shot_save() -> (PathBuf, SaveData) {
         return (path, data);
     }
     let path = save::default_path().with_file_name("shot-save.json");
-    (path, SaveData::default())
+    let data = SaveData {
+        target_oshi: "twin_wan".to_string(),
+        ..SaveData::default()
+    };
+    (path, data)
 }
 
 #[cfg(test)]

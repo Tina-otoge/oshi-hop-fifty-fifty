@@ -22,7 +22,7 @@ use macroquad::math::Rect;
 
 use crate::audio::{AudioSystem, Sfx};
 use crate::content::backgrounds as background;
-use crate::content::{self, ItemDef, Rarity, Source};
+use crate::content::{self, ItemDef, Source};
 use crate::game::danmaku::ChatMemory;
 use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
 use crate::rng::Rng;
@@ -174,7 +174,7 @@ impl Ctx {
         for id in new {
             if let Some(a) = content::achievement(&id) {
                 let text = format!("MILESTONE: {} +${}", a.name, a.reward_money);
-                self.toasts.push(text, pal::RARITY_S);
+                self.toasts.push(text, pal::GOLD);
                 let bg = match a.reward_item {
                     Some("streamer_bedroom") => Some(content::copy::NEW_BG_PARTNER),
                     Some("server_farm") => Some(content::copy::NEW_BG_RATE_UP),
@@ -247,19 +247,19 @@ pub fn fmt_thousands(n: u32) -> String {
     out
 }
 
-/// Rarity letter for coloring/pills; `None` for default and milestone items.
-pub fn item_rarity(def: &ItemDef) -> Option<Rarity> {
-    match def.source {
-        Source::Gacha(r) => Some(r),
-        _ => None,
+/// ORIGINAL / PARODY accent for borders and pills (display only).
+pub fn origin_color(def: &ItemDef) -> Color {
+    match content::origin(def) {
+        content::Origin::Original => pal::ORIGIN_ORIGINAL,
+        content::Origin::Parody => pal::ORIGIN_PARODY,
     }
 }
 
-pub fn rarity_char(r: Rarity) -> char {
-    match r {
-        Rarity::B => 'B',
-        Rarity::A => 'A',
-        Rarity::S => 'S',
+/// Uppercase ORIGINAL / PARODY label for a pill.
+pub fn origin_label(def: &ItemDef) -> &'static str {
+    match content::origin(def) {
+        content::Origin::Original => "ORIGINAL",
+        content::Origin::Parody => "PARODY",
     }
 }
 
@@ -270,14 +270,13 @@ pub fn lock_text(def: &ItemDef) -> &'static str {
         return match def.source {
             Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER,
             Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP,
-            _ => copy::LOCKED_COSMETIC,
+            _ => copy::gacha_line("locked_cosmetic"),
         };
     }
     match (def.kind, def.source) {
         (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE,
-        (content::ItemKind::Character, Source::Gacha(Rarity::S)) => copy::LOCKED_CHARACTER_S,
-        (content::ItemKind::Character, _) => copy::LOCKED_CHARACTER_A,
-        _ => copy::LOCKED_COSMETIC,
+        (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi"),
+        _ => copy::gacha_line("locked_cosmetic"),
     }
 }
 
@@ -474,19 +473,19 @@ mod tests {
         let f = content::item("server_farm").unwrap();
         assert_eq!(lock_text(f), copy::LOCKED_BG_RATE_UP);
         let g = content::item("shrine_stairs").unwrap();
-        assert_eq!(lock_text(g), copy::LOCKED_COSMETIC);
+        assert_eq!(lock_text(g), copy::gacha_line("locked_cosmetic"));
     }
 
     #[test]
     fn lock_text_by_source() {
         use content::copy;
         let s = content::item("twin_wan").unwrap();
-        assert_eq!(lock_text(s), copy::LOCKED_CHARACTER_S);
+        assert_eq!(lock_text(s), copy::gacha_line("locked_oshi"));
         let a = content::item("racco").unwrap();
-        assert_eq!(lock_text(a), copy::LOCKED_CHARACTER_A);
+        assert_eq!(lock_text(a), copy::gacha_line("locked_oshi"));
         let m = content::item("golden_whale_crown").unwrap();
         assert_eq!(lock_text(m), copy::LOCKED_MILESTONE);
         let b = content::item("sakura_petals").unwrap();
-        assert_eq!(lock_text(b), copy::LOCKED_COSMETIC);
+        assert_eq!(lock_text(b), copy::gacha_line("locked_cosmetic"));
     }
 }

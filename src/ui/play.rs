@@ -385,7 +385,7 @@ impl Play {
         widgets::dim(0.5);
         let card = Rect::new(50.0, 116.0, 380.0, 624.0);
         let border = if go.reward.new_best {
-            pal::RARITY_S
+            pal::GOLD
         } else {
             pal::INK
         };

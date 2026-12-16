@@ -63,7 +63,7 @@ pub fn draw_trail_particle(trail_id: &str, pos: Vec2, age01: f32, seed: u32) {
                 v2(-4.5, -3.0),
                 v2(4.5, -3.0),
                 v2(0.0, 0.6),
-                pal::with_alpha(pal::RARITY_B, life),
+                pal::with_alpha(pal::SKY, life),
             );
         }
         "gacha_gold_sparks" => {
