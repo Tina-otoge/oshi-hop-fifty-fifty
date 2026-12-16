@@ -269,7 +269,7 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
         Some((pal::MONEY, 2.0)),
     );
     if let Some(p) = progress {
-        // DESIGN §14.6, only while MIDI tracks are queued.
+        // DESIGN §14.6, only while bundled/recorded tracks are queued.
         let line = format!("Rendering MIDI tracks... {}/{}", p.done, p.total);
         render::draw_text(
             &fonts.bold,

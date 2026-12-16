@@ -6,7 +6,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         gcc gcc-c++ cmake ninja-build make pkgconf-pkg-config git curl ca-certificates \
         libX11-devel libXrandr-devel libXcursor-devel libXi-devel mesa-libGL-devel \
         openal-soft-devel freetype-devel flac-devel libvorbis-devel libogg-devel systemd-devel \
-        alsa-lib-devel \
+        alsa-lib-devel ffmpeg-free \
     && dnf clean all
 
 ENV RUSTUP_HOME=/usr/local/rustup \
