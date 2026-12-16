@@ -2,8 +2,10 @@
 # `make web-serve`. Mirrors the dev image's toolchain layout.
 FROM fedora:45
 
+# ffmpeg-free: build.rs transcodes recorded sources in assets/bgm/ to Vorbis;
+# without it those tracks are silently skipped from the wasm build.
 RUN dnf install -y --setopt=install_weak_deps=False \
-        gcc make git curl ca-certificates binaryen python3 \
+        gcc make git curl ca-certificates binaryen python3 ffmpeg-free \
     && dnf clean all
 
 ENV RUSTUP_HOME=/usr/local/rustup \
