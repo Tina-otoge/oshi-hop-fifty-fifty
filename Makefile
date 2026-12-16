@@ -19,7 +19,7 @@ PODMAN_RUN := $(PODMAN) run --rm --userns=keep-id \
 	-w /work
 
 .PHONY: image build test lint fmt run run-container smoke clean
-.PHONY: web-image web web-lint web-serve web-smoke
+.PHONY: web-image web web-lint web-serve web-smoke web-zip web-zip-smoke
 
 image:
 	$(PODMAN) build -t $(IMAGE) -f Containerfile .
@@ -98,6 +98,27 @@ web-smoke:
 		-e SMOKE_MOBILE \
 		-e SMOKE_VIEWPORT \
 		-e SMOKE_OUT \
+		$(WEB_SMOKE_IMAGE) bash -c 'npm i --no-save --prefix $(WEB_SMOKE_PW_DIR) playwright@1.66.0 >/dev/null && exec node scripts/web-smoke.mjs'
+
+# Offline variant: one folder that runs from file:// (no fetch at all).
+# Output: dist/web-file/ and dist/oshi-hop-web.zip.
+web-zip: web
+	$(PODMAN_RUN) $(WEB_IMAGE) python3 scripts/package-web.py
+
+# Unzips the package as a player would and runs the smoke test against
+# file:///work/.local/web-zip/oshi-hop-web/index.html.
+web-zip-smoke: web-zip
+	rm -rf .local/web-zip
+	mkdir -p .local/web-zip
+	$(PODMAN_RUN) $(WEB_IMAGE) python3 -m zipfile -e dist/oshi-hop-web.zip .local/web-zip
+	$(PODMAN) run --rm --userns=keep-id --ipc=host \
+		-v $(PWD):/work:z \
+		-w /work \
+		-e NODE_PATH=$(WEB_SMOKE_PW_DIR)/node_modules \
+		-e SMOKE_MOBILE \
+		-e SMOKE_VIEWPORT \
+		-e SMOKE_OUT=$(or $(SMOKE_OUT),/work/.local/web-smoke-file) \
+		-e SMOKE_URL=file:///work/.local/web-zip/oshi-hop-web/index.html \
 		$(WEB_SMOKE_IMAGE) bash -c 'npm i --no-save --prefix $(WEB_SMOKE_PW_DIR) playwright@1.66.0 >/dev/null && exec node scripts/web-smoke.mjs'
 
 # --- Android (APK) -----------------------------------------------------------

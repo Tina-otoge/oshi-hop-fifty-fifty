@@ -82,7 +82,8 @@ cp "$mq_js" "$dist/mq_js_bundle.js"
 
 cp web/index.html "$dist/"
 for js in web/*.js; do
-    if [ -f "$js" ]; then
+    # oshi_file_loader.js belongs only to the file:// zip (scripts/package-web.py).
+    if [ -f "$js" ] && [ "$js" != "web/oshi_file_loader.js" ]; then
         cp "$js" "$dist/"
     fi
 done
