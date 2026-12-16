@@ -7,3 +7,5 @@ pub mod render;
 pub mod rng;
 pub mod save;
 pub mod ui;
+#[cfg(target_arch = "wasm32")]
+pub mod web;

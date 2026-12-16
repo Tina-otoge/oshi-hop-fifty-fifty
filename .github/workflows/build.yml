@@ -28,6 +28,11 @@ on:
         type: choice
         options: ['true', 'false']
         default: 'true'
+      web:
+        description: Build for the web (wasm32)
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
 
 jobs:
   plan:
@@ -107,3 +112,63 @@ jobs:
           name: oshi-hop-android
           path: android/dist/oshi-hop.apk
           if-no-files-found: error
+
+  web:
+    if: inputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.ref }}
+
+      - name: Build the web build image
+        run: docker build -f Containerfile.web -t oshi-web .
+
+      - name: Build the wasm bundle in the image
+        run: docker run --rm -v "$PWD:/work" -w /work oshi-web scripts/build-web.sh
+
+      - name: Clippy for the wasm32 target
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            -e RUSTFLAGS="-C link-arg=--allow-undefined" \
+            oshi-web cargo clippy --target wasm32-unknown-unknown --lib --bins -- -D warnings
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oshi-hop-web
+          path: dist/web/
+          if-no-files-found: error
+
+      - name: Smoke test (desktop)
+        run: |
+          docker run --rm --ipc=host -v "$PWD:/work" -w /work \
+            -e NODE_PATH=/tmp/pw/node_modules \
+            -e SMOKE_OUT=/work/.local/web-smoke \
+            mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
+            'npm i --no-save --prefix /tmp/pw playwright@1.66.0 && node scripts/web-smoke.mjs'
+
+      - name: Smoke test (mobile)
+        run: |
+          docker run --rm --ipc=host -v "$PWD:/work" -w /work \
+            -e NODE_PATH=/tmp/pw/node_modules \
+            -e SMOKE_MOBILE=1 \
+            -e SMOKE_OUT=/work/.local/web-smoke-mobile \
+            mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
+            'npm i --no-save --prefix /tmp/pw playwright@1.66.0 && node scripts/web-smoke.mjs'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: oshi-hop-web-smoke
+          # `.local` starts with a dot, and upload-artifact skips hidden paths
+          # unless told otherwise.
+          include-hidden-files: true
+          path: |
+            .local/web-smoke/
+            .local/web-smoke-mobile/
+            .local/web-smoke-after-tap-desktop.json
+            .local/web-smoke-after-tap-mobile.json
+          if-no-files-found: warn

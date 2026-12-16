@@ -1,5 +1,6 @@
 //! Save file (`save.json`) with graceful defaults and atomic writes.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -181,6 +182,14 @@ fn unlocked_list(save: &SaveData, kind: ItemKind) -> &Vec<String> {
 }
 
 /// Path to the save file: `OSHI_HOP_SAVE` override, else `save.json` in [`data_dir`].
+#[cfg(target_arch = "wasm32")]
+pub fn default_path() -> PathBuf {
+    // Doubles as the localStorage key; env vars are not usable in the browser.
+    PathBuf::from("oshi-hop/save.json")
+}
+
+/// Path to the save file: `OSHI_HOP_SAVE` override, else `save.json` in [`data_dir`].
+#[cfg(not(target_arch = "wasm32"))]
 pub fn default_path() -> PathBuf {
     if let Some(p) = std::env::var_os("OSHI_HOP_SAVE").filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
@@ -190,6 +199,14 @@ pub fn default_path() -> PathBuf {
 
 /// Folder scanned for user-supplied `.mid` files: `OSHI_HOP_MIDI_DIR` override,
 /// else `midi/` inside [`data_dir`] (DESIGN §14.5).
+#[cfg(target_arch = "wasm32")]
+pub fn midi_dir() -> PathBuf {
+    data_dir().join("midi")
+}
+
+/// Folder scanned for user-supplied `.mid` files: `OSHI_HOP_MIDI_DIR` override,
+/// else `midi/` inside [`data_dir`] (DESIGN §14.5).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn midi_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("OSHI_HOP_MIDI_DIR").filter(|p| !p.is_empty()) {
         return PathBuf::from(p);
@@ -201,11 +218,19 @@ pub fn midi_dir() -> PathBuf {
 /// `.ini` sidecar (`title`, `description`, `credits`, `icon`). Missing folders
 /// are not an error; on desktop the folder is created so users can find where
 /// to drop files.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
     load_custom_midis_from(&midi_dir())
 }
 
+/// Browser build: there is no user-visible folder to scan, so no custom files.
+#[cfg(target_arch = "wasm32")]
+pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
+    Vec::new()
+}
+
 /// Directory-taking half of [`load_custom_midis`] (pure-ish, testable).
+#[cfg(not(target_arch = "wasm32"))]
 pub fn load_custom_midis_from(dir: &Path) -> Vec<crate::content::tracks::CustomFile> {
     if !dir.is_dir() {
         if cfg!(not(target_os = "android")) && !dir.as_os_str().is_empty() {
@@ -271,7 +296,7 @@ pub fn load_custom_midis_from(dir: &Path) -> Vec<crate::content::tracks::CustomF
 
 /// Per-user data directory: `$XDG_DATA_HOME/oshi-hop`, else `~/.local/share/oshi-hop`,
 /// else the current directory.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
 pub fn data_dir() -> PathBuf {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|p| !p.is_empty()) {
         return PathBuf::from(xdg).join("oshi-hop");
@@ -282,6 +307,13 @@ pub fn data_dir() -> PathBuf {
             .join("share")
             .join("oshi-hop");
     }
+    PathBuf::new()
+}
+
+/// Per-user data directory: no filesystem on the web build; the save key is
+/// hard-coded in [`default_path`].
+#[cfg(target_arch = "wasm32")]
+pub fn data_dir() -> PathBuf {
     PathBuf::new()
 }
 
@@ -316,18 +348,27 @@ fn android_files_dir() -> Option<PathBuf> {
 }
 
 impl SaveData {
+    /// Parse + sanitize a save payload; shared by the fs and localStorage backends.
+    fn from_json_str(s: &str) -> Result<SaveData, serde_json::Error> {
+        let mut data: SaveData = serde_json::from_str(s)?;
+        data.sanitize();
+        Ok(data)
+    }
+
+    fn to_json(&self) -> serde_json::Result<String> {
+        serde_json::to_string_pretty(self)
+    }
+
     /// Load a save, falling back to defaults for a missing or corrupt file.
     /// Corrupt files are renamed to `<path>.bak` before defaults are returned.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load(path: &Path) -> SaveData {
         let raw = match fs::read_to_string(path) {
             Ok(s) => s,
             Err(_) => return SaveData::default(),
         };
-        match serde_json::from_str::<SaveData>(&raw) {
-            Ok(mut data) => {
-                data.sanitize();
-                data
-            }
+        match Self::from_json_str(&raw) {
+            Ok(data) => data,
             Err(_) => {
                 let mut bak = path.as_os_str().to_os_string();
                 bak.push(".bak");
@@ -338,20 +379,51 @@ impl SaveData {
         }
     }
 
+    /// Load a save from localStorage (key = `path`), same fallback semantics as
+    /// the native loader; corrupt data is copied to `<key>.bak`.
+    #[cfg(target_arch = "wasm32")]
+    pub fn load(path: &Path) -> SaveData {
+        let key = path.to_string_lossy();
+        let Some(raw) = crate::web::storage_get(&key) else {
+            return SaveData::default();
+        };
+        match Self::from_json_str(&raw) {
+            Ok(data) => data,
+            Err(_) => {
+                // Best effort copy; the plugin has no removeItem, so the bad value
+                // stays under the original key until the next save overwrites it.
+                let _ = crate::web::storage_set(&format!("{key}.bak"), &raw);
+                SaveData::default()
+            }
+        }
+    }
+
     /// Atomically write the save (temp file + rename), creating parent dirs.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
             fs::create_dir_all(parent)?;
         }
-        let json = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        let json = self.to_json().map_err(io::Error::other)?;
         let mut tmp = path.as_os_str().to_os_string();
         tmp.push(".tmp");
         let tmp = PathBuf::from(tmp);
         fs::write(&tmp, json)?;
         fs::rename(&tmp, path)?;
         Ok(())
+    }
+
+    /// Write the save to localStorage (key = `path`).
+    #[cfg(target_arch = "wasm32")]
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let json = self.to_json().map_err(io::Error::other)?;
+        if crate::web::storage_set(&path.to_string_lossy(), &json) {
+            Ok(())
+        } else {
+            Err(io::Error::other("localStorage write failed"))
+        }
     }
 
     /// Whether `id` is unlocked. Unknown ids and non-items are never unlocked.
@@ -661,6 +733,19 @@ mod tests {
                 .unwrap_or(0)
         ));
         dir.join("save.json")
+    }
+
+    #[test]
+    fn from_json_str_roundtrip_and_corrupt() {
+        let mut s = SaveData {
+            money: 1234,
+            total_enemies_defeated: 7,
+            ..SaveData::default()
+        };
+        assert!(s.unlock("racco"));
+        let json = s.to_json().expect("serialize");
+        assert_eq!(SaveData::from_json_str(&json).expect("parse"), s);
+        assert!(SaveData::from_json_str("{ not json").is_err());
     }
 
     #[test]

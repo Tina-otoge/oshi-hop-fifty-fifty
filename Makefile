@@ -19,6 +19,7 @@ PODMAN_RUN := $(PODMAN) run --rm --userns=keep-id \
 	-w /work
 
 .PHONY: image build test lint fmt run run-container smoke clean
+.PHONY: web-image web web-lint web-serve web-smoke
 
 image:
 	$(PODMAN) build -t $(IMAGE) -f Containerfile .
@@ -59,6 +60,45 @@ smoke: build
 
 clean:
 	rm -rf target
+
+# --- Web (wasm32) ------------------------------------------------------------
+# Output: dist/web/. `make web-serve` serves it on http://localhost:$(WEB_PORT)
+# after `make web`.
+WEB_IMAGE        := slop-doodlejump-web
+WEB_PORT         ?= 8080
+WEB_SMOKE_IMAGE  := mcr.microsoft.com/playwright:v1.66.0-noble
+WEB_SMOKE_PW_DIR := /tmp/playwright-pw
+
+web-image:
+	$(PODMAN) build -t $(WEB_IMAGE) -f Containerfile.web .
+
+web: web-image
+	$(PODMAN_RUN) $(WEB_IMAGE) ./scripts/build-web.sh
+
+# Clippy for the wasm32 target (the native `lint` target never compiles the
+# cfg(wasm32) code). Same linker flag as the build: quad-snd 0.2.8's extern
+# block lacks #[link(wasm_import_module = "env")].
+web-lint: web-image
+	$(PODMAN_RUN) -e RUSTFLAGS="-C link-arg=--allow-undefined" \
+		$(WEB_IMAGE) cargo clippy --target wasm32-unknown-unknown --lib --bins -- -D warnings
+
+web-serve:
+	$(PODMAN) run --rm -it -p $(WEB_PORT):8080 -v $(PWD)/dist/web:/srv:ro,z -w /srv $(WEB_IMAGE) python3 -m http.server 8080
+	@echo "Serving dist/web on http://localhost:$(WEB_PORT)/"
+
+# Runs scripts/web-smoke.mjs in the Playwright image against dist/web (build it
+# first with `make web`). The image ships the browsers but not the playwright
+# node module, so it is installed into the ephemeral container's /tmp.
+web-smoke:
+	@test -f dist/web/oshi-hop.wasm || { echo "error: dist/web/oshi-hop.wasm is missing; run 'make web' first" >&2; exit 1; }
+	$(PODMAN) run --rm --userns=keep-id --ipc=host \
+		-v $(PWD):/work:z \
+		-w /work \
+		-e NODE_PATH=$(WEB_SMOKE_PW_DIR)/node_modules \
+		-e SMOKE_MOBILE \
+		-e SMOKE_VIEWPORT \
+		-e SMOKE_OUT \
+		$(WEB_SMOKE_IMAGE) bash -c 'npm i --no-save --prefix $(WEB_SMOKE_PW_DIR) playwright@1.66.0 >/dev/null && exec node scripts/web-smoke.mjs'
 
 # --- Android (APK) -----------------------------------------------------------
 # Separate image with JDK 17, Android SDK/NDK, Rust android targets and

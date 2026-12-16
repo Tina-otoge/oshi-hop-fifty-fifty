@@ -16,6 +16,9 @@ use std::time::Duration;
 
 use macroquad::audio::{PlaySoundParams, Sound};
 
+#[cfg(target_arch = "wasm32")]
+use macroquad::experimental::coroutines::start_coroutine;
+
 use crate::content::tracks;
 
 static MASTER_OVERRIDE: OnceLock<f32> = OnceLock::new();
@@ -54,6 +57,80 @@ struct BgmSpectrum {
     body: Option<spectrum::Envelope>,
 }
 
+/// Background rendering of non-default BGMs, one track at a time.
+#[cfg(target_arch = "wasm32")]
+mod web_bgm {
+    use std::collections::VecDeque;
+
+    use macroquad::experimental::coroutines::{Coroutine, stop_coroutine};
+
+    use super::Bgm;
+
+    /// A stuck `decodeAudioData` would spin forever; give up after this long.
+    pub const JOB_TIMEOUT_SECS: f64 = 20.0;
+
+    pub struct Job {
+        pub(super) id: String,
+        pub(super) coroutine: Coroutine<(String, Result<Bgm, String>, f64)>,
+        pub(super) started: f64,
+        pub(super) wall_started: f64,
+    }
+
+    impl Job {
+        pub fn new(id: String, coroutine: Coroutine<(String, Result<Bgm, String>, f64)>) -> Self {
+            Job {
+                id,
+                coroutine,
+                started: macroquad::time::get_time(),
+                wall_started: macroquad::miniquad::date::now(),
+            }
+        }
+    }
+
+    #[derive(Default)]
+    pub struct State {
+        pub(super) pending: VecDeque<String>,
+        /// Set by `play_bgm` when the requested track is not loaded yet.
+        pub(super) wanted: Option<String>,
+        pub(super) job: Option<Job>,
+    }
+
+    impl State {
+        pub fn push(&mut self, id: String) {
+            self.pending.push_back(id);
+        }
+
+        /// Pops `wanted`/`current` if queued, otherwise the next track in order.
+        pub fn pick_next(&mut self, current: Option<&str>) -> Option<String> {
+            let pref = self.wanted.as_deref().or(current);
+            let pos = pref.and_then(|p| self.pending.iter().position(|q| q == p));
+            if let Some(pos) = pos {
+                self.wanted = None;
+                return self.pending.remove(pos);
+            }
+            self.pending.pop_front()
+        }
+
+        pub fn stop_job(&mut self) -> Option<String> {
+            self.job.take().map(|job| {
+                stop_coroutine(job.coroutine);
+                job.id
+            })
+        }
+
+        /// Drops `id` from the queue, e.g. because its samples arrived directly.
+        pub fn forget(&mut self, id: &str) {
+            self.pending.retain(|p| p != id);
+            if self.wanted.as_deref() == Some(id) {
+                self.wanted = None;
+            }
+            if self.job.as_ref().is_some_and(|job| job.id == id) {
+                self.stop_job();
+            }
+        }
+    }
+}
+
 pub struct AudioSystem {
     enabled: bool,
     warned: bool,
@@ -71,6 +148,8 @@ pub struct AudioSystem {
     master: f32,
     bgm_vol: f32,
     sfx_vol: f32,
+    #[cfg(target_arch = "wasm32")]
+    web: web_bgm::State,
 }
 
 /// Progress for the loading screen: `total` is the number of MIDI-backed BGM
@@ -93,9 +172,15 @@ impl AudioSystem {
     /// Like [`AudioSystem::load`], calling `on_progress` after each MIDI-backed
     /// track so the caller can redraw the loading screen. Never called when
     /// there is no MIDI. The caller yields frames.
+    ///
+    /// On wasm only the menu track is rendered here; the others arrive later
+    /// through `update`, so no progress is reported.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut, unused_variables))]
     pub async fn load_with(mut on_progress: impl FnMut(LoadProgress)) -> AudioSystem {
         let mut sys = Self::disabled();
         sys.enabled = true;
+        #[cfg(target_arch = "wasm32")]
+        let startup_started = macroquad::miniquad::date::now();
         for &s in sfx::ALL {
             let pcm = sfx::render_sfx(s, synth::SAMPLE_RATE);
             match sys.upload(&pcm).await {
@@ -104,23 +189,48 @@ impl AudioSystem {
                 }
                 None => return sys,
             }
+            #[cfg(target_arch = "wasm32")]
+            {
+                macroquad::window::next_frame().await;
+            }
         }
-        let ids: Vec<&'static str> = crate::content::tracks::all_bgms()
+        let all_ids: Vec<&'static str> = crate::content::tracks::all_bgms()
             .iter()
             .map(|b| b.id)
             .collect();
+        // Only the menu track is needed before the title screen; the rest are
+        // rendered one at a time in `update()` so their multi-second synth
+        // runs happen while the player is already in the menus.
+        #[cfg(target_arch = "wasm32")]
+        let ids: Vec<&'static str> = {
+            for id in &all_ids {
+                if *id != crate::save::DEFAULT_BGM {
+                    sys.web.push((*id).to_owned());
+                }
+            }
+            all_ids
+                .iter()
+                .copied()
+                .filter(|id| *id == crate::save::DEFAULT_BGM)
+                .collect()
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let ids = all_ids;
         // DESIGN §14.6 counts the bundled/recorded tracks; built-in synth songs
         // are not part of the "Rendering BGM tracks... n/total" line.
+        #[cfg(not(target_arch = "wasm32"))]
         let total = ids
             .iter()
             .filter(|id| tracks::song(id).is_some() || tracks::recorded(id).is_some())
             .count();
         let mut done = 0usize;
+        #[cfg(not(target_arch = "wasm32"))]
         if total > 0 {
             on_progress(LoadProgress { done, total });
             macroquad::window::next_frame().await;
         }
         for id in ids {
+            #[cfg(not(target_arch = "wasm32"))]
             let is_bundled = tracks::song(id).is_some() || tracks::recorded(id).is_some();
             let bgm = if let Some(recorded) = tracks::recorded(id) {
                 match sys.upload_recorded(recorded).await {
@@ -138,12 +248,18 @@ impl AudioSystem {
                 }
             };
             sys.bgms.insert(id.to_owned(), bgm);
+            #[cfg(not(target_arch = "wasm32"))]
             if is_bundled {
                 done += 1;
                 on_progress(LoadProgress { done, total });
                 macroquad::window::next_frame().await;
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        macroquad::logging::info!(
+            "startup audio ready in {:.0} ms",
+            (macroquad::miniquad::date::now() - startup_started) * 1000.0
+        );
         sys
     }
 
@@ -162,6 +278,8 @@ impl AudioSystem {
             master: master_or_override(1.0),
             bgm_vol: 1.0,
             sfx_vol: 1.0,
+            #[cfg(target_arch = "wasm32")]
+            web: web_bgm::State::default(),
         }
     }
 
@@ -169,70 +287,43 @@ impl AudioSystem {
         if !self.enabled {
             return None;
         }
-        let bytes = wav::encode_wav(pcm, synth::SAMPLE_RATE);
-        match macroquad::audio::load_sound_from_bytes(&bytes).await {
+        match upload_pcm(pcm).await {
             Ok(sound) => Some(sound),
             Err(e) => {
-                self.fail(&format!("could not load sound ({e:?})"));
+                self.fail(&e);
                 None
             }
         }
     }
 
     /// Renders, analyzes and uploads a song, splitting it at the loop point when
-    /// it has an intro. The two buffers share the sample at the join, so the
-    /// handoff is as gapless as the loop wrap itself.
+    /// it has an intro.
     async fn upload_song(&mut self, song: &synth::Song) -> Option<Bgm> {
-        if song.intro_steps() == 0 {
-            let pcm = synth::render_song(song, synth::SAMPLE_RATE);
-            let intro = self.upload(&pcm).await?;
-            return Some(Bgm {
-                intro,
-                body: None,
-                intro_len: Duration::ZERO,
-                spectrum: BgmSpectrum {
-                    intro: Some(spectrum::analyze(&pcm, synth::SAMPLE_RATE)),
-                    body: None,
-                },
-            });
+        if !self.enabled {
+            return None;
         }
-        let intro_pcm = synth::render_intro(song, synth::SAMPLE_RATE);
-        let body_pcm = synth::render_loop(song, synth::SAMPLE_RATE);
-        let body = self.upload(&body_pcm).await?;
-        let intro = self.upload(&intro_pcm).await?;
-        Some(Bgm {
-            intro,
-            body: Some(body),
-            intro_len: samples_duration(song.intro_len(synth::SAMPLE_RATE)),
-            spectrum: BgmSpectrum {
-                intro: Some(spectrum::analyze(&intro_pcm, synth::SAMPLE_RATE)),
-                body: Some(spectrum::analyze(&body_pcm, synth::SAMPLE_RATE)),
-            },
-        })
+        match build_bgm(song).await {
+            Ok(bgm) => Some(bgm),
+            Err(e) => {
+                self.fail(&e);
+                None
+            }
+        }
     }
 
     /// Uploads a decoded recorded track, splitting it at its loop point the
     /// same way [`AudioSystem::upload_song`] splits a marked synth song.
     async fn upload_recorded(&mut self, recorded: &recorded::Recorded) -> Option<Bgm> {
-        let intro_pcm = recorded.intro();
-        let body_pcm = recorded.body();
-        let envelope = |pcm: &[i16]| spectrum::analyze(pcm, synth::SAMPLE_RATE);
-        let intro_spectrum = envelope(&intro_pcm);
-        let body_spectrum = body_pcm.as_deref().map(envelope);
-        let intro = self.upload(&intro_pcm).await?;
-        let body = match &body_pcm {
-            Some(pcm) => Some(self.upload(pcm).await?),
-            None => None,
-        };
-        Some(Bgm {
-            intro,
-            body,
-            intro_len: samples_duration(intro_pcm.len()),
-            spectrum: BgmSpectrum {
-                intro: Some(intro_spectrum),
-                body: body_spectrum,
-            },
-        })
+        if !self.enabled {
+            return None;
+        }
+        match build_recorded_bgm(recorded.intro(), recorded.body()).await {
+            Ok(bgm) => Some(bgm),
+            Err(e) => {
+                self.fail(&e);
+                None
+            }
+        }
     }
 
     fn fail(&mut self, what: &str) {
@@ -284,6 +375,8 @@ impl AudioSystem {
                 macroquad::audio::stop_sound(body);
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        self.web.forget(&id);
         if was_current {
             self.play_bgm(&id);
         }
@@ -329,10 +422,27 @@ impl AudioSystem {
         if !self.enabled {
             return;
         }
-        let Some(bgm) = self.bgms.get(id) else {
+        #[cfg(target_arch = "wasm32")]
+        if !self.bgms.contains_key(id) {
+            // Not rendered yet: `update` bumps it to the front of the queue.
+            self.web.wanted = Some(id.to_owned());
+        }
+        self.start_current_bgm();
+    }
+
+    /// Starts `current` on the device unless it is already playing or its Bgm
+    /// is not loaded; the intro plays once and the body loops.
+    fn start_current_bgm(&mut self) {
+        if !self.enabled || self.bgm_playing {
+            return;
+        }
+        let Some(id) = self.current.as_deref() else {
             return;
         };
         let volume = self.bgm_volume();
+        let Some(bgm) = self.bgms.get(id) else {
+            return;
+        };
         macroquad::audio::play_sound(
             &bgm.intro,
             PlaySoundParams {
@@ -361,6 +471,10 @@ impl AudioSystem {
         self.intro_deadline = None;
         self.bgm_start = None;
         self.body_start = None;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.web.wanted = None;
+        }
     }
 
     fn playing_bgm(&self) -> Option<&Bgm> {
@@ -419,6 +533,8 @@ impl AudioSystem {
     /// Per-frame hook: starts the loop body when the intro's time is up. The
     /// intro keeps ringing (release tail) and is stopped once it has ended.
     pub fn update(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        self.update_web_bgm();
         let Some(deadline) = self.intro_deadline else {
             return;
         };
@@ -438,6 +554,149 @@ impl AudioSystem {
             },
         );
     }
+
+    /// Renders one queued BGM per coroutine. The coroutine renders, encodes
+    /// and decodes a single track, and must own every input it touches: the
+    /// `Send` bound on `start_coroutine` rules out borrowing `&'static Song`
+    /// through non-Send registry data, so only the id crosses.
+    #[cfg(target_arch = "wasm32")]
+    fn update_web_bgm(&mut self) {
+        if !self.enabled {
+            return;
+        }
+        let done = self
+            .web
+            .job
+            .as_ref()
+            .is_some_and(|job| job.coroutine.is_done());
+        if done {
+            let job = self.web.job.take().expect("checked above");
+            let wall_ms = (macroquad::miniquad::date::now() - job.wall_started) * 1000.0;
+            if let Some((id, bgm, render_ms)) = job.coroutine.retrieve() {
+                match bgm {
+                    Ok(bgm) => {
+                        macroquad::logging::info!(
+                            "bgm {} ready in {wall_ms:.0} ms (render {render_ms:.0} ms)",
+                            id
+                        );
+                        if self.web.wanted.as_deref() == Some(id.as_str()) {
+                            self.web.wanted = None;
+                        }
+                        let was_current = self.current.as_deref() == Some(id.as_str());
+                        if let Some(old) = self.bgms.insert(id.clone(), bgm) {
+                            macroquad::audio::stop_sound(&old.intro);
+                            if let Some(body) = &old.body {
+                                macroquad::audio::stop_sound(body);
+                            }
+                        }
+                        if was_current {
+                            self.start_current_bgm();
+                        }
+                    }
+                    Err(e) => self.fail(&e),
+                }
+            }
+        }
+        let expired = self.web.job.as_ref().is_some_and(|job| {
+            macroquad::time::get_time() - job.started > web_bgm::JOB_TIMEOUT_SECS
+        });
+        if expired && let Some(id) = self.web.stop_job() {
+            self.fail(&format!(
+                "bgm {id} timed out after {:.0} s",
+                web_bgm::JOB_TIMEOUT_SECS
+            ));
+        }
+        if !self.enabled || self.web.job.is_some() {
+            return;
+        }
+        let Some(id) = self.web.pick_next(self.current.as_deref()) else {
+            return;
+        };
+        let coroutine = start_coroutine(render_bgm_job(id.clone()));
+        self.web.job = Some(web_bgm::Job::new(id, coroutine));
+    }
+}
+
+/// Encodes `pcm` as a WAV and hands it to macroquad.
+async fn upload_pcm(pcm: &[i16]) -> Result<Sound, String> {
+    let bytes = wav::encode_wav(pcm, synth::SAMPLE_RATE);
+    macroquad::audio::load_sound_from_bytes(&bytes)
+        .await
+        .map_err(|e| format!("could not load sound ({e:?})"))
+}
+
+/// Renders, analyzes and uploads a song, splitting it at the loop point when
+/// it has an intro. The two buffers share the sample at the join, so the
+/// handoff is as gapless as the loop wrap itself.
+async fn build_bgm(song: &synth::Song) -> Result<Bgm, String> {
+    if song.intro_steps() == 0 {
+        let pcm = synth::render_song(song, synth::SAMPLE_RATE);
+        let intro = upload_pcm(&pcm).await?;
+        return Ok(Bgm {
+            intro,
+            body: None,
+            intro_len: Duration::ZERO,
+            spectrum: BgmSpectrum {
+                intro: Some(spectrum::analyze(&pcm, synth::SAMPLE_RATE)),
+                body: None,
+            },
+        });
+    }
+    let intro_pcm = synth::render_intro(song, synth::SAMPLE_RATE);
+    let body_pcm = synth::render_loop(song, synth::SAMPLE_RATE);
+    let body = upload_pcm(&body_pcm).await?;
+    let intro = upload_pcm(&intro_pcm).await?;
+    Ok(Bgm {
+        intro,
+        body: Some(body),
+        intro_len: samples_duration(song.intro_len(synth::SAMPLE_RATE)),
+        spectrum: BgmSpectrum {
+            intro: Some(spectrum::analyze(&intro_pcm, synth::SAMPLE_RATE)),
+            body: Some(spectrum::analyze(&body_pcm, synth::SAMPLE_RATE)),
+        },
+    })
+}
+
+/// Uploads a decoded recorded track, splitting it at its loop point the same
+/// way [`build_bgm`] splits a marked synth song.
+async fn build_recorded_bgm(
+    intro_pcm: Vec<i16>,
+    body_pcm: Option<Vec<i16>>,
+) -> Result<Bgm, String> {
+    let envelope = |pcm: &[i16]| spectrum::analyze(pcm, synth::SAMPLE_RATE);
+    let intro_spectrum = envelope(&intro_pcm);
+    let body_spectrum = body_pcm.as_deref().map(envelope);
+    let intro = upload_pcm(&intro_pcm).await?;
+    let body = match &body_pcm {
+        Some(pcm) => Some(upload_pcm(pcm).await?),
+        None => None,
+    };
+    Ok(Bgm {
+        intro,
+        body,
+        intro_len: samples_duration(intro_pcm.len()),
+        spectrum: BgmSpectrum {
+            intro: Some(intro_spectrum),
+            body: body_spectrum,
+        },
+    })
+}
+
+/// Renders one BGM id and builds it, returning `(id, bgm, render_secs)`. Runs
+/// as a macroquad coroutine so `next_frame`/`decodeAudioData` can yield.
+#[cfg(target_arch = "wasm32")]
+async fn render_bgm_job(id: String) -> (String, Result<Bgm, String>, f64) {
+    let started = macroquad::time::get_time();
+    let bgm = if let Some(recorded) = tracks::recorded(&id) {
+        build_recorded_bgm(recorded.intro(), recorded.body()).await
+    } else {
+        let song = tracks::song(&id)
+            .cloned()
+            .or_else(|| songs::song(&id))
+            .unwrap_or_else(empty_song);
+        build_bgm(&song).await
+    };
+    (id, bgm, macroquad::time::get_time() - started)
 }
 
 fn samples_duration(samples: usize) -> Duration {

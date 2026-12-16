@@ -16,6 +16,7 @@ impl Rng {
         Self { state }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn from_time() -> Self {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -23,6 +24,14 @@ impl Rng {
             .unwrap_or(0);
         let pid = std::process::id() as u64;
         Self::new(nanos ^ (pid << 32) ^ pid.wrapping_mul(0x9E37_79B9))
+    }
+
+    /// wasm has no SystemTime/process id (both panic on wasm32-unknown-unknown).
+    #[cfg(target_arch = "wasm32")]
+    pub fn from_time() -> Self {
+        let seconds = macroquad::miniquad::date::now();
+        let bits = seconds.to_bits();
+        Self::new(bits ^ bits.rotate_left(32))
     }
 
     fn next_u64(&mut self) -> u64 {
