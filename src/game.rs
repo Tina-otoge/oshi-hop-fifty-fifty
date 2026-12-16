@@ -263,6 +263,8 @@ pub struct GameState {
     /// right after); feeds the Doomed chat's vanished-pad lines (docs/chat-triggers.md).
     last_bounce: Option<(PlatformKind, bool)>,
     enemy_death: bool,
+    /// The enemy that ended the run, for the game over cause line.
+    killer: Option<EnemyKind>,
     death: Option<DeathContext>,
     /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`.
     viewers_f: f32,
@@ -325,6 +327,7 @@ impl GameState {
             last_touch: None,
             last_bounce: None,
             enemy_death: false,
+            killer: None,
             death: None,
             viewers_f: viewer_target(0),
             viewer_noise: 0.0,
@@ -823,6 +826,7 @@ impl GameState {
             } else {
                 self.player.start_tumble();
                 self.enemy_death = true;
+                self.killer = Some(self.enemies[j].kind);
                 ev.push(GameEvent::Sfx(Sfx::GameOver));
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 return;
@@ -1273,6 +1277,20 @@ impl GameState {
     /// `--shot-screen` helper: pretend the run reached `m` meters.
     pub fn shot_height(&mut self, m: u32) {
         self.max_climb = m as f32 * 10.0;
+    }
+
+    /// Key into `assets/death_causes.md` for the game over screen's cause line.
+    pub fn death_cause_key(&self) -> &'static str {
+        match self.context().cause {
+            DeathCause::Glass => "glass",
+            DeathCause::Enemy => match self.killer {
+                Some(EnemyKind::Cloud) => "enemy_cloud",
+                Some(EnemyKind::Lag) => "enemy_lag",
+                _ => "enemy_slime",
+            },
+            DeathCause::Fell if self.soft_locked => "soft_lock",
+            DeathCause::Fell => "fell",
+        }
     }
 
     /// Death context for the after-death chat (DESIGN §7.3.4), computed once.
@@ -2363,6 +2381,27 @@ mod tests {
             DeathCause::Fell,
             "solid pad is not Glass"
         );
+    }
+
+    #[test]
+    fn death_cause_key_names_the_killer_and_the_soft_lock() {
+        let mut g = with_char("mochi_tan");
+        assert_eq!(g.death_cause_key(), "fell");
+        g.soft_locked = true;
+        assert_eq!(g.death_cause_key(), "soft_lock");
+        g.enemy_death = true;
+        g.killer = Some(EnemyKind::Cloud);
+        assert_eq!(g.death_cause_key(), "enemy_cloud");
+        for key in [
+            "fell",
+            "soft_lock",
+            "glass",
+            "enemy_slime",
+            "enemy_cloud",
+            "enemy_lag",
+        ] {
+            assert!(!crate::content::copy::death_cause(key).is_empty(), "{key}");
+        }
     }
 
     #[test]

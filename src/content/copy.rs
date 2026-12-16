@@ -9,9 +9,17 @@ pub fn subtitles() -> impl Iterator<Item = &'static str> {
     text_lines(include_str!("../../assets/subtitles.md"))
 }
 
-/// Game over quips, one per line in `assets/game_over_quips.md`.
-pub fn game_over_quips() -> impl Iterator<Item = &'static str> {
-    text_lines(include_str!("../../assets/game_over_quips.md"))
+/// Game over cause line for a `GameState::death_cause_key`, from `assets/death_causes.md`.
+pub fn death_cause(key: &str) -> &'static str {
+    death_causes()
+        .find(|(k, _)| *k == key)
+        .map_or("", |(_, message)| message)
+}
+
+fn death_causes() -> impl Iterator<Item = (&'static str, &'static str)> {
+    text_lines(include_str!("../../assets/death_causes.md"))
+        .filter_map(|line| line.split_once(':'))
+        .map(|(k, v)| (k.trim(), v.trim()))
 }
 
 /// Content lines of an embedded Markdown text file: blank lines, `#` headings and
@@ -289,7 +297,7 @@ pub fn all() -> Vec<&'static str> {
     out.extend(subtitles());
     out.extend_from_slice(MENU_ITEMS);
     out.extend_from_slice(PAUSE_ITEMS);
-    out.extend(game_over_quips());
+    out.extend(death_causes().map(|(_, message)| message));
     out.extend(text_lines(include_str!("../../assets/gacha_lines.md")));
     for pool in chat_pools() {
         out.extend_from_slice(pool);
@@ -350,7 +358,16 @@ mod tests {
 
     #[test]
     fn quips_and_chat_are_filled() {
-        assert!(game_over_quips().count() > 0);
+        for key in [
+            "fell",
+            "soft_lock",
+            "glass",
+            "enemy_slime",
+            "enemy_cloud",
+            "enemy_lag",
+        ] {
+            assert!(!death_cause(key).is_empty(), "missing death cause {key}");
+        }
         assert!(!ambient().is_empty());
         assert!(!spring_streak().is_empty());
         assert!(!enemy_pop().is_empty());

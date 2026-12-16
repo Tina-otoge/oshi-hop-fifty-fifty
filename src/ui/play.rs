@@ -30,7 +30,7 @@ struct GameOver {
     reward: RunReward,
     stats: RunStats,
     viewers: u32,
-    quip: &'static str,
+    cause: &'static str,
     focus: usize,
 }
 
@@ -286,12 +286,12 @@ impl Play {
         // stack over its buttons.
         let reward = economy::finish_run(&mut cx.save, &stats);
         cx.persist();
-        let quip = *cx.rng.pick(&copy::game_over_quips().collect::<Vec<_>>());
+        let cause = copy::death_cause(self.game.death_cause_key());
         self.state = State::Over(Box::new(GameOver {
             reward,
             stats,
             viewers: self.game.peak_viewers(),
-            quip,
+            cause,
             focus: 0,
         }));
         self.touch.clear();
@@ -486,9 +486,8 @@ impl Play {
             );
             y += 18.0;
         }
-        let quip = format!("\"{}\"", go.quip);
         let mut qy = y.max(380.0) + 10.0;
-        for line in render::wrap_text(&f.regular, &quip, 13.0, 300.0)
+        for line in render::wrap_text(&f.regular, go.cause, 13.0, 300.0)
             .iter()
             .take(3)
         {
