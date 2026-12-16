@@ -262,6 +262,8 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "lotl_lulu" => roster_b1::lotl_lulu(&mut sk, &cx),
         "kuji_ra" => roster_rework1::koko_nocrit(&mut sk, &mut extra, &cx),
         "hazel_hex" => roster_rework1::kaboomin(&mut sk, &cx),
+        // Placeholder until the new sprites land (drawing agents own them).
+        "vamp_pip" | "peli_can" | "chen_ching" => roster_a::mochi_tan(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
     if let Some(tint) = outfit_tint(outfit) {
@@ -359,7 +361,10 @@ fn hat_anchor(char_id: &str) -> Vec2 {
     match char_id {
         "mochi_tan" => v2(0.0, -42.0),
         "pebbo" | "gnomie_roo" => v2(0.0, -41.0),
-        "momo_lop" | "honey_bun" | "overtime_oto" | "lotl_lulu" => v2(0.0, -41.0),
+        "momo_lop" | "honey_bun" | "overtime_oto" | "lotl_lulu" | "peli_can" => v2(0.0, -41.0),
+        // The three new oshis use a default anchor until their sprites land.
+        "vamp_pip" => v2(0.0, -41.0),
+        "chen_ching" => v2(0.0, -41.0),
         "oni_giri" | "beep_ko" => v2(0.0, -41.5),
         "shroomi" => v2(0.0, -47.5),
         "pump_kin" | "hazel_hex" => v2(0.0, -50.0),

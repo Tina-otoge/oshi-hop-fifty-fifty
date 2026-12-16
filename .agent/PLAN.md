@@ -38,7 +38,7 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 | Module | Contents |
 |---|---|
 | `app.rs` | Screen state machine, fixed 60 Hz timestep, input mapping, shot mode |
-| `content.rs`, `content/` | Static item/character/achievement tables; `copy.rs` (all player-facing strings and chat pools), `tracks.rs` (BGM registry: built-in + bundled MIDI/recorded + custom MIDI), `backgrounds.rs` |
+| `content.rs`, `content/` | Static item/achievement tables; `characters.rs` (parses the per-oshi INIs), `copy.rs` (all player-facing strings and chat pools), `tracks.rs` (BGM registry: built-in + bundled MIDI/recorded + custom MIDI), `backgrounds.rs`, `ini.rs` (the shared INI reader) |
 | `economy.rs` | Banners, pulls, the oshi 10-pull 50/50 cycle, run payout, achievements (pure) |
 | `save.rs` | `SaveData` (serde, `#[serde(default)]`), atomic write, data/MIDI dirs |
 | `game.rs`, `game/` | Run simulation: player, platforms + generator, entities, events, danmaku chat, HUD, particles |
@@ -60,6 +60,23 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 - Icons are drawn (`render/icons.rs`: `fn name(c: Vec2, size: f32, color: Color)`, 2 px ink outline) and
   used through `widgets::icon_button`. Real-word labels (`ORIGINAL`, `PARODY`, `OWNED`, `TARGET`) and `+N`
   number gains are fine.
+
+## Character text (`assets/characters/`)
+Every oshi has one editable file, `assets/characters/<id>.ini`, embedded by `build.rs` (the file stem
+is the stable id). `src/content/characters.rs` parses them once at startup in `characters::ORDER` (the
+roster/char-select order). Edit the INI to change a character's copy, no code change needed.
+- Keys (all required): `name`, `archetype`, `blurb`, `reveal`. Extra reveal lines are `reveal2`,
+  `reveal3`, ... Each is a main-menu/gacha line; the menu bubble picks one at random, never repeating
+  the previous line back to back.
+- `#` lines are comments. The franchise nod goes in one: `# nod: Re:Zero (Rem)` (franchise + character).
+  Comments are never shown.
+- Values are ASCII only. Character names and blurbs do **not** live in `src/content.rs` or
+  `assets/blurbs.md`; the `ItemDef` rows for characters carry `name: ""` and read the INI through
+  `content::item_name`. Non-character blurbs stay in `assets/blurbs.md`; generic gacha lines stay in
+  `assets/gacha_lines.md`.
+- Adding an oshi: drop `assets/characters/<id>.ini`, add the id to `characters::ORDER` and a
+  `Source::Gacha` row in `content::ITEMS`, then give it a sprite in `src/render/characters/` (until
+  then it falls back to Mochi-tan's drawing and a default hat anchor).
 
 ## Save and data paths
 - Save: env `OSHI_HOP_SAVE`, else `data_dir()/save.json`. Desktop `data_dir()` =

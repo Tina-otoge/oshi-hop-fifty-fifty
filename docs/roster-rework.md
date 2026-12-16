@@ -144,7 +144,8 @@ Genshin Impact), which would have been a third Genshin pick.
 - Blurb: `Halloween is her event. Every single year. Sings it off-key, proudly.`
 - Reveal: `My Halloween concert is LIVE! Mods, why is clipping disabled?`
 - Cues (S): keep the pumpkin hat, a little smaller and tilted. Two short curved dragon horns poke
-  sideways out from under the brim. A slim dragon tail with a spade tip, and a mic in the front
+  sideways out from under the brim. A slim dragon tail with a small **pumpkin-leaf tip** (a pointed
+  leaf silhouette, not a spade, so it never reads as Vela-Vex's tail), and a mic in the front
   hand. Strawberry-blonde hair (not her pink).
 - Nod: `// nod: Fate/Grand Order (Elizabeth Bathory, Halloween)`
 
@@ -217,7 +218,7 @@ calls everyone her "bloodkin" (kenzoku), wants to be queen and hates being ignor
      width 0.8 `#9F1239`, two leaf ellipses 1.8 x 0.9 `#16A34A` below it. Bottom edge -35.1.
 - Hat anchor: `(0, -41)`. The wings stay visible beside a hat.
 - Distinct from: **Nocti-Fang** (platinum drills, a black dress, a crimson parasol and no wings),
-  **Pump-Kin** (pumpkin hat, side horn stubs, spade tail, plum and orange), **Vela-Vex** (curled
+  **Pump-Kin** (pumpkin hat, side horn stubs, pumpkin-leaf tail tip, plum and orange), **Vela-Vex** (curled
   ram horns, black cape), **Jade-Hime** (wings on the body, not the head) and **Peli-Can** (pale
   feather tufts lying flat backward). No tail, no horns and no hat, so she is the only character in
   the roster whose head carries wings.
@@ -307,7 +308,7 @@ horns. Chen-Ching is saturated (indigo, royal blue, red) with horns and a tail. 
 shape with **CEO-Pyon** (tall rabbit ears, a dark hooded jacket with cornflower trim, milk-tea
 hair). Chen-Ching's horns are upright and branched with red tips, unlike Coco-Goat's swept-back
 coffee curls, Jade-Hime's cream horns leaning back and Pump-Kin's side stubs. Her tufted tail differs
-from the spade tails (Pump-Kin, Vela-Vex) and Jade-Hime's fin.
+from Pump-Kin's pumpkin-leaf tip, Vela-Vex's spade and Jade-Hime's fin.
 
 ---
 
@@ -341,12 +342,13 @@ nodded in BGMs and platform skins, but no character used it before.
 (Coco-Goat), tall outward hood horns (Silk-Bee) and upright branched antlers (Chen-Ching). Head
 wings and ears are red bat wings rising up and out (Vamp-Pip), flat white feather tufts (Peli-Can),
 tall rabbit ears (CEO-Pyon) and small triangle hood ears (Lulla-Puff). Floating companions are a
-jellyfish (Koko-Nocrit) and a bat (Vamp-Pip).
+jellyfish (Koko-Nocrit) and a bat (Vamp-Pip). Tails never repeat: Pump-Kin ends in a pumpkin-leaf
+tip, Chen-Ching in a red tuft, Jade-Hime in a fin, and Vela-Vex keeps the only spade.
 
 ## Open questions
 
-1. Pump-Kin's spade-tipped tail repeats Vela-Vex's spade. If the gallery shots read them alike,
-   give Pump-Kin a plain tapered tip.
+1. Pump-Kin's tail tip is settled: a pumpkin-leaf silhouette, per the owner's no-duplicates rule
+   (the old spade duplicated Vela-Vex and is gone).
 2. Eye tints (Vamp-Pip red, Peli-Can blue) need the proposed `face_with` helper (DESIGN-ROSTER
    §0.2). Without it, use `pal::EYE`; the designs survive.
 3. Peli-Can's idle sway moves the whole sprite. Architect: confirm that a per-character idle offset

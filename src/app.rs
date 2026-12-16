@@ -192,7 +192,12 @@ impl App {
             cx.save.equip(id);
         }
         match name {
-            "main_menu" => self.go(cx, Dest::MainMenu),
+            "main_menu" => {
+                self.go(cx, Dest::MainMenu);
+                if let Screen::MainMenu(m) = &mut self.screen {
+                    m.shot_bubble();
+                }
+            }
             "char_select" => self.go(cx, Dest::CharSelect),
             "char_select_locked" => {
                 self.go(cx, Dest::CharSelect);
