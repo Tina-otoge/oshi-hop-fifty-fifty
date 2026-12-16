@@ -84,8 +84,10 @@ pub fn item_name(def: &ItemDef) -> &'static str {
 }
 
 /// Character level (DESIGN §3.3): every owned character starts at level 1 and
-/// each duplicate pull raises it by one, up to `MAX_CHARACTER_LEVEL`.
-pub const MAX_CHARACTER_LEVEL: u32 = 5;
+/// each duplicate pull raises it by one, up to `MAX_CHARACTER_LEVEL`. At the cap
+/// the character cannot level up and leaves the oshi banner pool
+/// (`economy::Banner::pool`, `SaveData::is_max_level`).
+pub const MAX_CHARACTER_LEVEL: u32 = 10;
 /// Level that unlocks the first alternative outfit.
 pub const OUTFIT_LEVEL: u32 = 2;
 /// Level that unlocks the second alternative outfit.
@@ -1160,7 +1162,10 @@ mod tests {
         assert_eq!(unlock_at(3), "");
         assert_eq!(unlock_at(4), "");
         assert_eq!(unlock_at(OUTFIT2_LEVEL), "ALT OUTFIT 2");
-        assert_eq!(OUTFIT2_LEVEL, MAX_CHARACTER_LEVEL);
+        // Levels above the last outfit unlock nothing new.
+        assert_eq!(unlock_at(MAX_CHARACTER_LEVEL), "");
+        assert_eq!(max_outfit(6), 2);
+        const { assert!(OUTFIT2_LEVEL < MAX_CHARACTER_LEVEL) };
         const { assert!(OUTFIT_LEVEL < OUTFIT2_LEVEL) };
     }
 }

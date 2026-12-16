@@ -239,7 +239,7 @@ impl Gacha {
         }
         let keys = cx.input.keys;
         let banner = Banner::ALL[self.tab];
-        let pool = ordered_pool(banner.pool(), &cx.save);
+        let pool = ordered_pool(banner.pool(&cx.save), &cx.save);
         let pages = page_count(pool.len());
         self.page = self.page.min(pages - 1);
         let page_items = page_slice(&pool, self.page).to_vec();
@@ -403,6 +403,10 @@ impl Gacha {
                 taps.card = Some(i);
             }
         }
+        if page_items.is_empty() {
+            // Every oshi at the level cap: the pool is empty (DESIGN §3.2).
+            super::caption(&f, copy::gacha_line("all_owned"), 240.0, 300.0);
+        }
 
         let prev_style = if self.page > 0 {
             Style::Normal
@@ -564,7 +568,16 @@ impl Gacha {
     }
 
     pub(crate) fn do_pull(&mut self, cx: &mut Ctx, banner: Banner, count: u32) {
-        let all_owned = banner.pool().iter().all(|d| cx.save.is_unlocked(d.id));
+        let pool = banner.pool(&cx.save);
+        // Nothing left to pull on this banner (every oshi at the level cap): buzz
+        // and say so instead of charging (DESIGN §3.2).
+        if pool.is_empty() {
+            cx.sfx(Sfx::UiDenied);
+            cx.toasts
+                .push(copy::gacha_line("all_owned"), pal::ORIGIN_ORIGINAL);
+            return;
+        }
+        let all_owned = pool.iter().all(|d| cx.save.is_unlocked(d.id));
         let before = cx.save.unlocked_achievements.len();
         match economy::pull(&mut cx.save, &mut cx.rng, banner, count) {
             Ok(results) => {
@@ -739,7 +752,7 @@ mod tests {
         let mut save = SaveData::default();
         save.unlock("racco");
         save.unlock("shroomi");
-        let pool = Banner::Oshi.pool();
+        let pool = Banner::Oshi.pool(&save);
         let ordered = ordered_pool(pool.clone(), &save);
         let owned_ids: Vec<&str> = ordered
             .iter()
@@ -781,7 +794,7 @@ mod tests {
         assert_eq!(page_count(13), 2);
         assert_eq!(page_count(24), 2);
         assert_eq!(page_count(25), 3);
-        let pool = Banner::Oshi.pool();
+        let pool = Banner::Oshi.pool(&SaveData::default());
         let first = page_slice(&pool, 0);
         assert_eq!(first.len(), PAGE_SIZE.min(pool.len()));
         assert_eq!(first[0].id, pool[0].id);

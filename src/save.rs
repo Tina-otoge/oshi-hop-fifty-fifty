@@ -590,6 +590,18 @@ impl SaveData {
             .clamp(1, content::MAX_CHARACTER_LEVEL)
     }
 
+    /// Whether `id` is an owned character at the level cap (DESIGN §3.3): it can
+    /// no longer level up and has left the oshi banner pool. Under `--force-unlock`
+    /// nothing reads as maxed, so the pools stay full.
+    pub fn is_max_level(&self, id: &str) -> bool {
+        if self.force_unlock {
+            return false;
+        }
+        content::item(id).is_some_and(|d| d.kind == ItemKind::Character)
+            && self.is_unlocked(id)
+            && self.character_level(id) == content::MAX_CHARACTER_LEVEL
+    }
+
     /// Raise a character's level by one on a duplicate pull. Returns the new
     /// level, or `None` when the character is already at the cap (or under
     /// `--force-unlock`, where levels never change).
@@ -775,6 +787,10 @@ impl SaveData {
                 content::item(c.id).map(|i| i.source) == Some(content::Source::Gacha)
             });
         if !valid_target {
+            self.target_oshi = NO_TARGET_OSHI.to_string();
+        }
+        // A pity target at the level cap can no longer be pulled (DESIGN §3.2).
+        if self.is_max_level(&self.target_oshi) {
             self.target_oshi = NO_TARGET_OSHI.to_string();
         }
         self.oshi_pity = self.oshi_pity.min(crate::economy::OSHI_CYCLE - 1);
@@ -1156,11 +1172,16 @@ mod tests {
         s.unlock("racco");
         assert_eq!(s.level_up_character("racco"), Some(2));
         assert_eq!(s.level_up_character("racco"), Some(3));
-        for _ in 0..5 {
-            s.level_up_character("racco");
+        let mut guard = 0;
+        while s.level_up_character("racco").is_some() {
+            guard += 1;
+            assert!(guard <= content::MAX_CHARACTER_LEVEL);
         }
         assert_eq!(s.level_up_character("racco"), None);
         assert_eq!(s.character_level("racco"), content::MAX_CHARACTER_LEVEL);
+        assert_eq!(s.character_level("racco"), 10, "the cap is 10");
+        assert!(s.is_max_level("racco"));
+        assert!(!s.is_max_level("mochi_tan"), "level 1 is not the cap");
         s.character_outfits.insert("racco".into(), 2);
         s.character_outfits.insert("ghost_char".into(), 1);
         s.character_levels.insert("ghost_char".into(), 9);
@@ -1272,6 +1293,31 @@ mod tests {
         assert!(!s.guaranteed_target);
 
         s.target_oshi = "racco".into();
+        s.sanitize();
+        assert_eq!(s.target_oshi, "racco");
+    }
+
+    #[test]
+    fn a_max_level_pity_target_is_cleared_on_load() {
+        let mut s = SaveData {
+            target_oshi: "racco".into(),
+            guaranteed_target: true,
+            ..SaveData::default()
+        };
+        s.unlock("racco");
+        while s.level_up_character("racco").is_some() {}
+        assert!(s.is_max_level("racco"));
+        s.sanitize();
+        assert_eq!(s.target_oshi, NO_TARGET_OSHI);
+        assert!(!s.guaranteed_target);
+
+        // Below the cap the target survives sanitize.
+        let mut s = SaveData {
+            target_oshi: "racco".into(),
+            ..SaveData::default()
+        };
+        s.unlock("racco");
+        s.level_up_character("racco");
         s.sanitize();
         assert_eq!(s.target_oshi, "racco");
     }
