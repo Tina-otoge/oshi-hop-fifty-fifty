@@ -205,7 +205,7 @@ impl Play {
                     TouchPhase::Ended => Phase::Ended,
                     TouchPhase::Cancelled => Phase::Cancelled,
                 };
-                let pos = render::screen_to_logical(t.position);
+                let pos = render::screen_to_logical(touch_point(&t));
                 out.push(FingerEvent {
                     id: t.id,
                     phase,
@@ -534,6 +534,19 @@ impl Play {
             1 => Nav::To(Dest::Gacha),
             _ => Nav::To(Dest::MainMenu),
         }
+    }
+}
+
+/// Web reports touches in physical px while `mouse_position()` and
+/// `screen_width()` are CSS px; convert so both paths share one space.
+fn touch_point(t: &mq::Touch) -> Vec2 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        t.position / macroquad::miniquad::window::dpi_scale()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        t.position
     }
 }
 

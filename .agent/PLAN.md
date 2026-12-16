@@ -10,7 +10,7 @@ Chat triggers and volume: `docs/chat-triggers.md`.
   through the Makefile.
 - Host: Fedora 45, Wayland + Xwayland (`DISPLAY=:0`), PipeWire, SELinux enforcing, NVIDIA GPU. The build
   image is `fedora:45` (same glibc), so `target/release/slop-doodlejump` runs directly on the host.
-- Targets: Linux, Windows, macOS, Android, and a wasm32 port on the `web-port` branch.
+- Targets: Linux, Windows, macOS, Android, and wasm32 (web build on master, merged from `web-port`).
 
 ## Stack
 - Rust edition 2024, stable toolchain inside the image.
@@ -146,3 +146,91 @@ emulator yet.
   `scripts/build-android.sh` so the workflow stays thin.
 - Owner notification: `scripts/send_to_owner.sh "<message>"` (Discord; credentials in the git-ignored
   `scripts/discord.json`).
+
+## Web port (merged into master)
+Status: builds, boots and passes the smoke tests on master (merged from `web-port`). Target wasm32-unknown-unknown, macroquad 0.4.16 / miniquad 0.4.11 / quad-snd 0.2.8.
+- Link: Rust >= 1.96 no longer passes `--allow-undefined` on wasm and quad-snd 0.2.8 lacks `#[link(wasm_import_module = "env")]`,
+  so build with `RUSTFLAGS="-C link-arg=--allow-undefined"` (verified, ~1.9 MB wasm before wasm-opt).
+- Loader: `mq_js_bundle.js` from the locked macroquad-0.4.16 crate source (sha256 4bf663a4...b5ea0), not the github.io copy.
+- Must gate: `Rng::from_time()` (SystemTime + process::id panic on wasm) -> `miniquad::date::now()`; save fs -> custom localStorage miniquad plugin
+  with the same JSON + sanitize + `.bak` semantics; any runtime Custom MIDI folder scan -> hidden on web.
+- Audio: WAV-in-memory works via decodeAudioData; audio.js resumes the AudioContext on first gesture. Render only SFX + menu BGM at startup on web, other BGMs lazily.
+- Planned files: `Containerfile.web`, `scripts/build-web.sh`, `web/index.html`, `web/oshi_storage.js`, `make web` / `make web-serve`, CI `web` job, Playwright smoke test.
+
+### Web port: layout and conventions
+- Master owns the web build; there is no long-lived `web-port` worktree any more. Never touch the main checkout.
+- All wasm-only Rust code is behind `#[cfg(target_arch = "wasm32")]`; native behavior must not change. Shared-file edits are small seams only
+  (`src/rng.rs`, `src/save.rs`, `src/audio.rs`, one hook line in `src/app.rs` if needed). New wasm code lives in `src/web.rs` (declared in `src/lib.rs` under the cfg).
+- `web/` (repo): `index.html`, `oshi_storage.js` (miniquad plugin). `dist/web/` (git-ignored output): `index.html`, `oshi-hop.wasm`, `mq_js_bundle.js`
+  (copied from the locked macroquad-0.4.16 registry source, sha256 checked), `oshi_storage.js`.
+- `Containerfile.web`: fedora:45, rustup stable minimal + clippy/rustfmt + target `wasm32-unknown-unknown`, `binaryen` (wasm-opt), python3,
+  `ffmpeg-free` (build.rs transcodes recorded sources in `assets/bgm/`; without it they are silently skipped).
+- `scripts/build-web.sh`: `RUSTFLAGS="-C link-arg=--allow-undefined" cargo build --release --locked --target wasm32-unknown-unknown`,
+  `wasm-opt -Oz` when available, assemble dist/web, print sizes (raw and optimized). Runs both in the container and in CI.
+- Makefile: `web-image`, `web` (build in web image, same volume/userns flags as PODMAN_RUN), `web-serve` (container serving dist/web on
+  http://localhost:8080 with `python3 -m http.server`), `web-smoke` (Playwright container, see below).
+- Smoke test: `scripts/web-smoke.mjs` run in `mcr.microsoft.com/playwright:v1.66.0-noble` with `--ipc=host` against the `make web-serve`-equivalent
+  server started by the script itself; fails on console errors / "panicked"; writes screenshots to `.local/web-smoke/` (git-ignored). The browser
+  runs `--mute-audio`, and `SMOKE_MOBILE=1` repeats the run in a 390x844 viewport.
+- Save on web: localStorage key `oshi-hop/save.json`, corrupt data copied to `oshi-hop/save.json.bak`, then defaults. Same JSON as native.
+
+### Web port: task list
+- W1 build infra (Containerfile.web, build-web.sh, web/index.html, Makefile targets, .gitignore buildtest/) — done 7dd47c1 (wasm 2.14 MB raw, 1.83 MB -Oz)
+- W2 platform seams (rng, save via localStorage plugin + web/oshi_storage.js, gate custom MIDI dir scan / data dir) — done 7210333
+- W3 audio: on wasm `load_with` renders SFX + DEFAULT_BGM only; other BGMs rendered one at a time in a macroquad coroutine driven by
+  the existing per-frame `AudioSystem::update()` (app.rs), requested-but-missing BGM starts when ready — done e8e28ac
+- W4 input + page: `src/ui/play.rs` finger_events is the only `Touch::position` read; on wasm divide by `screen_dpi_scale()` (touches are
+  physical px, mouse/screen_width are CSS px). index.html: `var register_plugin;` before the bundle (upstream quad_net block assigns an
+  undeclared global under "use strict" -> page error). — done abece76
+- W5 Playwright smoke test (`make web-smoke`, `scripts/web-smoke.mjs`) + screenshots. Any pageerror is a failure (W4 declares
+  `register_plugin`); `web-lint` runs clippy for the wasm target in the web image. The old "page closed" was a run against the pre-W4 page,
+  not reproducible on the current build (20+ runs, incl. capped memory / 16 MB /dev/shm); crash/close/disconnect events now name the phase.
+  Save checks: settings change writes `oshi-hop/save.json`; a field edited from the page survives a reload and the next save, no `.bak`;
+  corrupt `not json{` -> `.bak` copy + defaults with no errors. Pointer gestures are held ~120 ms because a Playwright `click()`/`tap()`
+  can start and end between two 60 Hz polls and be invisible to the game. Desktop and mobile after-tap screenshots are compared by palette share. — done
+- W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, wasm clippy, upload `oshi-hop-web`, then run
+  the desktop and mobile smoke tests in the Playwright image with `--ipc=host` and upload screenshots `if: always()`) — done 9a1b549, 0998df9
+- W7 README section, PLAN status, merge into master — done 27451d7, 1041d9f
+- W8 offline zip `make web-zip` -> `dist/oshi-hop-web.zip` that runs from file:// (see "Web port: offline zip") — done ec9f54c
+  (desktop 2.19 MB zip, 3.19 MB wasm base64-encoded; MQ bundle and `dist/web/` unchanged)
+- W9 file:// smoke check of the unzipped package (`make web-zip-smoke`) — done 6fd23c1 (desktop and mobile PASS; a fetch on file:// is reported as a
+  console error and a non-file request)
+- W10 CI: build the zip in the `web` job, run the file:// smoke, upload the zip artifact; README + PLAN docs — done 7f7f67b, 1041d9f
+  (CI file:// smoke is desktop only; CI docker runs as root, so files under dist/ and .local/ are root-owned on the runner)
+
+### Web port: offline zip (file://)
+Goal: unzip `dist/oshi-hop-web.zip`, double-click `index.html`, the game runs. Browsers block `fetch()`/XHR on file://, and macroquad's
+`load(url)` in `mq_js_bundle.js` always calls `fetch(url)` and prefers `WebAssembly.compileStreaming`, so the zip must fetch nothing.
+- Every asset is already compiled into the wasm (`include_bytes!`/`include_str!`, build.rs-generated includes); the only runtime request of the
+  served build is the `.wasm` itself. Keep it that way: no `load_file`/`load_texture`/`load_sound(path)` in `src/`.
+- `dist/web/` (served over http) is unchanged. The zip is a separate variant assembled by `scripts/package-web.py` (python3 from the web image,
+  stdlib only) from `dist/web/` into `dist/web-file/`, then zipped to `dist/oshi-hop-web.zip`:
+  - `oshi-hop-wasm.js`: `window.OSHI_HOP_WASM_B64 = "<base64 of oshi-hop.wasm>";` loaded with a plain `<script src>` (works on file://).
+  - `oshi_file_loader.js` (repo source `web/oshi_file_loader.js`, NOT copied into `dist/web/`): `load_inline()` decodes the base64 to bytes and
+    replicates the bundle's `load()` after the fetch: `register_plugins(plugins)` before instantiate, `WebAssembly.compile(bytes)`,
+    `add_missing_functions_stabs(module)`, `WebAssembly.instantiate(module, importObject)`, set `wasm_memory`/`wasm_exports`,
+    `init_plugins(plugins)`, `exports.main()`, errors to `console.error`. The bundle stays byte-identical (sha256 pin). The bundle declares
+    `wasm_memory`, `wasm_exports`, `importObject` and `plugins` as top-level `var` (classic script -> global properties), so the loader reads and
+    assigns them directly; only the `version` const is lexical, and it is read-only here.
+  - `index.html`: derived from `web/index.html` by replacing the single `<script>load("oshi-hop.wasm");</script>` line (the packager asserts
+    it occurs exactly once) with the two script tags plus `<script>load_inline();</script>`.
+  - Also `mq_js_bundle.js`, `oshi_storage.js`. No raw `.wasm` in the zip. All files sit under one top-level `oshi-hop-web/` folder in the zip
+    (so unzipping makes one folder); entries use a fixed timestamp so the zip is reproducible.
+- `python3 scripts/package-web.py` (no args) is the whole interface: reads `dist/web/`, writes `dist/web-file/` and `dist/oshi-hop-web.zip`,
+  fails if `dist/web/oshi-hop.wasm` is missing. Makefile `web-zip` depends on `web` and runs it in the web image.
+- CI `web` job: after build-web.sh, run the packager in the same image, run the file:// smoke, upload the zip with
+  `actions/upload-artifact@v7` `archive: false` (artifact is then named `oshi-hop-web.zip`; `name` is ignored), `compression-level: 0`.
+- Saves on file:// use localStorage too (Chromium and Firefox allow it; all file:// pages share one origin, acceptable).
+- `make web-zip-smoke`: unzip with `python3 -m zipfile -e` into a fresh `.local/web-zip/`, run `scripts/web-smoke.mjs` with
+  `SMOKE_URL=file:///work/.local/web-zip/oshi-hop-web/index.html` and `SMOKE_OUT=/work/.local/web-smoke-file`,
+  which skips the http server and additionally fails on any request whose URL is not `file:` or `data:`. Same muted browser, same checks.
+
+### Web port: shared-code seams (keep this list current for the master architect)
+- `src/rng.rs`: `Rng::from_time()` seeds from `miniquad::date::now()` on wasm.
+- `src/save.rs`: load/save split into JSON string helpers; wasm reads/writes localStorage through `src/web.rs` (plugin `web/oshi_storage.js`).
+- Custom MIDI dir scan / data dir: `cfg(not(target_arch = "wasm32"))`.
+- `src/audio.rs`: wasm-only `web_bgm` module + `web` field; `play_bgm` now goes through `start_current_bgm()` (same native behavior,
+  including the `--volume` master override); `update()` drives lazy BGM rendering on wasm only. The lazy job renders synth songs through
+  `build_bgm` and recorded tracks through `build_recorded_bgm`, the same split `load_with` uses.
+- `src/ui/play.rs`: touch positions divided by the DPI scale on wasm (W4).
+
