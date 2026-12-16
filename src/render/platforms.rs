@@ -58,6 +58,24 @@ fn pad(m: &mut Mesh, r: Rect, body: Color, lip: Color, edge: Color, neon: bool) 
 /// Draw a platform for the equipped skin (unknown skin ids use Sketchbook Mint).
 /// `width` is normally `PLATFORM_W`; `time` drives small animations.
 pub fn draw_platform(look: PlatformLook, skin_id: &str, center: Vec2, width: f32, time: f32) {
+    platform_mesh(look, skin_id, center, width, time).draw();
+}
+
+/// Same pad rotated `tilt_deg` around its center (logo underline).
+pub fn draw_platform_tilted(
+    look: PlatformLook,
+    skin_id: &str,
+    center: Vec2,
+    width: f32,
+    time: f32,
+    tilt_deg: f32,
+) {
+    let mut m = platform_mesh(look, skin_id, center, width, time);
+    m.transform(&Affine::rotate_about(tilt_deg, center));
+    m.draw();
+}
+
+fn platform_mesh(look: PlatformLook, skin_id: &str, center: Vec2, width: f32, time: f32) -> Mesh {
     let sk = skin_colors(skin_id);
     let mut m = Mesh::new();
     let r = Rect::new(
@@ -83,7 +101,7 @@ pub fn draw_platform(look: PlatformLook, skin_id: &str, center: Vec2, width: f32
         PlatformLook::Zipline => zipline(&mut m, center, width, time),
         PlatformLook::HopBoo { stretch } => hop_boo(&mut m, center, stretch, time),
     }
-    m.draw();
+    m
 }
 
 fn normal_trim(m: &mut Mesh, r: Rect, skin_id: &str, sk: &SkinColors) {

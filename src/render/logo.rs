@@ -11,10 +11,9 @@ use macroquad::text::Font;
 use macroquad::texture::get_screen_data;
 use macroquad::window::{clear_background, next_frame};
 
-use super::cosmetics::SKIN_IDS;
 use super::icons;
 use super::palette::{self as pal, with_alpha};
-use super::platforms::{PLATFORM_H, PlatformLook, draw_platform};
+use super::platforms::{PLATFORM_H, PlatformLook, draw_platform_tilted};
 use super::shapes::{Mesh, rounded_rect_pts, v2};
 use super::{
     Align, Fonts, LOGICAL_H, LOGICAL_W, begin_logical, draw_text, draw_text_rot, logical_camera,
@@ -100,16 +99,20 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         }
         x += widths[i] + gap;
     }
-    // Intact Copium Glass pad underlining "OSHI".
-    draw_platform(
+    // Intact Copium Glass pad underlining "OSHI": slightly tilted at rest; while the
+    // logo wobbles it hovers and swings the tilt to both sides.
+    let hover = (t * 1.9).sin() * s * 0.045;
+    let tilt = -3.5 + (t * 1.3 + 1.0).sin() * 4.0;
+    draw_platform_tilted(
         PlatformLook::CopiumGlass { shatter: 0.0 },
-        SKIN_IDS[0],
+        "idol_stage_pastel",
         v2(
             c.x - total / 2.0 + oshi_w / 2.0,
-            top + s * 0.73 + s * 0.10 + PLATFORM_H / 2.0,
+            top + s * 0.73 + s * 0.16 + PLATFORM_H / 2.0 + hover,
         ),
         oshi_w - s * 0.06,
         t,
+        tilt,
     );
     // "50/50" gold plate, slightly rotated, pinned to the wordmark's bottom-right corner.
     let ps = s * 0.52;
