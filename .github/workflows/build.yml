@@ -130,6 +130,9 @@ jobs:
       - name: Build the wasm bundle in the image
         run: docker run --rm -v "$PWD:/work" -w /work oshi-web scripts/build-web.sh
 
+      - name: Package offline zip
+        run: docker run --rm -v "$PWD:/work" -w /work oshi-web python3 scripts/package-web.py
+
       - name: Clippy for the wasm32 target
         run: |
           docker run --rm -v "$PWD:/work" -w /work \
@@ -140,6 +143,15 @@ jobs:
         with:
           name: oshi-hop-web
           path: dist/web/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          # `archive: false` uploads the zip as a single file, so the artifact
+          # is named after it and `name` is ignored.
+          archive: false
+          compression-level: 0
+          path: dist/oshi-hop-web.zip
           if-no-files-found: error
 
       - name: Smoke test (desktop)
@@ -159,6 +171,17 @@ jobs:
             mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
             'npm i --no-save --prefix /tmp/pw playwright@1.66.0 && node scripts/web-smoke.mjs'
 
+      - name: Smoke test (file://)
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work oshi-web \
+            bash -c 'rm -rf .local/web-zip && python3 -m zipfile -e dist/oshi-hop-web.zip .local/web-zip'
+          docker run --rm --ipc=host -v "$PWD:/work" -w /work \
+            -e NODE_PATH=/tmp/pw/node_modules \
+            -e SMOKE_URL=file:///work/.local/web-zip/oshi-hop-web/index.html \
+            -e SMOKE_OUT=/work/.local/web-smoke-file \
+            mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
+            'npm i --no-save --prefix /tmp/pw playwright@1.66.0 && node scripts/web-smoke.mjs'
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -169,6 +192,7 @@ jobs:
           path: |
             .local/web-smoke/
             .local/web-smoke-mobile/
+            .local/web-smoke-file/
             .local/web-smoke-after-tap-desktop.json
             .local/web-smoke-after-tap-mobile.json
           if-no-files-found: warn
