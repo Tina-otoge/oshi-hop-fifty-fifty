@@ -15,13 +15,14 @@ const COLS: usize = 4;
 const CARD: f32 = 104.0;
 /// Card plus the gap to the next row/column.
 const CELL: f32 = 116.0;
-/// Grid viewport: cards start at y 262; the stage's lock/status and blurb lines
-/// stay fixed below it at y 502/532.
+/// Status line and blurb sit between the stage panel and the grid.
+const STATUS_Y: f32 = 254.0;
+const BLURB_Y: f32 = 276.0;
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 262.0,
+    y: 318.0,
     w: 480.0,
-    h: 230.0,
+    h: 472.0,
 };
 
 #[derive(Default)]
@@ -216,7 +217,7 @@ impl CharSelect {
                 &cx.fonts.bold,
                 &lv,
                 10.0,
-                v2(rr.x + 6.0, rr.y + rr.h - 8.0),
+                v2(rr.x + 7.0, rr.y + 7.0),
                 pal::MUTED,
                 Align::Left,
                 None,
@@ -377,12 +378,12 @@ impl CharSelect {
             let bw = lock_badge_width(cx);
             let tw = render::text_width(&f.bold, how, 13.0);
             let start = 240.0 - (bw + 8.0 + tw) / 2.0;
-            draw_lock_badge(cx, start, 502.0);
+            draw_lock_badge(cx, start, STATUS_Y - 4.0);
             render::draw_text(
                 &f.bold,
                 how,
                 13.0,
-                v2(start + bw + 8.0, 506.0),
+                v2(start + bw + 8.0, STATUS_Y),
                 pal::DANGER,
                 Align::Left,
                 None,
@@ -397,14 +398,14 @@ impl CharSelect {
                 &f.bold,
                 status,
                 13.0,
-                v2(240.0, 506.0),
+                v2(240.0, STATUS_Y),
                 pal::MUTED,
                 Align::Center,
                 None,
             );
         }
         if let Some(d) = def {
-            let mut y = 532.0;
+            let mut y = BLURB_Y;
             for line in render::wrap_text(&f.regular, d.blurb, 13.0, 420.0) {
                 super::caption(f, &line, 240.0, y);
                 y += 18.0;
