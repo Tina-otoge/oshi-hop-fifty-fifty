@@ -233,7 +233,7 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 
 | Context | Condition | Pools |
 |---|---|---|
-| Cause: glass | The last pad touched was a glass decoy within 3 s of the fall | `Glass` |
+| Cause: glass | The last pad touched before the fall was a glass decoy (it shattered) | `Glass` |
 | Cause: enemy | The run ended on an enemy hit | `Enemy` |
 | Cause: fell | Otherwise | `Fell` |
 | New PB | New best this run, prior best at least 100 m | `PB In Death` |
