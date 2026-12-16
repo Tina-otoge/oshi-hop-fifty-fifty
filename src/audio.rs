@@ -715,7 +715,7 @@ fn empty_song() -> synth::Song {
 }
 
 /// Renders every song and SFX without touching macroquad; returns the total sample
-/// count. Used by `--smoke` to exercise the synth headlessly.
+/// count. Used by `--test-music-render` to exercise the synth headlessly.
 pub fn render_all_for_smoke() -> usize {
     render_and_analyze_for_smoke().0
 }

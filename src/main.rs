@@ -43,7 +43,7 @@ fn main() {
         (None, true) => slop_doodlejump::audio::override_master_volume(0.0),
         (None, false) => {}
     }
-    if args.iter().any(|a| a == "--smoke") {
+    if args.iter().any(|a| a == "--test-music-render") {
         slop_doodlejump::content::tracks::install_default();
         let (samples, envelope_bytes) = slop_doodlejump::audio::render_and_analyze_for_smoke();
         println!("smoke ok ({samples} audio samples rendered, {envelope_bytes} spectrum bytes)");
@@ -125,7 +125,7 @@ game:
 
 headless (no window):
   --help                         show this help and exit
-  --smoke                        render and analyze the audio, then exit
+  --test-music-render            render and analyze the audio, then exit
 
 screenshot captures (silent unless --volume is given):
   --shot-screen <screen> <png>   capture one UI screen, <screen> is one of:

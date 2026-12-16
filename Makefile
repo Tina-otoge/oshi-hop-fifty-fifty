@@ -56,7 +56,7 @@ run-container: build
 		-w /work $(IMAGE) ./target/release/slop-doodlejump $(if $(VOLUME),--volume $(VOLUME))
 
 smoke: build
-	$(PODMAN_RUN) $(IMAGE) ./target/release/slop-doodlejump --smoke
+	$(PODMAN_RUN) $(IMAGE) ./target/release/slop-doodlejump --test-music-render
 
 clean:
 	rm -rf target
