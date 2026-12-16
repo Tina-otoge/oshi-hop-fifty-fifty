@@ -1,20 +1,41 @@
 {
   "tracks": [
     {
-      "file": "schale_coffee_break.mid",
-      "replaces": "schale_coffee_break",
-      "title": "RE Aoharu",
-      "credit": "Blue Archive OST (Mitsukiyo) - MIDI arrangement supplied by owner"
+      "file": "re_cyan_vault.mid",
+      "title": "RE: Cyan Vault",
+      "credits": "Blue Archive - RE Aoharu"
     },
     {
-      "file": "turf_final_spurt.mid",
-      "replaces": "turf_final_spurt",
-      "title": "Umapyoi Densetsu",
-      "credit": "Umamusume: Pretty Derby - MIDI arrangement supplied by owner",
-      "composer": ""
+      "file": "horses_go_fast.mid",
+      "title": "Horses Go Fast!",
+      "credits": "Umamusume - Umapyoi Densetsu"
     },
-    { "file": "hologram_tubers.mid", "id": "hologram_tubers", "title": "Hologram Tubers", "mood": "Glittery idol-stage synthpop for a hologram debut", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" },
-    { "file": "unpaid_overtime.mid", "id": "unpaid_overtime", "title": "Unpaid Overtime", "mood": "Tired-but-wired late-shift groove that never clocks out", "credit": "Arrangement supplied by owner", "rarity": "A", "unlock": "gacha" },
-    { "file": "ninja.mid", "id": "ninja", "title": "Kunai Commute", "mood": "Rooftop-dash ninja chase, late for the morning train", "credit": "MIDI arrangement supplied by owner", "rarity": "A", "unlock": "gacha" }
+    {
+      "file": "hologram_tubers.mid",
+      "id": "hologram_tubers",
+      "title": "Hologram Tubers",
+      "mood": "Glittery idol-stage synthpop for a hologram debut",
+      "credits": "Hololive - Shiny Smily Story",
+      "rarity": "A",
+      "unlock": "gacha"
+    },
+    {
+      "file": "unpaid_overtime.mid",
+      "id": "unpaid_overtime",
+      "title": "Unpaid Overtime",
+      "mood": "Tired-but-wired late-shift groove that never clocks out",
+      "credits": "Endfield - Protocol Space BGM 4",
+      "rarity": "A",
+      "unlock": "gacha"
+    },
+    {
+      "file": "ninja.mid",
+      "id": "ninja",
+      "title": "Kunai Commute",
+      "mood": "Rooftop-dash ninja chase, late for the morning train",
+      "credits": "Naruto",
+      "rarity": "A",
+      "unlock": "gacha"
+    }
   ]
 }
