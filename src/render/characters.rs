@@ -254,8 +254,6 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         SILHOUETTE => silhouette(&mut sk, &cx),
         "momo_lop" => roster_rework2::momo_lop(&mut sk, &cx),
         "shroomi" => roster_rework2::shroomi(&mut sk, &cx),
-        "pump_kin" => roster_rework2::pump_kin(&mut sk, &cx),
-        "honey_bun" => roster_rework2::honey_bun(&mut sk, &cx),
         "overtime_oto" => roster_rework2::overtime_oto(&mut sk, &cx),
         "beep_ko" => roster_rework1::glam_bot(&mut sk, &cx),
         "oni_giri" => roster_rework1::oni_giri(&mut sk, &cx),
@@ -362,13 +360,14 @@ fn hat_anchor(char_id: &str) -> Vec2 {
         "mochi_tan" => v2(0.0, -42.0),
         "pebbo" | "gnomie_roo" => v2(0.0, -41.0),
         "momo_lop" | "overtime_oto" | "peli_can" => v2(0.0, -41.0),
-        "honey_bun" | "lotl_lulu" => v2(0.0, -42.0),
+        "lotl_lulu" => v2(0.0, -42.0),
         // The three new oshis use a default anchor until their sprites land.
         "vamp_pip" => v2(0.0, -41.0),
         "chen_ching" => v2(0.0, -41.0),
         "oni_giri" | "beep_ko" => v2(0.0, -41.5),
-        "shroomi" => v2(0.0, -47.5),
-        "pump_kin" | "hazel_hex" => v2(0.0, -50.0),
+        // Gloomi lost the mushroom cap, so hats now sit on her hair top.
+        "shroomi" => v2(0.0, -42.0),
+        "hazel_hex" => v2(0.0, -50.0),
         "kuji_ra" => v2(0.0, -41.0),
         _ => v2(0.0, -40.5),
     }

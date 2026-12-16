@@ -1,6 +1,7 @@
-# Roster rework: final spec (11 reworks + 3 new characters)
+# Roster rework: final spec (9 reworks + 3 new characters)
 
-Owner-approved 2026-12-16. Implementation-ready; nothing here is implemented yet.
+Owner-approved 2026-12-16. Implemented. Pump-Kin and Silk-Bee were later removed by the owner
+(unrecognizable, 2026-12-16), leaving 9 reworks.
 
 **Bar to hit** (same as Gnomie-Roo, Gold-Sprint, Shore-Echo, Racco, Pebbo, Sensei-Chan): a renamed
 chibi built from the reference's signature archetype, 1-2 iconic visual cues and a well-known fandom
@@ -35,7 +36,7 @@ Ram-and-Rem split design was also dropped.
 - Blurb: `Won chat's best-girl 50/50 in a landslide. The other half is still salty.`
 - Reveal: `Chat voted me best girl again. Mods, pin the poll, please.`
 - Cues (M): drop the hound ears, tail, bell and the split color. The hair is one periwinkle
-  `#818CF8`, a short bob: `hair_cap`, sides like Honey-Bun's bob (inner edge `|x| >= 9.4`). The
+  `#818CF8`, a short bob: `hair_cap`, sides like the old bee bob (inner edge `|x| >= 9.4`). The
   fringe is short and even and ends above y -29.5. **Rem's eye-covering part is not used.** One
   small white horn nub at the hairline center, `sil [(-1.6,-40),(1.6,-40),(0,-44.5)]` `#FFFFFF`. An
   X-shaped clip on the front side at `(f*7,-35)`: two crossed `line`s, 3 px long, width 1.2,
@@ -66,9 +67,10 @@ Reference: Megumin (KonoSuba). Rejected: Astro-Hex (Mona, Genshin Impact).
 - Archetype: `One-spell explosion archwizard`
 - Blurb: `One spell per stream. It is always EXPLOSION. Then she lies down.`
 - Reveal: `Today's VOD is one spell long. EXPLOSION! ...Someone carry me off.`
-- Cues (S): keep the witch hat, but wider (38 px brim) and with a red band instead of gold. Swap
-  the broom for a tall staff with a big red orb on top. A dark short cape with red lining. Keep the
-  copper hair. **No eyepatch**: it would break the eye zone.
+- Cues (S): keep the witch hat, black `#1C1917` with a red `#B91C1C` band. Swap the broom for a tall
+  staff in dark wood `#5B3A29` with a big red orb on top. A black short cape with crimson lining.
+  Hair very dark brown, near-black `#2B1B17`. Crimson `#B91C1C` dress with gold `#D4A017` trim.
+  **No eyepatch**: it would break the eye zone.
 - Nod: `// nod: KonoSuba (Megumin)`
 
 ## beep_ko: Glam-Bot [FINAL]
@@ -129,37 +131,30 @@ Reference: Hitori "Bocchi" Gotoh (Bocchi the Rock!). Rejected: Decoy-Shroom (Foo
 - Archetype: `Closet guitarist growing mushrooms`
 - Blurb: `Shreds like a pro alone in her closet. Says hi to chat, melts.`
 - Reveal: `H-hi chat... is it okay if I do the outro from the closet?`
-- Cues (M): plays on the manga trope of mushrooms growing on a gloomy person in a corner. Keep the
-  dome cap, recolored dusty rose `#F9A8D4` with pale dots. Long pink hair with side locks. Two cube
-  hair clips, one yellow and one blue (the key cue). A guitar headstock sticks up behind the back.
-  The vest becomes a pink track jacket.
+- Cues (M): plays on the manga trope of mushrooms growing on a gloomy person in a corner. **No
+  mushroom cap** (owner redraw, 2026-12-16): a full hair top instead, long pink `#F4A6C0` hair with
+  side locks. Two cube hair clips, one yellow and one blue, outside the eye zone (the key cue). A
+  guitar headstock sticks up behind the back. The vest becomes a pink track jacket. The hat anchor
+  follows the hair top, `(0, -42)`.
 - Nod: `// nod: Bocchi the Rock! (Hitori Gotoh)`
 
-## pump_kin: Pump-Kin [FINAL]
+## pump_kin: Pump-Kin [REMOVED]
 
-Reference: Elizabeth Bathory, Halloween version (Fate/Grand Order). Rejected: Boo-Kin (Hu Tao,
-Genshin Impact), which would have been a third Genshin pick.
-- Name: **Pump-Kin** (kept)
-- Archetype: `Tone-deaf Halloween dragon idol`
-- Blurb: `Halloween is her event. Every single year. Sings it off-key, proudly.`
-- Reveal: `My Halloween concert is LIVE! Mods, why is clipping disabled?`
-- Cues (S): keep the pumpkin hat, a little smaller and tilted. Two short curved dragon horns poke
-  sideways out from under the brim. A slim dragon tail with a small **pumpkin-leaf tip** (a pointed
-  leaf silhouette, not a spade, so it never reads as Vela-Vex's tail), and a mic in the front
-  hand. Strawberry-blonde hair (not her pink).
-- Nod: `// nod: Fate/Grand Order (Elizabeth Bathory, Halloween)`
+Owner: unrecognizable. Removed from the game entirely (sprite, dispatch, INI, content tables, gacha
+pool, gallery). Saves that own or equip `pump_kin` still load: sanitize drops the id and an equipped
+one falls back to the starter. No replacement for now.
 
-## honey_bun: Silk-Bee [FINAL]
+Reference (design history): Elizabeth Bathory, Halloween version (Fate/Grand Order). Rejected:
+Boo-Kin (Hu Tao, Genshin Impact), which would have been a third Genshin pick.
 
-Reference: Hornet (Hollow Knight: Silksong). Rejected: Star-Bun (Ai Hoshino, Oshi no Ko).
-- Name: **Silk-Bee**
-- Archetype: `Needle-wielding bug princess`
-- Blurb: `Teased her debut in 2019. Finally live. Her whole greeting: SHAW!`
-- Reveal: `Years of 'coming soon' and I'm finally live. SHAW!`
-- Cues (M): the antennae become a white hood shell with two tall horns curving outward (the face
-  stays the normal chibi face). The striped dress becomes a honey-amber cloak, not her red. A thin
-  silver needle with a thread loop in the front hand. Drop the wings and stripes.
-- Nod: `// nod: Hollow Knight: Silksong (Hornet)`
+## honey_bun: Silk-Bee [REMOVED]
+
+Owner: unrecognizable. Removed from the game entirely (sprite, dispatch, INI, content tables, gacha
+pool, gallery). Saves that own or equip `honey_bun` still load: sanitize drops the id and an
+equipped one falls back to the starter. No replacement for now.
+
+Reference (design history): Hornet (Hollow Knight: Silksong). Rejected: Star-Bun (Ai Hoshino, Oshi
+no Ko).
 
 ## overtime_oto: Coco-Goat [FINAL]
 
@@ -168,9 +163,10 @@ Reference: Ganyu (Genshin Impact). Rejected: Boss-Woof (Makima, Chainsaw Man).
 - Archetype: `Half-goat secretary on endless overtime`
 - Blurb: `Secretary on her 3000th year of overtime. Snacks on flowers.`
 - Reveal: `Overtime stream, hour 3000. Could a mod clock me out?`
-- Cues (S): the cowlick becomes two dark-coffee horns swept back over the head, with a curl at the
-  tip (taller and further back than Pump-Kin's side stubs). A small gold bell at the collar. Keep the
-  suit, mug, eye bags and tie. Slate lavender hair.
+- Cues (S): the cowlick becomes two crimson-black `#4A1D2B` horns swept back over the head, with a
+  curl at the tip. A small gold `#D4A017` bell at the collar. Keep the mug and eye bags. Outfit
+  mostly navy-black `#1F2937` with white `#F8FAFC` and gold accents. Pale ice-blue `#A7C7E7` hair
+  with lighter `#DCEBFA` highlight strands. Props stay only where they read with the palette.
 - Nod: `// nod: Genshin Impact (Ganyu)`
 
 ---
@@ -218,7 +214,7 @@ calls everyone her "bloodkin" (kenzoku), wants to be queen and hates being ignor
      width 0.8 `#9F1239`, two leaf ellipses 1.8 x 0.9 `#16A34A` below it. Bottom edge -35.1.
 - Hat anchor: `(0, -41)`. The wings stay visible beside a hat.
 - Distinct from: **Nocti-Fang** (platinum drills, a black dress, a crimson parasol and no wings),
-  **Pump-Kin** (pumpkin hat, side horn stubs, pumpkin-leaf tail tip, plum and orange), **Vela-Vex** (curled
+  **Kaboomin** (black witch hat, staff with a red orb, crimson dress), **Vela-Vex** (curled
   ram horns, black cape), **Jade-Hime** (wings on the body, not the head) and **Peli-Can** (pale
   feather tufts lying flat backward). No tail, no horns and no hat, so she is the only character in
   the roster whose head carries wings.
@@ -307,8 +303,8 @@ Reference: Chen Qianyu (Arknights: Endfield), a cheerful, always-smiling Lung dr
 horns. Chen-Ching is saturated (indigo, royal blue, red) with horns and a tail. Neither shares a
 shape with **CEO-Pyon** (tall rabbit ears, a dark hooded jacket with cornflower trim, milk-tea
 hair). Chen-Ching's horns are upright and branched with red tips, unlike Coco-Goat's swept-back
-coffee curls, Jade-Hime's cream horns leaning back and Pump-Kin's side stubs. Her tufted tail differs
-from Pump-Kin's pumpkin-leaf tip, Vela-Vex's spade and Jade-Hime's fin.
+crimson-black curls and Jade-Hime's cream horns leaning back. Her tufted tail differs from Vela-Vex's
+spade and Jade-Hime's fin.
 
 ---
 
@@ -324,33 +320,30 @@ from Pump-Kin's pumpkin-leaf tip, Vela-Vex's spade and Jade-Hime's fin.
 | lotl_lulu | Lotl-Lulu | Lulla-Puff | Jigglypuff | M | `Pokemon (Jigglypuff)` |
 | momo_lop | Momo-Lop | CEO-Pyon | Amiya | S | `Arknights (Amiya)` |
 | shroomi | Shroomi | Gloomi | Hitori Gotoh | M | `Bocchi the Rock! (Hitori Gotoh)` |
-| pump_kin | Pump-Kin | Pump-Kin | Elizabeth Bathory (Halloween) | S | `Fate/Grand Order (Elizabeth Bathory, Halloween)` |
-| honey_bun | Honey-Bun | Silk-Bee | Hornet | M | `Hollow Knight: Silksong (Hornet)` |
+| pump_kin | Pump-Kin | REMOVED (owner: unrecognizable) | - | - | - |
+| honey_bun | Honey-Bun | REMOVED (owner: unrecognizable) | - | - | - |
 | overtime_oto | Overtime-Oto | Coco-Goat | Ganyu | S | `Genshin Impact (Ganyu)` |
 | vamp_pip | new | Vamp-Pip | Vampy | L | `Shadowverse (Vampy)` |
 | peli_can | new | Peli-Can | Perlica | L | `Arknights: Endfield (Perlica)` |
 | chen_ching | new | Chen-Ching | Chen Qianyu | L | `Arknights: Endfield (Chen Qianyu)` |
 
-**Franchise spread**: 14 characters from 12 franchises. There are two pairs: Genshin Impact
-(Koko-Nocrit, Coco-Goat) and Arknights: Endfield (Peli-Can, Chen-Ching, a deliberate duo). The
-other ten are Re:Zero, KonoSuba, Undertale, Demon Slayer, Pokemon, Arknights, Bocchi the Rock!,
-Fate/Grand Order, Hollow Knight: Silksong and Shadowverse. Arknights and Arknights: Endfield are
-different games in one shared universe, so 3 of the 14 come from that universe. Endfield is already
-nodded in BGMs and platform skins, but no character used it before.
+**Franchise spread**: 12 characters from 10 franchises. There is one pair: Genshin Impact
+(Koko-Nocrit, Coco-Goat). The others are Re:Zero, KonoSuba, Undertale, Demon Slayer, Pokemon,
+Arknights, Bocchi the Rock!, Shadowverse and Arknights: Endfield (Peli-Can, Chen-Ching, a deliberate
+duo). Arknights and Arknights: Endfield are different games in one shared universe, so 3 of the 12
+come from that universe. Endfield is already nodded in BGMs and platform skins, but no character
+used it before. Pump-Kin (Fate/Grand Order) and Silk-Bee (Hollow Knight: Silksong) are removed.
 
-**Shape check**: horns are a center nub (Fifty-Fifi), side stubs (Pump-Kin), swept-back curls
-(Coco-Goat), tall outward hood horns (Silk-Bee) and upright branched antlers (Chen-Ching). Head
-wings and ears are red bat wings rising up and out (Vamp-Pip), flat white feather tufts (Peli-Can),
-tall rabbit ears (CEO-Pyon) and small triangle hood ears (Lulla-Puff). Floating companions are a
-jellyfish (Koko-Nocrit) and a bat (Vamp-Pip). Tails never repeat: Pump-Kin ends in a pumpkin-leaf
-tip, Chen-Ching in a red tuft, Jade-Hime in a fin, and Vela-Vex keeps the only spade.
+**Shape check**: horns are a center nub (Fifty-Fifi), swept-back curls (Coco-Goat) and upright
+branched antlers (Chen-Ching). Head wings and ears are red bat wings rising up and out (Vamp-Pip),
+flat white feather tufts (Peli-Can), tall rabbit ears (CEO-Pyon) and small triangle hood ears
+(Lulla-Puff). Floating companions are a jellyfish (Koko-Nocrit) and a bat (Vamp-Pip). Tails never
+repeat: Chen-Ching ends in a red tuft, Jade-Hime in a fin, and Vela-Vex keeps the only spade.
 
 ## Open questions
 
-1. Pump-Kin's tail tip is settled: a pumpkin-leaf silhouette, per the owner's no-duplicates rule
-   (the old spade duplicated Vela-Vex and is gone).
-2. Eye tints (Vamp-Pip red, Peli-Can blue) need the proposed `face_with` helper (DESIGN-ROSTER
+1. Eye tints (Vamp-Pip red, Peli-Can blue) need the proposed `face_with` helper (DESIGN-ROSTER
    §0.2). Without it, use `pal::EYE`; the designs survive.
-3. Peli-Can's idle sway moves the whole sprite. Architect: confirm that a per-character idle offset
+2. Peli-Can's idle sway moves the whole sprite. Architect: confirm that a per-character idle offset
    is cheap, or limit the sway to the body and head.
-4. The 3 new characters join the oshi banner pool once drawn (equal odds, no rarity).
+3. The 3 new characters join the oshi banner pool once drawn (equal odds, no rarity).

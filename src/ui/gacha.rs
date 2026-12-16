@@ -2,12 +2,13 @@
 //! cycle) plus STAGE and BGM banners, each showing its pool as a paged 3x4 grid,
 //! and the pull overlay.
 
+pub mod preview;
 pub mod pull;
 
 use macroquad::math::{Rect, Vec2};
 
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Dir, Nav, origin_color, origin_label};
+use super::{Ctx, Dest, Dir, Nav, origin_color};
 use crate::audio::Sfx;
 use crate::content::{self, ItemDef, ItemKind, copy};
 use crate::economy::{self, Banner, PullResult, ShopError};
@@ -36,21 +37,15 @@ const NEXT: Rect = Rect {
     w: 52.0,
     h: 36.0,
 };
-const TARGET_BTN: Rect = Rect {
-    x: 110.0,
-    y: 558.0,
-    w: 260.0,
-    h: 44.0,
-};
 const PULL1: Rect = Rect {
     x: 22.0,
-    y: 636.0,
+    y: 598.0,
     w: 212.0,
     h: 58.0,
 };
 const PULL10: Rect = Rect {
     x: 246.0,
-    y: 636.0,
+    y: 598.0,
     w: 212.0,
     h: 58.0,
 };
@@ -177,9 +172,17 @@ enum Focus {
     Prev,
     Next,
     Card(usize),
-    Target,
     Pull1,
     Pull10,
+}
+
+/// What the banner screen's widgets were tapped for this frame.
+#[derive(Default)]
+struct Taps {
+    card: Option<usize>,
+    flip: i32,
+    pull1: bool,
+    pull10: bool,
 }
 
 #[derive(Default)]
@@ -187,10 +190,8 @@ pub struct Gacha {
     tab: usize,
     page: usize,
     focus: Option<Focus>,
-    /// Card clicked since the last frame; the target button acts on it.
-    selected: Option<&'static str>,
+    preview: preview::Preview,
     anim: Option<pull::PullAnim>,
-    init: bool,
 }
 
 fn card_rect(slot: usize) -> Rect {
@@ -206,8 +207,15 @@ fn card_rect(slot: usize) -> Rect {
 impl Gacha {
     /// QA capture: open a later grid page.
     pub fn show_page(&mut self, page: usize) {
-        self.init = true;
         self.page = page;
+    }
+
+    /// QA capture (`--shot-screen gacha_preview`): open the overlay on `id`.
+    pub fn shot_preview(&mut self, cx: &mut Ctx, id: &str) {
+        if let Some(def) = content::item(id) {
+            self.preview
+                .open_on(cx, def, Banner::ALL[self.tab].has_pity());
+        }
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
@@ -218,22 +226,7 @@ impl Gacha {
             }
             return Nav::Stay;
         }
-        if !self.init {
-            self.init = true;
-            self.selected = static_selected(&cx.save.target_oshi);
-        }
         let keys = cx.input.keys;
-        if keys.back {
-            return Nav::To(Dest::MainMenu);
-        }
-        if keys.tab_prev || keys.tab_next {
-            self.tab = super::nav::wrap(self.tab, 3, if keys.tab_prev { -1 } else { 1 });
-            self.page = 0;
-            self.selected = None;
-            cx.sfx(Sfx::UiMove);
-        }
-        widgets::screen_bg(cx);
-
         let banner = Banner::ALL[self.tab];
         let pool = ordered_pool(banner.pool(), &cx.save);
         let pages = page_count(pool.len());
@@ -244,12 +237,129 @@ impl Gacha {
         {
             self.focus = None;
         }
-        if self.selected.is_none() && !cx.save.target_oshi.is_empty() {
-            self.selected = static_selected(&cx.save.target_oshi);
+
+        if self.preview.is_open() {
+            widgets::screen_bg(cx);
+            self.draw_screen(cx, banner, &pool, pages, &page_items);
+            self.draw_chrome(cx);
+            widgets::dim(0.55);
+            if self.preview.frame(cx) {
+                self.preview.dismiss(cx);
+            }
+            return Nav::Stay;
+        }
+        if keys.back {
+            return Nav::To(Dest::MainMenu);
+        }
+        if keys.tab_prev || keys.tab_next {
+            self.tab = super::nav::wrap(self.tab, 3, if keys.tab_prev { -1 } else { 1 });
+            self.page = 0;
+            cx.sfx(Sfx::UiMove);
         }
 
-        self.keyboard(cx, banner, &page_items);
+        self.keyboard(cx, &page_items);
 
+        widgets::screen_bg(cx);
+        let mut open: Option<&'static ItemDef> = None;
+        let taps = self.draw_screen(cx, banner, &pool, pages, &page_items);
+        if let Some(i) = taps.card {
+            self.focus = Some(Focus::Card(i));
+            open = page_items.get(i).copied();
+        }
+        if taps.flip != 0 {
+            self.flip(cx, taps.flip, pages);
+        }
+
+        if keys.confirm() {
+            match self.focus {
+                Some(Focus::Prev) => self.flip(cx, -1, pages),
+                Some(Focus::Next) => self.flip(cx, 1, pages),
+                Some(Focus::Pull1) => self.do_pull(cx, banner, 1),
+                Some(Focus::Pull10) => self.do_pull(cx, banner, 10),
+                Some(Focus::Card(i)) => open = page_items.get(i).copied(),
+                None => {}
+            }
+        }
+        if self.anim.is_some() {
+            return Nav::Stay;
+        }
+        if taps.pull1 {
+            self.focus = Some(Focus::Pull1);
+            self.do_pull(cx, banner, 1);
+        } else if taps.pull10 {
+            self.focus = Some(Focus::Pull10);
+            self.do_pull(cx, banner, 10);
+        }
+
+        let rects = [
+            Rect::new(12.0, 64.0, 148.0, 48.0),
+            Rect::new(166.0, 64.0, 148.0, 48.0),
+            Rect::new(320.0, 64.0, 148.0, 48.0),
+        ];
+        if self.anim.is_none()
+            && let Some(t) = widgets::tabs(cx, &rects, &TAB_LABELS, self.tab)
+            && t != self.tab
+        {
+            self.tab = t;
+            self.page = 0;
+            self.focus = None;
+            cx.sfx(Sfx::UiMove);
+        }
+        widgets::currency(cx, 466.0, 26.0);
+        if widgets::back_button(cx) {
+            return Nav::To(Dest::MainMenu);
+        }
+        if let Some(def) = open {
+            self.preview.open_on(cx, def, banner.has_pity());
+            cx.sfx(Sfx::UiConfirm);
+            cx.input.pointer.consume();
+        }
+        Nav::Stay
+    }
+
+    /// Tab row, currency and BACK, drawn on top of the banner screen (and behind the
+    /// preview overlay) without acting on taps.
+    fn draw_chrome(&self, cx: &mut Ctx) {
+        let rects = [
+            Rect::new(12.0, 64.0, 148.0, 48.0),
+            Rect::new(166.0, 64.0, 148.0, 48.0),
+            Rect::new(320.0, 64.0, 148.0, 48.0),
+        ];
+        for (i, (&r, label)) in rects.iter().zip(TAB_LABELS).enumerate() {
+            let on = i == self.tab;
+            let fill = if on { pal::MINT_LIGHT } else { pal::CARD };
+            let border = if on { pal::INK } else { pal::MUTED };
+            render::pill(r, fill, Some((border, 2.0)));
+            render::text_in_rect(
+                &cx.fonts.bold,
+                label,
+                16.0,
+                r,
+                if on { pal::INK } else { pal::MUTED },
+            );
+        }
+        widgets::currency(cx, 466.0, 26.0);
+        widgets::icon_button(
+            cx,
+            widgets::BACK_RECT,
+            Some(&|c, s, col| render::icons::back_arrow(c, s, col)),
+            Some("BACK"),
+            18.0,
+            Style::Normal,
+            false,
+        );
+    }
+
+    /// Draw the banner screen (grid, pager, pity row, pulls, tabs) without acting on taps,
+    /// so it can sit behind the preview overlay. Returns what was tapped this frame.
+    fn draw_screen(
+        &self,
+        cx: &mut Ctx,
+        banner: Banner,
+        pool: &[&'static ItemDef],
+        pages: usize,
+        page_items: &[&'static ItemDef],
+    ) -> Taps {
         let f = cx.fonts.clone();
         render::draw_text(
             &f.bold,
@@ -273,15 +383,11 @@ impl Gacha {
         };
         super::caption(&f, &summary, 240.0, 144.0);
 
-        let mut tapped = None;
+        let mut taps = Taps::default();
         for (i, def) in page_items.iter().enumerate() {
             if self.draw_card(cx, def, card_rect(i), self.focus == Some(Focus::Card(i))) {
-                tapped = Some(i);
+                taps.card = Some(i);
             }
-        }
-        if let Some(i) = tapped {
-            self.focus = Some(Focus::Card(i));
-            self.pick(cx, banner, page_items[i]);
         }
 
         let prev_style = if self.page > 0 {
@@ -294,7 +400,6 @@ impl Gacha {
         } else {
             Style::Disabled
         };
-        let mut flip = 0;
         if widgets::icon_button(
             cx,
             PREV,
@@ -304,7 +409,7 @@ impl Gacha {
             prev_style,
             self.focus == Some(Focus::Prev),
         ) {
-            flip = -1;
+            taps.flip = -1;
         }
         if widgets::icon_button(
             cx,
@@ -315,7 +420,10 @@ impl Gacha {
             next_style,
             self.focus == Some(Focus::Next),
         ) {
-            flip = 1;
+            taps.flip = 1;
+        }
+        if banner.has_pity() {
+            self.pity_line(cx);
         }
         let count = format!("{} / {}", self.page + 1, pages);
         render::draw_text(
@@ -327,13 +435,6 @@ impl Gacha {
             Align::Center,
             None,
         );
-        if flip != 0 {
-            self.flip(cx, flip, pages);
-        }
-
-        if banner.has_pity() {
-            self.target_row(cx);
-        }
 
         let money = cx.save.money();
         let style = |cost: u32| {
@@ -345,14 +446,14 @@ impl Gacha {
         };
         let l1 = format!("1x PULL: {}", economy::SINGLE_PULL_PRICE);
         let l10 = format!("10x PULL: {}", economy::TEN_PULL_PRICE);
-        let p1 = widgets::button(
+        taps.pull1 = widgets::button(
             cx,
             PULL1,
             &l1,
             style(economy::SINGLE_PULL_PRICE),
             self.focus == Some(Focus::Pull1),
         );
-        let p10 = widgets::button(
+        taps.pull10 = widgets::button(
             cx,
             PULL10,
             &l10,
@@ -363,64 +464,17 @@ impl Gacha {
             &f,
             "Duplicates: characters level up, other items stay duplicates.",
             240.0,
-            712.0,
+            676.0,
         );
-
-        if keys.confirm() {
-            match self.focus {
-                Some(Focus::Prev) => self.flip(cx, -1, pages),
-                Some(Focus::Next) => self.flip(cx, 1, pages),
-                Some(Focus::Target) => self.toggle_target(cx),
-                Some(Focus::Pull1) => self.do_pull(cx, banner, 1),
-                Some(Focus::Pull10) => self.do_pull(cx, banner, 10),
-                Some(Focus::Card(i)) => {
-                    if let Some(def) = page_items.get(i) {
-                        self.pick(cx, banner, def);
-                    }
-                }
-                None => {}
-            }
-        }
-        if self.anim.is_some() {
-            return Nav::Stay;
-        }
-        if p1 {
-            self.focus = Some(Focus::Pull1);
-            self.do_pull(cx, banner, 1);
-        } else if p10 {
-            self.focus = Some(Focus::Pull10);
-            self.do_pull(cx, banner, 10);
-        }
-
-        let rects = [
-            Rect::new(12.0, 64.0, 148.0, 48.0),
-            Rect::new(166.0, 64.0, 148.0, 48.0),
-            Rect::new(320.0, 64.0, 148.0, 48.0),
-        ];
-        if self.anim.is_none()
-            && let Some(t) = widgets::tabs(cx, &rects, &TAB_LABELS, self.tab)
-            && t != self.tab
-        {
-            self.tab = t;
-            self.page = 0;
-            self.selected = None;
-            self.focus = None;
-            cx.sfx(Sfx::UiMove);
-        }
-        widgets::currency(cx, 466.0, 26.0);
-        if widgets::back_button(cx) {
-            return Nav::To(Dest::MainMenu);
-        }
-        Nav::Stay
+        taps
     }
 
-    /// Arrow-key focus over the cards, page arrows, target button and pulls.
-    fn keyboard(&mut self, cx: &mut Ctx, banner: Banner, page_items: &[&'static ItemDef]) {
+    /// Arrow-key focus over the cards, page arrows and pulls.
+    fn keyboard(&mut self, cx: &mut Ctx, page_items: &[&'static ItemDef]) {
         let n = page_items.len();
         let Some(dir) = cx.input.keys.dir() else {
             return;
         };
-        let has_target_row = banner.has_pity();
         let next = match self.focus {
             None => Focus::Card(0),
             Some(Focus::Card(i)) => match dir {
@@ -431,7 +485,6 @@ impl Gacha {
                 Dir::Up if i >= GRID_COLS => Focus::Card(i - GRID_COLS),
                 Dir::Up => Focus::Prev,
                 Dir::Down if i + GRID_COLS < n => Focus::Card(i + GRID_COLS),
-                Dir::Down if has_target_row => Focus::Target,
                 Dir::Down => Focus::Pull1,
             },
             Some(Focus::Prev) => match dir {
@@ -444,19 +497,12 @@ impl Gacha {
                 Dir::Down => Focus::Card(n.saturating_sub(1).min(2)),
                 _ => Focus::Next,
             },
-            Some(Focus::Target) => match dir {
-                Dir::Up => Focus::Card(last_row_col(n, 1)),
-                Dir::Down => Focus::Pull1,
-                _ => Focus::Target,
-            },
             Some(Focus::Pull1) => match dir {
-                Dir::Up if has_target_row => Focus::Target,
                 Dir::Up => Focus::Card(last_row_col(n, 0)),
                 Dir::Right => Focus::Pull10,
                 _ => Focus::Pull1,
             },
             Some(Focus::Pull10) => match dir {
-                Dir::Up if has_target_row => Focus::Target,
                 Dir::Up => Focus::Card(last_row_col(n, 2)),
                 Dir::Left => Focus::Pull1,
                 _ => Focus::Pull10,
@@ -476,29 +522,7 @@ impl Gacha {
         }
     }
 
-    /// Tap/confirm on a card: on the oshi banner it becomes the pity-target pick.
-    fn pick(&mut self, cx: &mut Ctx, banner: Banner, def: &'static ItemDef) {
-        if banner.has_pity() {
-            self.selected = Some(def.id);
-            cx.sfx(Sfx::UiConfirm);
-        }
-    }
-
-    fn toggle_target(&mut self, cx: &mut Ctx) {
-        let Some(sel) = self.selected else {
-            cx.sfx(Sfx::UiDenied);
-            return;
-        };
-        if cx.save.target_oshi == sel {
-            cx.save.target_oshi.clear();
-        } else {
-            cx.save.target_oshi = sel.to_string();
-        }
-        cx.sfx(Sfx::UiConfirm);
-        cx.persist();
-    }
-
-    fn target_row(&mut self, cx: &mut Ctx) {
+    fn pity_line(&self, cx: &Ctx) {
         let f = cx.fonts.clone();
         let status = pity_status(&cx.save);
         let guaranteed = cx.save.guaranteed_target && !cx.save.target_oshi.is_empty();
@@ -506,7 +530,7 @@ impl Gacha {
             &f.bold,
             &status,
             15.0,
-            v2(240.0, 546.0),
+            v2(240.0, 560.0),
             if guaranteed {
                 pal::ORIGIN_ORIGINAL
             } else {
@@ -515,23 +539,6 @@ impl Gacha {
             Align::Center,
             None,
         );
-        let picked = self.selected.filter(|s| !s.is_empty());
-        let is_target = picked.is_some_and(|id| id == cx.save.target_oshi) && picked.is_some();
-        let (label, style) = match picked {
-            None => ("MARK AS PITY TARGET", Style::Disabled),
-            Some(_) if is_target => ("REMOVE PITY TARGET", Style::Normal),
-            Some(_) => ("MARK AS PITY TARGET", Style::Gold),
-        };
-        if widgets::button(
-            cx,
-            TARGET_BTN,
-            label,
-            style,
-            self.focus == Some(Focus::Target),
-        ) {
-            self.focus = Some(Focus::Target);
-            self.toggle_target(cx);
-        }
     }
 
     pub(crate) fn do_pull(&mut self, cx: &mut Ctx, banner: Banner, count: u32) {
@@ -557,11 +564,10 @@ impl Gacha {
         }
     }
 
-    /// One grid card: origin border, OWNED veil + sticker, TARGET sticker.
+    /// One grid card: origin accent border, OWNED veil + sticker, TARGET sticker.
     fn draw_card(&self, cx: &Ctx, def: &ItemDef, r: Rect, focused: bool) -> bool {
         let owned = cx.save.is_unlocked(def.id);
         let is_target = !def.id.is_empty() && cx.save.target_oshi == def.id;
-        let selected = self.selected == Some(def.id);
         let accent = origin_color(def);
         let border = if owned { pal::CARD_SHADOW } else { accent };
         let held = cx.input.pointer.held_still(r);
@@ -586,10 +592,6 @@ impl Gacha {
             );
             y += 12.0;
         }
-        let pill = Rect::new(rr.x + 58.0, rr.y + 44.0, 76.0, 16.0);
-        render::pill(pill, pal::with_alpha(accent, 0.14), Some((accent, 1.2)));
-        render::text_in_rect(&cx.fonts.bold, origin_label(def), 9.0, pill, accent);
-
         if is_target {
             sticker(cx, "TARGET", v2(rr.x + 4.0, rr.y + 4.0), pal::GOLD_LIGHT);
         }
@@ -599,14 +601,6 @@ impl Gacha {
                 "OWNED",
                 v2(rr.x + rr.w - 58.0, rr.y + rr.h - 21.0),
                 pal::MINT_LIGHT,
-            );
-        }
-        if selected {
-            render::rounded_rect(
-                rr,
-                10.0,
-                pal::with_alpha(pal::WHITE, 0.0),
-                Some((pal::INK, 2.0)),
             );
         }
         if focused {
@@ -622,10 +616,6 @@ fn last_row_col(n: usize, col: usize) -> usize {
         return 0;
     }
     ((n - 1) / GRID_COLS * GRID_COLS + col).min(n - 1)
-}
-
-fn static_selected(id: &str) -> Option<&'static str> {
-    content::item(id).map(|d| d.id)
 }
 
 /// Small tilted label with a drop shadow, drawn over a card corner.

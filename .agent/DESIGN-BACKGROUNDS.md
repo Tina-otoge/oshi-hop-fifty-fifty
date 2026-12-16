@@ -273,8 +273,8 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band, so it neve
   width = measured label width + 24 px, gap 6 px, the row centered on x 240 (about 68 / 82 / 124 / 152 px,
   total ~444 px). `Q/E`, left/right and tap cycle all 4 tabs (wrap).
 - **List rows** (444x56, existing style): a 40x40 swatch at row x+8 (four 10 px horizontal stripes of the
-  band 0..3 `base` colors, 2 px ink outline, 6 px corner radius), name text shifted right by 48 px, ORIGINAL/PARODY
-  pill as for other items. Locked rows: same swatch in full color plus a 16 px padlock icon from
+  band 0..3 `base` colors, 2 px ink outline, 6 px corner radius), name text shifted right by 48 px, and the
+  row border in the item's origin accent as for other items (no origin text). Locked rows: same swatch in full color plus a 16 px padlock icon from
   `icons.rs` at the swatch's bottom-right corner.
 - **Preview stage** (top 220 px): the focused background drawn clipped to the stage, with the chibi
   bouncing on 3 sample pads using the **equipped** platform skin: one normal, one moving, one intact glass

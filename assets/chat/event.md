@@ -1,0 +1,27 @@
+# Special event
+
+<!-- Special event starts and the completion superchat surge (DESIGN §2.7). -->
+
+EVENT INCOMING
+special event!!
+what is happening
+chat lock in
+this is not a drill
+event arc
+rare event spotted
+stream going crazy
+everyone focus
+clip it clip it
+something is happening
+the sky changed
+look up chat
+the screen glows
+aura farming
+the event is rare
+4 percent chance
+we hit the roll
+lucky run
+rngesus blessed
+press x to doubt
+the raid incoming
+send it full send

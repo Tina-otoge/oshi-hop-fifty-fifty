@@ -139,8 +139,9 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
     - Counter rules: setting, switching or clearing the target never resets the count; clearing freezes it and it resumes from the same value when a target is set again. Clearing also drops any pending guarantee.
     - Default after a save migration: no target.
   - **Stage Banner** (platform skins, backgrounds, hats, trails) and **BGM Banner** (gacha BGMs): uniform random over the banner's items, no pity.
-- **Banner screen**: each banner shows its pool as a paged `3 x 4` grid (12 cards per page) with PREV / NEXT chevrons and a `n / m` page counter. Unowned items sort first, owned items last (stable order inside each group); owned cards are greyed and carry an `OWNED` sticker. On the oshi banner, tapping a card selects it, and the action button reads `MARK AS PITY TARGET` (or `REMOVE PITY TARGET` when that card is the current target); the target's card carries a `TARGET` sticker. The header shows the target and `50/50 IN n PULLS`, or `GUARANTEED IN n PULLS` while the guarantee is up. No target -> `NO PITY TARGET - PULLS ARE RANDOM`.
-- **ORIGINAL / PARODY (display only, never odds)**: every item is classified in `content::origin`. **Parody** = the item references an existing work: every character except the starter oshi, every bundled track in `assets/bgm` (MIDI or recorded), the built-in BGMs `schale_coffee_break`, `hollow_cassette`, `turf_final_spurt`, `endfield_conveyor`, and the platform skin `endfield_industrial`. Everything else, player-supplied custom MIDI included, is **Original**. Cards, rows and stage pills use `ORIGIN_ORIGINAL` (mint `#0F9F6E`) or `ORIGIN_PARODY` (violet `#A855F7`) in place of the old rarity colors.
+- **Banner screen**: each banner shows its pool as a paged `3 x 4` grid (12 cards per page) with PREV / NEXT chevrons and a `n / m` page counter. Unowned items sort first, owned items last (stable order inside each group); owned cards are greyed and carry an `OWNED` sticker. Tapping any card (or Enter on the focused card) opens the **item preview overlay** below. The header shows the target and `50/50 IN n PULLS`, or `GUARANTEED IN n PULLS` while the guarantee is up. No target -> `NO PITY TARGET - PULLS ARE RANDOM`. The target's card carries a `TARGET` sticker.
+- **Preview overlay** (any banner, any item kind, owned or not): a `424 x 592` card centered at `(28, 104)` over a `55%` dim, with the item's origin accent as a 3 px inner border plus the panel border. It shows a large preview (`384 x 228`), the name (`22 px` Bold), the blurb cached when it opens (`13 px`, `content::blurb`, registry tracks fall back to their mood line), and the hint `TAP OUTSIDE, BACK OR ESC TO CLOSE`. Per kind: characters bounce (idle, `2x`); hats are worn by the equipped oshi with its trail and platform; trails show on the equipped oshi; platform skins draw SketchPad / Conveyor / Copium Glass samples; backgrounds show the framed stage background cycling its bands; BGMs play the track (reusing the Jukebox preview) with the 12-bar equalizer and resume the previously playing BGM on close. The oshi banner adds the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle with the same behavior as before (the grid no longer has a separate target button). BACK, right click, Escape or a tap outside the panel closes it.
+- **Origin accent (display only, never odds, never text)**: every item is classified in `content::origin`. **Parody** = the item references an existing work: every character except the starter oshi, every bundled track in `assets/bgm` (MIDI or recorded), the built-in BGMs `schale_coffee_break`, `hollow_cassette`, `turf_final_spurt`, `endfield_conveyor`, and the platform skin `endfield_industrial`. Everything else, player-supplied custom MIDI included, is **Original**. Cards, rows, stage pills and the overlay use `ORIGIN_ORIGINAL` (mint `#0F9F6E`) or `ORIGIN_PARODY` (violet `#A855F7`) in place of the old rarity colors. The words ORIGINAL / PARODY never appear in the UI.
 
 ### 3.3 Playable Characters
 > **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
@@ -450,12 +451,12 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |   TARGET: TWIN-WAN - 3 / 17 OWNED       |  (or UNIFORM ODDS - n / m OWNED)
 |  +--------+  +--------+  +--------+     |
 |  | card   |  | card   |  | card   |     |  (3 x 4 grid, 140x74 cards, 10/8 px gaps)
-|  | ORIGIN |  | ORIGIN |  | OWNED  |     |  (origin pill, greyed when owned)
+|  |        |  |        |  | OWNED  |     |  (origin accent border, greyed when owned)
 |  +--------+  +--------+  +--------+     |
 |  ... two more rows ...                  |
 |        [(ch L)]   2 / 2   [(ch R)]      |  (page arrows 52x36; hidden effect at ends)
 |        50/50 IN 4 PULLS                 |  (or GUARANTEED IN n PULLS / no target)
-|  [ MARK AS PITY TARGET ]                |  (oshi banner only)
+|  [ MARK AS PITY TARGET ]                |  (oshi banner only, inside the card preview overlay)
 |  [ 1x PULL: 100 ]   [ 10x PULL: 900 ]   |  (Two 212x58 buttons; gold trim)
 |  Duplicates: characters level up...     |
 +------------------------------------------+
@@ -463,7 +464,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 
 #### Character Select / Wardrobe / Jukebox / Settings
 All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arrow `18 px` at left + word `BACK` 16 px Bold) at top-left `(10, 8)`.
-- **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + archetype line) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
+- **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + archetype line) over a drag-scrollable grid of `104 x 104 px` tap cards (19 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin, over the highlighted Background). Middle tab row of 4 tabs `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` (`105 x 48 px` each, `8 px` gaps, labels 13 px Bold, `Q/E` or tap; details in `.agent/DESIGN-BACKGROUNDS.md`). Bottom drag-scrollable list of `444 x 56 px` rows whose right side shows a word tag in a drawn rounded pill: `EQUIPPED` (mint `#34D399` pill, icon: check 12 px before the word), `OWNED` (white pill), or (icon: padlock 12 px) + `LOCKED - GACHA` / `LOCKED - MILESTONE` (slate `#E2E8F0` pill). No bracket characters.
 - **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 11 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
 - **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
@@ -486,8 +487,8 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 | UI Card BG | `#FFFFFF` | Panel fill (`2 px` `#24222E` border + `4 px` `#CBD5E1` drop shadow offset) |
 | Primary Accent (Mint) | `#34D399` | Play button, focus highlight (`#6EE7B7` hover/selected) |
 | Money Accent (Pink-Gold) | `#F472B6` | Currency highlights, badges |
-| Origin Original | `#0F9F6E` | Border/pill for original items |
-| Origin Parody | `#A855F7` | Border/pill for parody items |
+| Origin Original | `#0F9F6E` | Border/accent for original items (no text) |
+| Origin Parody | `#A855F7` | Border/accent for parody items (no text) |
 | 50/50 Gold | `#FACC15` | Won/guaranteed 50/50 meteor, card & flash |
 | Danger / Live Dot | `#F43F5E` | Live indicator, Lag Spike, errors |
 
@@ -521,7 +522,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
   1. Dark indigo sky (`#0F1020`) fades in (`0.18 s`).
   2. **The 50/50 gets the drama**: when the pull batch contains the oshi banner's 10th-pull 50/50, a gold meteor streaks from `(40, 80)` to `(240, 380)` over `0.65 s` with a 20-particle gold tail and a gold flash; a lost 50/50 uses a deflated violet variant. Every other card uses the normal short meteor (no rarity tint, ink/neutral). A guaranteed 50/50 is always gold.
   3. Fullscreen flash (`0.12 s`) + reveal chord SFX.
-  4. Single pull displays 1 large centered card (`260 x 320 px`); 10-pull displays a `2 x 5` grid of `84 x 116 px` cards flipping open with `0.07 s` stagger. Each card shows its ORIGINAL / PARODY tag where the old rank letter was; cards not yet flipped show (icon: sealed card) centered at `0.55x` the card height; never a `?` character. `Space/Enter` or tapping anywhere skips the meteor or closes results.
+  4. Single pull displays 1 large centered card (`260 x 320 px`); 10-pull displays a `2 x 5` grid of `84 x 116 px` cards flipping open with `0.07 s` stagger. The card's border uses its origin accent and the big card names its kind; the words ORIGINAL / PARODY never appear. Cards not yet flipped show (icon: sealed card) centered at `0.55x` the card height; never a `?` character. `Space/Enter` or tapping anywhere skips the meteor or closes results.
 
 ---
 
@@ -973,7 +974,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
   - **Title Screen**: Tap anywhere to go live -> Main Menu.
   - **Main Menu**: Single tap on `PLAY` (`360 x 58`), any of the `2 x 3` grid tiles (`212 x 56`), or `QUIT` (`212 x 48`) opens that screen directly.
   - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character, plays `ui_denied`, shows `LOCKED` + lock source.
-  - **Gacha Banner**: Tap the `OSHI BANNER` / `STAGE BANNER` / `BGM BANNER` tabs (`148 x 48`); tap a grid card to select it (oshi banner: it becomes the pity-target pick), tap the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` button to set it, and the chevron buttons (`52 x 36`) to change grid pages; tap `1x PULL: 100` or `10x PULL: 900` (`212 x 58`).
+  - **Gacha Banner**: Tap the `OSHI BANNER` / `STAGE BANNER` / `BGM BANNER` tabs (`148 x 48`); tap a grid card to open its preview overlay (oshi banner: the overlay carries the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle), and the chevron buttons (`52 x 36`) to change grid pages; tap `1x PULL: 100` or `10x PULL: 900` (`212 x 58`). In the overlay, BACK / right click / Escape / a tap outside the panel closes it.
   - **Gacha Pull Animation Overlay**: Tap **anywhere** during meteor streak to skip directly to the flash/reveal; once cards finish flipping, tap **anywhere** (or the bottom `CONTINUE` `220 x 50` button) to close.
   - **Wardrobe**: Tap `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` tabs (`105 x 48`). Tap any unlocked `444 x 56` row to equip immediately; tap a locked row to preview it live on the stage without equipping.
   - **Jukebox**: Tap `SHUFFLE: ON/OFF` (`156 x 48`) on the cassette deck; tap the left body of any `444 x 56` track row (owned or locked) to preview it live, and tap its right-side `USE` pill (`92 x 48`, greyed and refusing on locked rows) to set it as active Gameplay BGM. Leaving the Jukebox while a locked track previews switches back to the equipped/menu BGM.
@@ -1009,7 +1010,7 @@ Principle: the 7 built-in BGMs stay the heart of the game; bundled tracks are a 
 
 ### 14.2 Jukebox
 - **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (by file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
-- **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Every row (built-in, bundled, custom) carries its ORIGINAL / PARODY border and pill.
+- **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Every row (built-in, bundled, custom) carries the border of its origin accent, with no origin text; built-in rows also carry the `AI GENERATED` badge.
 - **Row sub-line** (11 px Regular, `#64748B`): built-in = existing mood text; bundled/custom = source pill, then `by <credit>  |  <bpm> BPM`. Locked bundled: (icon: padlock 10 px) `LOCKED - GACHA` or `LOCKED - <achievement name>` (same style as other locked rows), followed by `by <credit>`; the credit is attribution and is never hidden.
 - **Section dividers**: thin non-tappable `24 px` header rows with the words `BUNDLED` and `YOUR MIDI FILES` (10 px Bold, `#64748B`, centered) between two drawn `1 px` `#CBD5E1` lines (`40 px` long, `8 px` from the word), only when that group has at least one track. No dash characters.
 - **Deck card**: title (existing), then second line mood for built-ins or `by <credit>` for MIDI tracks (same slot, 12 px). Equalizer bars use the track's bpm after `bpm_scale`.

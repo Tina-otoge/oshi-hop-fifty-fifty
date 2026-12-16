@@ -1,50 +1,63 @@
 # Chat triggers
 
 Everything that makes the danmaku stream chat react. Keep this file in sync with the code:
-the trigger enum and pools live in `src/game/danmaku.rs`, the lines in `src/content/copy.rs`,
-and the game calls them from `src/game.rs`. Detailed volume formulas are in DESIGN §7.3.
+the trigger enum and pools live in `src/game/danmaku.rs`, the lines in `assets/chat/`, and the
+game calls them from `src/game.rs`. Detailed volume formulas are in DESIGN §7.3.
 
 Status: **live** = in the game, **planned** = specified here, not implemented yet.
 
-## Data files: `assets/comments/` (planned)
+## Data files: `assets/chat/`
 
-Each trigger is one Markdown file in `assets/comments/`, named after the trigger
-(`default.md`, `almost_game_over.md`, `enemy_kill.md`, `fresh_streak.md`, ...). The game reads
-them; editing a file changes the chat without touching code. They are embedded at build time
-(like `assets/bgm/`), so a rebuild picks up changes and Android/web need no file access.
-A test loads every file and fails on an unknown key, a missing field, a bad value or a line
-over 28 characters.
+Every pool is one Markdown file, one comment per line, embedded with `include_str!` at build
+time and loaded once by `src/content/copy.rs`; editing a file changes the chat after a rebuild,
+and Android/web need no file access. Blank lines, `#` headings and `<!-- ... -->` comments are
+skipped, so a comment can never be mistaken for a line (no line starts with `#` or `<!--`; the
+one franchise nod is a comment).
 
 ```markdown
----
-trigger: enemy_kill       # game event this file reacts to (must match a known trigger)
-enabled: true
-cooldown_s: 5.0           # minimum time between two reactions
-chance: activity          # number 0..1, or "activity" = 0.30 + 0.70 * activity(height)
-loud: false               # true = ignores the quiet-stream budget below 1,000 m
-burst:
-  min: 1                  # lines per reaction at activity 0 (or below the first step)
-  max: 2                  # lines per reaction at activity 1
-  scale: activity         # "activity" (lerp min..max by activity), "steps" or "fixed"
-steps:                    # optional, for "steps": value thresholds -> burst size
-  - at: 20                # e.g. streak length, meters, shards in the window
-    burst: 6
-colored_share: 0.18       # share of lines drawn colored / gold (after-death cosmetic;
-                          # in-run, colored = superchat, rolled per spawn, see below)
-window_s: 10.0            # optional, for rate triggers (money rush): rolling window
-threshold: 10             # optional, value that fires the trigger inside the window
----
+# Enemy pop
 
-One comment per line, as-is (no list markers), 28 characters max. Lines are ASCII or kaomoji: a non-ASCII character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn with the embedded Noto Sans JP subset font). Blank lines are ignored.
+<!-- Stomp pop on an enemy. -->
 
-BONKED
+BONK
 the slime got you
 ```
 
-`default.md` is the ambient chat and also holds the global volume settings (the
-`activity(height)` curve breakpoints, the quiet-stream budget, the on-screen guard and hard
-cap). The game over pools live in files too (`death_glass.md`, `death_lament.md`, ...), with
-the pacing table in `death.md`'s frontmatter. Each table row below names its file.
+Lines are as-is (no list markers), 28 characters max. Attribute markers stay at the end of the
+line: `{count: N}` gives a line N sampling slots (a repeated meme line without duplicating it),
+`{superchat: true|false}` forces or forbids the superchat roll, and `{k}` in
+`near_milestone.md` is replaced by the milestone label. Lines are ASCII or kaomoji: a non-ASCII
+character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn
+with the embedded Noto Sans JP subset font).
+
+`assets/chat/background/<bg_id>.md` holds the two-or-more extra ambient lines for an equipped
+background (DESIGN-BACKGROUNDS §6).
+
+## Where each pool lives
+
+| Pool | File | Trigger |
+|---|---|---|
+| `Ambient` | `ambient.md` | Ambient timer, every height above 15 m |
+| `Ambient` (opener) | `opener.md` | The once-per-run `hello` roll at 30 m |
+| `M250` / `M500` / `M1000` / `M1500` | `milestone_250.md`, `milestone_500.md`, `milestone_1000.md`, `milestone_1500.md` | Height milestones |
+| `M2500` / `M3000` / `M5000` / `M7500` | `milestone_2500.md`, `milestone_3000.md`, `milestone_5000.md`, `milestone_7500.md` | Height milestones |
+| `NewPb` | `new_pb.md` | New personal best |
+| `SpringStreak` | `spring_streak.md` | Spring / zipline streak |
+| `PowerUp` | `power_up.md` | Power-up pickup |
+| `EnemyPop` | `enemy_pop.md` | Enemy pop |
+| `NearDeath` | `near_death.md` | Near-death save |
+| `GlassBreak` / `GlassBreakHot` / `GlassBreakFrenzy` | `glass_break.md`, `glass_break_hot.md`, `glass_break_frenzy.md` | Glass break escalation |
+| `ComboHot` | `combo_hot.md` | Combo hot ambient share and step bursts |
+| `Combo67` | `combo_67.md` | Combo 67 surge |
+| `NearMilestone` | `near_milestone.md` | Nearing a big milestone |
+| `Event` | `event.md` | Special event start and clear |
+| `ShieldLost` / `ShieldQuickLoss` | `shield_lost.md`, `shield_quick_loss.md` | Whale Shield lost |
+| `Doomed` / `DoomedVanished` | `doomed.md`, `doomed_vanished.md` | Doomed burst |
+| `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
+| `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
+| `CauseFell` / `CauseEnemy` / `CauseGlass` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md` | Cause of death |
+| `Waiting` | `waiting.md` | Lurking after 10 s on the game over screen |
+| Per-background ambient | `background/<bg_id>.md` | Equipped background |
 
 ## How volume works
 

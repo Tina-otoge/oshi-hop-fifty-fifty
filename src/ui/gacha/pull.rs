@@ -5,7 +5,7 @@
 use macroquad::math::Rect;
 
 use super::super::widgets::{self, Style};
-use super::super::{Ctx, origin_color, origin_label};
+use super::super::{Ctx, origin_color};
 use super::{item_icon, kind_label, result_line};
 use crate::audio::Sfx;
 use crate::content::{self, ItemKind, copy};
@@ -219,10 +219,10 @@ impl PullAnim {
             y += name_size + 3.0;
         }
         if big {
-            let sub = format!("{} {}", origin_label(def), kind_label(def.kind));
+            let sub = kind_label(def.kind);
             render::draw_text(
                 &f.bold,
-                &sub,
+                sub,
                 13.0,
                 v2(cxp, y + 4.0),
                 color,
@@ -266,18 +266,6 @@ impl PullAnim {
                 pal::MUTED,
                 pal::WHITE,
                 Align::Center,
-            );
-        }
-        if !big {
-            let label = origin_label(def);
-            render::draw_text(
-                &f.bold,
-                label,
-                9.0,
-                v2(r.x + 5.0, r.y + 4.0),
-                color,
-                Align::Left,
-                Some((pal::INK, 1.0)),
             );
         }
     }

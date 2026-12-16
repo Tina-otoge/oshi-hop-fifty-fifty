@@ -387,14 +387,6 @@ pub fn sparkle(c: Vec2, s: f32, color: Color, t: f32) {
     m.draw();
 }
 
-/// A filled pill in an item's origin accent (gallery demo of the origin tag).
-pub fn origin_pill(c: Vec2, s: f32, accent: Color) {
-    let r = Rect::new(c.x - 0.5 * s, c.y - 0.2 * s, s, 0.4 * s);
-    let mut m = Mesh::new();
-    outlined(&mut m, &rounded_rect_pts(r, 0.2 * s), accent, ink_width(s));
-    m.draw();
-}
-
 pub fn sealed_card(c: Vec2, s: f32, accent: Color, t: f32) {
     let card = Rect::new(c.x - 0.31 * s, c.y - 0.44 * s, 0.62 * s, 0.88 * s);
     let mut m = Mesh::new();
@@ -648,16 +640,16 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
         equalizer(c, s, &[0.9, 0.35, 0.65, 0.2])
     });
     cell(2, 2, "music_note", &|c, s| music_note(c, s, pal::INK));
-    cell(3, 2, "origin_original", &|c, s| {
-        origin_pill(c, s, pal::ORIGIN_ORIGINAL)
+    cell(3, 2, "origin mint", &|c, s| {
+        sealed_card(c, s, pal::ORIGIN_ORIGINAL, t)
     });
     cell(0, 3, "sealed_card", &|c, s| {
         sealed_card(c, s, pal::ORIGIN_PARODY, t)
     });
     cell(1, 3, "minus", &|c, s| minus(c, s, pal::INK));
     cell(2, 3, "plus", &|c, s| plus(c, s, pal::INK));
-    cell(3, 3, "origin_parody", &|c, s| {
-        origin_pill(c, s, pal::ORIGIN_PARODY)
+    cell(3, 3, "origin violet", &|c, s| {
+        sealed_card(c, s, pal::ORIGIN_PARODY, t)
     });
     cell(0, 4, "keycap L", &|c, s| {
         keycap(&fonts.bold, c, s.min(26.0), KeyDir::Left)

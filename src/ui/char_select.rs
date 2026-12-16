@@ -5,7 +5,7 @@ use macroquad::math::Rect;
 
 use super::nav::grid_nav;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, origin_label};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color};
 use crate::audio::Sfx;
 use crate::content::{self, characters};
 use crate::render::{self, Align, Pose, palette as pal, v2};
@@ -15,14 +15,19 @@ const COLS: usize = 4;
 const CARD: f32 = 104.0;
 /// Card plus the gap to the next row/column.
 const CELL: f32 = 116.0;
-/// Status line and blurb sit between the stage panel and the grid.
+/// The status line sits between the stage panel and the grid.
 const STATUS_Y: f32 = 254.0;
-const BLURB_Y: f32 = 276.0;
+/// Flavor text under the archetype, inside the stage. It stops above the
+/// OUTFIT pill (y 210), which a two-line blurb at this size never reaches.
+const BLURB_Y: f32 = 164.0;
+const BLURB_SIZE: f32 = 12.0;
+const BLURB_LINE_H: f32 = 16.0;
+const BLURB_W: f32 = 262.0;
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 318.0,
+    y: 280.0,
     w: 480.0,
-    h: 472.0,
+    h: 510.0,
 };
 
 #[derive(Default)]
@@ -262,27 +267,15 @@ impl CharSelect {
             None,
         );
         let def = content::item(c.id);
-        match def {
-            Some(d) => {
-                widgets::tag(
-                    cx,
-                    origin_label(d),
-                    v2(196.0, 106.0),
-                    pal::with_alpha(origin_color(d), 0.16),
-                    origin_color(d),
-                    Align::Left,
-                );
-            }
-            None => {
-                widgets::tag(
-                    cx,
-                    "STARTER",
-                    v2(196.0, 106.0),
-                    pal::MINT_LIGHT,
-                    pal::INK,
-                    Align::Left,
-                );
-            }
+        if !matches!(def.map(|d| d.source), Some(content::Source::Gacha)) {
+            widgets::tag(
+                cx,
+                "STARTER",
+                v2(196.0, 106.0),
+                pal::MINT_LIGHT,
+                pal::INK,
+                Align::Left,
+            );
         }
         render::draw_text(
             &f.bold,
@@ -379,9 +372,17 @@ impl CharSelect {
         }
         if let Some(d) = def {
             let mut y = BLURB_Y;
-            for line in render::wrap_text(&f.regular, content::blurb(d.id), 13.0, 420.0) {
-                super::caption(f, &line, 240.0, y);
-                y += 18.0;
+            for line in render::wrap_text(&f.regular, content::blurb(d.id), BLURB_SIZE, BLURB_W) {
+                render::draw_text(
+                    &f.regular,
+                    &line,
+                    BLURB_SIZE,
+                    v2(196.0, y),
+                    pal::INK,
+                    Align::Left,
+                    None,
+                );
+                y += BLURB_LINE_H;
             }
         }
     }

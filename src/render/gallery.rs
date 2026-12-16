@@ -13,7 +13,7 @@ use super::platforms::{PLATFORM_W, PlatformLook, draw_platform, sample_looks};
 use super::{Align, Fonts, begin_logical, draw_background, draw_text, panel, v2};
 
 /// Roster order, shown `PER_PAGE` at a time.
-pub const CHARACTER_IDS: [&str; 21] = [
+pub const CHARACTER_IDS: [&str; 19] = [
     "mochi_tan",
     "twin_wan",
     "gnomie_roo",
@@ -29,8 +29,6 @@ pub const CHARACTER_IDS: [&str; 21] = [
     "lotl_lulu",
     "momo_lop",
     "shroomi",
-    "pump_kin",
-    "honey_bun",
     "overtime_oto",
     "vamp_pip",
     "peli_can",

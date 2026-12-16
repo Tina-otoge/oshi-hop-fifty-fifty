@@ -357,18 +357,6 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Gacha,
     },
     ItemDef {
-        id: "pump_kin",
-        name: "",
-        kind: ItemKind::Character,
-        source: Source::Gacha,
-    },
-    ItemDef {
-        id: "honey_bun",
-        name: "",
-        kind: ItemKind::Character,
-        source: Source::Gacha,
-    },
-    ItemDef {
         id: "overtime_oto",
         name: "",
         kind: ItemKind::Character,
@@ -617,9 +605,10 @@ pub static PARODY_BGMS: &[&str] = &[
 /// Non-BGM, non-character items that reference an existing work.
 pub static PARODY_ITEMS: &[&str] = &["endfield_industrial"];
 
-/// Display-only ORIGINAL/PARODY classification (DESIGN §3): every character
-/// except the starter is a parody, as are bundled MIDI tracks and the listed
-/// built-ins. Everything else is original, player-supplied custom MIDI included.
+/// Display-only origin classification (DESIGN §3, shown as border/accent color
+/// only): every character except the starter is a parody, as are bundled MIDI
+/// tracks and the listed built-ins. Everything else is original, player-supplied
+/// custom MIDI included.
 pub fn origin(def: &ItemDef) -> Origin {
     let parody = match def.kind {
         ItemKind::Character => def.id != "mochi_tan",
@@ -781,7 +770,7 @@ mod tests {
             pool.iter()
                 .filter(|i| i.kind == ItemKind::Character)
                 .count(),
-            20
+            18
         );
         assert_eq!(pool.iter().filter(|i| i.kind == ItemKind::Bgm).count(), 5);
         assert_eq!(
@@ -830,8 +819,6 @@ mod tests {
             "shore_echo",
             "momo_lop",
             "shroomi",
-            "pump_kin",
-            "honey_bun",
             "overtime_oto",
             "beep_ko",
             "oni_giri",
@@ -1018,7 +1005,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 21);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 19);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
     }
 
