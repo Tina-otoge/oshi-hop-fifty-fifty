@@ -8,7 +8,7 @@ use macroquad::camera::{set_camera, set_default_camera};
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 use macroquad::text::Font;
-use macroquad::texture::get_screen_data;
+use macroquad::texture::{Image, get_screen_data};
 use macroquad::window::{clear_background, next_frame};
 
 use super::icons;
@@ -184,8 +184,8 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     drawn
 }
 
-/// `--logo <png>` capture: render the wordmark alone on a transparent background, export
-/// `png` after a few fixed frames and exit.
+/// `--logo <png>` capture: render the wordmark alone on a transparent background, crop
+/// the frame to the logo's opaque bounding box (no padding) and export `png`.
 pub async fn run_shot(png: String) {
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -208,8 +208,37 @@ pub async fn run_shot(png: String) {
             1.25,
         );
         if frame == 2 {
-            get_screen_data().export_png(&png);
-            println!("saved {png}");
+            let img = get_screen_data();
+            let (w, h) = (img.width as usize, img.height as usize);
+            // Tight bounding box of non-transparent pixels: the logo and nothing else.
+            let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, 0usize, 0usize);
+            for y in 0..h {
+                for x in 0..w {
+                    if img.bytes[(y * w + x) * 4 + 3] > 0 {
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x);
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y);
+                    }
+                }
+            }
+            let (cw, ch) = if max_x >= min_x && max_y >= min_y {
+                (max_x - min_x + 1, max_y - min_y + 1)
+            } else {
+                (1, 1)
+            };
+            let mut cropped = Vec::with_capacity(cw * ch * 4);
+            for y in min_y..min_y + ch {
+                let row = (y * w + min_x) * 4;
+                cropped.extend_from_slice(&img.bytes[row..row + cw * 4]);
+            }
+            Image {
+                width: cw as u16,
+                height: ch as u16,
+                bytes: cropped,
+            }
+            .export_png(&png);
+            println!("saved {png} ({cw}x{ch})");
         }
         next_frame().await;
     }
