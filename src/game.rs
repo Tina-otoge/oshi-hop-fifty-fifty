@@ -246,7 +246,7 @@ pub fn expected_viewers(height_m: u32, combo: u32) -> u32 {
 /// What ended the run (DESIGN §7.3.4); exactly one applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeathCause {
-    /// The last pad touched before the fall was a Copium Glass decoy that shattered.
+    /// The last pad touched before the fall was a glass bait decoy that shattered.
     Glass,
     /// The run ended by an enemy hit (tumble-out).
     Enemy,
@@ -1098,7 +1098,7 @@ impl GameState {
             .any(|cx| cx + HITBOX_W / 2.0 > lo && cx - HITBOX_W / 2.0 < hi)
     }
 
-    /// Superstar (DESIGN §2.4): every jump after a bounce gets the zipline launch
+    /// Superstar (DESIGN §2.4): every jump after a bounce gets the bumper launch
     /// and salto, never weaker than the pad's own launch.
     fn superstar_launch(&mut self, base_vy: f32) -> f32 {
         if self.superstar <= 0.0 {
@@ -1197,8 +1197,11 @@ impl GameState {
                 ev.push(GameEvent::Shake(3.0, 0.10));
                 self.particles
                     .burst(feet_pos, 8, 220.0, 9.0, pal::LIME, Shape::Star, 0.5, seed);
-                self.particles
-                    .popup(feet_pos - Vec2::new(0.0, 50.0), "BOING!", rgb(0x65A30D));
+                self.particles.popup(
+                    feet_pos - Vec2::new(0.0, 50.0),
+                    "BUNNY SPRING!",
+                    rgb(0x65A30D),
+                );
                 return;
             }
             match kind {
@@ -1406,13 +1409,13 @@ impl GameState {
                 PowerUpKind::LastSpurt | PowerUpKind::StudentHalo => {
                     let (kind, total, label) = if p.kind == PowerUpKind::LastSpurt {
                         self.stats.last_spurts += 1;
-                        (Flight::LastSpurt, self.tune.last_spurt_time, "FINAL SPURT!")
+                        (Flight::LastSpurt, self.tune.last_spurt_time, "LAST SPURT!")
                     } else {
                         self.stats.student_halos += 1;
                         (
                             Flight::StudentHalo,
                             self.tune.student_halo_time,
-                            "ECHO HALO!",
+                            "STUDENT HALO!",
                         )
                     };
                     self.player.power = Some(Power {

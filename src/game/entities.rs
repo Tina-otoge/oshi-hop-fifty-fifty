@@ -65,7 +65,7 @@ pub struct Enemy {
     pub dir: f32,
     /// Popped by a stomp: `cull` drops it.
     pub dead: bool,
-    /// Knocked away by a Whale Shield: flies off, no longer collides.
+    /// Knocked away by a Shield: flies off, no longer collides.
     pub knock: Option<Vec2>,
 }
 

@@ -29,7 +29,7 @@ the parallax factor (`1.0` moves with platforms, `0.0` is screen-fixed). `span =
 1. **Two luminance regimes only.** The base fill behind the playfield (y 58..800) must have relative
    luminance **>= 0.70** (light regime, like paper) or **<= 0.03** (dark regime, like Night). Mid-luminance
    bases are banned: they swallow the `#24222E` ink outlines, the steel `endfield_industrial` pad (`#64748B`),
-   and the Salt Cloud (`#64748B`). Band transitions may pass through mid-luminance during the 100 m lerp only.
+   and the Cloud (`#64748B`). Band transitions may pass through mid-luminance during the 100 m lerp only.
 2. **Low-contrast far layers.** Pattern/silhouette shapes differ from the base by at most **0.12**
    luminance (light regime) or **0.03** (dark regime). Large shapes (> 2% of screen) have HSL saturation
    **<= 35%**.
@@ -38,8 +38,8 @@ the parallax factor (`1.0` moves with platforms, `0.0` is screen-fixed). `span =
 4. **No platform mimicry.** No opaque horizontal bars 40..100 px wide and 6..18 px tall anywhere in
    x 40..440. Horizontal background lines are <= 3 px thick and <= 0.35 alpha.
 5. **Reserved hues.** No background detail in red/coral (hue 340..20 deg, saturation > 50%): that is
-   Final Spurt Shoes `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
-   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Salt Cloud). No purple domes (Slime).
+   Last Spurt boot `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
+   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Cloud). No purple domes (Slime).
 6. **Glass decoy safety.** The decoy is a pale icy pad (skin normal lerped 45% toward `#7DD3FC`, 0.72 alpha,
    ink outline, white sheen streaks). Therefore: no background base or large shape in pale cyan/ice
    (hue 180..215 deg with luminance > 0.5), and light-regime bases are warm or neutral (hue 15..60 deg, or
@@ -156,7 +156,7 @@ Layers:
 
 Contrast note: buildings are low-contrast rects (rule 2) and the only detail near the center is the start
 skyline, which leaves early. The sun is a pale peach under the landing zone, not gold, so it never reads
-as a pickup; the moon is below the chat band. The cloud sea is flat and dark-blue, not a Salt Cloud.
+as a pickup; the moon is below the chat band. The cloud sea is flat and dark-blue, not a Cloud.
 `// nod: 80s city pop album-cover sunsets`
 
 ### 3. `manga_final_chapter` -- Final Chapter Panel (A)
@@ -208,7 +208,7 @@ Layers:
 
 Contrast note: dark regime from 0 m, so the run starts in "Night" conditions that every skin already
 handles. Penlights are 2 px wide (rule 8) so they never read as CRT neon pad edges; confetti is rects, not
-orbs, so it never reads as a Whale Shield or Money. Spotlights are 0.06 alpha so white chat text keeps its
+orbs, so it never reads as a Shield or Money. Spotlights are 0.06 alpha so white chat text keeps its
 outline contrast. QA: `endfield_industrial` moving pad and `hollow_crt_neon` at 0 m.
 `// nod: generic idol dome concerts and penlight seas`
 

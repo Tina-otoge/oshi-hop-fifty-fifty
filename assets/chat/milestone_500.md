@@ -18,7 +18,7 @@ numbers climbing
 chat can taste it
 still no scuff
 easy money
-hop-boo incoming
+bunny spring incoming
 bouncy season
 spring in the step
 like a balloon www

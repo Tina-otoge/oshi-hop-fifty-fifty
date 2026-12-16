@@ -1,6 +1,6 @@
 # Superstar
 
-<!-- A Whale Shield picked up while a shield is already active. -->
+<!-- A Shield picked up while a shield is already active. -->
 
 SUPERSTAR!!
 invincible arc

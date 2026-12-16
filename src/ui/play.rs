@@ -144,7 +144,7 @@ impl Play {
     }
 
     /// Debug capture (`--screen-shot play --skin <id>`): replace the generated field with a
-    /// fixed row of normal, glass decoy and Ghost Ping pads at one height, the camera pinned
+    /// fixed row of normal, glass decoy and break-after-use pads at one height, the camera pinned
     /// at the floor, so the looks can be compared at real in-game scale.
     pub fn shot_glass_row(&mut self) {
         self.state = State::Running;

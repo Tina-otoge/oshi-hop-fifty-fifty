@@ -10,7 +10,7 @@ OUCH
 she didnt see it...
 
 the slime got you
-salt cloud diff
+cloud skill issue
 BONKED
 ban that enemy
 mods do something

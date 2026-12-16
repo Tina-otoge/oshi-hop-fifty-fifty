@@ -276,4 +276,4 @@ Goal: unzip `dist/oshi-hop-web-offline.zip`, double-click `index.html`, the game
 
 
 ### Code naming (README names)
-Game logic follows the README: `PlatformKind` is `Regular`, `Moving`, `BreakAfterUse` (was Ghost), `BreakImmediately` (bait/glass, was Breakable) and `Bumper` (was Zipline); `BunnySpring` (was `Spring`); `PowerUp`/`PowerUpKind`/`power_ups` (was Pickup) with `LastSpurt`, `StudentHalo` and `Shield`. Render looks (`SketchPad`, `GhostPing`, `CopiumGlass`, `Zipline`, `HopBoo`) and skin color fields keep their DESIGN art names, as do content ids.
+Game logic follows the README: `PlatformKind` is `Regular`, `Moving`, `BreakAfterUse` (was Ghost), `BreakImmediately` (bait/glass, was Breakable) and `Bumper` (was Zipline); `BunnySpring` (was `Spring`); `PowerUp`/`PowerUpKind`/`power_ups` (was Pickup) with `LastSpurt`, `StudentHalo` and `Shield`. Player-facing wording (popups, event labels, milestone and chat text, docs) uses the same README names; only render looks (`SketchPad`, `GhostPing`, `CopiumGlass`, `Zipline`, `HopBoo`), skin color fields and content ids keep their DESIGN art names.

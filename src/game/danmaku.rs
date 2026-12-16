@@ -175,9 +175,9 @@ pub enum Pool {
     NearMilestone,
     /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
     Event,
-    /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+    /// Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
     ShieldLost,
-    /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
+    /// Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
     ShieldQuickLoss,
     /// The vanished one-time pad that doomed the run (docs/chat-triggers.md "Doomed rules").
     DoomedVanished,
@@ -187,7 +187,7 @@ pub enum Pool {
     SpringChain,
     /// A combo above 10 broke (`{k}` = the lost combo).
     ComboBreak,
-    /// Superstar started (a Whale Shield picked up while already shielded).
+    /// Superstar started (a Shield picked up while already shielded).
     Superstar,
 }
 
@@ -293,15 +293,15 @@ impl Pool {
 /// Non-milestone triggers reported by the game (trigger table, DESIGN §7.3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatEvent {
-    /// Spring or zipline bounce; two within 4 s make a streak.
+    /// Bunny spring or bumper bounce; two within 4 s make a streak.
     Boost,
     PowerUp,
     EnemyPop,
-    /// Pad caught near the bottom of the screen, or a Whale Shield absorbed a hit.
+    /// Pad caught near the bottom of the screen, or a Shield absorbed a hit.
     NearDeath,
-    /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+    /// Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
     ShieldLost,
-    /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
+    /// Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
     ShieldQuickLoss,
 }
 

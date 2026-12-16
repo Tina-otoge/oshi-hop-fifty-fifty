@@ -29,7 +29,7 @@ x_hair_clip: The white X clip that won chat's best-girl poll.
 <!-- nod: Zenless Zone Zero (Ellen Joe) -->
 shark_tail: A chunky shark tail. Load-bearing, the maid insists.
 <!-- nod: Umamusume (Gold Ship) -->
-victory_ribbon: Race-day ribbon. Clip the final spurt or it didn't happen.
+victory_ribbon: Race-day ribbon. Clip the last spurt or it didn't happen.
 <!-- nod: Wuthering Waves (The Shorekeeper) -->
 echo_butterflies: Two little butterflies that echo the tide back at you.
 <!-- nod: Genshin Impact (Sangonomiya Kokomi) -->
@@ -62,7 +62,7 @@ blue_envelope_tears: Fluttering blue envelopes. You know exactly why.
 
 ## Platform skins
 
-sketchbook_mint: Mint and sky-blue sketch pad platforms.
+sketchbook_mint: Mint and sky-blue regular platforms.
 hollow_crt_neon: Charcoal platforms with thick glowing neon trim.
 <!-- nod: Arknights: Endfield -->
 endfield_industrial: Steel-grey platforms with yellow corner brackets.

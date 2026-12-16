@@ -7,6 +7,6 @@ she needed that pad
 one-time pad betrayal
 used the stairs, ate them
 no way back up
-the ghost pad vanished
+the used pad vanished
 it dissolved under her
 shouldve saved that pad

@@ -205,7 +205,7 @@ fn draw_superstar_perks(g: &GameState, fonts: &Fonts) {
     }
 }
 
-/// Lifted clear of the Echo Halo rings (`54 ± 12` px above the feet) and the tallest hats.
+/// Lifted clear of the Student Halo rings (`54 ± 12` px above the feet) and the tallest hats.
 pub const POWER_BAR_LIFT: f32 = 80.0;
 pub const POWER_BAR_W: f32 = 48.0;
 pub const POWER_BAR_H: f32 = 9.0;

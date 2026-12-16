@@ -36,7 +36,7 @@ pub enum Stat {
     TotalEnemies,
     /// `total_slimes`: slimes defeated across every run.
     TotalSlimes,
-    /// `total_clouds`: storm clouds defeated across every run.
+    /// `total_clouds`: clouds defeated across every run.
     TotalClouds,
     /// `total_springs`: bunny springs bounced on across every run.
     TotalSprings,
@@ -48,9 +48,9 @@ pub enum Stat {
     TotalShields,
     /// `total_superstars`: Superstar activations.
     TotalSuperstars,
-    /// `total_student_halos`: Echo Halo pickups.
+    /// `total_student_halos`: Student Halo pickups.
     TotalStudentHalos,
-    /// `total_last_spurts`: Final Spurt pickups.
+    /// `total_last_spurts`: Last Spurt boot pickups.
     TotalLastSpurts,
     /// `total_superchat_money`: money superchats paid across every run.
     TotalSuperchatMoney,

@@ -1,11 +1,11 @@
-# Spring / zipline streak
+# Bunny spring / bumper streak
 
-<!-- Two spring or zipline boosts within 4 s; 8 s cooldown. -->
+<!-- Two bunny spring or bumper boosts within 4 s; 8 s cooldown. -->
 
 BOING BOING www
 to the moon!!
-hop-boo carried
-zipline express!
+bunny spring carried
+bumper express!
 NYOOM
 free elevator kusa
 W physics

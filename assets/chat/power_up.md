@@ -4,7 +4,7 @@
 
 free height www
 PAY TO WIN kusa
-whale diff
+shield diff
 NYOOOOM
 echo buff active
 gold luck!!

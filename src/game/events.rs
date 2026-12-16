@@ -24,9 +24,9 @@ pub const MONEY_RUSH_PER_TICK: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
-    /// Only Copium Glass path pads, each bouncing once before it shatters.
+    /// Only glass bait path pads, each bouncing once before it shatters.
     GlassGauntlet,
-    /// Only Conveyor Sliders on the guaranteed path.
+    /// Only moving pads on the guaranteed path.
     MovingGauntlet,
     /// Only jumps that need the screen wrap to reach the next pad.
     LoopGauntlet,

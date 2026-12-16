@@ -1,6 +1,6 @@
 # Near-death save
 
-<!-- Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown. -->
+<!-- Pad caught near the screen bottom, or a Shield absorbs a hit; 8 s cooldown. -->
 
 OH MY GOD
 I SCREAMED

@@ -17,7 +17,7 @@ use super::sketch::{Sketch, pts};
 
 /// Where/how to draw a character. `scale` is squash & stretch (or zoom for previews),
 /// `facing` is -1 (left) or 1 (right), `alpha` 0..1, `rotation` in degrees around the body
-/// center (Zipline flip). `time` drives idle animation (blink, wag, bob).
+/// center (bumper flip). `time` drives idle animation (blink, wag, bob).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     pub feet: Vec2,
