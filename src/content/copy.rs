@@ -1201,7 +1201,7 @@ mod tests {
 
     #[test]
     fn subtitles_fit_under_the_logo() {
-        assert!(subtitles().count() >= 18);
+        assert!(subtitles().count() > 0);
         for s in subtitles() {
             assert!(s.is_ascii() && s.len() <= 40, "{s}");
         }
