@@ -151,21 +151,21 @@ impl Play {
         self.state = State::Running;
         let g = &mut self.game;
         g.platforms.clear();
-        g.pickups.clear();
+        g.power_ups.clear();
         g.enemies.clear();
         g.cam_top = 0.0;
         let row = [
-            PlatformKind::Normal,
-            PlatformKind::Normal,
-            PlatformKind::Breakable,
-            PlatformKind::Ghost,
+            PlatformKind::Regular,
+            PlatformKind::Regular,
+            PlatformKind::BreakImmediately,
+            PlatformKind::BreakAfterUse,
         ];
         for (i, kind) in row.into_iter().enumerate() {
             g.platforms
                 .push(Platform::new(kind, 87.0 + 102.0 * i as f32, 520.0));
         }
         g.platforms
-            .push(Platform::new(PlatformKind::Normal, 240.0, 740.0));
+            .push(Platform::new(PlatformKind::Regular, 240.0, 740.0));
         g.player.pos = Vec2::new(240.0, 740.0);
         g.player.vel = Vec2::ZERO;
     }
@@ -178,7 +178,7 @@ impl Play {
         self.state = State::Running;
         let g = &mut self.game;
         g.platforms.clear();
-        g.pickups.clear();
+        g.power_ups.clear();
         g.enemies.clear();
         g.player.pos = Vec2::new(240.0, g.cam_top + 120.0);
         g.player.vel = Vec2::new(0.0, -400.0);

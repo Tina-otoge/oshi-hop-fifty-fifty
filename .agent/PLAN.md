@@ -274,3 +274,6 @@ Goal: unzip `dist/oshi-hop-web-offline.zip`, double-click `index.html`, the game
   into the offline zip); Android shares via `src/android_share.rs` (MediaStore insert + ACTION_SEND chooser, `WRITE_EXTERNAL_STORAGE`
   maxSdk 28). Timestamp: `SystemTime` natively, `miniquad::date::now()` on wasm.
 
+
+### Code naming (README names)
+Game logic follows the README: `PlatformKind` is `Regular`, `Moving`, `BreakAfterUse` (was Ghost), `BreakImmediately` (bait/glass, was Breakable) and `Bumper` (was Zipline); `BunnySpring` (was `Spring`); `PowerUp`/`PowerUpKind`/`power_ups` (was Pickup) with `LastSpurt`, `StudentHalo` and `Shield`. Render looks (`SketchPad`, `GhostPing`, `CopiumGlass`, `Zipline`, `HopBoo`) and skin color fields keep their DESIGN art names, as do content ids.

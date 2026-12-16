@@ -6,7 +6,7 @@ use super::synth::{self, Adsr, Filter, Voice, Wave};
 pub enum Sfx {
     Jump,
     Spring,
-    Zipline,
+    Bumper,
     BreakPad,
     GhostPad,
     EnemyPop,
@@ -27,7 +27,7 @@ pub enum Sfx {
 pub const ALL: &[Sfx] = &[
     Sfx::Jump,
     Sfx::Spring,
-    Sfx::Zipline,
+    Sfx::Bumper,
     Sfx::BreakPad,
     Sfx::GhostPad,
     Sfx::EnemyPop,
@@ -51,7 +51,7 @@ impl Sfx {
         match self {
             Sfx::Jump => "jump",
             Sfx::Spring => "spring",
-            Sfx::Zipline => "zipline",
+            Sfx::Bumper => "bumper",
             Sfx::BreakPad => "break_pad",
             Sfx::GhostPad => "ghost_pad",
             Sfx::EnemyPop => "enemy_pop",
@@ -228,7 +228,7 @@ fn recipe(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             v.push((0.0, s));
             0.75
         }
-        Sfx::Zipline => {
+        Sfx::Bumper => {
             let env = Adsr::new(0.004, 0.16, 0.5, 0.02);
             let saw = Voice::new(Wave::Saw, 350.0, 0.16, env, 0.5);
             let tri = Voice::new(Wave::Triangle, 350.0, 0.16, env, 0.6);

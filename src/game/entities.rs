@@ -16,21 +16,21 @@ pub const CLOUD_MIN_X: f32 = 40.0;
 pub const CLOUD_MAX_X: f32 = 440.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PickupKind {
-    Spurt,
-    Halo,
+pub enum PowerUpKind {
+    LastSpurt,
+    StudentHalo,
     Shield,
 }
 
 #[derive(Clone, Debug)]
-pub struct Pickup {
+pub struct PowerUp {
     /// Rest center (before bobbing).
     pub pos: Vec2,
-    pub kind: PickupKind,
+    pub kind: PowerUpKind,
     pub phase: f32,
 }
 
-impl Pickup {
+impl PowerUp {
     pub fn center(&self, time: f32) -> Vec2 {
         let bob = (time * BOB_HZ * std::f32::consts::TAU + self.phase).sin() * BOB_AMP;
         Vec2::new(self.pos.x, self.pos.y + bob)

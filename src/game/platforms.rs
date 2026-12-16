@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use macroquad::math::Vec2;
 
-use super::entities::{Enemy, EnemyKind, Pickup, PickupKind};
+use super::entities::{Enemy, EnemyKind, PowerUp, PowerUpKind};
 use super::events::EventKind;
 use super::player::{DT, GRAVITY};
 use crate::rng::Rng;
@@ -13,7 +13,7 @@ pub const FLOOR_Y: f32 = 740.0;
 pub const START_PAD_Y: f32 = 660.0;
 pub const PAD_W: f32 = 72.0;
 pub const PAD_H: f32 = 14.0;
-pub const ZIPLINE_H: f32 = 16.0;
+pub const BUMPER_H: f32 = 16.0;
 pub const SPRING_H: f32 = 14.0;
 /// Spring landing half-width (20 px pod plus a little forgiveness).
 pub const SPRING_HALF_W: f32 = 12.0;
@@ -24,7 +24,7 @@ pub const STATIC_MIN_X: f32 = 44.0;
 pub const STATIC_MAX_X: f32 = 436.0;
 /// DESIGN §2.6: never above 136 (and §10 hard cap 138).
 pub const MAX_GAP: f32 = 136.0;
-pub const GHOST_VANISH: f32 = 0.20;
+pub const VANISH_TIME: f32 = 0.20;
 pub const SHATTER_TIME: f32 = 0.6;
 /// Pads are generated this far above the camera top. Must exceed `ENEMY_BAND + 80`
 /// by a margin: an enemy band rolls ~`ENEMY_BAND + 80` px below the pad frontier,
@@ -43,22 +43,22 @@ pub const SWARM_PER_BAND: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
-    Normal,
+    Regular,
     Moving,
-    Breakable,
-    Ghost,
-    Zipline,
+    BreakImmediately,
+    BreakAfterUse,
+    Bumper,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Spring {
+pub struct BunnySpring {
     /// x offset from the pad center.
     pub offset: f32,
     /// Seconds since last launch (>= SPRING_ANIM = at rest).
     pub anim: f32,
 }
 
-impl Spring {
+impl BunnySpring {
     /// Visual stretch for `PlatformLook::HopBoo` (1 stretched, negative compressed).
     pub fn stretch(&self) -> f32 {
         if self.anim >= SPRING_ANIM {
@@ -77,15 +77,15 @@ pub struct Platform {
     pub kind: PlatformKind,
     pub speed: f32,
     pub dir: f32,
-    /// Part of the guaranteed-reachable path (never breakable).
+    /// Part of the guaranteed-reachable path (never a break-immediately pad).
     pub guaranteed: bool,
-    pub spring: Option<Spring>,
+    pub spring: Option<BunnySpring>,
     pub bounces_left: u8,
     pub vanish: Option<f32>,
     pub shatter: Option<f32>,
     /// Landed on at least once this run (fresh-pad streak, docs/chat-triggers.md).
     pub used: bool,
-    /// Glass Gauntlet event pads: bounce once like a normal pad, then shatter.
+    /// Glass Gauntlet event pads: bounce once like a regular pad, then shatter.
     pub bounce_then_break: bool,
 }
 
@@ -97,7 +97,7 @@ impl Platform {
             kind,
             speed: 0.0,
             dir: 1.0,
-            guaranteed: kind != PlatformKind::Breakable,
+            guaranteed: kind != PlatformKind::BreakImmediately,
             spring: None,
             bounces_left: 1,
             vanish: None,
@@ -108,8 +108,8 @@ impl Platform {
     }
 
     pub fn height(&self) -> f32 {
-        if self.kind == PlatformKind::Zipline {
-            ZIPLINE_H
+        if self.kind == PlatformKind::Bumper {
+            BUMPER_H
         } else {
             PAD_H
         }
@@ -126,7 +126,7 @@ impl Platform {
 
     /// Vanish/shatter animation done: remove.
     pub fn finished(&self) -> bool {
-        self.vanish.is_some_and(|t| t >= GHOST_VANISH)
+        self.vanish.is_some_and(|t| t >= VANISH_TIME)
             || self.shatter.is_some_and(|t| t >= SHATTER_TIME)
     }
 
@@ -162,12 +162,12 @@ impl Platform {
 pub struct Band {
     pub min_m: f32,
     pub gap: (f32, f32),
-    pub normal: f32,
+    pub regular: f32,
     pub moving: f32,
-    pub ghost: f32,
-    pub zipline: f32,
+    pub break_after_use: f32,
+    pub bumper: f32,
     pub speed: f32,
-    pub breakable: f32,
+    pub break_immediately: f32,
     pub spring: f32,
     pub power: f32,
     pub enemy: f32,
@@ -175,11 +175,11 @@ pub struct Band {
 
 #[rustfmt::skip]
 pub const BANDS: [Band; 5] = [
-    Band { min_m: 0.0,    gap: (46.0, 84.0),  normal: 0.90, moving: 0.10, ghost: 0.00, zipline: 0.00, speed: 75.0,  breakable: 0.00, spring: 0.14, power: 0.030, enemy: 0.00 },
-    Band { min_m: 300.0,  gap: (58.0, 104.0), normal: 0.60, moving: 0.22, ghost: 0.12, zipline: 0.06, speed: 95.0,  breakable: 0.10, spring: 0.11, power: 0.040, enemy: 0.28 },
-    Band { min_m: 800.0,  gap: (72.0, 120.0), normal: 0.38, moving: 0.32, ghost: 0.20, zipline: 0.10, speed: 120.0, breakable: 0.16, spring: 0.09, power: 0.040, enemy: 0.42 },
-    Band { min_m: 1800.0, gap: (84.0, 130.0), normal: 0.24, moving: 0.38, ghost: 0.28, zipline: 0.10, speed: 140.0, breakable: 0.20, spring: 0.08, power: 0.035, enemy: 0.55 },
-    Band { min_m: 3500.0, gap: (92.0, 136.0), normal: 0.18, moving: 0.44, ghost: 0.30, zipline: 0.08, speed: 155.0, breakable: 0.22, spring: 0.07, power: 0.035, enemy: 0.65 },
+    Band { min_m: 0.0,    gap: (46.0, 84.0),  regular: 0.90, moving: 0.10, break_after_use: 0.00, bumper: 0.00, speed: 75.0,  break_immediately: 0.00, spring: 0.14, power: 0.030, enemy: 0.00 },
+    Band { min_m: 300.0,  gap: (58.0, 104.0), regular: 0.60, moving: 0.22, break_after_use: 0.12, bumper: 0.06, speed: 95.0,  break_immediately: 0.10, spring: 0.11, power: 0.040, enemy: 0.28 },
+    Band { min_m: 800.0,  gap: (72.0, 120.0), regular: 0.38, moving: 0.32, break_after_use: 0.20, bumper: 0.10, speed: 120.0, break_immediately: 0.16, spring: 0.09, power: 0.040, enemy: 0.42 },
+    Band { min_m: 1800.0, gap: (84.0, 130.0), regular: 0.24, moving: 0.38, break_after_use: 0.28, bumper: 0.10, speed: 140.0, break_immediately: 0.20, spring: 0.08, power: 0.035, enemy: 0.55 },
+    Band { min_m: 3500.0, gap: (92.0, 136.0), regular: 0.18, moving: 0.44, break_after_use: 0.30, bumper: 0.08, speed: 155.0, break_immediately: 0.22, spring: 0.07, power: 0.035, enemy: 0.65 },
 ];
 
 pub fn band_for(m: f32) -> &'static Band {
@@ -202,7 +202,7 @@ pub fn wrap_dist(a: f32, b: f32) -> f32 {
 }
 
 /// How far sideways the next pad (`gap` px higher) may be from the current one so a
-/// normal jump can still reach it: airtime until falling back to its top, at max speed,
+/// regular jump can still reach it: airtime until falling back to its top, at max speed,
 /// minus a spin-up allowance, plus hitbox/pad overlap slack.
 pub fn max_reach_dx(gap: f32) -> f32 {
     let (vy, speed) = (730.0_f32, 380.0_f32);
@@ -214,7 +214,7 @@ pub fn max_reach_dx(gap: f32) -> f32 {
 
 pub struct Spawns<'a> {
     pub platforms: &'a mut Vec<Platform>,
-    pub pickups: &'a mut Vec<Pickup>,
+    pub power_ups: &'a mut Vec<PowerUp>,
     pub enemies: &'a mut Vec<Enemy>,
 }
 
@@ -237,15 +237,15 @@ pub struct Generator {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum IntroPads {
-    Ghost,
-    Glass,
+    BreakAfterUse,
+    BreakImmediately,
     Done,
 }
 
 /// Highest world y (lowest on screen) where each teaching pad may go; both stay well
 /// inside the first screen (camera top 0, HUD below y 58).
-const INTRO_GHOST_MAX_Y: f32 = 590.0;
-const INTRO_GLASS_MAX_Y: f32 = 470.0;
+const INTRO_BREAK_AFTER_USE_MAX_Y: f32 = 590.0;
+const INTRO_BREAK_IMMEDIATELY_MAX_Y: f32 = 470.0;
 /// Horizontal distance from the path pad, so the teaching pad never overlaps it.
 const INTRO_SIDE_DX: f32 = 190.0;
 
@@ -260,7 +260,7 @@ impl Generator {
             next_band_bottom: FLOOR_Y - ENEMY_MIN_M * 10.0,
             recent,
             ghost_bounces,
-            intro: IntroPads::Ghost,
+            intro: IntroPads::BreakAfterUse,
             event: None,
         }
     }
@@ -273,9 +273,9 @@ impl Generator {
     /// Starting floor: 5 evenly spaced pads at y = 740 plus one at y = 660 over the spawn.
     pub fn initial_platforms() -> Vec<Platform> {
         let mut v: Vec<Platform> = (0..5)
-            .map(|i| Platform::new(PlatformKind::Normal, 48.0 + 96.0 * i as f32, FLOOR_Y))
+            .map(|i| Platform::new(PlatformKind::Regular, 48.0 + 96.0 * i as f32, FLOOR_Y))
             .collect();
-        v.push(Platform::new(PlatformKind::Normal, 240.0, START_PAD_Y));
+        v.push(Platform::new(PlatformKind::Regular, 240.0, START_PAD_Y));
         v
     }
 
@@ -301,22 +301,22 @@ impl Generator {
 
     fn pick_kind(&mut self, band: &Band) -> PlatformKind {
         let r = self.rng.next_f32();
-        let mut acc = band.normal;
+        let mut acc = band.regular;
         if r < acc {
-            return PlatformKind::Normal;
+            return PlatformKind::Regular;
         }
         acc += band.moving;
         if r < acc {
             return PlatformKind::Moving;
         }
-        acc += band.ghost;
+        acc += band.break_after_use;
         if r < acc {
-            return PlatformKind::Ghost;
+            return PlatformKind::BreakAfterUse;
         }
-        if band.zipline > 0.0 {
-            PlatformKind::Zipline
+        if band.bumper > 0.0 {
+            PlatformKind::Bumper
         } else {
-            PlatformKind::Normal
+            PlatformKind::Regular
         }
     }
 
@@ -362,10 +362,10 @@ impl Generator {
         let y = self.prev_y - gap;
         let mut kind = self.pick_kind(&band);
         match self.event {
-            Some(EventKind::GlassGauntlet) => kind = PlatformKind::Breakable,
+            Some(EventKind::GlassGauntlet) => kind = PlatformKind::BreakImmediately,
             Some(EventKind::MovingGauntlet) => kind = PlatformKind::Moving,
             // Loop pads must be static so the forced wrap placement applies.
-            Some(EventKind::LoopGauntlet) => kind = PlatformKind::Normal,
+            Some(EventKind::LoopGauntlet) => kind = PlatformKind::Regular,
             _ => {}
         }
         let mut p = if kind == PlatformKind::Moving {
@@ -378,17 +378,17 @@ impl Generator {
             let x = self.pick_x(gap);
             Platform::new(kind, x, y)
         };
-        if kind == PlatformKind::Breakable && self.event == Some(EventKind::GlassGauntlet) {
+        if kind == PlatformKind::BreakImmediately && self.event == Some(EventKind::GlassGauntlet) {
             p.bounce_then_break = true;
             // Bounces before shattering, so it stays on the guaranteed-solvable path.
             p.guaranteed = true;
         }
-        if kind == PlatformKind::Ghost {
+        if kind == PlatformKind::BreakAfterUse {
             p.bounces_left = self.ghost_bounces;
         }
-        let springy = matches!(kind, PlatformKind::Normal | PlatformKind::Moving);
+        let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
         if springy && self.rng.chance(band.spring) {
-            p.spring = Some(Spring {
+            p.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),
                 anim: SPRING_ANIM,
             });
@@ -399,16 +399,16 @@ impl Generator {
         } else {
             band.power
         };
-        if kind == PlatformKind::Normal && p.spring.is_none() && self.rng.chance(power_chance) {
+        if kind == PlatformKind::Regular && p.spring.is_none() && self.rng.chance(power_chance) {
             let r = self.rng.next_f32();
             let pk = if r < 0.30 {
-                PickupKind::Spurt
+                PowerUpKind::LastSpurt
             } else if r < 0.65 {
-                PickupKind::Halo
+                PowerUpKind::StudentHalo
             } else {
-                PickupKind::Shield
+                PowerUpKind::Shield
             };
-            out.pickups.push(Pickup {
+            out.power_ups.push(PowerUp {
                 pos: Vec2::new(p.x, y - PICKUP_LIFT_CENTER),
                 kind: pk,
                 phase: self.rng.range_f32(0.0, std::f32::consts::TAU),
@@ -416,13 +416,13 @@ impl Generator {
             if self.event == Some(EventKind::PowerShower) {
                 let r = self.rng.next_f32();
                 let pk = if r < 0.30 {
-                    PickupKind::Spurt
+                    PowerUpKind::LastSpurt
                 } else if r < 0.65 {
-                    PickupKind::Halo
+                    PowerUpKind::StudentHalo
                 } else {
-                    PickupKind::Shield
+                    PowerUpKind::Shield
                 };
-                out.pickups.push(Pickup {
+                out.power_ups.push(PowerUp {
                     pos: Vec2::new(
                         self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X),
                         y - PICKUP_LIFT_CENTER - self.rng.range_f32(30.0, 70.0),
@@ -443,11 +443,12 @@ impl Generator {
                     | EventKind::PowerShower
             )
         );
-        if decoys_allowed && band.breakable > 0.0 && self.rng.chance(band.breakable) {
+        if decoys_allowed && band.break_immediately > 0.0 && self.rng.chance(band.break_immediately)
+        {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
             let dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
             out.platforms
-                .push(Platform::new(PlatformKind::Breakable, dx, dy));
+                .push(Platform::new(PlatformKind::BreakImmediately, dx, dy));
         }
         self.intro_pad(&p, out);
         self.prev_x = (kind != PlatformKind::Moving).then_some(p.x);
@@ -462,8 +463,16 @@ impl Generator {
     /// Off-path extras (not `guaranteed`) at the height of path pad `p`, on the far side.
     fn intro_pad(&mut self, p: &Platform, out: &mut Spawns) {
         let (kind, max_y, next) = match self.intro {
-            IntroPads::Ghost => (PlatformKind::Ghost, INTRO_GHOST_MAX_Y, IntroPads::Glass),
-            IntroPads::Glass => (PlatformKind::Breakable, INTRO_GLASS_MAX_Y, IntroPads::Done),
+            IntroPads::BreakAfterUse => (
+                PlatformKind::BreakAfterUse,
+                INTRO_BREAK_AFTER_USE_MAX_Y,
+                IntroPads::BreakImmediately,
+            ),
+            IntroPads::BreakImmediately => (
+                PlatformKind::BreakImmediately,
+                INTRO_BREAK_IMMEDIATELY_MAX_Y,
+                IntroPads::Done,
+            ),
             IntroPads::Done => return,
         };
         if p.y > max_y || p.kind == PlatformKind::Moving {
@@ -476,7 +485,7 @@ impl Generator {
         };
         let mut pad = Platform::new(kind, x.clamp(STATIC_MIN_X, STATIC_MAX_X), p.y);
         pad.guaranteed = false;
-        if kind == PlatformKind::Ghost {
+        if kind == PlatformKind::BreakAfterUse {
             pad.bounces_left = self.ghost_bounces;
         }
         out.platforms.push(pad);
@@ -543,17 +552,17 @@ const PICKUP_LIFT_CENTER: f32 = super::entities::PICKUP_LIFT + 14.0;
 mod tests {
     use super::*;
 
-    fn generate_full_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<Pickup>, Vec<Enemy>) {
+    fn generate_full_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<PowerUp>, Vec<Enemy>) {
         let mut platforms = Generator::initial_platforms();
-        let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+        let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
         let mut g = Generator::new(seed, 1);
         let mut out = Spawns {
             platforms: &mut platforms,
-            pickups: &mut pickups,
+            power_ups: &mut power_ups,
             enemies: &mut enemies,
         };
         g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
-        (platforms, pickups, enemies)
+        (platforms, power_ups, enemies)
     }
 
     fn generate_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<Enemy>) {
@@ -574,8 +583,10 @@ mod tests {
             for w in path.windows(2) {
                 let gap = w[0].y - w[1].y;
                 assert!(gap <= MAX_GAP, "seed {seed}: gap {gap} at y {}", w[1].y);
-                if let (PlatformKind::Normal | PlatformKind::Ghost | PlatformKind::Zipline, true) =
-                    (w[1].kind, w[0].kind != PlatformKind::Moving && gap > 1.0)
+                if let (
+                    PlatformKind::Regular | PlatformKind::BreakAfterUse | PlatformKind::Bumper,
+                    true,
+                ) = (w[1].kind, w[0].kind != PlatformKind::Moving && gap > 1.0)
                 {
                     assert!(wrap_dist(w[0].x, w[1].x) <= max_reach_dx(gap) + 0.01);
                 }
@@ -583,7 +594,7 @@ mod tests {
             assert!(
                 platforms
                     .iter()
-                    .all(|p| !(p.guaranteed && p.kind == PlatformKind::Breakable))
+                    .all(|p| !(p.guaranteed && p.kind == PlatformKind::BreakImmediately))
             );
         }
     }
@@ -592,10 +603,10 @@ mod tests {
     fn first_screen_always_teaches_a_ghost_pad_and_a_glass_decoy() {
         for seed in 0..200 {
             let (platforms, _) = generate_to(seed, 80.0);
-            for kind in [PlatformKind::Ghost, PlatformKind::Breakable] {
+            for kind in [PlatformKind::BreakAfterUse, PlatformKind::BreakImmediately] {
                 let pad = platforms
                     .iter()
-                    .find(|p| p.kind == kind && p.y > 100.0 && p.y <= INTRO_GHOST_MAX_Y)
+                    .find(|p| p.kind == kind && p.y > 100.0 && p.y <= INTRO_BREAK_AFTER_USE_MAX_Y)
                     .unwrap_or_else(|| panic!("seed {seed}: no {kind:?} on the first screen"));
                 for other in platforms.iter().filter(|o| o.guaranteed) {
                     let clear = (other.y - pad.y).abs() >= PAD_H
@@ -630,7 +641,7 @@ mod tests {
         let mut total = 0;
         for seed in 0..16u64 {
             let mut platforms = Generator::initial_platforms();
-            let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+            let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
             let mut g = Generator::new(seed, 1);
             let mut cam_top = 0.0f32;
             while cam_top > FLOOR_Y - 10_000.0 {
@@ -638,7 +649,7 @@ mod tests {
                 {
                     let mut out = Spawns {
                         platforms: &mut platforms,
-                        pickups: &mut pickups,
+                        power_ups: &mut power_ups,
                         enemies: &mut enemies,
                     };
                     g.fill(cam_top, false, &mut out);
@@ -661,18 +672,18 @@ mod tests {
         seed: u64,
         top_m: f32,
         event: EventKind,
-    ) -> (Vec<Platform>, Vec<Pickup>, Vec<Enemy>) {
+    ) -> (Vec<Platform>, Vec<PowerUp>, Vec<Enemy>) {
         let mut platforms = Generator::initial_platforms();
-        let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+        let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
         let mut g = Generator::new(seed, 1);
         g.set_event(Some(event));
         let mut out = Spawns {
             platforms: &mut platforms,
-            pickups: &mut pickups,
+            power_ups: &mut power_ups,
             enemies: &mut enemies,
         };
         g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
-        (platforms, pickups, enemies)
+        (platforms, power_ups, enemies)
     }
 
     #[test]
@@ -685,7 +696,7 @@ mod tests {
                 .collect();
             assert!(path.len() > 10);
             for p in &path {
-                assert_eq!(p.kind, PlatformKind::Breakable, "seed {seed}: {p:?}");
+                assert_eq!(p.kind, PlatformKind::BreakImmediately, "seed {seed}: {p:?}");
                 assert!(p.bounce_then_break, "seed {seed}: gauntlet pad must bounce");
             }
             // Still a solvable chain: gaps and reach respected.
@@ -726,7 +737,7 @@ mod tests {
             path.sort_by(|a, b| b.y.total_cmp(&a.y));
             assert!(path.len() > 10);
             for w in path.windows(2) {
-                assert_eq!(w[1].kind, PlatformKind::Normal, "seed {seed}");
+                assert_eq!(w[1].kind, PlatformKind::Regular, "seed {seed}");
                 let gap = w[0].y - w[1].y;
                 assert!(gap >= LOOP_MIN_GAP - 0.01, "seed {seed}: gap {gap}");
                 let d = (w[0].x - w[1].x).abs();
@@ -744,13 +755,13 @@ mod tests {
 
     #[test]
     fn enemy_swarm_multiplies_band_spawns() {
-        let (_, normal) = generate_to(7, 6000.0);
+        let (_, regular) = generate_to(7, 6000.0);
         let (_, _, swarm) = generate_event_to(7, 6000.0, EventKind::EnemySwarm);
         assert!(
-            swarm.len() >= normal.len() * 2,
-            "swarm {} vs normal {}",
+            swarm.len() >= regular.len() * 2,
+            "swarm {} vs regular {}",
             swarm.len(),
-            normal.len()
+            regular.len()
         );
         assert!(swarm.len() >= 10, "swarm should be dense: {}", swarm.len());
     }
@@ -760,11 +771,11 @@ mod tests {
         // Same seed, same height: with boost on, not a single enemy may spawn.
         for seed in [1, 7, 42, 1337, 0xDEAD_BEEF] {
             let mut platforms = Generator::initial_platforms();
-            let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+            let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
             let mut g = Generator::new(seed, 1);
             let mut out = Spawns {
                 platforms: &mut platforms,
-                pickups: &mut pickups,
+                power_ups: &mut power_ups,
                 enemies: &mut enemies,
             };
             g.fill(FLOOR_Y - 6000.0, true, &mut out);
@@ -774,9 +785,9 @@ mod tests {
                 enemies.len()
             );
             // Sanity: without the boost the same seed does produce enemies.
-            let (_, _, normal) = generate_full_to(seed, 6000.0);
+            let (_, _, regular) = generate_full_to(seed, 6000.0);
             assert!(
-                !normal.is_empty(),
+                !regular.is_empty(),
                 "seed {seed}: expected enemies without boost"
             );
         }
@@ -788,7 +799,7 @@ mod tests {
         let (_, shower, _) = generate_event_to(7, 2000.0, EventKind::PowerShower);
         assert!(
             shower.len() >= normal_pickups.len() * 2 && shower.len() >= 15,
-            "shower {} vs normal {}",
+            "shower {} vs regular {}",
             shower.len(),
             normal_pickups.len()
         );
@@ -797,7 +808,7 @@ mod tests {
     #[test]
     fn band_table_rows_sum_to_one() {
         for b in &BANDS {
-            let sum = b.normal + b.moving + b.ghost + b.zipline;
+            let sum = b.regular + b.moving + b.break_after_use + b.bumper;
             assert!((sum - 1.0).abs() < 1e-4);
             assert!(b.gap.1 <= MAX_GAP);
         }

@@ -22,19 +22,19 @@ pub const STRETCH: Vec2 = Vec2::new(0.90, 1.12);
 pub const POWER_EXIT_VY: f32 = -520.0;
 /// Last part of a flight power-up blends its speed toward `POWER_EXIT_VY`.
 pub const POWER_EXIT_BLEND: f32 = 0.25;
-pub const SPURT_VY: f32 = -1020.0;
-pub const HALO_VY: f32 = -760.0;
+pub const LAST_SPURT_VY: f32 = -1020.0;
+pub const STUDENT_HALO_VY: f32 = -760.0;
 
 /// Player motion numbers, shared by every character.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
     pub jump_vy: f32,
     pub spring_vy: f32,
-    pub zipline_vy: f32,
+    pub bumper_vy: f32,
     pub max_speed: f32,
     pub accel: f32,
-    pub spurt_time: f32,
-    pub halo_time: f32,
+    pub last_spurt_time: f32,
+    pub student_halo_time: f32,
     pub ghost_bounces: u8,
     /// Hits a Whale Shield absorbs before it breaks.
     pub shield_hits: u8,
@@ -45,11 +45,11 @@ impl Default for Tuning {
         Tuning {
             jump_vy: -730.0,
             spring_vy: -1260.0,
-            zipline_vy: -1050.0,
+            bumper_vy: -1050.0,
             max_speed: 380.0,
             accel: 2600.0,
-            spurt_time: 2.6,
-            halo_time: 1.6,
+            last_spurt_time: 2.6,
+            student_halo_time: 1.6,
             ghost_bounces: 1,
             shield_hits: 1,
         }
@@ -58,8 +58,8 @@ impl Default for Tuning {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Flight {
-    Spurt,
-    Halo,
+    LastSpurt,
+    StudentHalo,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,8 +72,8 @@ pub struct Power {
 impl Power {
     pub fn vy(&self) -> f32 {
         match self.kind {
-            Flight::Spurt => SPURT_VY,
-            Flight::Halo => HALO_VY,
+            Flight::LastSpurt => LAST_SPURT_VY,
+            Flight::StudentHalo => STUDENT_HALO_VY,
         }
     }
 }
@@ -255,11 +255,11 @@ mod tests {
         let t = Tuning::default();
         assert_eq!(t.jump_vy, -730.0);
         assert_eq!(t.spring_vy, -1260.0);
-        assert_eq!(t.zipline_vy, -1050.0);
+        assert_eq!(t.bumper_vy, -1050.0);
         assert_eq!(t.max_speed, 380.0);
         assert_eq!(t.accel, 2600.0);
-        assert_eq!(t.spurt_time, 2.6);
-        assert_eq!(t.halo_time, 1.6);
+        assert_eq!(t.last_spurt_time, 2.6);
+        assert_eq!(t.student_halo_time, 1.6);
         assert_eq!(t.ghost_bounces, 1);
         assert_eq!(t.shield_hits, 1);
     }

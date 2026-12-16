@@ -1,4 +1,4 @@
-//! Drawing of the playfield: platforms, pickups, enemies and the player.
+//! Drawing of the playfield: platforms, power_ups, enemies and the player.
 
 use std::f32::consts::PI;
 
@@ -6,9 +6,9 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::GameState;
-use super::entities::{Enemy, EnemyKind, Pickup, PickupKind};
+use super::entities::{Enemy, EnemyKind, PowerUp, PowerUpKind};
 use super::events::EventKind;
-use super::platforms::{GHOST_VANISH, PAD_W, Platform, PlatformKind, SHATTER_TIME};
+use super::platforms::{PAD_W, Platform, PlatformKind, SHATTER_TIME, VANISH_TIME};
 use super::player::Flight;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::{Affine, Mesh, arc_pts, ellipse_pts, v2};
@@ -29,8 +29,8 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     for p in &g.platforms {
         draw_platform(p, g.loadout.skin, g.cam_top, g.time);
     }
-    for p in &g.pickups {
-        draw_pickup(p, g.cam_top, g.time);
+    for p in &g.power_ups {
+        draw_power_up(p, g.cam_top, g.time);
     }
     for e in &g.enemies {
         draw_enemy(e, g.cam_top, fonts);
@@ -165,8 +165,8 @@ fn draw_power_timer(g: &GameState, fonts: &Fonts) {
     } else if let Some(power) = g.player.power {
         let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
         let col = match power.kind {
-            Flight::Spurt => pal::GOLD,
-            Flight::Halo => pal::CYAN,
+            Flight::LastSpurt => pal::GOLD,
+            Flight::StudentHalo => pal::CYAN,
         };
         let frac = power.left / power.total;
         draw_timer_bar(fonts, feet, frac, col, Some(power.left));
@@ -210,20 +210,18 @@ fn draw_timer_bar(fonts: &Fonts, feet: Vec2, frac: f32, col: Color, left: Option
 
 pub fn platform_look(p: &Platform) -> PlatformLook {
     match p.kind {
-        PlatformKind::Normal => PlatformLook::SketchPad,
+        PlatformKind::Regular => PlatformLook::SketchPad,
         PlatformKind::Moving => PlatformLook::Conveyor { dir: p.dir },
-        PlatformKind::Breakable => PlatformLook::CopiumGlass {
+        PlatformKind::BreakImmediately => PlatformLook::CopiumGlass {
             shatter: p
                 .shatter
                 .map_or(0.0, |t| (t / SHATTER_TIME).clamp(0.01, 1.0)),
         },
-        PlatformKind::Ghost => PlatformLook::GhostPing {
+        PlatformKind::BreakAfterUse => PlatformLook::GhostPing {
             bounces_left: p.bounces_left,
-            vanish: p
-                .vanish
-                .map_or(0.0, |t| (t / GHOST_VANISH).clamp(0.01, 1.0)),
+            vanish: p.vanish.map_or(0.0, |t| (t / VANISH_TIME).clamp(0.01, 1.0)),
         },
-        PlatformKind::Zipline => PlatformLook::Zipline,
+        PlatformKind::Bumper => PlatformLook::Zipline,
     }
 }
 
@@ -246,13 +244,13 @@ fn outlined(m: &mut Mesh, pts: &[Vec2], fill: Color) {
     m.stroke(pts, 2.0, pal::INK, true);
 }
 
-fn draw_pickup(p: &Pickup, cam_top: f32, time: f32) {
+fn draw_power_up(p: &PowerUp, cam_top: f32, time: f32) {
     let c = p.center(time) - v2(0.0, cam_top);
     if !visible(c.y) {
         return;
     }
     match p.kind {
-        PickupKind::Spurt => {
+        PowerUpKind::LastSpurt => {
             let mut m = Mesh::new();
             let wing = [
                 v2(-4.0, -6.0),
@@ -276,7 +274,7 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32) {
             outlined(&mut m, &at(&sole), pal::WHITE);
             m.draw();
         }
-        PickupKind::Halo => {
+        PowerUpKind::StudentHalo => {
             let mut m = Mesh::new();
             let spin = time * 220.0;
             for (r, col, w) in [(12.0, pal::CYAN, 3.0), (7.0, pal::CYAN_LIGHT, 2.0)] {
@@ -286,7 +284,7 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32) {
             }
             m.draw();
         }
-        PickupKind::Shield => {
+        PowerUpKind::Shield => {
             render::circle(c, 13.0, pal::with_alpha(pal::SILVER_LIGHT, 0.5), None);
             render::icons::shield(c, 26.0, pal::SILVER);
         }
@@ -430,14 +428,14 @@ fn draw_player(g: &GameState, dx: f32) {
     };
     let mut fx = Mesh::new();
     match power.kind {
-        Flight::Halo => {
+        Flight::StudentHalo => {
             let c = feet + v2(0.0, -54.0);
             for (r, col) in [(12.0, pal::CYAN), (7.0, pal::CYAN_LIGHT)] {
                 let pts = ellipse_pts(c, r, r * 0.35, (g.time * 6.0).sin() * 12.0, 24);
                 fx.stroke(&pts, 2.5, col, true);
             }
         }
-        Flight::Spurt => {
+        Flight::LastSpurt => {
             for s in [-1.0_f32, 1.0] {
                 let f = feet + v2(s * 6.0, 0.0);
                 let boot = [

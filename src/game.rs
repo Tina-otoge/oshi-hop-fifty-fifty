@@ -21,7 +21,7 @@ use crate::render::Fonts;
 use crate::render::palette::{self as pal, rgb};
 use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
-use entities::{Enemy, EnemyKind, Pickup, PickupKind, SHIELD_INVULN};
+use entities::{Enemy, EnemyKind, PowerUp, PowerUpKind, SHIELD_INVULN};
 use events::{
     ActiveEvent, EVENT_COOLDOWN_M, EVENT_MIN_M, EVENT_ROLL_CHANCE, EVENT_SURGE_LINES, EventKind,
     MONEY_RUSH_PER_TICK, MONEY_RUSH_TICK_S, SCREEN_M,
@@ -525,7 +525,7 @@ pub struct GameState {
     pub tune: Tuning,
     pub player: Player,
     pub platforms: Vec<Platform>,
-    pub pickups: Vec<Pickup>,
+    pub power_ups: Vec<PowerUp>,
     pub enemies: Vec<Enemy>,
     pub particles: Particles,
     generator: Generator,
@@ -629,7 +629,7 @@ impl GameState {
             tune,
             player,
             platforms: Generator::initial_platforms(),
-            pickups: Vec::new(),
+            power_ups: Vec::new(),
             enemies: Vec::new(),
             particles: Particles::default(),
             generator: Generator::new(seed, tune.ghost_bounces),
@@ -908,7 +908,7 @@ impl GameState {
     fn generate(&mut self) {
         let mut out = Spawns {
             platforms: &mut self.platforms,
-            pickups: &mut self.pickups,
+            power_ups: &mut self.power_ups,
             enemies: &mut self.enemies,
         };
         // No new enemies while a flight boost (Spurt/Halo) is active.
@@ -1079,7 +1079,7 @@ impl GameState {
             return base_vy;
         }
         self.player.flip = FLIP_TIME;
-        base_vy.min(self.tune.zipline_vy)
+        base_vy.min(self.tune.bumper_vy)
     }
 
     fn land(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
@@ -1106,7 +1106,10 @@ impl GameState {
         for (top, i, spring) in hits {
             let kind = self.platforms[i].kind;
             // Glass Gauntlet pads bounce once like a normal pad, then shatter.
-            if !spring && kind == PlatformKind::Breakable && self.platforms[i].bounce_then_break {
+            if !spring
+                && kind == PlatformKind::BreakImmediately
+                && self.platforms[i].bounce_then_break
+            {
                 self.player.pos.y = top;
                 self.baited = false;
                 self.spring_chain = 0;
@@ -1119,7 +1122,7 @@ impl GameState {
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 return;
             }
-            if !spring && kind == PlatformKind::Breakable {
+            if !spring && kind == PlatformKind::BreakImmediately {
                 self.shatter_glass(i);
                 self.baited = true;
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
@@ -1166,15 +1169,15 @@ impl GameState {
                 return;
             }
             match kind {
-                PlatformKind::Zipline => {
-                    let vy = self.superstar_launch(self.tune.zipline_vy);
+                PlatformKind::Bumper => {
+                    let vy = self.superstar_launch(self.tune.bumper_vy);
                     self.player.bounce(vy);
                     self.player.flip = FLIP_TIME;
                     self.chat.event(ChatEvent::Boost);
-                    ev.push(GameEvent::Sfx(Sfx::Zipline));
+                    ev.push(GameEvent::Sfx(Sfx::Bumper));
                     ev.push(GameEvent::Shake(3.0, 0.10));
                 }
-                PlatformKind::Ghost => {
+                PlatformKind::BreakAfterUse => {
                     let vy = self.superstar_launch(self.tune.jump_vy);
                     self.player.bounce(vy);
                     ev.push(GameEvent::Sfx(Sfx::Jump));
@@ -1324,16 +1327,16 @@ impl GameState {
     fn collect_pickups(&mut self, ev: &mut Vec<GameEvent>) {
         let prect = self.player_rect();
         let mut got = Vec::new();
-        for (i, p) in self.pickups.iter().enumerate() {
+        for (i, p) in self.power_ups.iter().enumerate() {
             if overlaps(prect, p.hit_rect(self.time)) {
                 got.push(i);
             }
         }
         for &i in got.iter().rev() {
-            let p = self.pickups.swap_remove(i);
+            let p = self.power_ups.swap_remove(i);
             let at = p.center(self.time);
             match p.kind {
-                PickupKind::Shield if self.player.shield => {
+                PowerUpKind::Shield if self.player.shield => {
                     // Already shielded: the extra orb starts (or refreshes) Superstar.
                     self.superstar = SUPERSTAR_S;
                     self.chat.superstar();
@@ -1342,7 +1345,7 @@ impl GameState {
                     self.particles
                         .popup(at - Vec2::new(0.0, 20.0), "SUPERSTAR!", pal::GOLD);
                 }
-                PickupKind::Shield => {
+                PowerUpKind::Shield => {
                     self.player.shield = true;
                     self.shield_hits = self.tune.shield_hits;
                     self.shield_equipped_t = Some(self.time);
@@ -1351,11 +1354,15 @@ impl GameState {
                     self.particles
                         .popup(at - Vec2::new(0.0, 20.0), "SHIELD!", rgb(0xCA8A04));
                 }
-                PickupKind::Spurt | PickupKind::Halo => {
-                    let (kind, total, label) = if p.kind == PickupKind::Spurt {
-                        (Flight::Spurt, self.tune.spurt_time, "FINAL SPURT!")
+                PowerUpKind::LastSpurt | PowerUpKind::StudentHalo => {
+                    let (kind, total, label) = if p.kind == PowerUpKind::LastSpurt {
+                        (Flight::LastSpurt, self.tune.last_spurt_time, "FINAL SPURT!")
                     } else {
-                        (Flight::Halo, self.tune.halo_time, "ECHO HALO!")
+                        (
+                            Flight::StudentHalo,
+                            self.tune.student_halo_time,
+                            "ECHO HALO!",
+                        )
                     };
                     self.player.power = Some(Power {
                         kind,
@@ -1379,7 +1386,7 @@ impl GameState {
         let c = self.player.center();
         let seed = self.seed();
         match power.kind {
-            Flight::Spurt => {
+            Flight::LastSpurt => {
                 let x = c.x + (particles::hash01(seed, 1) - 0.5) * 50.0;
                 let y = c.y + (particles::hash01(seed, 2) - 0.2) * 40.0;
                 self.particles
@@ -1398,7 +1405,7 @@ impl GameState {
                     );
                 }
             }
-            Flight::Halo => {
+            Flight::StudentHalo => {
                 let k = (self.time / 0.15).floor();
                 if k != ((self.time - DT) / 0.15).floor() {
                     self.particles
@@ -1459,7 +1466,7 @@ impl GameState {
     fn cull(&mut self) {
         let limit = self.cam_top + CULL_BELOW;
         self.platforms.retain(|p| p.y < limit && !p.finished());
-        self.pickups.retain(|p| p.pos.y < limit);
+        self.power_ups.retain(|p| p.pos.y < limit);
         self.enemies.retain(|e| !e.dead && e.pos.y < limit);
     }
 
@@ -1479,7 +1486,7 @@ impl GameState {
             self.doomed = true;
             let vanished = self
                 .last_bounce
-                .is_some_and(|(kind, spent)| spent && kind == PlatformKind::Ghost);
+                .is_some_and(|(kind, spent)| spent && kind == PlatformKind::BreakAfterUse);
             self.chat.doomed(vanished);
         }
         self.soft_locked = now && soft_lock;
@@ -1542,7 +1549,7 @@ impl GameState {
         for p in &self.platforms {
             // Ordinary glass decoys shatter on contact, but a Glass Gauntlet pad bounces
             // once before it shatters, so it is still a rescue while it is solid.
-            if !p.solid() || (p.kind == PlatformKind::Breakable && !p.bounce_then_break) {
+            if !p.solid() || (p.kind == PlatformKind::BreakImmediately && !p.bounce_then_break) {
                 continue;
             }
             let half = platforms::PAD_W / 2.0;
@@ -1642,10 +1649,10 @@ impl GameState {
             let launch_vy = match p.kind {
                 // Glass Gauntlet pads bounce once before shattering, so they still carry
                 // the guaranteed path upward; ordinary decoys do not.
-                PlatformKind::Breakable if p.bounce_then_break => self.tune.jump_vy,
-                PlatformKind::Breakable => continue,
-                PlatformKind::Zipline => self.tune.zipline_vy,
-                PlatformKind::Ghost if p.bounces_left == 0 => continue,
+                PlatformKind::BreakImmediately if p.bounce_then_break => self.tune.jump_vy,
+                PlatformKind::BreakImmediately => continue,
+                PlatformKind::Bumper => self.tune.bumper_vy,
+                PlatformKind::BreakAfterUse if p.bounces_left == 0 => continue,
                 _ => self.tune.jump_vy,
             };
             let moving = p.kind == PlatformKind::Moving;
@@ -1831,15 +1838,15 @@ impl GameState {
         self.cam_top = pad_y - spring_apex - HITBOX_H - CAMERA_LEAD;
         self.max_climb = climb;
         self.platforms.clear();
-        self.pickups.clear();
+        self.power_ups.clear();
         self.enemies.clear();
         self.generate();
         self.cull();
         // Keep the spring pad the only landable in its band, so the player always
         // bounces on it (a generated pad would crack the combo instead).
         self.platforms.retain(|p| (p.y - pad_y).abs() > 100.0);
-        let mut pad = Platform::new(PlatformKind::Normal, 240.0, pad_y);
-        pad.spring = Some(platforms::Spring {
+        let mut pad = Platform::new(PlatformKind::Regular, 240.0, pad_y);
+        pad.spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
         });
@@ -2039,11 +2046,11 @@ mod tests {
     /// Clear the world and put one pad (optionally with a spring) under the player.
     fn single_pad(g: &mut GameState, kind: PlatformKind, spring: bool) {
         g.platforms.clear();
-        g.pickups.clear();
+        g.power_ups.clear();
         g.enemies.clear();
         let mut p = Platform::new(kind, 240.0, FLOOR_Y);
         if spring {
-            p.spring = Some(platforms::Spring {
+            p.spring = Some(platforms::BunnySpring {
                 offset: 0.0,
                 anim: 1.0,
             });
@@ -2074,7 +2081,7 @@ mod tests {
     #[test]
     fn normal_bounce_reaches_design_apex() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         let h = apex_after_bounce(&mut g);
         assert!((h - 152.3).abs() < 3.0, "apex {h}");
     }
@@ -2090,7 +2097,7 @@ mod tests {
     #[test]
     fn spring_launches_higher_than_normal() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, true);
+        single_pad(&mut g, PlatformKind::Regular, true);
         let h = apex_after_bounce(&mut g);
         assert!((h - 453.6).abs() < 6.0, "spring apex {h}");
         assert_eq!(g.stats().springs_hit, 1);
@@ -2100,7 +2107,7 @@ mod tests {
     fn zipline_launches_high_for_every_character() {
         for character in ["mochi_tan", "twin_wan"] {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Zipline, false);
+            single_pad(&mut g, PlatformKind::Bumper, false);
             let apex = apex_after_bounce(&mut g);
             assert!((apex - 315.0).abs() < 6.0, "{character}: {apex}");
         }
@@ -2109,7 +2116,7 @@ mod tests {
     #[test]
     fn breakable_does_not_bounce() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Breakable, false);
+        single_pad(&mut g, PlatformKind::BreakImmediately, false);
         let mut broke = false;
         for _ in 0..30 {
             broke |= g
@@ -2123,7 +2130,7 @@ mod tests {
     #[test]
     fn a_pad_landing_ends_the_spring_chain() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.spring_chain = 5;
         for _ in 0..240 {
             if g.update(&GameInput::default())
@@ -2138,7 +2145,7 @@ mod tests {
     #[test]
     fn a_glass_break_alone_stays_out_of_the_chat() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Breakable, false);
+        single_pad(&mut g, PlatformKind::BreakImmediately, false);
         let mut broke = false;
         for _ in 0..30 {
             if g.update(&GameInput::default())
@@ -2166,7 +2173,7 @@ mod tests {
     fn ghost_pad_vanishes_after_bounce_budget() {
         for character in ["mochi_tan", "shore_echo"] {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Ghost, false);
+            single_pad(&mut g, PlatformKind::BreakAfterUse, false);
             g.platforms[0].bounces_left = g.tune.ghost_bounces;
             let mut bounces = 0;
             for _ in 0..400 {
@@ -2290,7 +2297,7 @@ mod tests {
     /// in the fall band).
     fn empty_fall(g: &mut GameState, x: f32, y: f32, vy: f32) {
         g.platforms.clear();
-        g.pickups.clear();
+        g.power_ups.clear();
         g.enemies.clear();
         g.player.pos = Vec2::new(x, y);
         g.player.vel = Vec2::new(0.0, vy);
@@ -2311,7 +2318,7 @@ mod tests {
         assert!((g.doomed_alpha() - DOOMED_ALPHA).abs() < 1e-6);
         // The flag latches once per run, but the veil lifts while a rescue is reachable.
         g.platforms.push(Platform::new(
-            PlatformKind::Normal,
+            PlatformKind::Regular,
             240.0,
             g.player.pos.y + 20.0,
         ));
@@ -2328,7 +2335,7 @@ mod tests {
         // HITBOX_H) passes it, so a pad at 850 is still landable.
         empty_fall(&mut g, 240.0, 820.0, 100.0);
         g.platforms
-            .push(Platform::new(PlatformKind::Normal, 240.0, 850.0));
+            .push(Platform::new(PlatformKind::Regular, 240.0, 850.0));
         g.update(&GameInput::default());
         assert!(!g.doomed(), "a pad below the fall line is still a rescue");
         assert_eq!(g.doomed_alpha(), 0.0);
@@ -2337,7 +2344,7 @@ mod tests {
     #[test]
     fn not_doomed_while_a_pad_is_reachable() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.pos = Vec2::new(240.0, 600.0);
         g.player.vel = Vec2::new(0.0, 100.0);
         g.update(&GameInput::default());
@@ -2353,7 +2360,7 @@ mod tests {
         // furthest from the right edge even accounting for the screen wrap, and there is
         // almost no time left to steer across.
         g.platforms
-            .push(Platform::new(PlatformKind::Normal, 240.0, 780.0));
+            .push(Platform::new(PlatformKind::Regular, 240.0, 780.0));
         g.update(&GameInput::default());
         assert!(g.doomed(), "the far pad cannot be reached in the time left");
     }
@@ -2368,15 +2375,15 @@ mod tests {
     fn soft_lock_layout(g: &mut GameState, extra: Option<Platform>) {
         empty_fall(g, 240.0, 545.0, 0.0);
         g.platforms.extend([
-            pad_at(PlatformKind::Normal, 240.0, 800.0),
+            pad_at(PlatformKind::Regular, 240.0, 800.0),
             pad_at(PlatformKind::Moving, 109.0, 700.0),
-            pad_at(PlatformKind::Normal, 240.0, 258.0),
+            pad_at(PlatformKind::Regular, 240.0, 258.0),
             pad_at(PlatformKind::Moving, 240.0, 322.0),
-            pad_at(PlatformKind::Breakable, 300.0, 450.0),
-            pad_at(PlatformKind::Ghost, 240.0, 490.0),
-            pad_at(PlatformKind::Ghost, 240.0, 425.0),
-            pad_at(PlatformKind::Ghost, 240.0, 193.0),
-            pad_at(PlatformKind::Normal, 240.0, 700.0),
+            pad_at(PlatformKind::BreakImmediately, 300.0, 450.0),
+            pad_at(PlatformKind::BreakAfterUse, 240.0, 490.0),
+            pad_at(PlatformKind::BreakAfterUse, 240.0, 425.0),
+            pad_at(PlatformKind::BreakAfterUse, 240.0, 193.0),
+            pad_at(PlatformKind::Regular, 240.0, 700.0),
         ]);
         if let Some(p) = extra {
             g.platforms.push(p);
@@ -2391,11 +2398,11 @@ mod tests {
         let mut g = with_char("mochi_tan");
         empty_fall(&mut g, 300.0, 545.0, 0.0);
         g.platforms.extend([
-            pad_at(PlatformKind::Normal, 300.0, 800.0),
-            pad_at(PlatformKind::Normal, 300.0, 700.0),
+            pad_at(PlatformKind::Regular, 300.0, 800.0),
+            pad_at(PlatformKind::Regular, 300.0, 700.0),
             // One apex above the loop but 240 px to the side: no jump at that height
             // covers it, and nothing else is generated above it.
-            pad_at(PlatformKind::Normal, 60.0, 548.0),
+            pad_at(PlatformKind::Regular, 60.0, 548.0),
         ]);
         for _ in 0..SOFT_LOCK_CHECK_STEPS {
             g.update(&GameInput::default());
@@ -2413,7 +2420,7 @@ mod tests {
     fn a_glass_gauntlet_pad_is_a_fall_rescue_decoy_is_not() {
         let mut g = with_char("mochi_tan");
         empty_fall(&mut g, 240.0, 600.0, 200.0);
-        let mut glass = pad_at(PlatformKind::Breakable, 240.0, 760.0);
+        let mut glass = pad_at(PlatformKind::BreakImmediately, 240.0, 760.0);
         glass.bounce_then_break = true;
         g.platforms.push(glass);
         assert!(g.rescue_below_fall_line(), "the bounce pad is a rescue");
@@ -2422,7 +2429,7 @@ mod tests {
         empty_fall(&mut decoy, 240.0, 600.0, 200.0);
         decoy
             .platforms
-            .push(pad_at(PlatformKind::Breakable, 240.0, 760.0));
+            .push(pad_at(PlatformKind::BreakImmediately, 240.0, 760.0));
         assert!(
             !decoy.rescue_below_fall_line(),
             "an ordinary decoy shatters, no rescue"
@@ -2451,7 +2458,7 @@ mod tests {
         let mut g = with_char("mochi_tan");
         // 135 px above the low pad: inside the 152 px normal-jump apex, and it chains on
         // to the Moving pad at 322.
-        soft_lock_layout(&mut g, Some(pad_at(PlatformKind::Normal, 240.0, 565.0)));
+        soft_lock_layout(&mut g, Some(pad_at(PlatformKind::Regular, 240.0, 565.0)));
         for _ in 0..30 {
             g.update(&GameInput::default());
         }
@@ -2468,7 +2475,7 @@ mod tests {
             .iter_mut()
             .find(|p| p.y == 800.0)
             .expect("low pad");
-        low.spring = Some(platforms::Spring {
+        low.spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
         });
@@ -2552,7 +2559,7 @@ mod tests {
         let mut g = with_char("mochi_tan");
         g.set_chat(ChatMemory::default());
         empty_fall(&mut g, 240.0, 700.0, 100.0);
-        g.last_bounce = Some((PlatformKind::Ghost, true));
+        g.last_bounce = Some((PlatformKind::BreakAfterUse, true));
         g.update(&GameInput::default());
         assert!(g.doomed());
         let lines = g.chat.pending_lines();
@@ -2568,7 +2575,7 @@ mod tests {
         let mut plain = with_char("mochi_tan");
         plain.set_chat(ChatMemory::default());
         empty_fall(&mut plain, 240.0, 700.0, 100.0);
-        plain.last_bounce = Some((PlatformKind::Normal, false));
+        plain.last_bounce = Some((PlatformKind::Regular, false));
         plain.update(&GameInput::default());
         let lines = plain.chat.pending_lines();
         assert!(lines.iter().all(|l| copy::doomed().contains(l)));
@@ -2679,7 +2686,7 @@ mod tests {
             }
         };
         for p in &g.platforms {
-            if !p.solid() || (p.kind == PlatformKind::Breakable && !p.bounce_then_break) {
+            if !p.solid() || (p.kind == PlatformKind::BreakImmediately && !p.bounce_then_break) {
                 continue;
             }
             consider(p.y, p.x, p.speed);
@@ -3007,7 +3014,7 @@ mod tests {
     fn glass_break_pays_nothing_superchats_are_the_only_money() {
         for character in ["mochi_tan", "shroomi"] {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Breakable, false);
+            single_pad(&mut g, PlatformKind::BreakImmediately, false);
             let before = g.stats().superchat_money;
             let mut ev = Vec::new();
             for _ in 0..30 {
@@ -3042,7 +3049,7 @@ mod tests {
     fn glass_never_bounces_for_any_character() {
         for character in ["hazel_hex", "mochi_tan"] {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Breakable, false);
+            single_pad(&mut g, PlatformKind::BreakImmediately, false);
             for _ in 0..60 {
                 g.update(&GameInput::default());
             }
@@ -3054,7 +3061,7 @@ mod tests {
     fn no_character_flips_on_a_plain_pad() {
         for character in ["momo_lop", "mochi_tan"] {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Normal, false);
+            single_pad(&mut g, PlatformKind::Regular, false);
             for _ in 0..400 {
                 g.update(&GameInput::default());
                 assert!(g.player.flip == 0.0, "{character}");
@@ -3065,7 +3072,7 @@ mod tests {
     #[test]
     fn a_broken_shield_never_regenerates() {
         let mut g = with_char("lotl_lulu");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.shield = true;
         g.shield_hits = 1;
         g.player.pos = Vec2::new(240.0, 450.0);
@@ -3100,7 +3107,7 @@ mod tests {
     fn whale_shield_absorbs_exactly_one_hit() {
         for character in ["kuji_ra", "mochi_tan"] {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Normal, false);
+            single_pad(&mut g, PlatformKind::Regular, false);
             g.player.shield = true;
             g.shield_hits = g.tune.shield_hits;
             g.enemies.push(Enemy::new(
@@ -3119,9 +3126,9 @@ mod tests {
     }
     /// Put a shield pickup on the player.
     fn shield_pickup(g: &mut GameState) {
-        g.pickups.push(Pickup {
+        g.power_ups.push(PowerUp {
             pos: g.player.center(),
-            kind: PickupKind::Shield,
+            kind: PowerUpKind::Shield,
             phase: 0.0,
         });
     }
@@ -3129,7 +3136,7 @@ mod tests {
     #[test]
     fn a_shield_without_one_does_not_start_superstar() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         shield_pickup(&mut g);
         g.update(&GameInput::default());
         assert!(g.player.shield, "the first shield still equips");
@@ -3139,7 +3146,7 @@ mod tests {
     #[test]
     fn a_shield_while_shielded_starts_superstar_and_keeps_the_shield() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.shield = true;
         g.shield_hits = g.tune.shield_hits;
         shield_pickup(&mut g);
@@ -3152,7 +3159,7 @@ mod tests {
     #[test]
     fn superstar_refreshes_but_does_not_stack() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.shield = true;
         g.superstar = 1.0;
         shield_pickup(&mut g);
@@ -3163,7 +3170,7 @@ mod tests {
     #[test]
     fn superstar_expires_after_its_duration() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.superstar = SUPERSTAR_S;
         for _ in 0..((SUPERSTAR_S / DT) as usize + 5) {
             g.update(&GameInput::default());
@@ -3174,9 +3181,9 @@ mod tests {
 
     #[test]
     fn superstar_jumps_use_the_bounce_launch_and_flip() {
-        for (spring, want) in [(false, Tuning::default().zipline_vy), (true, -1260.0)] {
+        for (spring, want) in [(false, Tuning::default().bumper_vy), (true, -1260.0)] {
             let mut g = with_char("mochi_tan");
-            single_pad(&mut g, PlatformKind::Normal, spring);
+            single_pad(&mut g, PlatformKind::Regular, spring);
             g.superstar = SUPERSTAR_S;
             let mut launched = None;
             for _ in 0..30 {
@@ -3201,7 +3208,7 @@ mod tests {
     #[test]
     fn superstar_touching_an_enemy_pops_it_without_hurting_or_using_the_shield() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.shield = true;
         g.shield_hits = g.tune.shield_hits;
         g.superstar = SUPERSTAR_S;
@@ -3227,7 +3234,7 @@ mod tests {
     #[test]
     fn superstar_glass_still_shatters_and_does_not_bounce() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Breakable, false);
+        single_pad(&mut g, PlatformKind::BreakImmediately, false);
         g.superstar = SUPERSTAR_S;
         let mut broke = false;
         for _ in 0..30 {
@@ -3259,17 +3266,17 @@ mod tests {
     #[test]
     fn generator_spawns_only_power_up_pickups() {
         let mut generator = Generator::new(77, 1);
-        let (mut platforms, mut pickups, mut enemies) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut platforms, mut power_ups, mut enemies) = (Vec::new(), Vec::new(), Vec::new());
         let mut out = Spawns {
             platforms: &mut platforms,
-            pickups: &mut pickups,
+            power_ups: &mut power_ups,
             enemies: &mut enemies,
         };
         generator.fill(FLOOR_Y - 6000.0, false, &mut out);
-        assert!(!pickups.is_empty(), "power-ups still spawn");
-        assert!(pickups.iter().all(|p| matches!(
+        assert!(!power_ups.is_empty(), "power-ups still spawn");
+        assert!(power_ups.iter().all(|p| matches!(
             p.kind,
-            PickupKind::Spurt | PickupKind::Halo | PickupKind::Shield
+            PowerUpKind::LastSpurt | PowerUpKind::StudentHalo | PowerUpKind::Shield
         )));
     }
 
@@ -3580,7 +3587,7 @@ mod tests {
     #[test]
     fn stomp_pops_slime_and_shield_absorbs_hit() {
         let mut g = with_char("pebbo");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.pos = Vec2::new(240.0, 400.0);
         g.player.vel = Vec2::new(0.0, 300.0);
         g.enemies.push(Enemy::new(
@@ -3600,7 +3607,7 @@ mod tests {
         assert_eq!(g.stats().enemies_stomped, 1);
 
         let mut g = with_char("sensei_chan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.shield = true;
         g.shield_hits = g.tune.shield_hits;
         g.shield_equipped_t = Some(0.0);
@@ -3628,7 +3635,7 @@ mod tests {
     #[test]
     fn shield_break_fires_shield_lost_chat() {
         let mut g = with_char("sensei_chan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.set_chat(ChatMemory::default());
         // Run at max activity so chat events always fire (chance = 1.0).
         g.max_climb = 50000.0;
@@ -3672,7 +3679,7 @@ mod tests {
                 },
                 seed,
             );
-            single_pad(&mut g, PlatformKind::Normal, false);
+            single_pad(&mut g, PlatformKind::Regular, false);
             g.set_chat(ChatMemory::default());
             g.max_climb = 50000.0;
             g.player.shield = true;
@@ -3705,7 +3712,7 @@ mod tests {
     #[test]
     fn unshielded_hit_tumbles_then_dies() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.pos = Vec2::new(240.0, 450.0);
         g.player.vel = Vec2::new(0.0, -300.0);
         g.enemies.push(Enemy::new(
@@ -3728,20 +3735,20 @@ mod tests {
         let mut g = with_char("mochi_tan");
         g.set_chat(ChatMemory::default());
         g.player.power = Some(Power {
-            kind: Flight::Spurt,
-            left: g.tune.spurt_time,
-            total: g.tune.spurt_time,
+            kind: Flight::LastSpurt,
+            left: g.tune.last_spurt_time,
+            total: g.tune.last_spurt_time,
         });
         let mut steps: usize = 0;
         let mut seen = 0;
         while g.player.power.is_some() {
-            g.pickups.clear();
+            g.power_ups.clear();
             g.update(&GameInput::default());
             seen = seen.max(g.chat.comments().len());
             steps += 1;
         }
         assert!(
-            steps.abs_diff((g.tune.spurt_time / DT).round() as usize) <= 1,
+            steps.abs_diff((g.tune.last_spurt_time / DT).round() as usize) <= 1,
             "{steps}"
         );
         assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
@@ -3756,15 +3763,15 @@ mod tests {
     #[test]
     fn no_new_enemies_spawn_while_boost_active() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.player.power = Some(Power {
-            kind: Flight::Spurt,
+            kind: Flight::LastSpurt,
             left: 30.0,
             total: 30.0,
         });
         // Climb far enough that several enemy bands would normally roll.
         while g.player.power.is_some() && g.height_m() < 1500 {
-            g.pickups.clear();
+            g.power_ups.clear();
             g.update(&GameInput::default());
         }
         assert!(
@@ -3887,7 +3894,7 @@ mod tests {
     #[test]
     fn fresh_pad_streak_counts_then_resets_on_a_used_pad() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         let mut streak_after_bounce = Vec::new();
         for _ in 0..1200 {
             let ev = g.update(&GameInput::default());
@@ -3906,7 +3913,7 @@ mod tests {
     #[test]
     fn fresh_pad_streak_runs_past_the_rainbow_tier() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         let bounce_once = |g: &mut GameState| {
             for _ in 0..240 {
                 let ev = g.update(&GameInput::default());
@@ -3945,7 +3952,7 @@ mod tests {
     #[test]
     fn used_pad_cracks_by_combo_tier_before_resetting() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
 
         // Muted tier (< 20): a used pad resets immediately.
         g.fresh_streak = 19;
@@ -3986,7 +3993,7 @@ mod tests {
     #[test]
     fn combo_counts_past_the_rainbow_tier_and_tracks_the_max() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.fresh_streak = COMBO_MAX;
         g.platforms[0].used = false;
         g.count_fresh_landing(0);
@@ -3997,7 +4004,7 @@ mod tests {
     #[test]
     fn combo_hype_grows_per_fresh_step_up_to_the_rainbow_tier() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         assert_eq!(g.hype, 0.0, "hype starts at 0 each run");
         g.platforms[0].used = false;
         g.count_fresh_landing(0);
@@ -4024,7 +4031,7 @@ mod tests {
     #[test]
     fn combo_hype_halves_on_reset_and_holds_on_a_crack() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.hype = 0.6;
         g.fresh_streak = 50; // yellow: three cracks hold the streak
         g.combo_cracks = 0;
@@ -4043,7 +4050,7 @@ mod tests {
     #[test]
     fn combo_hype_caps_at_one() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         for _ in 0..300 {
             g.fresh_streak = 0;
             g.platforms[0].used = false;
@@ -4075,7 +4082,7 @@ mod tests {
     #[test]
     fn fresh_pad_landing_clears_combo_cracks() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.fresh_streak = 30; // pink
         g.platforms[0].used = true;
         g.count_fresh_landing(0);
@@ -4098,7 +4105,7 @@ mod tests {
     #[test]
     fn combo_67_triggers_a_six_seveeeen_surge() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         g.fresh_streak = COMBO_SIX_SEVEN - 1;
         let mut max_six_seven = 0;
         let mut first_bounce_streak = None;
@@ -4129,7 +4136,7 @@ mod tests {
     #[test]
     fn bunny_after_used_pad_counts_as_combo_two() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, false);
+        single_pad(&mut g, PlatformKind::Regular, false);
         for _ in 0..240 {
             let ev = g.update(&GameInput::default());
             if ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
@@ -4138,7 +4145,7 @@ mod tests {
         }
         assert_eq!(g.fresh_streak, 1, "first landing on a fresh pad");
         assert!(g.platforms[0].used);
-        g.platforms[0].spring = Some(platforms::Spring {
+        g.platforms[0].spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
         });
@@ -4158,7 +4165,7 @@ mod tests {
     #[test]
     fn bunny_spring_bounce_extends_streak_instead_of_resetting() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Normal, true);
+        single_pad(&mut g, PlatformKind::Regular, true);
         g.fresh_streak = 5;
         for _ in 0..240 {
             let ev = g.update(&GameInput::default());
@@ -4288,7 +4295,7 @@ mod tests {
     #[test]
     fn glass_gauntlet_pad_bounces_once_then_shatters() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Breakable, false);
+        single_pad(&mut g, PlatformKind::BreakImmediately, false);
         g.platforms[0].bounce_then_break = true;
         g.platforms[0].guaranteed = true;
         let mut bounced = false;
