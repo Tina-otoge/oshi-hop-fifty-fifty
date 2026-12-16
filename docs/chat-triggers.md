@@ -101,9 +101,11 @@ New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opaci
 colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
 Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`
 (`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` fanfare SFX on spawn, the `+N`
-flying into the HUD shard counter, and the amount pinned at the top of the screen with a `40 s`
-countdown timer and a hype train (`HYPE xN` per consecutive superchat inside the window, capped
-`x9`). After death, colored comments are cosmetic only (no roll,
+flying into the HUD shard counter, and a chip pinned on the YouTube-style superchat ticker just
+under the HUD bar (one chip per superchat, each with its own `6..20 s` countdown that grows with
+the amount, up to `6` chips). Consecutive superchats still build a hype train (`HYPE xN` per
+consecutive superchat, capped `x9`) shown as a small tag at the left of the ticker. After death,
+colored comments are cosmetic only (no roll,
 no sound, no payout). Full visual spec: DESIGN §7.3.1.
 
 ## In-run triggers

@@ -147,10 +147,28 @@ fn fall_time(d: f32, vy: f32) -> f32 {
     }
 }
 
-/// Pinned superchat banner: seconds it stays on screen after the latest superchat.
-pub const HYPE_WINDOW_S: f32 = 40.0;
-/// Hype-train level cap shown on the pinned banner.
+/// Superchat chips pinned on the ticker at once; a seventh payout drops the oldest.
+pub const HYPE_CHIP_MAX: usize = 6;
+/// Hype-train level cap shown beside the superchat ticker.
 pub const HYPE_TRAIN_MAX: u32 = 9;
+
+/// Lower amount bounds of ticker tiers 1..=6 (tier 0 starts at the smallest payout).
+const SUPERCHAT_TIER_MIN: [u32; 6] = [8, 10, 12, 14, 16, 18];
+/// Seconds a chip stays pinned per tier: `6.0 s` smallest up to `20.0 s` biggest.
+const SUPERCHAT_TIER_S: [f32; 7] = [6.0, 8.5, 11.0, 13.5, 16.0, 18.0, 20.0];
+
+/// Ticker tier (`0..=6`) for a superchat amount (DESIGN §7.3.1 colour ladder).
+pub fn superchat_tier(amount: u32) -> usize {
+    SUPERCHAT_TIER_MIN
+        .iter()
+        .filter(|&&lo| amount >= lo)
+        .count()
+}
+
+/// Seconds the ticker chip for `amount` stays pinned (grows with the tier).
+pub fn superchat_duration(amount: u32) -> f32 {
+    SUPERCHAT_TIER_S[superchat_tier(amount)]
+}
 /// Combo hype added per fresh-pad combo step, up to the rainbow tier (DESIGN §2.2
 /// "Combo hype").
 pub const HYPE_PER_STEP: f32 = 0.005;
@@ -215,13 +233,19 @@ pub struct Loadout {
     pub outfit: u8,
 }
 
-/// Pinned superchat banner + hype train (DESIGN §7.3.1): latest payout, train level,
-/// seconds left on screen.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// One chip on the pinned superchat ticker (DESIGN §7.3.1): the payout, how long it
+/// stays pinned, the countdown left and when it slid in. The formatted label is cached
+/// at creation so drawing never allocates.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Hype {
     pub amount: u32,
-    pub level: u32,
+    pub tier: usize,
+    pub label: String,
+    /// Seconds the chip stays pinned; fixed by the amount's tier.
+    pub duration: f32,
     pub t_left: f32,
+    /// Seconds since the chip was pinned (drives the slide-in).
+    pub age: f32,
 }
 
 #[derive(Default, Clone, Debug)]
@@ -295,8 +319,14 @@ pub struct GameState {
     event_cooldown_until_m: u32,
     /// Money Rush event: time accumulator for the forced-superchat ticks.
     money_rush_t: f32,
-    /// Pinned superchat banner + hype train, if a superchat paid out recently.
-    hype_banner: Option<Hype>,
+    /// Pinned superchat ticker chips (DESIGN §7.3.1), newest first.
+    hype_banner: Vec<Hype>,
+    /// Hype-train level: consecutive superchats inside each other's windows.
+    hype_train: u32,
+    /// `HYPE xN` ticker tag, cached so drawing never formats.
+    hype_tag: String,
+    /// Biggest hype-train level reached this run (result-screen stat).
+    max_hype_train: u32,
     /// Hidden run-scoped combo hype multiplier (DESIGN §2.2 "Combo hype"); never drawn.
     hype: f32,
     /// The run can no longer be saved (docs/chat-triggers.md "Doomed"); latched once per
@@ -359,7 +389,10 @@ impl GameState {
             event_roll_m: EVENT_MIN_M,
             event_cooldown_until_m: 0,
             money_rush_t: 0.0,
-            hype_banner: None,
+            hype_banner: Vec::new(),
+            hype_train: 0,
+            hype_tag: String::new(),
+            max_hype_train: 0,
             hype: 0.0,
             doomed: false,
             doomed_t: 0.0,
@@ -407,37 +440,66 @@ impl GameState {
         self.tick_hype(dt);
     }
 
-    /// Pinned superchat banner (amount, hype-train level, seconds left), if on screen.
-    pub fn hype(&self) -> Option<Hype> {
-        self.hype_banner
+    /// Pinned superchat ticker chips, newest first (empty when none is on screen).
+    pub fn hype(&self) -> &[Hype] {
+        &self.hype_banner
     }
 
-    /// A superchat paid out: pin/refresh the banner and grow the hype train.
+    /// Hype-train level: consecutive superchats still sharing the ticker, capped.
+    pub fn hype_train(&self) -> u32 {
+        self.hype_train
+    }
+
+    /// Cached `HYPE xN` tag drawn at the left of the ticker (empty below two chips).
+    pub fn hype_tag(&self) -> &str {
+        if self.hype_banner.len() >= 2 {
+            &self.hype_tag
+        } else {
+            ""
+        }
+    }
+
+    /// A superchat paid out: pin a new chip at the left of the ticker and grow the
+    /// hype train. Older chips keep their own timers; past the cap the oldest drops.
     fn note_superchat(&mut self, n: u32) {
-        match &mut self.hype_banner {
-            Some(h) => {
-                h.amount = n;
-                h.level = (h.level + 1).min(HYPE_TRAIN_MAX);
-                h.t_left = HYPE_WINDOW_S;
-            }
-            None => {
-                self.hype_banner = Some(Hype {
-                    amount: n,
-                    level: 1,
-                    t_left: HYPE_WINDOW_S,
-                });
-            }
+        self.set_hype_train((self.hype_train + 1).min(HYPE_TRAIN_MAX));
+        self.max_hype_train = self.max_hype_train.max(self.hype_train);
+        let duration = superchat_duration(n);
+        self.hype_banner.insert(
+            0,
+            Hype {
+                amount: n,
+                tier: superchat_tier(n),
+                label: format!("+{n}"),
+                duration,
+                t_left: duration,
+                age: 0.0,
+            },
+        );
+        self.hype_banner.truncate(HYPE_CHIP_MAX);
+    }
+
+    /// Count each chip's timer down; a chip disappears when its timer runs out, and
+    /// once the row empties the train resets.
+    fn tick_hype(&mut self, dt: f32) {
+        for h in &mut self.hype_banner {
+            h.t_left -= dt;
+            h.age += dt;
+        }
+        self.hype_banner.retain(|h| h.t_left > 0.0);
+        if self.hype_banner.is_empty() {
+            self.set_hype_train(0);
         }
     }
 
-    /// Count the banner timer down; unpin it once the window lapses.
-    fn tick_hype(&mut self, dt: f32) {
-        if let Some(h) = &mut self.hype_banner {
-            h.t_left -= dt;
-            if h.t_left <= 0.0 {
-                self.hype_banner = None;
-            }
-        }
+    /// Set the train level and rebuild its cached tag (`HYPE xN`, empty below 2).
+    fn set_hype_train(&mut self, level: u32) {
+        self.hype_train = level;
+        self.hype_tag = if level > 1 {
+            format!("HYPE x{level}")
+        } else {
+            String::new()
+        };
     }
 
     /// Draw only the danmaku band (the app redraws it over the dimmed playfield).
@@ -450,6 +512,14 @@ impl GameState {
         self.chat.clear();
     }
 
+    /// `--shot-screen play`: pin a row of superchats of different tiers so the capture
+    /// shows the ticker.
+    pub fn shot_superchats(&mut self) {
+        for amount in [6, 11, 15, 19] {
+            self.note_superchat(amount);
+        }
+    }
+
     pub fn is_over(&self) -> bool {
         self.over
     }
@@ -459,6 +529,7 @@ impl GameState {
         s.height_m = self.height_m();
         s.run_seconds = self.time as u32;
         s.chat_messages = self.chat.message_count();
+        s.max_hype_train = self.max_hype_train;
         s
     }
 
@@ -2208,49 +2279,88 @@ mod tests {
     }
 
     #[test]
-    fn superchat_payout_pins_the_hype_banner() {
+    fn superchat_payout_pins_ticker_chips() {
         let mut g = with_char("mochi_tan");
         g.chat.superchat_surge(3);
-        let mut pinned = None;
+        let mut seen = 0;
         for _ in 0..600 {
             g.update(&GameInput::default());
-            if pinned.is_none() {
-                pinned = g.hype();
-            } else if g.hype().is_some_and(|h| h.level > pinned.unwrap().level) {
-                pinned = g.hype(); // keep the latest: the surge keeps the train growing
-            }
+            seen = seen.max(g.hype().len());
         }
-        let h = pinned.expect("a paid superchat pins the banner");
-        assert!(h.amount >= 4, "banner shows the payout amount");
-        assert!(h.level >= 2, "surge superchats build the hype train");
-        assert!(h.t_left > 0.0 && h.t_left <= HYPE_WINDOW_S);
+        assert!(seen >= 2, "a surge pins several chips, saw {seen}");
+        for c in g.hype() {
+            assert!(c.amount >= 4, "chip shows the payout amount");
+            assert!(c.t_left > 0.0 && c.t_left <= c.duration);
+            assert_eq!(c.label, format!("+{}", c.amount));
+        }
+        assert!(g.stats().max_hype_train >= 2, "the train counts the draws");
     }
 
     #[test]
-    fn hype_banner_train_caps_and_expires_after_the_window() {
+    fn ticker_chips_coexist_newest_first_and_expire_on_their_own_timers() {
         let mut g = with_char("mochi_tan");
-        g.note_superchat(12);
-        let h = g.hype().unwrap();
-        assert_eq!((h.amount, h.level), (12, 1));
-        assert!((h.t_left - HYPE_WINDOW_S).abs() < 1e-6);
-        // A new superchat refreshes the timer, shows the latest amount, grows the train.
-        g.note_superchat(30);
-        let h = g.hype().unwrap();
-        assert_eq!((h.amount, h.level), (30, 2));
-        assert!((h.t_left - HYPE_WINDOW_S).abs() < 1e-6);
-        for _ in 0..20 {
-            g.note_superchat(5);
+        // Small chip first (shortest timer), then a big one (longest).
+        g.note_superchat(5);
+        g.note_superchat(19);
+        let chips = g.hype();
+        assert_eq!(chips.len(), 2, "chips coexist instead of combining");
+        assert_eq!((chips[0].amount, chips[1].amount), (19, 5), "newest first");
+        assert!(chips[0].t_left > chips[1].t_left);
+        assert_eq!(chips[0].duration, 20.0);
+        assert_eq!(chips[1].duration, 6.0);
+        assert!(g.hype_tag().starts_with("HYPE x2"));
+
+        // The small chip's timer lapses first; the big one keeps counting.
+        let steps = (6.0 / DT) as usize + 2;
+        for _ in 0..steps {
+            g.tick_hype(DT);
         }
+        assert_eq!(g.hype().len(), 1, "the short chip expires alone");
+        assert_eq!(g.hype()[0].amount, 19);
+        assert!(g.hype_tag().is_empty(), "the tag needs two or more chips");
+
+        let rest = (20.0 / DT) as usize;
+        for _ in 0..rest {
+            g.tick_hype(DT);
+        }
+        assert!(g.hype().is_empty(), "the big chip expires on its own timer");
+        assert_eq!(g.hype_train(), 0);
+    }
+
+    #[test]
+    fn ticker_keeps_the_newest_chips_and_drops_the_oldest_past_the_cap() {
+        let mut g = with_char("mochi_tan");
+        for _ in 0..HYPE_CHIP_MAX + 4 {
+            g.note_superchat(12);
+        }
+        let chips = g.hype();
+        assert_eq!(chips.len(), HYPE_CHIP_MAX, "row is capped");
+        assert!(chips.iter().all(|c| c.amount == 12));
+        assert_eq!(g.hype_train(), HYPE_TRAIN_MAX, "train level is capped");
+        assert_eq!(g.stats().max_hype_train, HYPE_TRAIN_MAX);
+    }
+
+    #[test]
+    fn ticker_duration_and_tier_grow_with_the_amount() {
         assert_eq!(
-            g.hype().unwrap().level,
-            HYPE_TRAIN_MAX,
-            "train level is capped"
+            superchat_tier(4),
+            0,
+            "the floor payout is the smallest tier"
         );
-        // The update loop ticks the timer; with no new superchats the banner unpins.
-        for _ in 0..((HYPE_WINDOW_S / DT) as usize + 2) {
-            g.update(&GameInput::default());
+        assert_eq!(superchat_tier(18), 6);
+        assert_eq!(
+            superchat_tier(40),
+            6,
+            "the biggest tier absorbs everything above"
+        );
+        assert_eq!(superchat_duration(4), 6.0);
+        assert_eq!(superchat_duration(30), 20.0);
+        for lo in 5..30 {
+            assert!(
+                superchat_duration(lo) >= superchat_duration(lo - 1),
+                "durations never shrink as the amount grows"
+            );
         }
-        assert!(g.hype().is_none(), "banner unpins once the window lapses");
     }
 
     #[test]

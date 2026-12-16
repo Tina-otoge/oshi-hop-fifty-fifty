@@ -91,6 +91,8 @@ pub struct RunStats {
     pub run_seconds: u32,
     /// Longest fresh-pad combo reached this run.
     pub max_combo: u32,
+    /// Biggest hype-train level reached this run (DESIGN §7.3.1).
+    pub max_hype_train: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +116,8 @@ pub struct RunReward {
     pub new_best: bool,
     /// `max_combo` beat the saved best combo.
     pub combo_pb: bool,
+    /// `max_hype_train` beat the saved best hype train.
+    pub hype_train_pb: bool,
     pub achievements: Vec<&'static AchievementDef>,
 }
 
@@ -317,11 +321,16 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     if combo_pb {
         save.best_combo = stats.max_combo;
     }
+    let hype_train_pb = stats.max_hype_train > save.best_hype_train;
+    if hype_train_pb {
+        save.best_hype_train = stats.max_hype_train;
+    }
     let achievements = check_achievements(save, Some(stats));
     RunReward {
         money,
         new_best,
         combo_pb,
+        hype_train_pb,
         achievements,
     }
 }
@@ -418,6 +427,27 @@ mod tests {
             "the combo goes past 100"
         );
         assert_eq!(save.best_combo, 150);
+    }
+
+    #[test]
+    fn max_hype_train_pb_is_tracked_across_runs() {
+        let mut save = SaveData::default();
+        let run = |max_hype_train| RunStats {
+            max_hype_train,
+            ..RunStats::default()
+        };
+        assert!(finish_run(&mut save, &run(5)).hype_train_pb);
+        assert_eq!(save.best_hype_train, 5);
+        assert!(
+            !finish_run(&mut save, &run(5)).hype_train_pb,
+            "a tie is not a PB"
+        );
+        assert!(!finish_run(&mut save, &run(2)).hype_train_pb);
+        assert!(
+            finish_run(&mut save, &run(9)).hype_train_pb,
+            "the train caps at 9"
+        );
+        assert_eq!(save.best_hype_train, 9);
     }
 
     #[test]

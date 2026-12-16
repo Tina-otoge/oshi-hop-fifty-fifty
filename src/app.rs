@@ -267,6 +267,7 @@ impl App {
                     if name == "play" && skin.is_some() {
                         play.shot_glass_row();
                         play.shot_chat();
+                        play.shot_superchats();
                     } else if name == "play_doomed" {
                         play.simulate(cx, 30, false);
                         play.shot_doomed();
@@ -274,6 +275,7 @@ impl App {
                         play.simulate(cx, 90, false);
                         play.shot_chat();
                         play.simulate(cx, 30, false);
+                        play.shot_superchats();
                     } else if name == "game_over_pb" {
                         play.shot_game_over(cx, 2600, true);
                     } else {

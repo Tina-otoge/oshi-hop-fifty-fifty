@@ -3,7 +3,7 @@
 use macroquad::color::Color;
 use macroquad::math::Rect;
 
-use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState, HYPE_WINDOW_S, combo_crack_allowance};
+use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState, combo_crack_allowance};
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::v2;
 use crate::render::{self, Align, Fonts};
@@ -181,71 +181,81 @@ fn draw_combo_hearts(g: &GameState, n: u32, color: Color, cx: f32, y: f32) {
     }
 }
 
-/// Pinned superchat banner (DESIGN §7.3.1): the latest payout plus the hype train,
-/// pinned at the top of the screen just under the HUD bar, with a countdown timer bar.
-/// Fades out over the last half second of the window.
+/// Ticker chip colours, smallest payout to biggest (DESIGN §7.3.1).
+const HYPE_TIERS: [Color; 7] = [
+    rgb(0x3B82F6),
+    rgb(0x06B6D4),
+    rgb(0x22C55E),
+    rgb(0xFACC15),
+    rgb(0xF97316),
+    rgb(0xD946EF),
+    rgb(0xEF4444),
+];
+/// Chip height and the vertical gap under the HUD bar.
+const CHIP_H: f32 = 24.0;
+const CHIP_GAP: f32 = 5.0;
+/// Seconds a new chip takes to slide in from the left.
+const CHIP_SLIDE_S: f32 = 0.22;
+
+/// Pinned superchat ticker (DESIGN §7.3.1): one chip per superchat just under the HUD
+/// bar, newest on the left, each with its own timer draining the chip's fill. Chips
+/// are laid out sequentially and clipped at the right screen edge; the hype train rides
+/// a small gold tag at the left while two or more chips are on screen. Widths are
+/// measured per frame (no per-frame heap allocation); labels and the tag are cached.
 pub fn draw_hype(g: &GameState, fonts: &Fonts) {
-    let Some(h) = g.hype() else {
+    let chips = g.hype();
+    if chips.is_empty() {
         return;
-    };
-    let fade = (h.t_left / 0.5).clamp(0.0, 1.0);
-    let a = |c: Color| pal::with_alpha(c, fade);
-    let pink = rgb(0xDB2777);
-    let gold = rgb(0xCA8A04);
-    let amount = format!("+{}", h.amount);
-    let hype = (h.level > 1).then(|| format!("HYPE x{}", h.level));
-    let aw = render::text_width(&fonts.bold, &amount, 15.0);
-    let hw = hype
-        .as_ref()
-        .map_or(0.0, |s| 10.0 + render::text_width(&fonts.bold, s, 12.0));
-    let w = 12.0 + 18.0 + 6.0 + aw + hw + 12.0;
-    let r = Rect::new(240.0 - w / 2.0, BAR_H + 4.0, w, 26.0);
-    render::rounded_rect(r, 13.0, a(pal::CARD), Some((a(pal::INK), 1.5)));
-    let mut x = r.x + 12.0;
-    render::money_icon(&fonts.bold, v2(x + 9.0, r.y + r.h / 2.0), 16.0, a(pink));
-    x += 20.0;
-    render::draw_text(
-        &fonts.bold,
-        &amount,
-        15.0,
-        v2(x, r.y + 6.0),
-        a(pink),
-        Align::Left,
-        None,
-    );
-    if let Some(s) = hype {
+    }
+    let y = BAR_H + 4.0;
+    let mut x = 8.0;
+    let tag = g.hype_tag();
+    if !tag.is_empty() {
+        let tw = render::text_width(&fonts.bold, tag, 11.0);
+        let r = Rect::new(x, y + 3.0, tw + 14.0, CHIP_H - 6.0);
+        render::rounded_rect(r, (CHIP_H - 6.0) / 2.0, pal::GOLD, Some((pal::INK, 1.2)));
+        render::text_in_rect(&fonts.bold, tag, 11.0, r, pal::INK);
+        x += r.w + CHIP_GAP;
+    }
+    for c in chips {
+        let lw = render::text_width(&fonts.bold, &c.label, 13.0);
+        let w = 8.0 + 13.0 + 4.0 + lw + 9.0;
+        if x >= 480.0 {
+            break;
+        }
+        let slide = (1.0 - (c.age / CHIP_SLIDE_S).clamp(0.0, 1.0)).powi(2);
+        let fade = (c.t_left / 0.3).clamp(0.0, 1.0) * (1.0 - slide * 0.5);
+        let a = |k: Color| pal::with_alpha(k, fade);
+        let r = Rect::new(x - 14.0 * slide, y, w, CHIP_H);
+        let color = HYPE_TIERS[c.tier];
+        render::rounded_rect(r, 7.0, a(color), Some((a(pal::INK), 1.2)));
+        let frac = (c.t_left / c.duration).clamp(0.0, 1.0);
+        if frac < 1.0 {
+            let drained = Rect::new(
+                r.x + r.w * frac,
+                r.y + 1.2,
+                r.w * (1.0 - frac) - 1.2,
+                r.h - 2.4,
+            );
+            render::fill_rect(drained, pal::with_alpha(pal::INK, 0.30 * fade));
+        }
+        render::money_icon(
+            &fonts.bold,
+            v2(r.x + 8.0 + 6.5, r.y + CHIP_H / 2.0),
+            13.0,
+            a(pal::WHITE),
+        );
         render::draw_text(
             &fonts.bold,
-            &s,
-            12.0,
-            v2(x + aw + 10.0, r.y + 8.0),
-            a(gold),
+            &c.label,
+            13.0,
+            v2(r.x + 25.0, r.y + (CHIP_H - 13.0 * 0.73) / 2.0),
+            a(pal::WHITE),
             Align::Left,
-            None,
+            Some((a(pal::INK), 1.2)),
         );
+        x += w + CHIP_GAP;
     }
-    let bw = 64.0;
-    let br = Rect::new(240.0 - bw / 2.0, r.y + r.h + 4.0, bw, 5.0);
-    render::rounded_rect(br, 2.5, a(pal::with_alpha(pal::INK, 0.25)), None);
-    let frac = (h.t_left / HYPE_WINDOW_S).clamp(0.0, 1.0);
-    if frac > 0.0 {
-        render::rounded_rect(
-            Rect::new(br.x, br.y, br.w * frac, br.h),
-            2.5,
-            a(pal::MONEY),
-            None,
-        );
-    }
-    let secs = format!("{:.1}s", h.t_left.max(0.0));
-    render::draw_text(
-        &fonts.bold,
-        &secs,
-        10.0,
-        v2(br.x + br.w + 5.0, br.y - 1.0),
-        a(pal::MUTED),
-        Align::Left,
-        None,
-    );
 }
 
 pub fn draw_touch_hud(g: &GameState) {

@@ -168,6 +168,12 @@ impl Play {
         }
     }
 
+    /// Debug capture (`--shot-screen play`): pin a row of tiered superchats so the
+    /// capture shows the ticker chips.
+    pub fn shot_superchats(&mut self) {
+        self.game.shot_superchats();
+    }
+
     /// Debug capture (`--shot-screen game_over[_pb]`): end the run at `m` meters, with a
     /// new PB when asked, and let the death burst reach mid-scroll before the capture.
     pub fn shot_game_over(&mut self, cx: &mut Ctx, m: u32, pb: bool) {
@@ -473,8 +479,14 @@ impl Play {
             go.stats.max_combo.to_string()
         };
         row("MAX COMBO:", combo, 394.0, pal::INK);
-        render::fill_rect(Rect::new(84.0, 414.0, 312.0, 2.0), pal::CARD_SHADOW);
-        let mut y = 426.0;
+        let train = if go.reward.hype_train_pb {
+            format!("{} (PB!)", go.stats.max_hype_train)
+        } else {
+            go.stats.max_hype_train.to_string()
+        };
+        row("MAX HYPE TRAIN:", train, 420.0, pal::INK);
+        render::fill_rect(Rect::new(84.0, 440.0, 312.0, 2.0), pal::CARD_SHADOW);
+        let mut y = 452.0;
         for a in go.reward.achievements.iter().take(3) {
             let t = format!("MILESTONE: {} +${}", a.name, a.reward_money);
             render::draw_text(
