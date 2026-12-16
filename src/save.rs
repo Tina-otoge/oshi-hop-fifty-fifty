@@ -33,6 +33,9 @@ pub struct SaveData {
     #[serde(default, alias = "shards")]
     pub money: u32,
     pub best_height_m: u32,
+    /// Longest fresh-pad combo over all runs.
+    #[serde(default)]
+    pub best_combo: u32,
     pub total_enemies_defeated: u32,
     pub total_springs_hit: u32,
     pub total_pulls: u32,
@@ -102,6 +105,7 @@ impl Default for SaveData {
         Self {
             money: 0,
             best_height_m: 0,
+            best_combo: 0,
             total_enemies_defeated: 0,
             total_springs_hit: 0,
             total_pulls: 0,

@@ -41,7 +41,8 @@ pub const TOUCH_HINT_TIME: f32 = 3.0;
 const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
 /// Fresh-pad combo starts showing mid-screen at this streak length (docs/chat-triggers.md).
 pub const COMBO_MIN_SHOW: u32 = 5;
-/// Fresh-pad combo cap: 100 is the max.
+/// Fresh-pad combo of the rainbow tier. The combo keeps counting past it, but the tier
+/// (color, retry hearts) and every chat effect stop growing here.
 pub const COMBO_MAX: u32 = 100;
 /// Combo milestone that triggers the SIX SEVEEEEN comments surge (docs/chat-triggers.md).
 pub const COMBO_SIX_SEVEN: u32 = 67;
@@ -677,7 +678,7 @@ impl GameState {
             if spring {
                 // A bunny bounce always extends the combo, even when the pad
                 // underneath was already landed on this run.
-                self.fresh_streak = (self.fresh_streak + 1).min(COMBO_MAX);
+                self.fresh_streak += 1;
                 self.combo_cracks = 0;
                 self.note_combo_milestone();
             } else {
@@ -737,7 +738,7 @@ impl GameState {
     /// pad not landed on this run extends the combo. Landing on a used pad cracks the combo
     /// while it is pink or better (the streak holds) and only resets it to 0 once the
     /// consecutive reuses outnumber the tier's cracks ([`combo_crack_allowance`]).
-    /// Capped at [`COMBO_MAX`]. Spring (bunny) bounces bypass this and always extend.
+    /// Uncapped. Spring (bunny) bounces bypass this and always extend.
     fn count_fresh_landing(&mut self, i: usize) {
         if self.platforms[i].used {
             if self.combo_cracks < combo_crack_allowance(self.fresh_streak) {
@@ -748,7 +749,7 @@ impl GameState {
             }
         } else {
             self.platforms[i].used = true;
-            self.fresh_streak = (self.fresh_streak + 1).min(COMBO_MAX);
+            self.fresh_streak += 1;
             self.combo_cracks = 0;
             self.note_combo_milestone();
         }
@@ -757,6 +758,7 @@ impl GameState {
     /// Combo milestone: reaching 67 makes the chat surge with SIX SEVEEEEN lines
     /// (docs/chat-triggers.md "Combo 67").
     fn note_combo_milestone(&mut self) {
+        self.stats.max_combo = self.stats.max_combo.max(self.fresh_streak);
         if self.fresh_streak == COMBO_SIX_SEVEN {
             self.chat.combo67_surge();
         }
@@ -2500,7 +2502,7 @@ mod tests {
     }
 
     #[test]
-    fn fresh_pad_streak_caps_at_combo_max() {
+    fn fresh_pad_streak_runs_past_the_rainbow_tier() {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::Normal, false);
         let bounce_once = |g: &mut GameState| {
@@ -2514,7 +2516,7 @@ mod tests {
         };
         g.fresh_streak = COMBO_MAX - 1;
         bounce_once(&mut g);
-        assert_eq!(g.fresh_streak, COMBO_MAX, "capped, not COMBO_MAX + 1");
+        assert_eq!(g.fresh_streak, COMBO_MAX, "reaches the rainbow tier");
         assert!(g.platforms[0].used);
         for _ in 0..5 {
             bounce_once(&mut g);
@@ -2526,12 +2528,16 @@ mod tests {
         bounce_once(&mut g);
         assert_eq!(
             g.fresh_streak, 0,
-            "sixth consecutive reuse at the cap resets"
+            "sixth consecutive reuse at the rainbow tier resets"
         );
         g.platforms[0].used = false;
         g.fresh_streak = COMBO_MAX;
         bounce_once(&mut g);
-        assert_eq!(g.fresh_streak, COMBO_MAX);
+        assert_eq!(
+            g.fresh_streak,
+            COMBO_MAX + 1,
+            "no cap past the rainbow tier"
+        );
     }
 
     #[test]
@@ -2573,6 +2579,17 @@ mod tests {
         }
         g.count_fresh_landing(0);
         assert_eq!(g.fresh_streak, 0, "rainbow: sixth consecutive reuse resets");
+    }
+
+    #[test]
+    fn combo_counts_past_the_rainbow_tier_and_tracks_the_max() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.fresh_streak = COMBO_MAX;
+        g.platforms[0].used = false;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, COMBO_MAX + 1);
+        assert_eq!(g.stats().max_combo, COMBO_MAX + 1);
     }
 
     #[test]

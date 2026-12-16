@@ -458,8 +458,14 @@ impl Play {
             368.0,
             pal::INK,
         );
-        render::fill_rect(Rect::new(84.0, 388.0, 312.0, 2.0), pal::CARD_SHADOW);
-        let mut y = 400.0;
+        let combo = if go.reward.combo_pb {
+            format!("{} (PB!)", go.stats.max_combo)
+        } else {
+            go.stats.max_combo.to_string()
+        };
+        row("MAX COMBO:", combo, 394.0, pal::INK);
+        render::fill_rect(Rect::new(84.0, 414.0, 312.0, 2.0), pal::CARD_SHADOW);
+        let mut y = 426.0;
         for a in go.reward.achievements.iter().take(3) {
             let t = format!("MILESTONE: {} +${}", a.name, a.reward_money);
             render::draw_text(

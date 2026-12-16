@@ -89,6 +89,8 @@ pub struct RunStats {
     pub springs_hit: u32,
     /// Whole seconds the run lasted (Clocked In).
     pub run_seconds: u32,
+    /// Longest fresh-pad combo reached this run.
+    pub max_combo: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +112,8 @@ pub struct PullResult {
 pub struct RunReward {
     pub money: u32,
     pub new_best: bool,
+    /// `max_combo` beat the saved best combo.
+    pub combo_pb: bool,
     pub achievements: Vec<&'static AchievementDef>,
 }
 
@@ -309,10 +313,15 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     if new_best {
         save.best_height_m = stats.height_m;
     }
+    let combo_pb = stats.max_combo > save.best_combo;
+    if combo_pb {
+        save.best_combo = stats.max_combo;
+    }
     let achievements = check_achievements(save, Some(stats));
     RunReward {
         money,
         new_best,
+        combo_pb,
         achievements,
     }
 }
@@ -388,6 +397,27 @@ mod tests {
 
     fn four_star_target() -> String {
         "twin_wan".to_string()
+    }
+
+    #[test]
+    fn max_combo_pb_is_tracked_across_runs() {
+        let mut save = SaveData::default();
+        let run = |max_combo| RunStats {
+            max_combo,
+            ..RunStats::default()
+        };
+        assert!(finish_run(&mut save, &run(42)).combo_pb);
+        assert_eq!(save.best_combo, 42);
+        assert!(
+            !finish_run(&mut save, &run(42)).combo_pb,
+            "a tie is not a PB"
+        );
+        assert!(!finish_run(&mut save, &run(10)).combo_pb);
+        assert!(
+            finish_run(&mut save, &run(150)).combo_pb,
+            "the combo goes past 100"
+        );
+        assert_eq!(save.best_combo, 150);
     }
 
     #[test]
