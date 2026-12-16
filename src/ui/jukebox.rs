@@ -1,8 +1,11 @@
 //! Jukebox (DESIGN §5.2, §13.5): cassette deck with BPM equalizer + SHUFFLE pill, and a
 //! scrollable track list. Row body previews (plays the BGM, owned or not);
-//! `[ USE ]` sets the run BGM (owned tracks only).
-//! Keys: Up/Down focus, Space preview, Enter use, S shuffle.
+//! `[ USE ]` sets the run BGM (owned tracks only). Owned rows carry a shuffle
+//! checkbox so shuffle can be limited to the tracks the player likes.
+//! Keys: Up/Down focus, Space preview, Enter use, S shuffle, C toggle the focused
+//! track's shuffle checkbox, A toggle all.
 
+use macroquad::input::{self as mq, KeyCode};
 use macroquad::math::Rect;
 
 use super::nav::wrap;
@@ -26,6 +29,23 @@ const SHUFFLE_RECT: Rect = Rect {
     w: 156.0,
     h: 48.0,
 };
+const ALL_RECT: Rect = Rect {
+    x: 184.0,
+    y: 176.0,
+    w: 104.0,
+    h: 48.0,
+};
+const CHECK_SIZE: f32 = 24.0;
+/// Tap target around a row's checkbox (the box itself is too small to hit).
+const CHECK_TARGET: f32 = 44.0;
+
+/// What a tap on a track row asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowTap {
+    Use,
+    Preview,
+    ToggleShuffle,
+}
 
 #[derive(Default)]
 pub struct Jukebox {
@@ -51,6 +71,21 @@ fn use_rect(row: Rect) -> Rect {
     Rect::new(row.x + row.w - 100.0, row.y + 4.0, 92.0, 48.0)
 }
 
+/// Center of an owned row's shuffle checkbox, between the title block and USE.
+fn check_center(row: Rect) -> macroquad::math::Vec2 {
+    v2(row.x + row.w - 124.0, row.y + row.h / 2.0)
+}
+
+fn check_target(row: Rect) -> Rect {
+    let c = check_center(row);
+    Rect::new(
+        c.x - CHECK_TARGET / 2.0,
+        c.y - CHECK_TARGET / 2.0,
+        CHECK_TARGET,
+        CHECK_TARGET,
+    )
+}
+
 impl Jukebox {
     fn preview(&self, cx: &mut Ctx, b: &BgmDef) {
         // Locked tracks preview too; only equipping is gated (USE / try_equip).
@@ -70,6 +105,36 @@ impl Jukebox {
         cx.persist();
     }
 
+    fn toggle_track_shuffle(&self, cx: &mut Ctx, b: &BgmDef) {
+        let included = cx.save.in_shuffle(b.id);
+        if cx.save.set_in_shuffle(b.id, !included) {
+            cx.sfx(if included {
+                Sfx::UiMove
+            } else {
+                Sfx::UiConfirm
+            });
+            cx.persist();
+        }
+    }
+
+    /// If every owned track is included, exclude them all; otherwise include them all.
+    fn toggle_all_shuffle(&self, cx: &mut Ctx) {
+        let owned: Vec<&'static str> = tracks::all_bgms()
+            .into_iter()
+            .filter(|b| cx.save.is_unlocked(b.id))
+            .map(|b| b.id)
+            .collect();
+        let include = !all_owned_in_shuffle(&cx.save);
+        let mut changed = false;
+        for id in owned {
+            changed |= cx.save.set_in_shuffle(id, include);
+        }
+        if changed {
+            cx.sfx(if include { Sfx::UiConfirm } else { Sfx::UiMove });
+            cx.persist();
+        }
+    }
+
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         let bgms = tracks::all_bgms();
         if !self.init {
@@ -86,8 +151,15 @@ impl Jukebox {
             return Nav::To(Dest::MainMenu);
         }
         let n = bgms.len();
+        // `S` also counts as Down in `Keys::poll`; raw checks win so `S` only shuffles.
+        let toggle_focused = mq::is_key_pressed(KeyCode::C);
+        let toggle_all = mq::is_key_pressed(KeyCode::A);
         if keys.s {
             self.toggle_shuffle(cx);
+        } else if toggle_focused {
+            self.toggle_track_shuffle(cx, bgms[self.focus]);
+        } else if toggle_all {
+            self.toggle_all_shuffle(cx);
         } else if keys.up || keys.down {
             self.focus = wrap(self.focus, n, if keys.up { -1 } else { 1 });
             self.scroll
@@ -105,31 +177,35 @@ impl Jukebox {
 
         widgets::screen_bg(cx);
         let (deck_levels, row_levels) = self.eq_levels(cx);
-        let mut action: Option<(usize, bool)> = None;
+        let mut action: Option<(usize, RowTap)> = None;
         for (i, b) in bgms.iter().enumerate() {
             let y = VIEW.y + 4.0 + i as f32 * (ROW_H + ROW_GAP) - self.scroll.offset;
             if y + ROW_H < VIEW.y || y > VIEW.y + VIEW.h {
                 continue;
             }
             let r = Rect::new(18.0, y, 444.0, ROW_H);
-            if let Some(use_it) = self.draw_row(cx, b, r, i == self.focus, &row_levels)
+            if let Some(tap) = self.draw_row(cx, b, r, i == self.focus, &row_levels)
                 && VIEW.contains(cx.input.pointer.pos)
             {
-                action = Some((i, use_it));
+                action = Some((i, tap));
             }
         }
         widgets::mask_outside(VIEW);
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
-        if let Some((i, use_it)) = action {
+        if let Some((i, tap)) = action {
             self.focus = i;
-            if use_it {
-                self.use_track(cx, bgms[i]);
-            } else {
-                self.preview(cx, bgms[i]);
+            match tap {
+                RowTap::Use => self.use_track(cx, bgms[i]),
+                RowTap::Preview => self.preview(cx, bgms[i]),
+                RowTap::ToggleShuffle => self.toggle_track_shuffle(cx, bgms[i]),
             }
         }
-        if self.draw_deck(cx, &deck_levels) {
+        let deck = self.draw_deck(cx, &deck_levels);
+        if deck.shuffle {
             self.toggle_shuffle(cx);
+        }
+        if deck.toggle_all {
+            self.toggle_all_shuffle(cx);
         }
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
@@ -137,7 +213,7 @@ impl Jukebox {
         Nav::Stay
     }
 
-    /// Returns `Some(true)` when USE was tapped, `Some(false)` for the row body.
+    /// Returns the tap the row received, if any.
     fn draw_row(
         &self,
         cx: &Ctx,
@@ -145,10 +221,11 @@ impl Jukebox {
         r: Rect,
         focused: bool,
         eq_levels: &[f32],
-    ) -> Option<bool> {
+    ) -> Option<RowTap> {
         let p = &cx.input.pointer;
         let ur = use_rect(r);
-        let held = p.held_still(r) && !ur.contains(p.pos);
+        let cr = check_target(r);
+        let held = p.held_still(r) && !ur.contains(p.pos) && !cr.contains(p.pos);
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
         let unlocked = cx.save.is_unlocked(b.id);
         let playing = cx.audio.current_bgm() == Some(b.id);
@@ -211,20 +288,27 @@ impl Jukebox {
             ("USE", Style::Disabled)
         };
         let used = widgets::button_ex(cx, ur, label, 13.0, style, false, true);
+        if unlocked {
+            draw_checkbox(cx, r, cx.save.in_shuffle(b.id), cx.save.bgm_shuffle);
+        }
         if focused {
             widgets::focus_ring(rr, cx.time);
         }
         if used {
-            Some(true)
+            Some(RowTap::Use)
         } else if p.tapped_still(r) && !ur.contains(p.start) {
-            Some(false)
+            if unlocked && cr.contains(p.start) {
+                Some(RowTap::ToggleShuffle)
+            } else {
+                Some(RowTap::Preview)
+            }
         } else {
             None
         }
     }
 
-    /// Cassette deck card; returns true when SHUFFLE was tapped.
-    fn draw_deck(&self, cx: &Ctx, eq_levels: &[f32]) -> bool {
+    /// Cassette deck card; reports which of its pills were tapped.
+    fn draw_deck(&self, cx: &Ctx, eq_levels: &[f32]) -> DeckTaps {
         let deck = Rect::new(12.0, 64.0, 456.0, 176.0);
         render::panel_colored(deck, pal::rgb(0x1E1B2E), pal::INK);
         let cur = cx
@@ -233,7 +317,8 @@ impl Jukebox {
             .and_then(content::bgm)
             .or_else(|| content::bgm(&cx.save.equipped_bgm));
         let f = &cx.fonts;
-        render::icons::equalizer(v2(154.0, 156.0), 160.0, eq_levels);
+        // Narrowed and moved left to leave room for the toggle-all pill.
+        render::icons::equalizer(v2(114.0, 156.0), 136.0, eq_levels);
         let (title, mood) = cur.map_or(("", ""), |b| (b.title, b.mood));
         render::draw_text(
             &f.bold,
@@ -285,6 +370,74 @@ impl Jukebox {
         } else {
             Style::Normal
         };
-        widgets::button_ex(cx, SHUFFLE_RECT, label, 13.0, style, false, false)
+        let all_in = all_owned_in_shuffle(&cx.save);
+        let all_label = if all_in { "ALL OFF" } else { "ALL ON" };
+        DeckTaps {
+            shuffle: widgets::button_ex(cx, SHUFFLE_RECT, label, 13.0, style, false, false),
+            toggle_all: widgets::button_ex(
+                cx,
+                ALL_RECT,
+                all_label,
+                12.0,
+                Style::Normal,
+                false,
+                false,
+            ),
+        }
     }
+}
+
+/// Whether every owned track is in the shuffle pool (the toggle-all action then excludes all).
+fn all_owned_in_shuffle(save: &crate::save::SaveData) -> bool {
+    all_bgms_owned_in_shuffle(&tracks::all_bgms(), save)
+}
+
+fn all_bgms_owned_in_shuffle(bgms: &[&BgmDef], save: &crate::save::SaveData) -> bool {
+    let mut owned = false;
+    for b in bgms {
+        if save.is_unlocked(b.id) {
+            owned = true;
+            if !save.in_shuffle(b.id) {
+                return false;
+            }
+        }
+    }
+    owned
+}
+
+/// Drawn shuffle checkbox on an owned row: mint + check when included, empty
+/// otherwise; faded while shuffle itself is OFF but still tappable.
+fn draw_checkbox(cx: &Ctx, row: Rect, included: bool, shuffle_on: bool) {
+    let c = check_center(row);
+    let r = Rect::new(
+        c.x - CHECK_SIZE / 2.0,
+        c.y - CHECK_SIZE / 2.0,
+        CHECK_SIZE,
+        CHECK_SIZE,
+    );
+    let held = cx.input.pointer.held_still(check_target(row));
+    let r = if held {
+        Rect::new(r.x, r.y + 2.0, r.w, r.h)
+    } else {
+        r
+    };
+    let dim = |col: macroquad::color::Color| {
+        if shuffle_on {
+            col
+        } else {
+            pal::fade(col, 0.45)
+        }
+    };
+    if included {
+        render::rounded_rect(r, 6.0, dim(pal::MINT), Some((dim(pal::INK), 2.0)));
+        render::icons::check(c, CHECK_SIZE * 0.7, dim(pal::INK));
+    } else {
+        render::rounded_rect(r, 6.0, dim(pal::CARD), Some((dim(pal::INK), 2.0)));
+    }
+}
+
+/// Which deck pills were tapped.
+struct DeckTaps {
+    shuffle: bool,
+    toggle_all: bool,
 }

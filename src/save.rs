@@ -64,6 +64,10 @@ pub struct SaveData {
     #[serde(default = "default_background")]
     pub equipped_background: String,
     pub bgm_shuffle: bool,
+    /// BGM ids kept out of shuffle. Stored as exclusions so tracks unlocked later
+    /// join the shuffle pool by default.
+    #[serde(default)]
+    pub shuffle_excluded: Vec<String>,
 
     pub master_volume: f32,
     pub bgm_volume: f32,
@@ -116,6 +120,7 @@ impl Default for SaveData {
             equipped_bgm: DEFAULT_BGM.to_string(),
             equipped_background: DEFAULT_BACKGROUND.to_string(),
             bgm_shuffle: false,
+            shuffle_excluded: Vec::new(),
             master_volume: 0.8,
             bgm_volume: 0.7,
             sfx_volume: 0.8,
@@ -337,6 +342,31 @@ impl SaveData {
         unlocked_list(self, def.kind).iter().any(|u| u == id)
     }
 
+    /// Whether `id` is in the BGM shuffle pool. Unowned and unknown tracks are never in.
+    pub fn in_shuffle(&self, id: &str) -> bool {
+        self.is_unlocked(id) && !self.shuffle_excluded.iter().any(|e| e == id)
+    }
+
+    /// Include or exclude an owned track from the shuffle pool; no-op for an
+    /// unowned or unknown id. Returns whether the setting changed.
+    pub fn set_in_shuffle(&mut self, id: &str, included: bool) -> bool {
+        if !self.is_unlocked(id) || content::bgm(id).is_none() {
+            return false;
+        }
+        let at = self.shuffle_excluded.iter().position(|e| e == id);
+        match (included, at) {
+            (true, Some(i)) => {
+                self.shuffle_excluded.remove(i);
+                true
+            }
+            (false, None) => {
+                self.shuffle_excluded.push(id.to_string());
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Spendable money. Under `--force-unlock` this is always [`FORCE_UNLOCK_MONEY`].
     pub fn money(&self) -> u32 {
         if self.force_unlock {
@@ -528,6 +558,13 @@ impl SaveData {
         });
         self.character_outfits
             .retain(|id, _| content::is_character(id));
+        let mut excluded: Vec<String> = Vec::with_capacity(self.shuffle_excluded.len());
+        for id in self.shuffle_excluded.drain(..) {
+            if content::bgm(&id).is_some() && !excluded.contains(&id) {
+                excluded.push(id);
+            }
+        }
+        self.shuffle_excluded = excluded;
         let levels = &self.character_levels;
         for (id, outfit) in self.character_outfits.iter_mut() {
             let level = levels
@@ -976,6 +1013,40 @@ mod tests {
         assert_eq!(s.character_level("mochi_tan"), content::MAX_CHARACTER_LEVEL);
         assert_eq!(s.cycle_outfit("mochi_tan"), 1);
         assert!(!s.character_outfits.contains_key("mochi_tan"));
+    }
+
+    #[test]
+    fn shuffle_exclusions_are_opt_out_and_sanitized() {
+        let mut s = SaveData::default();
+        assert!(s.in_shuffle("sketchbook_debut"), "owned tracks start in");
+        assert!(!s.in_shuffle("heartbreak_5050"), "unowned never in");
+        assert!(!s.set_in_shuffle("heartbreak_5050", false), "unowned no-op");
+        assert!(s.set_in_shuffle("sketchbook_debut", false));
+        assert!(!s.in_shuffle("sketchbook_debut"));
+        assert!(!s.set_in_shuffle("sketchbook_debut", false), "already out");
+        assert!(s.set_in_shuffle("sketchbook_debut", true));
+        assert!(!s.set_in_shuffle("bogus_id", true));
+        assert!(!s.set_in_shuffle("twin_wan", false), "not a BGM");
+
+        // Exclusions round-trip and unknown/duplicate ids drop on load.
+        s.set_in_shuffle("sketchbook_debut", false);
+        s.shuffle_excluded.push("ghost_track".into());
+        s.shuffle_excluded.push("sketchbook_debut".into());
+        s.sanitize();
+        assert_eq!(s.shuffle_excluded, vec!["sketchbook_debut".to_string()]);
+        let path = temp_path("shuffle_excluded");
+        s.save(&path).unwrap();
+        assert_eq!(SaveData::load(&path), s);
+    }
+
+    #[test]
+    fn shuffle_defaults_to_everything_included() {
+        let path = temp_path("shuffle_default");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, br#"{"bgm_shuffle": true}"#).unwrap();
+        let s = SaveData::load(&path);
+        assert!(s.bgm_shuffle);
+        assert!(s.shuffle_excluded.is_empty());
     }
 
     #[test]
