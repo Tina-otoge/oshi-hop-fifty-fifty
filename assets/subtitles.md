@@ -1,5 +1,3 @@
-# Splash subtitles
-
 Clip It or It Didn't Happen
 Don't Fall, Chat Is Watching
 Jump. Stream. Pull. Repeat.
