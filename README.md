@@ -69,6 +69,7 @@ intended to be read by other humans should never be written by an LLM.
 - Viewer count that reacts to your gameplay. The more viewers you have, the
   more you get comments and superchats.
 - Crossplatform: Windows, Mac, Linux, Android, Web
+- Very small size: Whole game is a 5.6MB executable, songs and fonts included.
 
 ![gameplay demo](.github/readme/demo.png)
 
