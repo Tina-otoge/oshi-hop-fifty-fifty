@@ -18,7 +18,7 @@
 - **Subtitle**: `A Pity-Fueled Vertical Ascent`
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
-- **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji).
+- **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy outside danmaku chat is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji). Chat lines may use kaomoji from the embedded **Noto Sans JP** subset (`assets/fonts/kaomoji-glyphs.txt`; see §7.3).
 - **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
@@ -32,7 +32,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 |---|---|---|---|---|
 | Move Left | `Left Arrow` | `A` | Hold left half (`ZONES`) / drag left / tilt | Smooth air accel, screen wrap-around |
 | Move Right | `Right Arrow` | `D` | Hold right half (`ZONES`) / drag right / tilt | Smooth air accel, screen wrap-around |
-| Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / Android Back | Opens Pause overlay or returns |
+| Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / right click / Android Back | Opens Pause overlay or returns. Right click never quits: it does nothing on the main menu and acts as a tap on the title |
 | Quick Restart (Game Over) | `R` | `Space` / `Enter` | Tap `RUN IT BACK` | Instant new run |
 | Menu Navigate | `Arrow Keys` | `W / A / S / D` | Tap any button/card; drag vertically to scroll lists | Keyboard + pointer always stay in sync |
 | Menu Confirm | `Enter` | `Space` | Tap target (`>= 48x48 px`) | Equips, pulls, confirms |
@@ -532,7 +532,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 
 ---
 
-## 7. Copy (All User-Facing Strings -- Pure ASCII)
+## 7. Copy (All User-Facing Strings -- Pure ASCII, Kaomoji Allowed in Chat)
 
 ### 7.1 Title & Menu Labels
 - Title: `OSHI HOP: 50/50`
@@ -699,7 +699,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - **Trickle mix**: waiting/lurker lines never appear in the first `10 s` on the screen (chat only asks "is the stream frozen" once the player has actually sat there). First `10 s`: `62.5%` Encouragement, the rest split evenly between Lament and the cause pool (the `20%` Waiting share is dropped and the rest renormalized); below `1,000 m` it is Encouragement only. After `10 s`: `55%` Waiting, `45%` Encouragement. With `PB`, swap half of the Encouragement draws for `PB` lines during the first `10 s`.
 - Colored-comment share (cosmetic only after death -- no superchat roll, no sound, no payout): `18%` normally, `50%` for `PB` lines (gold-heavy), `35%` for `High`.
 
-#### 7.3.5 After-Death Pools (Pure ASCII, All <= 28 Chars)
+#### 7.3.5 After-Death Pools (ASCII or Kaomoji, All <= 28 Chars)
 
 **Lament (16)**:
 `NOOO` | `NOOOOOO` | `pain` | `chat we lost our oshi` | `F` | `F in chat` | `its so over` | `rip the run` | `not like this` | `gravity diff` | `so close tho` | `noooo the pb pace` | `50/50 lost to the floor` | `that hurt to watch` | `sadge` | `my heart...`
@@ -728,7 +728,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 **Waiting / Lurker (12)**:
 `retry button is right there` | `still here lurking` | `chat waits patiently` | `stream tax: 1 more run` | `is the stream frozen` | `brb getting snacks` | `hello? oshi?` | `run it back pls` | `lurker checking in` | `ad break??` | `we wait` | `ill wait 8888`
 
-#### 7.3.6 In-Run Comment Pools (Pure ASCII, All <= 28 Chars)
+#### 7.3.6 In-Run Comment Pools (ASCII or Kaomoji, All <= 28 Chars)
 
 **Ambient Pool (26 lines)**:
 `www` | `kusa` | `888888` | `W` | `lets gooo` | `hi youtube` | `oshi diff` | `comfy stream` | `first time chatter hi` | `LMAO` | `clean jump` | `no scuff today?!` | `banger bgm` | `50/50 lost again` | `saving for next banner` | `flat DEF energy` | `wan wan!` | `pebble tax paid` | `build more Guts` | `copium levels rising` | `wait this is peak` | `chat is this real` | `stream lag or skill?` | `locked in` | `blue envelope ptsd` | `0-cycle climb`
@@ -902,7 +902,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 ---
 
 ## 10. "Do Not" List (Feel Protectors)
-1. **Do NOT use non-ASCII glyphs or emoji** in any rendered string (keep every label clean in Liberation Sans).
+1. **Do NOT use non-ASCII glyphs or emoji** in any rendered string (keep every label clean in Liberation Sans). The only exception is danmaku chat lines, whose non-ASCII chars must be Latin-1 or in `assets/fonts/kaomoji-glyphs.txt`; those lines draw with the embedded Noto Sans JP subset (DESIGN §7.3).
 2. **Do NOT allow impossible platform gaps** -- never spawn a step where the vertical gap to the next non-breakable pad exceeds `138 px`.
 3. **Do NOT let breakable Copium Glass replace a guaranteed-path platform** -- breakables are strictly optional decoys.
 4. **Do NOT freeze or lock input during menus** -- menu transitions must be snappy (`<= 0.15 s` or instant) and gacha pull animations must always be skippable with `Space/Enter` or a tap anywhere.

@@ -783,6 +783,23 @@ mod tests {
         out
     }
 
+    /// Case-insensitive substring search for a banned name. Short acronyms (`zzz`)
+    /// only count when spelled in one case, so the sleeping kaomoji `zzZ` is not read
+    /// as the franchise.
+    fn spells_banned(s: &str, name: &str) -> bool {
+        let hay = s.as_bytes();
+        let needle = name.as_bytes();
+        let acronym = needle.len() <= 4 && needle.iter().all(u8::is_ascii_alphabetic);
+        needle.len() <= hay.len()
+            && (0..=hay.len() - needle.len()).any(|i| {
+                let span = &hay[i..i + needle.len()];
+                span.eq_ignore_ascii_case(needle)
+                    && (!acronym
+                        || span.iter().all(u8::is_ascii_lowercase)
+                        || span.iter().all(u8::is_ascii_uppercase))
+            })
+    }
+
     #[test]
     fn no_franchise_names_in_player_visible_text() {
         const BANNED: &[&str] = &[
@@ -803,10 +820,9 @@ mod tests {
             "hololive",
         ];
         for s in player_visible_strings() {
-            let lower = s.to_lowercase();
             for word in BANNED {
                 assert!(
-                    !lower.contains(word),
+                    !spells_banned(s, word),
                     "franchise name {word:?} in player-visible text: {s}"
                 );
             }

@@ -11,7 +11,7 @@ pub struct Title;
 impl Title {
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         let keys = cx.input.keys;
-        let nav = if keys.back {
+        let nav = if keys.back && !cx.input.right_click {
             Nav::Quit
         } else if keys.any() || cx.input.pointer.tapped_anywhere() {
             cx.sfx(crate::audio::Sfx::UiConfirm);

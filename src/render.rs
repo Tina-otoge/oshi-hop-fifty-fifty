@@ -37,12 +37,17 @@ pub const LOGICAL_H: f32 = 800.0;
 
 const REGULAR_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Regular.ttf");
 const BOLD_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Bold.ttf");
+const KAOMOJI_TTF: &[u8] = include_bytes!("../assets/fonts/NotoSansJP-Kaomoji-Bold.ttf");
 
-/// Embedded Liberation Sans (DESIGN §6.2). Cheap to clone (shared atlas).
+/// Embedded Liberation Sans (DESIGN §6.2) plus the kaomoji font subset for danmaku
+/// lines with Japanese glyphs. Cheap to clone (shared atlas).
 #[derive(Clone)]
 pub struct Fonts {
     pub regular: Font,
     pub bold: Font,
+    /// Noto Sans JP Bold subset (ASCII, Latin-1 and the glyphs in
+    /// `assets/fonts/kaomoji-glyphs.txt`), used for kaomoji chat lines only.
+    pub kaomoji: Font,
 }
 
 impl Fonts {
@@ -51,6 +56,7 @@ impl Fonts {
         Ok(Fonts {
             regular: load_ttf_font_from_bytes(REGULAR_TTF)?,
             bold: load_ttf_font_from_bytes(BOLD_TTF)?,
+            kaomoji: load_ttf_font_from_bytes(KAOMOJI_TTF)?,
         })
     }
 }
