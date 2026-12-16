@@ -5,7 +5,7 @@
 
 > **Project-wide rules (every task, every screen; full text in §10 items 9-11)**:
 > 1. **No text characters as icons or markers** (`[!]`, `<`, `>`, `-`/`+` buttons, `?`, `[S]`, `[||]`, `x2`, `*`, stars, check marks). Use the drawn icon set in §15. Real words (`LOCKED`, `BACK`, `USE`) are fine.
-> 2. **No franchise names in anything the player sees.** Nods live only as `// nod: X` code comments. Owner-supplied MIDI attribution credits are attribution, not nods, and stay.
+> 2. **No franchise name in the name or description of the item that parodies it.** That nod lives only as a `// nod: X` code comment. Franchise names elsewhere (chat, quips, comments) are fine. Owner-supplied MIDI attribution credits are attribution, not nods, and stay.
 > 3. **All content original**: broad archetypes, no lookalikes of specific characters, no real people.
 >
 > In this document, ASCII layout sketches use `[ ... ]` only to outline a button. Anything written as `(icon: name)` is a drawn icon from §15, never text. Columns titled "Nod" are design notes for `// nod:` comments, never UI copy.
@@ -1010,7 +1010,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 7. **Do NOT forget wrap-around ghost rendering** -- popping from `x = 0` to `x = 480` without a visible edge copy feels jarring.
 8. **Do NOT make interactive tap/click targets smaller than `48 x 48` logical px** -- undersized buttons ruin portrait phone ergonomics.
 9. **Do NOT use text characters as icons or markers** -- no `[!]`, `<`, `>`, `<-`, `->`, `-`/`+` buttons, `?` for unknown/locked, `[S]`, `[||]`, `*`, `x2`-style multipliers, stars or check marks typed as text, and no bracketed tags like `[EQUIPPED]`. Draw them with the icon set in §15 (`src/render/icons.rs`). Real words (`LOCKED`, `BACK`, `USE`, `OWNED`) and numbers (`+3`, `50/50`) are fine. Chat comments are prose and exempt (`www`, `888888`).
-10. **Do NOT show franchise names in anything the player sees** -- titles, item names, archetypes, moods, perks, chat, quips, toasts, banner text, track titles, background names. Keep the nod as a `// nod: X` code comment; internal ids never change. Owner-supplied MIDI attribution credits (`Blue Archive OST (Mitsukiyo) - MIDI arrangement supplied by owner`, `Umamusume: Pretty Derby - MIDI arrangement supplied by owner`) are attribution and stay verbatim.
+10. **Do NOT name the franchise an item parodies in that item's player-visible name or description** -- character names, archetypes, blurbs, perks, track titles and moods, background names, power-up names. Keep that nod as a `// nod: X` code comment; internal ids never change. Franchise names anywhere else (chat, quips, toasts, comments, docs) are fair game. Owner-supplied MIDI attribution credits (`Blue Archive OST (Mitsukiyo) - MIDI arrangement supplied by owner`, `Umamusume: Pretty Derby - MIDI arrangement supplied by owner`) are attribution and stay verbatim.
 11. **Do NOT copy specific characters or real people** -- broad archetypes only; no character whose name, hair, colors and outfit combine into a lookalike of an existing one; no real streamers, VTubers or people in names, chat or quips.
 12. **Do NOT let chat flood a short run** -- below 1,000 m the run gets at most 5 non-ambient comments; ambient chat stays sparse and only accelerates toward 1,000 m (§7.3.3).
 

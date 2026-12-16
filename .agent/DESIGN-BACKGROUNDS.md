@@ -321,7 +321,8 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center
 - Do not draw full-width opaque bars, puffy grey clouds, red anything, or rotating small rings.
 - Do not animate more than ~48 primitives or move anything sideways fast inside the chat band.
 - Do not draw text, kana or symbols as background decoration (no sound-effect lettering, no `$`, no `?`).
-- Do not name real franchises, places, venues or people in any player-visible string.
+- Do not name the franchise a background parodies in its name or description, nor real places, venues or
+  people in any player-visible string.
 
 ## 8. Open questions for the architect
 1. Caching: can static layers (screentone, racks, wallpaper, skyline) be baked once into a render target

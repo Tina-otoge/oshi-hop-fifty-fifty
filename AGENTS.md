@@ -17,8 +17,9 @@
 - **No text-glyph icons.** Never use `[!]`, `<`, `>`, `-`, `+`, `?`, `*`, `[S]`, `[||]`, stars, check marks
   or similar characters as icons or markers. Draw them with `src/render/icons.rs`. Real words (`LOCKED`,
   `BACK`, `USE`) are fine.
-- **No franchise names in player-visible text.** Keep the nod as a `// nod: X` code comment. Internal ids
-  never change. Credits for owner-supplied MIDI in the `assets/bgm/*.ini` sidecars are attribution, not nods.
+- **Don't name the franchise an item parodies in that item's player-visible name or description**
+  (character, background, track, power-up, skin...). Keep that nod as a `// nod: X` code comment. Internal
+  ids never change. Franchise names anywhere else (chat lines, quips, comments, docs) are fair game.
 - All content is original: broad archetypes, no lookalikes of specific characters, no real people.
   Agents never transcribe, compose from memory or download copyrighted songs.
 
