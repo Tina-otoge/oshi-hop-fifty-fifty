@@ -5,7 +5,7 @@ use macroquad::math::Rect;
 
 use super::nav::grid_nav;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, origin_label};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color};
 use crate::audio::Sfx;
 use crate::content::{self, CHARACTERS};
 use crate::render::{self, Align, Pose, palette as pal, v2};
@@ -262,27 +262,15 @@ impl CharSelect {
             None,
         );
         let def = content::item(c.id);
-        match def {
-            Some(d) => {
-                widgets::tag(
-                    cx,
-                    origin_label(d),
-                    v2(196.0, 106.0),
-                    pal::with_alpha(origin_color(d), 0.16),
-                    origin_color(d),
-                    Align::Left,
-                );
-            }
-            None => {
-                widgets::tag(
-                    cx,
-                    "STARTER",
-                    v2(196.0, 106.0),
-                    pal::MINT_LIGHT,
-                    pal::INK,
-                    Align::Left,
-                );
-            }
+        if !matches!(def.map(|d| d.source), Some(content::Source::Gacha)) {
+            widgets::tag(
+                cx,
+                "STARTER",
+                v2(196.0, 106.0),
+                pal::MINT_LIGHT,
+                pal::INK,
+                Align::Left,
+            );
         }
         render::draw_text(
             &f.bold,

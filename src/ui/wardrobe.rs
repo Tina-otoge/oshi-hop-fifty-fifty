@@ -7,7 +7,7 @@ use macroquad::math::Rect;
 
 use super::nav::wrap;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, origin_label};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color};
 use crate::audio::Sfx;
 use crate::content::backgrounds;
 use crate::content::{self, ItemDef, ItemKind, Source};
@@ -261,13 +261,13 @@ impl Wardrobe {
             None,
         );
         let sub = match def.source {
-            Source::Default => "DEFAULT".to_string(),
-            Source::Gacha => origin_label(def).to_string(),
-            Source::Achievement(_) => "MILESTONE".to_string(),
+            Source::Default => "DEFAULT",
+            Source::Gacha => "GACHA",
+            Source::Achievement(_) => "MILESTONE",
         };
         render::draw_text(
             &cx.fonts.bold,
-            &sub,
+            sub,
             11.0,
             v2(text_x, rr.y + 34.0),
             pal::MUTED,
@@ -433,7 +433,7 @@ impl Wardrobe {
 }
 
 /// `(band, height_m)` for the stage cycle: hold each band, then lerp to the next.
-fn band_cycle(time: f32) -> (usize, f32) {
+pub(crate) fn band_cycle(time: f32) -> (usize, f32) {
     let period = BAND_HOLD + BAND_LERP;
     let total = period * 4.0;
     let t = time.rem_euclid(total);

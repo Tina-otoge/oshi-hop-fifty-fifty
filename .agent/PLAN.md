@@ -58,8 +58,8 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 - No per-frame allocation-heavy drawing (Android). Static background layers are cached as prebuilt `Mesh`
   vertex lists; no render targets.
 - Icons are drawn (`render/icons.rs`: `fn name(c: Vec2, size: f32, color: Color)`, 2 px ink outline) and
-  used through `widgets::icon_button`. Real-word labels (`ORIGINAL`, `PARODY`, `OWNED`, `TARGET`) and `+N`
-  number gains are fine.
+  used through `widgets::icon_button`. Real-word labels (`OWNED`, `TARGET`, `AI GENERATED`) and `+N`
+  number gains are fine. ORIGINAL / PARODY exist only as border/accent colors, never as text.
 
 ## Save and data paths
 - Save: env `OSHI_HOP_SAVE`, else `data_dir()/save.json`. Desktop `data_dir()` =

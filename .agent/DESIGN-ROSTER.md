@@ -1001,7 +1001,8 @@ rules, in brief:
 - **Stage and BGM banners**: uniform random, no pity.
 - **Pull prices**: `100` single, `900` for 10. Duplicates: characters level up, other dupes are just
   duplicates. There is no Exchange Shop.
-- **ORIGINAL / PARODY** tags (display only) mark which items reference an existing work (§3.2 of DESIGN).
+- Items carry the **origin accent color** on their borders (display only) to mark which reference an
+  existing work (§3.2 of DESIGN); the words ORIGINAL / PARODY are never shown.
 
 With the full 30-character expansion the oshi pool is every gacha character, so a specific target
 costs at most 15 pulls (one guaranteed 50/50 cycle plus a worst-case cycle before it) and 1.25
@@ -1021,8 +1022,9 @@ collection needs many pulls, which is intended (owned items stay in the pool).
 **Roster order** (`CHARACTERS` order, char select, target picker): the starter first, then batch order below.
 
 **Character select with 38 cards** (UX for task 8):
-- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). The ORIGINAL/PARODY tag,
-  archetype line and lock text stay in place (no perk text; perks removed pending a rework).
+- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). The origin accent stays as the
+  card border only; the archetype line and lock text stay in place (no perk text; perks removed pending
+  a rework).
 - Above the grid, at y 252, the roster counter `OWNED 12/38` (rarity filters removed).
 - Grid: 4 columns of 104 x 104 cards at the current x positions and a 12 px gap, in a
   scrollable viewport from y 288 down to the top of the back button.

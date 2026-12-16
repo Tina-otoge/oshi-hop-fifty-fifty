@@ -247,19 +247,11 @@ pub fn fmt_thousands(n: u32) -> String {
     out
 }
 
-/// ORIGINAL / PARODY accent for borders and pills (display only).
+/// Origin accent for card borders and overlay accents (display only, never text).
 pub fn origin_color(def: &ItemDef) -> Color {
     match content::origin(def) {
         content::Origin::Original => pal::ORIGIN_ORIGINAL,
         content::Origin::Parody => pal::ORIGIN_PARODY,
-    }
-}
-
-/// Uppercase ORIGINAL / PARODY label for a pill.
-pub fn origin_label(def: &ItemDef) -> &'static str {
-    match content::origin(def) {
-        content::Origin::Original => "ORIGINAL",
-        content::Origin::Parody => "PARODY",
     }
 }
 

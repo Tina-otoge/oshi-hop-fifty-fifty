@@ -34,13 +34,14 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 16] = [
+pub const SHOT_SCREENS: [&str; 17] = [
     "title",
     "main_menu",
     "char_select",
     "char_select_locked",
     "gacha",
     "gacha_page2",
+    "gacha_preview",
     "gacha_results",
     "wardrobe",
     "jukebox",
@@ -205,6 +206,12 @@ impl App {
                 self.go(cx, Dest::Gacha);
                 if let Screen::Gacha(g) = &mut self.screen {
                     g.show_page(1);
+                }
+            }
+            "gacha_preview" => {
+                self.go(cx, Dest::Gacha);
+                if let Screen::Gacha(g) = &mut self.screen {
+                    g.shot_preview(cx, "twin_wan");
                 }
             }
             "gacha_results" => {
