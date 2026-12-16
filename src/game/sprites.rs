@@ -50,6 +50,10 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     if let Some((kind, progress)) = g.active_event() {
         draw_event_glow(kind, progress, g.time, fonts, doom <= 0.0);
     }
+    if g.superstar > 0.0 {
+        let slot_taken = g.active_event().is_some() || doom > 0.0;
+        draw_superstar_label(g, fonts, slot_taken);
+    }
     if doom > 0.0 {
         render::fill_rect(
             Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
@@ -135,16 +139,70 @@ fn draw_hype_rgb(intensity: f32, time: f32) {
 }
 
 /// The bottom-center status label shared by special events and the doomed state.
+const BOTTOM_LABEL_Y: f32 = render::LOGICAL_H - 26.0;
+const BOTTOM_LABEL_SIZE: f32 = 13.0;
+
 fn bottom_label(fonts: &Fonts, text: &str, color: Color, alpha: f32) {
     render::draw_text(
         &fonts.bold,
         text,
-        13.0,
-        v2(render::LOGICAL_W / 2.0, render::LOGICAL_H - 26.0),
+        BOTTOM_LABEL_SIZE,
+        v2(render::LOGICAL_W / 2.0, BOTTOM_LABEL_Y),
         color,
         Align::Center,
         Some((pal::with_alpha(pal::INK, 0.75 * alpha), 1.5)),
     );
+}
+
+/// Superstar flickers in step with its timer bar over the warning seconds.
+fn superstar_alpha(g: &GameState) -> f32 {
+    let warn = g.superstar <= super::SUPERSTAR_WARN_S;
+    if !warn || ((g.time * 8.0) as i32) % 2 == 0 {
+        1.0
+    } else {
+        0.35
+    }
+}
+
+/// `SUPERSTAR` in the event label slot, stacked one line above it when an event or
+/// UNRECOVERABLE already reads there.
+fn draw_superstar_label(g: &GameState, fonts: &Fonts, slot_taken: bool) {
+    const SIZE: f32 = 16.0;
+    let y = if slot_taken {
+        BOTTOM_LABEL_Y - SIZE - 6.0
+    } else {
+        BOTTOM_LABEL_Y + BOTTOM_LABEL_SIZE - SIZE
+    };
+    let a = superstar_alpha(g);
+    render::draw_text(
+        &fonts.bold,
+        "SUPERSTAR",
+        SIZE,
+        v2(render::LOGICAL_W / 2.0, y),
+        pal::with_alpha(pal::GOLD, a),
+        Align::Center,
+        Some((pal::with_alpha(pal::INK, 0.9 * a), 2.0)),
+    );
+}
+
+/// What Superstar grants, one line each, under the character's feet.
+fn draw_superstar_perks(g: &GameState, fonts: &Fonts) {
+    const SIZE: f32 = 12.0;
+    const HALF_W: f32 = 40.0;
+    let x = g.player.pos.x.clamp(HALF_W, render::LOGICAL_W - HALF_W);
+    let top = g.player.pos.y - g.cam_top + 8.0;
+    let a = superstar_alpha(g);
+    for (i, line) in ["invincible", "super jump"].into_iter().enumerate() {
+        render::draw_text(
+            &fonts.bold,
+            line,
+            SIZE,
+            v2(x, top + i as f32 * (SIZE + 4.0)),
+            pal::with_alpha(pal::INK, a),
+            Align::Center,
+            Some((pal::with_alpha(pal::WHITE, 0.9 * a), 2.0)),
+        );
+    }
 }
 
 /// Lifted clear of the Echo Halo rings (`54 ± 12` px above the feet) and the tallest hats.
@@ -162,6 +220,7 @@ pub fn power_bar_rect(feet: Vec2) -> Rect {
 fn draw_power_timer(g: &GameState, fonts: &Fonts) {
     if g.superstar > 0.0 {
         draw_superstar_timer(g, fonts);
+        draw_superstar_perks(g, fonts);
     } else if let Some(power) = g.player.power {
         let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
         let col = match power.kind {
@@ -177,11 +236,9 @@ fn draw_power_timer(g: &GameState, fonts: &Fonts) {
 /// the last two seconds as a warning (DESIGN §2.4).
 fn draw_superstar_timer(g: &GameState, fonts: &Fonts) {
     let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
-    let warn = g.superstar <= super::SUPERSTAR_WARN_S;
-    let flicker = !warn || ((g.time * 8.0) as i32) % 2 == 0;
     let frac = g.superstar / super::SUPERSTAR_S;
-    let alpha = if flicker { 1.0 } else { 0.35 };
-    let left = flicker.then_some(g.superstar);
+    let alpha = superstar_alpha(g);
+    let left = (alpha == 1.0).then_some(g.superstar);
     draw_timer_bar(fonts, feet, frac, pal::with_alpha(pal::GOLD, alpha), left);
 }
 
