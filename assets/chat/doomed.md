@@ -1,0 +1,26 @@
+# Doomed
+
+<!-- The run can no longer be saved, before the actual fall; once per run. -->
+
+its over
+chat its over
+no pads left
+shes not making it
+pray
+F incoming
+i cant watch this
+down she goes
+this is the end
+nothing left to land on
+that was the last rescue
+gravity wins today
+no save coming
+she knows it too
+we all saw it
+doomed from here
+watching in slow motion
+the run is over
+(；ω；)
+o7
+no clutch this time
+so close too

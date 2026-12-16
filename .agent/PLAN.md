@@ -38,7 +38,7 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 | Module | Contents |
 |---|---|
 | `app.rs` | Screen state machine, fixed 60 Hz timestep, input mapping, shot mode |
-| `content.rs`, `content/` | Static item/achievement tables; `characters.rs` (parses the per-oshi INIs), `copy.rs` (all player-facing strings and chat pools), `tracks.rs` (BGM registry: built-in + bundled MIDI/recorded + custom MIDI), `backgrounds.rs`, `ini.rs` (the shared INI reader) |
+| `content.rs`, `content/` | Static item/achievement tables; `characters.rs` (parses the per-oshi INIs), `copy.rs` (player-facing UI strings; danmaku chat lines live in `assets/chat/`), `tracks.rs` (BGM registry: built-in + bundled MIDI/recorded + custom MIDI), `backgrounds.rs`, `ini.rs` (the shared INI reader) |
 | `economy.rs` | Banners, pulls, the oshi 10-pull 50/50 cycle, run payout, achievements (pure) |
 | `save.rs` | `SaveData` (serde, `#[serde(default)]`), atomic write, data/MIDI dirs |
 | `game.rs`, `game/` | Run simulation: player, platforms + generator, entities, events, danmaku chat, HUD, particles |
@@ -60,6 +60,15 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 - Icons are drawn (`render/icons.rs`: `fn name(c: Vec2, size: f32, color: Color)`, 2 px ink outline) and
   used through `widgets::icon_button`. Real-word labels (`ORIGINAL`, `PARODY`, `OWNED`, `TARGET`) and `+N`
   number gains are fine.
+
+## Chat lines (`assets/chat/`)
+Every danmaku pool is one editable Markdown file, `assets/chat/<event>.md` (`background/<bg_id>.md`
+for the per-background ambient lines), embedded with `include_str!` and loaded once by `copy.rs`
+through `text_lines`: one message per line, `#` headings and `<!-- ... -->` comments are skipped.
+Attribute markers (`{count: N}`, `{superchat: true|false}`, the `{k}` milestone placeholder) stay
+inline on the line, as they did in the old Rust arrays; docs/chat-triggers.md says which trigger draws
+from which file. Adding a pool means a file plus one `chat_pools!` row in
+`src/content/copy.rs`; a test fails on an orphan file or a file no pool reads.
 
 ## Character text (`assets/characters/`)
 Every oshi has one editable file, `assets/characters/<id>.ini`, embedded by `build.rs` (the file stem

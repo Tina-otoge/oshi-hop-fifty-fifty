@@ -1493,7 +1493,7 @@ mod tests {
             g.chat
                 .comments()
                 .iter()
-                .any(|c| crate::content::copy::CHAT_GLASS_BREAK.contains(&c.text)),
+                .any(|c| crate::content::copy::glass_break().contains(&c.text)),
             "a glass break must reach the chat"
         );
     }
@@ -1811,7 +1811,7 @@ mod tests {
             (3..=4).contains(&lines.len()),
             "3-4 doomed lines: {lines:?}"
         );
-        assert!(lines.iter().all(|l| copy::CHAT_DOOMED.contains(l)));
+        assert!(lines.iter().all(|l| copy::doomed().contains(l)));
         // The flag latches, so later steps never queue a second burst.
         g.chat.pending_lines();
         for _ in 0..10 {
@@ -1834,7 +1834,7 @@ mod tests {
             "3-4 doomed lines: {lines:?}"
         );
         assert!(
-            copy::CHAT_DOOMED_VANISHED.contains(&lines[0]),
+            copy::doomed_vanished().contains(&lines[0]),
             "first line comes from the vanished pool: {lines:?}"
         );
         // A normal last bounce keeps the general pool only.
@@ -1844,7 +1844,7 @@ mod tests {
         plain.last_bounce = Some((PlatformKind::Normal, false));
         plain.update(&GameInput::default());
         let lines = plain.chat.pending_lines();
-        assert!(lines.iter().all(|l| copy::CHAT_DOOMED.contains(l)));
+        assert!(lines.iter().all(|l| copy::doomed().contains(l)));
     }
 
     #[test]
@@ -1856,10 +1856,7 @@ mod tests {
         for _ in 0..60 * 30 {
             g.update(&GameInput::default());
             let lines = chat_lines(&g);
-            let doomed = lines
-                .iter()
-                .filter(|l| copy::CHAT_DOOMED.contains(l))
-                .count();
+            let doomed = lines.iter().filter(|l| copy::doomed().contains(l)).count();
             assert!(doomed <= 4, "the burst never stacks: {lines:?}");
             fired |= doomed > 0;
             if g.is_over() {
