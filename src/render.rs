@@ -3,6 +3,7 @@
 //! current camera; call `begin_logical` once per frame before drawing game/UI content.
 
 pub mod background;
+pub mod banner;
 pub mod characters;
 pub mod cosmetics;
 pub mod gallery;
@@ -305,6 +306,37 @@ pub fn begin_logical_h(offset: Vec2, h: f32) {
     let scale = (win.x / LOGICAL_W).min(win.y / h) * dpi;
     PIXEL_SCALE.store(scale.to_bits(), Ordering::Relaxed);
     set_camera(&logical_camera_h(offset, h));
+}
+
+/// Wide banner capture (`--banner-shot`): the logical world drawn rotated `rot_deg`
+/// (degrees, macroquad's convention) around `target` at `z` window px per logical px,
+/// filling the whole window (no letterbox viewport). Also updates the text pixel
+/// scale for the zoom.
+pub fn begin_banner(target: Vec2, z: f32, rot_deg: f32) {
+    set_default_camera();
+    clear_background(palette::rgb(0x0B0A12));
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    PIXEL_SCALE.store((z * dpi).to_bits(), Ordering::Relaxed);
+    let win = v2(screen_width(), screen_height());
+    set_camera(&Camera2D {
+        target,
+        zoom: v2(2.0 * z / win.x, 2.0 * z / win.y),
+        rotation: rot_deg,
+        ..Default::default()
+    });
+}
+
+/// Unrotated 1:1 window-space camera for banner overlays (the logo): the logical space
+/// is the window itself, y down (the banner window runs at dpi 1).
+pub fn begin_banner_ui() {
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    PIXEL_SCALE.store(dpi.to_bits(), Ordering::Relaxed);
+    let win = v2(screen_width(), screen_height());
+    set_camera(&Camera2D {
+        target: v2(win.x / 2.0, win.y / 2.0),
+        zoom: v2(2.0 / win.x, 2.0 / win.y),
+        ..Default::default()
+    });
 }
 
 /// Deterministic shake offset of up to `amp` px; `t` is time in seconds.

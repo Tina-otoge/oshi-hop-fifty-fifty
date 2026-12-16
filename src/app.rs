@@ -105,12 +105,28 @@ struct App {
     fixed: FixedStep,
     /// `--screen-shot icons`: draw the icon QA sheet instead of a screen.
     shot_icons: bool,
+    /// `--banner-shot`: step the demo run and draw it as a rotated wide banner.
+    shot_banner: bool,
 }
 
 impl App {
     fn frame(&mut self, cx: &mut Ctx) -> Nav {
         if self.shot_icons {
             render::icons::draw_qa_sheet(&cx.fonts, cx.time);
+            return Nav::Stay;
+        }
+        if self.shot_banner {
+            let Some(play) = &mut self.play else {
+                return Nav::To(Dest::MainMenu);
+            };
+            let steps = if play.is_running() {
+                self.fixed.advance(cx.dt)
+            } else {
+                self.fixed.reset();
+                0
+            };
+            play.advance(cx, steps);
+            play.draw_banner(cx);
             return Nav::Stay;
         }
         match &mut self.screen {
@@ -139,7 +155,7 @@ impl App {
 
     /// Screens where the global now-playing chip is shown (owner request).
     fn now_playing_visible(&self) -> bool {
-        matches!(self.screen, Screen::MainMenu(_) | Screen::Play)
+        !self.shot_banner && matches!(self.screen, Screen::MainMenu(_) | Screen::Play)
     }
 
     fn go(&mut self, cx: &mut Ctx, dest: Dest) {
@@ -346,11 +362,48 @@ pub async fn run_shot(
     background: Option<String>,
     height: Option<f32>,
 ) {
-    run_app(Some((screen, png, skin, background, height)), false).await;
+    run_app(
+        Some(ShotRequest {
+            screen,
+            png,
+            skin,
+            background,
+            height,
+            banner: false,
+        }),
+        false,
+    )
+    .await;
 }
 
-/// (`screen`, `png`, `--skin`, `--background`, `--height`).
-type ShotRequest = (String, String, Option<String>, Option<String>, Option<f32>);
+/// Debug capture (`--banner-shot`): boot into the `play_demo` run and render it as a
+/// 1280x640 banner (the caller sizes the window) — playfield without HUD, tilted,
+/// title logo on top. `skin` / `background` equip as in `run_shot`.
+pub async fn run_banner_shot(png: String, skin: Option<String>, background: Option<String>) {
+    run_app(
+        Some(ShotRequest {
+            screen: "play_demo".to_string(),
+            png,
+            skin,
+            background,
+            height: None,
+            banner: true,
+        }),
+        false,
+    )
+    .await;
+}
+
+/// One capture request: `screen` (a `SHOT_SCREENS` name), `png`, optional `--skin` /
+/// `--background` / `--height`, and whether to render as a wide banner.
+struct ShotRequest {
+    screen: String,
+    png: String,
+    skin: Option<String>,
+    background: Option<String>,
+    height: Option<f32>,
+    banner: bool,
+}
 
 async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
     prevent_quit();
@@ -393,16 +446,23 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
         play: None,
         fixed: FixedStep::default(),
         shot_icons: false,
+        shot_banner: false,
     };
     cx.play_menu_bgm();
     let mut shot_left = 0;
-    if let Some((name, _, skin, background, height)) = &shot {
-        app.enter_shot(&mut cx, name, skin.as_deref(), background.as_deref());
+    if let Some(shot) = &shot {
+        app.enter_shot(
+            &mut cx,
+            &shot.screen,
+            shot.skin.as_deref(),
+            shot.background.as_deref(),
+        );
         // Background QA: show a band's look while the capture stays at the floor.
-        if let Some(h) = height {
-            render::background::set_height_override(Some(*h));
+        if let Some(h) = shot.height {
+            render::background::set_height_override(Some(h));
         }
-        shot_left = if name == "gacha_results" {
+        app.shot_banner = shot.banner;
+        shot_left = if shot.screen == "gacha_results" {
             SHOT_FRAMES_GACHA
         } else {
             SHOT_FRAMES
@@ -450,11 +510,11 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
         if !cx.input.pointer.down {
             cx.flush();
         }
-        if let Some((_, png, _, _, _)) = &shot {
+        if let Some(shot) = &shot {
             shot_left -= 1;
             if shot_left == 0 {
-                get_screen_data().export_png(png);
-                println!("saved {png}");
+                get_screen_data().export_png(&shot.png);
+                println!("saved {}", shot.png);
                 break;
             }
         }

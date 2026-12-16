@@ -37,6 +37,7 @@ fn main() {
     // Captures default to silent: agents take many of them and nobody wants the BGM blasting.
     let capture = [
         "--screen-shot",
+        "--banner-shot",
         "--gallery-shot",
         "--gallery",
         "--logo",
@@ -75,6 +76,23 @@ fn main() {
             window_conf(),
             app::run_shot(screen.clone(), png.clone(), skin, background, height),
         );
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--banner-shot") {
+        let Some(png) = args.get(i + 1) else {
+            eprintln!("usage: --banner-shot <file.png> [--skin <id>] [--background <id>]");
+            std::process::exit(2);
+        };
+        let skin = arg_string(&args, "--skin");
+        let background = arg_string(&args, "--background")
+            .and_then(|id| content::backgrounds::def(&id).map(|d| d.id.to_string()));
+        // Social embed size, 1:1 pixels (no dpi scaling, so the export is exactly
+        // 1280x640).
+        let mut conf = window_conf();
+        conf.window_width = 1280;
+        conf.window_height = 640;
+        conf.high_dpi = false;
+        Window::from_config(conf, app::run_banner_shot(png.clone(), skin, background));
         return;
     }
     if let Some(i) = args.iter().position(|a| a == "--gallery-shot") {
@@ -132,7 +150,7 @@ fn main() {
 fn print_help() {
     let screens = app::SHOT_SCREENS.join(", ");
     // Flag order mirrors the Debug section of README.md.
-    let rows: [(&str, &str, &[&str]); 9] = [
+    let rows: [(&str, &str, &[&str]); 10] = [
         ("--help", "show this help and exit", &[]),
         (
             "--volume <0..1>",
@@ -154,6 +172,11 @@ fn print_help() {
             "--screen-shot <screen> <png>",
             "capture a game screen",
             &["options: --skin <id> --background <id> --height <m>"],
+        ),
+        (
+            "--banner-shot <png>",
+            "capture a 1280x640 gameplay banner: tilted playfield, no HUD, logo on top",
+            &["options: --skin <id> --background <id>"],
         ),
         ("--logo <png>", "render the logo to a png", &[]),
         (

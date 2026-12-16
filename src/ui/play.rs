@@ -174,6 +174,12 @@ impl Play {
         self.game.shot_superchats();
     }
 
+    /// `--banner-shot`: the playfield without the HUD bar or ticker, tilted for a
+    /// wide social banner with the logo on top.
+    pub fn draw_banner(&self, cx: &Ctx) {
+        render::banner::draw(&self.game, &cx.fonts, cx.time);
+    }
+
     /// Debug capture (`--screen-shot play_demo`): a mid-run look at ~1,200 m instead of
     /// the floor — camera, player and generated stage at that height, a fresh-pad
     /// combo, live viewers at the height target, milestone chat scrolled in and the
@@ -333,8 +339,10 @@ fn overlay_button(i: usize, top: f32) -> Rect {
 }
 
 impl Play {
-    /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
-    pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
+    /// The simulation part of `frame`: sync settings, read input, run `steps` fixed
+    /// updates. Split out so `--banner-shot` can step the run and draw the banner
+    /// instead of the play screen.
+    pub fn advance(&mut self, cx: &mut Ctx, steps: u32) {
         if self.is_running() {
             self.sync_chat_frequency(cx);
             self.read_input(cx);
@@ -348,6 +356,11 @@ impl Play {
                 }
             }
         }
+    }
+
+    /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
+    pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
+        self.advance(cx, steps);
         self.game.draw(&cx.fonts, cx.touch_hud_visible());
         match &self.state {
             State::Running => Nav::Stay,
