@@ -34,7 +34,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 17] = [
+pub const SHOT_SCREENS: [&str; 18] = [
     "title",
     "main_menu",
     "char_select",
@@ -48,6 +48,7 @@ pub const SHOT_SCREENS: [&str; 17] = [
     "achievements",
     "settings",
     "play",
+    "play_doomed",
     "game_over",
     "icons",
     "game_over_pb",
@@ -245,13 +246,16 @@ impl App {
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
-            "play" | "game_over" | "game_over_pb" => {
+            "play" | "play_doomed" | "game_over" | "game_over_pb" => {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
                     // The remaining capture frames add another second of play.
                     if name == "play" && skin.is_some() {
                         play.shot_glass_row();
                         play.shot_chat();
+                    } else if name == "play_doomed" {
+                        play.simulate(cx, 30, false);
+                        play.shot_doomed();
                     } else if name == "play" {
                         play.simulate(cx, 90, false);
                         play.shot_chat();

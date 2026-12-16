@@ -140,6 +140,19 @@ impl Play {
     }
 
     /// Debug capture: fill the danmaku band so screenshots show the chat.
+    /// Debug capture (`--shot-screen play_doomed`): empty the world under a player who
+    /// just bounced near the top, so the run is doomed for the whole capture window
+    /// without hitting the fall line first.
+    pub fn shot_doomed(&mut self) {
+        self.state = State::Running;
+        let g = &mut self.game;
+        g.platforms.clear();
+        g.pickups.clear();
+        g.enemies.clear();
+        g.player.pos = Vec2::new(240.0, g.cam_top + 120.0);
+        g.player.vel = Vec2::new(0.0, -400.0);
+    }
+
     pub fn shot_chat(&mut self) {
         for pool in [Pool::M1000, Pool::NewPb, Pool::M500] {
             self.game.chat_burst(pool);

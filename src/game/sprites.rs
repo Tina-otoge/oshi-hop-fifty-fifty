@@ -41,16 +41,24 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     }
     g.particles.draw(g.cam_top, fonts);
     draw_power_timer(g, fonts);
-    if let Some((kind, progress)) = g.active_event() {
-        draw_event_glow(kind, progress, g.time, fonts);
-    }
     // Doomed (docs/chat-triggers.md): the run can no longer be saved, so the world dims
-    // a little. Drawn last in world space; the HUD renders on top of it afterwards.
+    // a little and the event label slot reads UNRECOVERABLE. Drawn last in world space;
+    // the HUD renders on top of it afterwards.
     let doom = g.doomed_alpha();
+    if let Some((kind, progress)) = g.active_event() {
+        draw_event_glow(kind, progress, g.time, fonts, doom <= 0.0);
+    }
     if doom > 0.0 {
         render::fill_rect(
             Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
             pal::with_alpha(pal::INK, doom),
+        );
+        let a = doom / super::DOOMED_ALPHA;
+        bottom_label(
+            fonts,
+            "UNRECOVERABLE",
+            pal::with_alpha(pal::DANGER, 0.95 * a),
+            a,
         );
     }
 }
@@ -58,7 +66,7 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
 /// Special event (DESIGN §2.7): the whole screen glows in the event color with a pulsing
 /// border, plus a bottom progress bar and label. Drawn last in world space; the HUD
 /// renders on top of it afterwards.
-fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts) {
+fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts, label: bool) {
     let col = kind.glow();
     let pulse = 0.5 + 0.5 * (time * 4.0).sin();
     render::fill_rect(
@@ -78,14 +86,21 @@ fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts) {
         Rect::new(0.0, h - 4.0, w * progress.clamp(0.0, 1.0), 4.0),
         col,
     );
+    if label {
+        bottom_label(fonts, kind.label(), pal::with_alpha(col, 0.95), 1.0);
+    }
+}
+
+/// The bottom-center status label shared by special events and the doomed state.
+fn bottom_label(fonts: &Fonts, text: &str, color: Color, alpha: f32) {
     render::draw_text(
         &fonts.bold,
-        kind.label(),
+        text,
         13.0,
-        v2(w / 2.0, h - 26.0),
-        pal::with_alpha(col, 0.95),
+        v2(render::LOGICAL_W / 2.0, render::LOGICAL_H - 26.0),
+        color,
         Align::Center,
-        Some((pal::with_alpha(pal::INK, 0.75), 1.5)),
+        Some((pal::with_alpha(pal::INK, 0.75 * alpha), 1.5)),
     );
 }
 
