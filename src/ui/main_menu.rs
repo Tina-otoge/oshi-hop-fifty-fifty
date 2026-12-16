@@ -26,7 +26,7 @@ const BUBBLE_TEXT: f32 = 13.0;
 const BUBBLE_PAD: f32 = 9.0;
 const BUBBLE_LINE_H: f32 = 17.0;
 /// Widest the card gets; long lines wrap instead of stretching across the menu.
-const BUBBLE_MAX_W: f32 = 300.0;
+const BUBBLE_MAX_W: f32 = 172.0;
 
 /// Main-menu oshi speech bubble. Text is wrapped once when the line changes
 /// (no per-frame allocation) and the pop/fade envelope is driven by `age`.
@@ -267,7 +267,7 @@ impl MainMenu {
         hit
     }
 
-    /// Speech bubble beside the oshi: rounded card with a tail pointing at the
+    /// Speech bubble right of the oshi: rounded card with a tail pointing at the
     /// chibi and the cached wrapped reveal line. Pops in, holds, fades out.
     fn draw_bubble(&self, cx: &Ctx) {
         let Some(b) = &self.bubble else {
@@ -288,27 +288,26 @@ impl MainMenu {
             .fold(0.0_f32, f32::max);
         let w = (text_w + BUBBLE_PAD * 2.0).clamp(90.0, BUBBLE_MAX_W);
         let h = b.lines.len() as f32 * BUBBLE_LINE_H + BUBBLE_PAD * 2.0;
-        // Anchor to the chibi's resting head so the card doesn't bob with the jump;
-        // only the tail tip follows. Clamped to stay on screen and above PLAY (y 340).
+        // Beside the chibi, not above it: the logo leaves no room overhead and the
+        // jump would carry the head into the card. Only the tail tip bobs.
         let rest_head_y = CHIBI_BASE.y - 28.0 * CHIBI_SCALE - 4.0;
         let phase = (cx.time % 0.9) / 0.9;
         let lift = 4.0 * phase * (1.0 - phase) * 46.0 * CHIBI_SCALE;
         let head_y = rest_head_y - lift;
-        let y = (rest_head_y - h - 16.0).clamp(150.0, 336.0 - h);
-        let x = (CHIBI_BASE.x - w / 2.0).clamp(12.0, render::LOGICAL_W - 12.0 - w);
+        let y = (rest_head_y - h / 2.0).clamp(150.0, 336.0 - h);
+        let x = (CHIBI_BASE.x + 26.0 * CHIBI_SCALE).min(render::LOGICAL_W - 12.0 - w);
         let rr = Rect::new(x, y, w, h);
-        // Tail points down at the chibi; it grows with the pop-in so the bubble blooms.
-        let base = rr.y + rr.h;
+        // Tail points left at the head; it grows with the pop-in so the bubble blooms.
         let tail = 6.0 + 7.0 * a;
-        let anchor = v2(CHIBI_BASE.x.clamp(rr.x + 16.0, rr.x + rr.w - 16.0), base);
+        let anchor_y = head_y.clamp(rr.y + 14.0, rr.y + rr.h - 14.0);
         render::polygon(
             &[
-                anchor + v2(-tail, -1.0),
-                anchor + v2(tail, -1.0),
-                v2(CHIBI_BASE.x, head_y.max(base + 8.0)),
+                v2(rr.x + 1.0, anchor_y - tail),
+                v2(rr.x + 1.0, anchor_y + tail),
+                v2(CHIBI_BASE.x + 16.0 * CHIBI_SCALE, head_y),
             ],
             pal::with_alpha(pal::CARD, a),
-            None,
+            Some((pal::with_alpha(pal::INK, a), 2.0)),
         );
         render::rounded_rect(
             rr,
