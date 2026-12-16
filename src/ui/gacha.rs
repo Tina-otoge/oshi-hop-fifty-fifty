@@ -286,10 +286,9 @@ impl Gacha {
                 rank,
                 cx.time,
             );
-            if let Some(c) = content::character(t.id) {
-                let perk = format!("\"{}: {}\"", c.perk_name, c.perk_desc);
+            if content::character(t.id).is_some() {
                 let mut y = 342.0;
-                for line in render::wrap_text(&f.regular, &perk, 13.0, 400.0)
+                for line in render::wrap_text(&f.regular, content::blurb(t.id), 13.0, 400.0)
                     .iter()
                     .take(2)
                 {

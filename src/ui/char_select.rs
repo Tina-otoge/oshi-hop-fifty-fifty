@@ -290,10 +290,10 @@ impl CharSelect {
         }
         render::draw_text(
             &f.bold,
-            c.perk_name,
-            16.0,
+            c.archetype,
+            14.0,
             v2(196.0, 140.0),
-            pal::MONEY,
+            pal::MUTED,
             Align::Left,
             None,
         );
@@ -334,29 +334,6 @@ impl CharSelect {
                     );
                 }
             }
-            if level >= content::SKILL_LEVEL {
-                widgets::tag(
-                    cx,
-                    "SKILL ON",
-                    v2(460.0, 112.0),
-                    pal::MINT_LIGHT,
-                    pal::INK,
-                    Align::Right,
-                );
-            }
-        }
-        let mut y = 162.0;
-        for line in render::wrap_text(&f.regular, c.perk_desc, 13.0, 260.0) {
-            render::draw_text(
-                &f.regular,
-                &line,
-                13.0,
-                v2(196.0, y),
-                pal::INK,
-                Align::Left,
-                None,
-            );
-            y += 17.0;
         }
 
         if unlocked && cx.save.max_outfit(c.id) > 0 {

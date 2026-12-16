@@ -1,8 +1,6 @@
-//! Player tuning (perks) and pure physics (DESIGN §2.2, §3.4).
+//! Player tuning and pure physics (DESIGN §2.2).
 
 use macroquad::math::Vec2;
-
-use crate::content::Perk;
 
 pub const DT: f32 = 1.0 / 60.0;
 pub const GRAVITY: f32 = 1750.0;
@@ -27,12 +25,7 @@ pub const POWER_EXIT_BLEND: f32 = 0.25;
 pub const SPURT_VY: f32 = -1020.0;
 pub const HALO_VY: f32 = -760.0;
 
-/// "+N% higher" means apex height, so velocity scales with the square root.
-fn higher(v: f32, pct: f32) -> f32 {
-    v * (1.0 + pct).sqrt()
-}
-
-/// Every number a perk can change, resolved once per run.
+/// Player motion numbers, shared by every character.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
     pub jump_vy: f32,
@@ -43,23 +36,13 @@ pub struct Tuning {
     pub spurt_time: f32,
     pub halo_time: f32,
     pub ghost_bounces: u8,
-    /// Bonus Money on every superchat payout (Trashcan Diver: +2).
-    pub superchat_bonus: u32,
-    pub start_shield: bool,
-    pub stomp_vy: f32,
-    /// Hits a Whale Shield absorbs before it breaks (Deep Pockets raises it to 2).
+    /// Hits a Whale Shield absorbs before it breaks.
     pub shield_hits: u8,
 }
 
-impl Tuning {
-    pub fn for_perk(perk: Perk) -> Self {
-        Self::for_perk_at(perk, 1)
-    }
-
-    /// Perk tuning at the character's level: from `SKILL_LEVEL` up, the
-    /// character's skill boosts its perk numbers (DESIGN §3.4).
-    pub fn for_perk_at(perk: Perk, level: u32) -> Self {
-        let mut t = Tuning {
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning {
             jump_vy: -730.0,
             spring_vy: -1260.0,
             zipline_vy: -1050.0,
@@ -68,82 +51,7 @@ impl Tuning {
             spurt_time: 2.6,
             halo_time: 1.6,
             ghost_bounces: 1,
-            superchat_bonus: 0,
-            start_shield: false,
-            stomp_vy: STOMP_VY,
             shield_hits: 1,
-        };
-        match perk {
-            Perk::ComfyVibes => {}
-            Perk::TrashcanDiver => t.superchat_bonus = 2,
-            Perk::BlueEnvelopeDodge => t.start_shield = true,
-            Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.25),
-            Perk::DeepPockets => t.shield_hits = 2,
-            Perk::DoubleBark => {
-                t.spring_vy = higher(t.spring_vy, 0.15);
-                t.zipline_vy = higher(t.zipline_vy, 0.15);
-            }
-            Perk::FlashFreezeDash => {
-                t.max_speed *= 1.12;
-                t.accel *= 1.15;
-            }
-            Perk::FinalSpurt => {
-                t.spurt_time *= 1.25;
-                t.halo_time *= 1.25;
-            }
-            Perk::EchoResonance => {
-                t.jump_vy = -752.0;
-                t.ghost_bounces = 2;
-            }
-            Perk::Binky
-            | Perk::CompostCredit
-            | Perk::BusyBee
-            | Perk::CostumeParty
-            | Perk::ClockedIn
-            | Perk::PebbleTax
-            | Perk::SafeMode
-            | Perk::Regenerate
-            | Perk::GlassCharm => {}
-        }
-        if level >= crate::content::SKILL_LEVEL {
-            skill_boost(&mut t, perk);
-        }
-        t
-    }
-}
-
-/// The level-3 skill: each perk's primary number steps up. Perks without a
-/// tuning number get a small jump-power boost instead.
-fn skill_boost(t: &mut Tuning, perk: Perk) {
-    match perk {
-        Perk::ComfyVibes | Perk::ClockedIn | Perk::PebbleTax => {
-            t.jump_vy = higher(t.jump_vy, 0.08);
-        }
-        Perk::TrashcanDiver => t.superchat_bonus += 1,
-        Perk::BlueEnvelopeDodge => t.shield_hits += 1,
-        Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.15),
-        Perk::DeepPockets => t.shield_hits += 1,
-        Perk::DoubleBark => {
-            t.spring_vy = higher(t.spring_vy, 0.10);
-            t.zipline_vy = higher(t.zipline_vy, 0.10);
-        }
-        Perk::FlashFreezeDash => {
-            t.max_speed *= 1.08;
-            t.accel *= 1.09;
-        }
-        Perk::FinalSpurt => {
-            t.spurt_time *= 1.2;
-            t.halo_time *= 1.2;
-        }
-        Perk::EchoResonance => t.ghost_bounces += 1,
-        Perk::Binky
-        | Perk::CompostCredit
-        | Perk::BusyBee
-        | Perk::CostumeParty
-        | Perk::SafeMode
-        | Perk::Regenerate
-        | Perk::GlassCharm => {
-            t.jump_vy = higher(t.jump_vy, 0.08);
         }
     }
 }
@@ -343,29 +251,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn skill_level_boosts_perk_numbers() {
-        let base = Tuning::for_perk(Perk::EchoResonance);
-        let skilled = Tuning::for_perk_at(Perk::EchoResonance, crate::content::SKILL_LEVEL);
-        // Level 1/2 identical to base; level 3+ steps the perk up.
-        assert_eq!(Tuning::for_perk_at(Perk::EchoResonance, 2), base);
-        assert_eq!(skilled.ghost_bounces, base.ghost_bounces + 1);
-        assert_eq!(
-            Tuning::for_perk_at(Perk::TrashcanDiver, crate::content::SKILL_LEVEL).superchat_bonus,
-            3
-        );
-        assert_eq!(
-            Tuning::for_perk_at(Perk::DeepPockets, crate::content::SKILL_LEVEL).shield_hits,
-            3
-        );
-        // Perks with no tuning number get the generic jump boost.
-        let safe_base = Tuning::for_perk(Perk::SafeMode);
-        assert!(
-            Tuning::for_perk_at(Perk::SafeMode, crate::content::SKILL_LEVEL).jump_vy
-                < safe_base.jump_vy
-        );
-        assert_eq!(
-            Tuning::for_perk_at(Perk::SafeMode, 1).jump_vy,
-            safe_base.jump_vy
-        );
+    fn default_tuning_is_the_starter_numbers() {
+        let t = Tuning::default();
+        assert_eq!(t.jump_vy, -730.0);
+        assert_eq!(t.spring_vy, -1260.0);
+        assert_eq!(t.zipline_vy, -1050.0);
+        assert_eq!(t.max_speed, 380.0);
+        assert_eq!(t.accel, 2600.0);
+        assert_eq!(t.spurt_time, 2.6);
+        assert_eq!(t.halo_time, 1.6);
+        assert_eq!(t.ghost_bounces, 1);
+        assert_eq!(t.shield_hits, 1);
     }
 }

@@ -96,7 +96,7 @@ const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
 const SUPERCHAT_BG_ALPHA: f32 = 0.30;
 const SUPERCHAT_ALPHA: f32 = 0.90;
 /// Superchat roll: `clamp(0.06 + viewers * 0.00002, 0.06, 0.40)`, milestone/PB
-/// multipliers and the Busy Bee boost on top, capped at 0.70 (DESIGN §7.3.1).
+/// multipliers on top, capped at 0.70 (DESIGN §7.3.1).
 const SUPERCHAT_BASE: f32 = 0.06;
 const SUPERCHAT_PER_VIEWER: f32 = 0.00002;
 const SUPERCHAT_CAP: f32 = 0.40;
@@ -438,8 +438,6 @@ pub struct Danmaku {
     next_near: usize,
     /// The milestone whose anticipation window the run is inside, if any.
     near_window: Option<u32>,
-    /// Busy Bee: +50% superchat chance.
-    superchat_boost: f32,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
     /// Comments shown in-run, superchats included (result screen stat).
@@ -499,7 +497,6 @@ impl Danmaku {
             combo_hot_step: None,
             next_near: 0,
             near_window: None,
-            superchat_boost: 1.0,
             superchat_spawns: Vec::new(),
             messages: 0,
             death: None,
@@ -584,11 +581,6 @@ impl Danmaku {
     /// staying in place, i.e. height not going up).
     fn climbing(&self) -> bool {
         self.time - self.last_rise_t <= CLIMB_WINDOW_S
-    }
-
-    /// Perk multiplier on the superchat roll (Busy Bee: 1.5).
-    pub fn set_superchat_boost(&mut self, boost: f32) {
-        self.superchat_boost = boost;
     }
 
     /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
@@ -1133,11 +1125,11 @@ impl Danmaku {
     }
 
     /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count, times the
-    /// burst multiplier (`mult`) and the perk boost, capped at `SUPERCHAT_ROLL_CAP`.
+    /// burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
     fn superchat_roll(&self, mult: f32) -> f32 {
         let base = (SUPERCHAT_BASE + self.viewers as f32 * SUPERCHAT_PER_VIEWER)
             .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
-        (base * mult * self.superchat_boost).min(SUPERCHAT_ROLL_CAP)
+        (base * mult).min(SUPERCHAT_ROLL_CAP)
     }
 
     fn try_spawn(
@@ -2487,11 +2479,10 @@ mod tests {
     }
 
     #[test]
-    fn superchat_chance_scales_with_viewers_and_boost() {
-        let count = |viewers: u32, boost: f32| {
+    fn superchat_chance_scales_with_viewers() {
+        let count = |viewers: u32| {
             let mut d = Danmaku::new(3);
             d.set_viewers(viewers);
-            d.set_superchat_boost(boost);
             let mut n = 0;
             for _ in 0..3000 {
                 if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
@@ -2503,12 +2494,10 @@ mod tests {
             }
             n
         };
-        let base = count(12, 1.0);
-        let mid = count(5000, 1.0);
-        let high = count(20000, 1.0);
-        let boosted = count(20000, 1.5);
+        let base = count(12);
+        let mid = count(5000);
+        let high = count(20000);
         assert!(base < mid && mid < high, "{base} {mid} {high}");
-        assert!(boosted > high, "boost {boosted} vs {high}");
     }
 
     #[test]

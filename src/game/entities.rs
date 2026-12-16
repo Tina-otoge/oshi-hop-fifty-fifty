@@ -71,7 +71,7 @@ pub struct Enemy {
     pub kind: EnemyKind,
     pub t: f32,
     pub dir: f32,
-    /// Popped by a stomp (or a perk): `cull` drops it.
+    /// Popped by a stomp: `cull` drops it.
     pub dead: bool,
     /// Knocked away by a Whale Shield: flies off, no longer collides.
     pub knock: Option<Vec2>,

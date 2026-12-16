@@ -3,6 +3,10 @@
 30 new playable characters, 38 in total. This file extends DESIGN §3.4; the shared chibi base,
 the original 8 and their perks are unchanged.
 
+> **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
+> plays exactly like the starter; the `Perk` blocks and the balance sheet below are design
+> history for the rework, not current behavior.
+
 **Direction: "Sticker Zoo".** Every newcomer is one bold idea that you can read from across
 the room: one big shape on the head, one shape on the side or back, one prop. Color is second.
 If a character reads as "the one with the X" at 36x46, it works. If it needs its colors to be
@@ -943,6 +947,9 @@ Twin-Wan's or Shore-Echo's.
 
 ## 3. Perk balance sheet
 
+> Perks are removed from the game pending a rework (owner, 2026-12-16); this sheet is kept
+> as design history for the rework.
+
 | Perk | Rank | Axis | Hook (existing system) | Why it is not dominated / dominating |
 |---|---|---|---|---|
 | Binky | B | cosmetic | Zipline flip anim, particles | no gameplay |
@@ -1050,8 +1057,8 @@ Order inside each shop tab: characters first, then the rest, then by roster orde
 then B; within a rank, the original characters first, then batch order below.
 
 **Character select with 38 cards** (UX for task 8):
-- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). The rarity tag, perk
-  and lock text stay in place.
+- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). The rarity tag,
+  archetype line and lock text stay in place (no perk text; perks removed pending a rework).
 - Above the grid, at y 252, a row of filter chips: `ALL`, `OWNED`, `S`, `A`, `B` (words and
   letters, not icons). Each is 56 x 28 with an 8 px gap, the active one filled mint. A counter
   on the right shows `OWNED 12/38`.
