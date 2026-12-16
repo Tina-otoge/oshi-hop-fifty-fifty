@@ -32,7 +32,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 |---|---|---|---|---|
 | Move Left | `Left Arrow` | `A` | Hold left half (`ZONES`) / drag left / tilt | Smooth air accel, screen wrap-around |
 | Move Right | `Right Arrow` | `D` | Hold right half (`ZONES`) / drag right / tilt | Smooth air accel, screen wrap-around |
-| Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / Android Back | Opens Pause overlay or returns |
+| Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / right click / Android Back | Opens Pause overlay or returns. Right click never quits: it does nothing on the main menu and acts as a tap on the title |
 | Quick Restart (Game Over) | `R` | `Space` / `Enter` | Tap `RUN IT BACK` | Instant new run |
 | Menu Navigate | `Arrow Keys` | `W / A / S / D` | Tap any button/card; drag vertically to scroll lists | Keyboard + pointer always stay in sync |
 | Menu Confirm | `Enter` | `Space` | Tap target (`>= 48x48 px`) | Equips, pulls, confirms |
