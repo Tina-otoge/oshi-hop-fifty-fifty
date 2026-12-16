@@ -113,30 +113,49 @@ fn main() {
 
 #[cfg(not(target_os = "android"))]
 fn print_help() {
-    println!(
-        "OSHI HOP: 50/50
-
-usage: slop-doodlejump [flags]
-
-game:
-  (no flags)                     start the game
-  --force-unlock                 unlock everything for this session only
-  --volume <0..1>                 pin the master volume for one process
-
-headless (no window):
-  --help                         show this help and exit
-  --test-music-render            render and analyze the audio, then exit
-
-screenshot captures (silent unless --volume is given):
-  --screen-shot <screen> <png>   capture one UI screen, <screen> is one of:
-                                 {}
-                                 options: --skin <id> --background <id> --height <m>
-  --gallery-shot <png>            capture one gallery page
-                                 options: --page <n> --height <h> --skin <n> --shatter <t> --flip
-  --logo <png>                   render the logo to a png
-  --gallery                      open the gallery interactively",
-        app::SHOT_SCREENS.join(", ")
-    );
+    let screens = app::SHOT_SCREENS.join(", ");
+    // Flag order mirrors the Debug section of README.md.
+    let rows: [(&str, &str, &[&str]); 8] = [
+        ("--help", "show this help and exit", &[]),
+        (
+            "--volume <0..1>",
+            "launch at a different audio volume (one process only)",
+            &[],
+        ),
+        (
+            "--force-unlock",
+            "run the game with everything unlocked (not saved)",
+            &[],
+        ),
+        ("--gallery", "interactive sprites gallery", &[]),
+        (
+            "--gallery-shot <png>",
+            "capture one page of the gallery",
+            &["options: --page <n> --height <h> --skin <n> --shatter <t> --flip"],
+        ),
+        (
+            "--screen-shot <screen> <png>",
+            "capture a game screen",
+            &["options: --skin <id> --background <id> --height <m>"],
+        ),
+        ("--logo <png>", "render the logo to a png", &[]),
+        (
+            "--test-music-render",
+            "verify all music and SFX render, without touching the graphics stack",
+            &[],
+        ),
+    ];
+    println!("OSHI HOP: 50/50\n\nusage: slop-doodlejump [flags]\n");
+    for (flag, desc, extras) in rows {
+        println!("  {flag:<28}  {desc}");
+        if flag.starts_with("--screen-shot") {
+            println!("  {:<28}  screens: {screens}", "");
+        }
+        for extra in extras {
+            println!("  {:<28}  {extra}", "");
+        }
+    }
+    println!("\ncapture modes are silent unless --volume is given");
 }
 
 #[cfg(not(target_os = "android"))]
