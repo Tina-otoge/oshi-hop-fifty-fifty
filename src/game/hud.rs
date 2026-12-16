@@ -121,7 +121,7 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         (
             72.0 + (t * 5.0).sin() * 6.0,
             pal::shade(pal::MONEY, 0.55),
-            0.85,
+            0.55,
             4.0,
         )
     } else {
