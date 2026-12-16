@@ -11,8 +11,10 @@ use macroquad::text::Font;
 use macroquad::texture::get_screen_data;
 use macroquad::window::{clear_background, next_frame};
 
+use super::cosmetics::SKIN_IDS;
 use super::icons;
 use super::palette::{self as pal, with_alpha};
+use super::platforms::{PLATFORM_H, PlatformLook, draw_platform};
 use super::shapes::{Mesh, rounded_rect_pts, v2};
 use super::{
     Align, Fonts, LOGICAL_H, LOGICAL_W, begin_logical, draw_text, draw_text_rot, logical_camera,
@@ -60,6 +62,8 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     total -= gap;
     let mut x = c.x - total / 2.0;
     let top = c.y;
+    // Span of the first word ("OSHI") for the glass underline.
+    let oshi_w = widths[..4].iter().sum::<f32>() + gap * 3.0;
     let mut drawn = Rect::new(x, top, total, s * 0.73);
     for (i, ch) in word.chars().enumerate() {
         if ch != ' ' {
@@ -96,6 +100,17 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         }
         x += widths[i] + gap;
     }
+    // Intact Copium Glass pad underlining "OSHI".
+    draw_platform(
+        PlatformLook::CopiumGlass { shatter: 0.0 },
+        SKIN_IDS[0],
+        v2(
+            c.x - total / 2.0 + oshi_w / 2.0,
+            top + s * 0.73 + s * 0.10 + PLATFORM_H / 2.0,
+        ),
+        oshi_w - s * 0.06,
+        t,
+    );
     // "50/50" gold plate, slightly rotated, pinned to the wordmark's bottom-right corner.
     let ps = s * 0.52;
     let plate_txt = "50/50";
