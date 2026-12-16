@@ -13,6 +13,8 @@ use crate::render::shapes::Mesh;
 use crate::render::{self, Align, Fonts};
 
 const TICK_EVERY_M: u32 = 100;
+const MID_EVERY_M: u32 = 50;
+const MINOR_EVERY_M: u32 = 10;
 const SEGMENT_W: f32 = 12.0;
 const CONFETTI_COUNT: u32 = 60;
 const CONFETTI_COLORS: [u32; 6] = [0xFF2D55, 0xFF9F0A, 0xFACC15, 0x30D158, 0x0A84FF, 0xBF5AF2];
@@ -35,27 +37,34 @@ pub fn draw(g: &GameState, fonts: &Fonts) {
     let h = render::LOGICAL_H;
     let lo = ((FLOOR_Y - g.cam_top - h) / PX_PER_M).floor().max(0.0) as u32;
     let hi = ((FLOOR_Y - g.cam_top) / PX_PER_M).ceil().max(0.0) as u32;
+    let first = lo.div_ceil(MINOR_EVERY_M).max(1) * MINOR_EVERY_M;
     let mut ticks = Mesh::new();
-    let first = lo.div_ceil(TICK_EVERY_M).max(1) * TICK_EVERY_M;
-    for m in (first..=hi).step_by(TICK_EVERY_M as usize) {
+    let mut majors = Vec::new();
+    for m in (first..=hi).step_by(MINOR_EVERY_M as usize) {
+        let (len, width, alpha) = if m % TICK_EVERY_M == 0 {
+            majors.push(m);
+            (26.0, 2.5, 0.8)
+        } else if m % MID_EVERY_M == 0 {
+            (18.0, 2.0, 0.65)
+        } else {
+            (10.0, 1.5, 0.45)
+        };
         let y = screen_y(g, m);
-        let tick = pal::with_alpha(pal::MUTED, 0.55);
         ticks.segment(
-            Vec2::new(render::LOGICAL_W - 14.0, y),
+            Vec2::new(render::LOGICAL_W - len, y),
             Vec2::new(render::LOGICAL_W, y),
-            1.5,
-            tick,
+            width,
+            pal::with_alpha(pal::MUTED, alpha),
         );
     }
     ticks.draw();
-    for m in (first..=hi).step_by(TICK_EVERY_M as usize) {
-        let label = format!("{m}m");
+    for m in majors {
         render::draw_text(
             &fonts.bold,
-            &label,
-            10.0,
-            Vec2::new(render::LOGICAL_W - 17.0, screen_y(g, m) + 3.5),
-            pal::with_alpha(pal::MUTED, 0.8),
+            &format!("{m}m"),
+            14.0,
+            Vec2::new(render::LOGICAL_W - 30.0, screen_y(g, m) + 5.0),
+            pal::with_alpha(pal::MUTED, 0.9),
             Align::Right,
             None,
         );
