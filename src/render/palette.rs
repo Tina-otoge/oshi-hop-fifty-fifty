@@ -76,6 +76,39 @@ pub fn shade(c: Color, t: f32) -> Color {
     out
 }
 
+fn to_linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn to_srgb(v: f32) -> f32 {
+    if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// WCAG relative luminance (0 = black, 1 = white), ignoring alpha.
+pub fn luminance(c: Color) -> f32 {
+    0.2126 * to_linear(c.r) + 0.7152 * to_linear(c.g) + 0.0722 * to_linear(c.b)
+}
+
+/// Same hue as `c`, scaled to the relative luminance of `reference`, so a tinted
+/// color sits on any background with the same contrast as `reference`. Keeps `c`'s alpha.
+pub fn match_luminance(c: Color, reference: Color) -> Color {
+    let lum = luminance(c);
+    if lum <= f32::EPSILON {
+        return Color::new(reference.r, reference.g, reference.b, c.a);
+    }
+    let k = luminance(reference) / lum;
+    let ch = |v: f32| to_srgb((to_linear(v) * k).min(1.0));
+    Color::new(ch(c.r), ch(c.g), ch(c.b), c.a)
+}
+
 /// Border/accent color for a rarity letter (`'B'`, `'A'`, `'S'`); anything else is muted.
 pub fn rarity_color(rank: char) -> Color {
     match rank.to_ascii_uppercase() {
@@ -101,5 +134,16 @@ mod tests {
         assert_eq!(lerp(PAPER, NIGHT, 0.0), PAPER);
         assert_eq!(lerp(PAPER, NIGHT, 1.0), NIGHT);
         assert!((fade(with_alpha(INK, 0.5), 0.5).a - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn match_luminance_keeps_contrast_and_alpha() {
+        for c in [GOLD, MONEY, CYAN, LIME, INK, WHITE] {
+            let m = match_luminance(with_alpha(c, 0.4), MUTED);
+            assert!((luminance(m) - luminance(MUTED)).abs() < 0.01, "{c:?}");
+            assert!((m.a - 0.4).abs() < 1e-6);
+        }
+        let black = Color::new(0.0, 0.0, 0.0, 1.0);
+        assert!((luminance(match_luminance(black, MUTED)) - luminance(MUTED)).abs() < 1e-6);
     }
 }

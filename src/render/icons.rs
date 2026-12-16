@@ -244,25 +244,31 @@ pub fn shield(c: Vec2, s: f32, color: Color) {
 }
 
 pub fn heart(c: Vec2, s: f32, color: Color) {
-    // Parametric heart sampled into a polygon; the ink outline is a slightly larger
-    // heart drawn behind, same trick as `shield`.
-    let outline = |k: f32| {
-        (0..24)
-            .map(|i| {
-                let t = i as f32 / 24.0 * TAU;
-                let x = 16.0 * t.sin().powi(3);
-                let y = 13.0 * t.cos()
-                    - 5.0 * (2.0 * t).cos()
-                    - 2.0 * (3.0 * t).cos()
-                    - (4.0 * t).cos();
-                at(c, s * k / 17.0, x, -y)
-            })
-            .collect::<Vec<_>>()
-    };
     let mut m = Mesh::new();
-    m.poly(&outline(1.0), pal::INK);
-    m.poly(&outline(1.0 - ink_width(s) / s), color);
+    m.poly(&heart_points(c, s, 1.0), pal::INK);
+    m.poly(&heart_points(c, s, 1.0 - ink_width(s) / s), color);
     m.draw();
+}
+
+/// Heart without the ink outline, for faint overlays where an opaque outline would pop.
+pub fn heart_plain(c: Vec2, s: f32, color: Color) {
+    let mut m = Mesh::new();
+    m.poly(&heart_points(c, s, 1.0), color);
+    m.draw();
+}
+
+/// Parametric heart sampled into a polygon, scaled by `k`; the outlined variant draws a
+/// slightly larger ink heart behind, same trick as `shield`.
+fn heart_points(c: Vec2, s: f32, k: f32) -> Vec<Vec2> {
+    (0..24)
+        .map(|i| {
+            let t = i as f32 / 24.0 * TAU;
+            let x = 16.0 * t.sin().powi(3);
+            let y =
+                13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos();
+            at(c, s * k / 17.0, x, -y)
+        })
+        .collect()
 }
 
 pub fn pause(c: Vec2, s: f32, color: Color) {

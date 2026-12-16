@@ -96,10 +96,16 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
     );
 }
 
+/// Alpha of every combo tier and its hearts.
+const COMBO_ALPHA: f32 = 0.32;
+/// How far tier hues are pulled toward `MUTED`, so higher tiers tint rather than glow.
+const COMBO_TINT_MUTE: f32 = 0.5;
+
 /// Fresh-pad combo, mid-screen (docs/chat-triggers.md "Fresh-pad streak rules"): a big `N`
 /// with `combo` on the next line. Drawn on the background layer (from `sprites::draw_world`)
-/// so pads and the player render on top of it. Low opacity from 5; above 20 it picks up color and a
-/// wobble, above 50 gold with an outline and a stronger pulse, and 100 cycles the rainbow.
+/// so pads and the player render on top of it. Every tier keeps the base tier's contrast
+/// (owner: the combo must never compete with the pads): tiers above 20 only add a hue matched
+/// to `MUTED`'s luminance, size and wobble; 100 cycles the rainbow.
 pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     let n = g.fresh_streak;
     if n < COMBO_MIN_SHOW {
@@ -107,28 +113,23 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     }
     let t = g.time;
     let rainbow = |t: f32| {
-        let cols = [pal::MONEY, pal::RARITY_A, pal::CYAN, pal::LIME, pal::GOLD];
+        let cols = [pal::MONEY, rgb(0xA855F7), pal::CYAN, pal::LIME, pal::GOLD];
         let x = t * 2.0;
         let i = (x.floor() as usize) % cols.len();
         pal::lerp(cols[i], cols[(i + 1) % cols.len()], x - x.floor())
     };
-    // (number size, color, alpha, wobble in degrees)
-    let (size, color, alpha, wobble) = if n >= COMBO_MAX {
-        (96.0 + (t * 8.0).sin() * 10.0, rainbow(t), 1.0, 10.0)
+    // (number size, hue, wobble in degrees)
+    let (size, hue, wobble) = if n >= COMBO_MAX {
+        (96.0 + (t * 8.0).sin() * 10.0, rainbow(t), 10.0)
     } else if n > 50 {
-        (84.0 + (t * 6.0).sin() * 8.0, pal::RARITY_S, 0.92, 7.0)
+        (84.0 + (t * 6.0).sin() * 8.0, pal::GOLD, 7.0)
     } else if n > 20 {
-        (
-            72.0 + (t * 5.0).sin() * 6.0,
-            pal::shade(pal::MONEY, 0.55),
-            0.55,
-            4.0,
-        )
+        (72.0 + (t * 5.0).sin() * 6.0, pal::MONEY, 4.0)
     } else {
-        (60.0, pal::MUTED, 0.32, 0.0)
+        (60.0, pal::MUTED, 0.0)
     };
-    let c = pal::with_alpha(color, alpha);
-    let outline = (n > 20).then_some((pal::with_alpha(pal::INK, alpha), 2.5));
+    let tint = pal::lerp(hue, pal::MUTED, COMBO_TINT_MUTE);
+    let c = pal::with_alpha(pal::match_luminance(tint, pal::MUTED), COMBO_ALPHA);
     let rot = if wobble > 0.0 {
         (t * 3.0).sin() * wobble
     } else {
@@ -143,7 +144,7 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         v2(cx, num_y),
         c,
         rot,
-        outline,
+        None,
     );
     let label_y = num_y + size * 0.73 + 12.0;
     render::draw_text(
@@ -153,30 +154,30 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         v2(cx, label_y),
         c,
         Align::Center,
-        outline,
+        None,
     );
-    draw_combo_hearts(g, n, cx, label_y + 22.0 * 0.73 + 12.0);
+    draw_combo_hearts(g, n, c, cx, label_y + 22.0 * 0.73 + 20.0);
 }
 
 /// Retry hearts under the `combo` label (docs/chat-triggers.md "Fresh-pad streak rules"):
-/// one heart per crack the current combo tier allows, pink while a reuse is still left and
-/// hollowed out as each crack is consumed.
-fn draw_combo_hearts(g: &GameState, n: u32, cx: f32, y: f32) {
+/// one heart per crack the current combo tier allows, in the combo's own color while a reuse
+/// is still left and fainter once that crack is consumed.
+fn draw_combo_hearts(g: &GameState, n: u32, color: Color, cx: f32, y: f32) {
     let total = combo_crack_allowance(n);
     if total == 0 {
         return;
     }
     let left = total - g.combo_cracks.min(total);
-    let hs = 15.0;
-    let gap = hs + 6.0;
+    let hs = 11.0;
+    let gap = hs * 2.0 + 4.0;
     let x0 = cx - gap * total as f32 / 2.0 + gap / 2.0;
     for i in 0..total {
         let color = if i < left {
-            pal::MONEY
+            color
         } else {
-            pal::with_alpha(pal::INK, 0.30)
+            pal::fade(color, 0.35)
         };
-        render::icons::heart(v2(x0 + i as f32 * gap, y), hs, color);
+        render::icons::heart_plain(v2(x0 + i as f32 * gap, y), hs, color);
     }
 }
 
