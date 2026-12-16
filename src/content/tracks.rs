@@ -1,19 +1,20 @@
 //! MIDI track registry (PLAN M2): bundled `assets/midi/*.mid` (embedded by
-//! `build.rs`) plus runtime `<data dir>/midi/*.mid`, with an optional manifest
-//! that can retitle/credit a track or make it replace a built-in BGM slot.
+//! `build.rs`) plus runtime `<data dir>/midi/*.mid`, each with an optional
+//! same-stem `.ini` sidecar that can retitle/credit a track. Bundled files only
+//! ever add new tracks; they never replace a built-in BGM slot.
 //!
 //! [`build`] is pure (no globals, no I/O) so it is fully unit-testable;
 //! [`install`] stores the result in a [`OnceLock`] once at startup, before the
 //! save is loaded, and the query functions below read it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::OnceLock;
-
-use serde::Deserialize;
 
 use crate::audio::midi::{self, ImportedSong, InstrumentPreset, MidiOptions};
 use crate::audio::synth::Song;
+use crate::content::ini::Ini;
 use crate::content::{self, BgmDef, ItemDef, ItemKind, Rarity, Source};
+use crate::render::icons::TrackIcon;
 
 mod bundled {
     include!(concat!(env!("OUT_DIR"), "/bundled_midi.rs"));
@@ -21,12 +22,12 @@ mod bundled {
 
 /// Credit shown for the seven built-in BGMs (DESIGN §14.1).
 pub const BUILTIN_CREDIT: &str = "OSHI HOP Studio";
-/// Credit used when neither the manifest/sidecar nor the MIDI meta names one.
+/// Credit used when neither the `.ini` sidecar nor the MIDI meta names one.
 pub const UNKNOWN_ARRANGER: &str = "Unknown arranger";
 /// Custom files accepted for one session (PLAN limits override DESIGN §14.6).
 pub const MAX_CUSTOM_FILES: usize = 32;
 /// Total rendered MIDI audio budget in seconds (bundled + custom).
-pub const MAX_TOTAL_SECONDS: f32 = 20.0 * 60.0;
+pub const MAX_TOTAL_SECONDS: f32 = 40.0 * 60.0;
 /// Message for files past [`MAX_CUSTOM_FILES`]; not a `MidiError` case.
 const TOO_MANY_FILES: &str = "Too many MIDI files (max 32)";
 
@@ -49,34 +50,36 @@ pub struct CustomFile {
     /// File name including the `.mid` extension (used for title fallbacks).
     pub file_name: String,
     pub bytes: Vec<u8>,
-    /// Same-stem `.json` sidecar, when it parsed.
+    /// Same-stem `.ini` sidecar values, when they parsed.
     pub title: Option<String>,
+    /// Shown as the Jukebox deck sub-line (the `mood` slot).
+    pub description: Option<String>,
     pub credit: Option<String>,
+    pub icon: TrackIcon,
 }
 
 pub struct RegisteredTrack {
     pub def: &'static BgmDef,
     pub item: &'static ItemDef,
     pub origin: TrackOrigin,
+    /// Dev/online metadata only (arranger attribution for the owner's track
+    /// list). Never render this in-game: UI code only ever sees [`BgmDef`],
+    /// which has no credit field.
     pub credit: &'static str,
+    pub icon: TrackIcon,
     pub song: &'static Song,
-}
-
-#[derive(Clone, Copy)]
-struct SlotOverride {
-    id: &'static str,
-    title: &'static str,
-    credit: &'static str,
-    song: &'static Song,
+    /// Listing order: bundled tracks follow the sidecar `order` key, then file
+    /// name.
+    order: usize,
+    sort_name: String,
 }
 
 #[derive(Default)]
 pub struct Registry {
-    /// Sorted by title.
+    /// Manifest order.
     bundled: Vec<RegisteredTrack>,
-    /// Sorted by title.
+    /// Sorted by filename, so custom tracks keep the alphabetical order.
     custom: Vec<RegisteredTrack>,
-    overrides: Vec<SlotOverride>,
     broken: Vec<BrokenMidi>,
 }
 
@@ -97,22 +100,13 @@ impl Registry {
         self.tracks().find(|t| t.def.id == id).map(|t| t.def)
     }
 
-    /// Only override/registry audio; built-in synth songs are not here.
+    /// Registry audio only; built-in synth songs are not here.
     pub fn song(&self, id: &str) -> Option<&'static Song> {
-        if let Some(o) = self.overrides.iter().find(|o| o.id == id) {
-            return Some(o.song);
-        }
         self.tracks().find(|t| t.def.id == id).map(|t| t.song)
     }
 
-    pub fn display_title(&self, id: &str) -> Option<&'static str> {
-        self.overrides.iter().find(|o| o.id == id).map(|o| o.title)
-    }
-
+    /// Dev/online metadata only; must never be shown in-game.
     pub fn credit(&self, id: &str) -> Option<&'static str> {
-        if let Some(o) = self.overrides.iter().find(|o| o.id == id) {
-            return Some(o.credit);
-        }
         self.tracks().find(|t| t.def.id == id).map(|t| t.credit)
     }
 
@@ -120,7 +114,7 @@ impl Registry {
         self.track(id).map(|t| t.origin)
     }
 
-    /// Bundled tracks, then custom tracks (each sorted by title).
+    /// Bundled tracks in sidecar `order` order, then custom tracks alphabetically.
     pub fn tracks_of_origin(&self, origin: TrackOrigin) -> &[RegisteredTrack] {
         match origin {
             TrackOrigin::Bundled => &self.bundled,
@@ -161,147 +155,149 @@ impl Registry {
         &self.broken
     }
 
-    /// Number of built-in slots currently playing a bundled override.
-    pub fn override_count(&self) -> usize {
-        self.overrides.len()
-    }
-
     /// Push a synthetic bundled track so other modules can test registry-driven
     /// grants without the global `OnceLock`.
     #[cfg(test)]
     pub(crate) fn push_test_bundled(&mut self, id: &'static str, source: Source) -> &'static str {
-        let def = leak_bgm(id, id, 120);
+        let def = leak_bgm(id, id, "", 120);
         let item = leak_item(id, id, source);
         let song = Box::leak(Box::new(crate::audio::synth::Song {
             bpm: 120.0,
             steps_per_bar: 16,
             bars: 1,
+            loop_start: 0,
+            loop_end: 0,
             channels: Vec::new(),
         }));
+        let order = self.bundled.len();
         self.bundled.push(RegisteredTrack {
             def,
             item,
             origin: TrackOrigin::Bundled,
             credit: BUILTIN_CREDIT,
+            icon: TrackIcon::MusicNote,
             song,
+            order,
+            sort_name: id.to_owned(),
         });
         id
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct ManifestEntry {
-    file: String,
-    replaces: Option<String>,
+/// One `<stem>.ini` sidecar, all keys optional. `None` values mean the key was
+/// absent (fallbacks apply), not that it was empty.
+#[derive(Debug, Default, Clone)]
+struct Sidecar {
+    id: Option<String>,
     title: Option<String>,
+    description: Option<String>,
     credit: Option<String>,
-    composer: Option<String>,
-    rarity: Option<String>,
+    icon: Option<TrackIcon>,
     unlock: Option<String>,
+    order: Option<usize>,
     bpm_scale: Option<f32>,
-    channels: HashMap<String, String>,
+    channels: Vec<(u8, InstrumentPreset)>,
+    loop_start: Option<u64>,
+    loop_end: Option<u64>,
+    start_bar: Option<u32>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Manifest {
-    tracks: Vec<ManifestEntry>,
-}
-
-fn parse_manifest(raw: Option<&str>) -> Vec<ManifestEntry> {
+/// Parse the sidecar of `file` (a `.mid` name, used for warnings). Unknown keys
+/// and unreadable values warn and are ignored; the track still loads.
+fn parse_sidecar(raw: Option<&str>, file: &str) -> Sidecar {
+    let label = format!("{}.ini", stem_of(file));
     let Some(raw) = raw else {
-        return Vec::new();
+        return Sidecar::default();
     };
-    match serde_json::from_str::<Manifest>(raw) {
-        Ok(m) => m.tracks,
-        Err(e) => {
-            eprintln!("midi: assets/midi/tracks.json is invalid ({e}); using defaults");
-            Vec::new()
+    let ini = Ini::parse(raw);
+    let mut out = Sidecar::default();
+    let warn = |key: &str| eprintln!("midi: {label}: ignoring unknown key {key:?}");
+    for key in ini.keys() {
+        let value = ini.get(key).unwrap_or("").trim();
+        match key {
+            "id" => out.id = non_empty(value),
+            "title" => out.title = non_empty(value),
+            "description" => out.description = non_empty(value),
+            "credits" | "credit" => out.credit = non_empty(value),
+            "icon" => match TrackIcon::from_name(value) {
+                Some(icon) => out.icon = Some(icon),
+                None => eprintln!("midi: {label}: unknown icon {value:?}; using music_note"),
+            },
+            "unlock" => out.unlock = non_empty(value),
+            "order" => match value.parse::<usize>() {
+                Ok(order) => out.order = Some(order),
+                Err(_) => eprintln!("midi: {label}: order {value:?} is not a number"),
+            },
+            "bpm_scale" => match value.parse::<f32>() {
+                Ok(scale) => out.bpm_scale = Some(scale),
+                Err(_) => eprintln!("midi: {label}: bpm_scale {value:?} is not a number"),
+            },
+            "loop_start" => match value.parse::<u64>() {
+                Ok(ticks) => out.loop_start = Some(ticks),
+                Err(_) => eprintln!("midi: {label}: loop_start {value:?} is not a number"),
+            },
+            "loop_end" => match value.parse::<u64>() {
+                Ok(ticks) => out.loop_end = Some(ticks),
+                Err(_) => eprintln!("midi: {label}: loop_end {value:?} is not a number"),
+            },
+            "start_bar" => match value.parse::<u32>() {
+                Ok(bar) => out.start_bar = Some(bar),
+                Err(_) => eprintln!("midi: {label}: start_bar {value:?} is not a number"),
+            },
+            _ => {
+                let channel = key
+                    .strip_prefix("channel.")
+                    .and_then(|n| n.parse::<u8>().ok());
+                match channel {
+                    Some(ch) if ch < 16 => match InstrumentPreset::from_name(value) {
+                        Some(preset) => out.channels.push((ch, preset)),
+                        None => eprintln!(
+                            "midi: {label}: unknown instrument preset {value:?} on channel {ch}"
+                        ),
+                    },
+                    Some(ch) => eprintln!("midi: {label}: channel {ch} is out of range 0-15"),
+                    None => warn(key),
+                }
+            }
         }
     }
+    out.channels.sort_by_key(|(ch, _)| *ch);
+    out
 }
 
-/// Assemble the registry from embedded bytes + manifest + custom files.
-pub fn build(
-    bundled: &[(&str, &[u8])],
-    manifest: Option<&str>,
-    custom: Vec<CustomFile>,
-) -> Registry {
-    let entries = parse_manifest(manifest);
+fn non_empty(value: &str) -> Option<String> {
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// Assemble the registry from embedded bytes (file, MIDI, optional ini sidecar)
+/// plus custom files.
+pub fn build(bundled: &[(&str, &[u8], Option<&str>)], custom: Vec<CustomFile>) -> Registry {
     let mut reg = Registry::default();
     let mut used: HashSet<String> = content::BGMS.iter().map(|b| b.id.to_owned()).collect();
-    let mut consumed: HashSet<String> = HashSet::new();
     let mut total_seconds = 0.0f32;
 
-    for entry in entries.iter().filter(|e| e.replaces.is_some()) {
-        let replaces = entry.replaces.as_deref().unwrap_or_default();
-        let Some(slot) = content::BGMS.iter().find(|b| b.id == replaces) else {
-            eprintln!(
-                "midi: {} replaces unknown track {replaces:?}; ignored",
-                entry.file
-            );
-            continue;
-        };
-        let Some((file, bytes)) = bundled
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(&entry.file))
-            .map(|(name, bytes)| (*name, *bytes))
-        else {
-            eprintln!(
-                "midi: {} is in the manifest but missing from assets/midi; keeping {}",
-                entry.file, slot.title
-            );
-            continue;
-        };
-        match midi::import(bytes, &options(Some(entry))) {
-            Ok(imported) => {
-                total_seconds += imported.loop_seconds;
-                let title = resolve_title(entry.title.as_deref(), &imported, file);
-                let credit = resolve_credit(
-                    entry.credit.as_deref(),
-                    entry.composer.as_deref(),
-                    &imported,
-                );
-                let song: &'static Song = Box::leak(Box::new(imported.song));
-                reg.overrides.push(SlotOverride {
-                    id: slot.id,
-                    title,
-                    credit,
-                    song,
-                });
-                consumed.insert(file.to_owned());
-            }
-            Err(e) => eprintln!(
-                "midi: could not use {} for {} ({e:?}); keeping the original",
-                entry.file, slot.title
-            ),
-        }
-    }
-
-    for (file, bytes) in bundled {
-        if consumed.contains(*file) {
-            continue;
-        }
-        let entry = entries
-            .iter()
-            .find(|e| e.replaces.is_none() && same_file(&e.file, file));
-        match midi::import(bytes, &options(entry)) {
+    for (file, bytes, ini) in bundled {
+        let sidecar = parse_sidecar(*ini, file);
+        match midi::import(bytes, &options(&sidecar)) {
             Ok(imported) => {
                 if total_seconds + imported.loop_seconds > MAX_TOTAL_SECONDS {
                     eprintln!("midi: skipping bundled {file}: MIDI audio budget is full");
                     continue;
                 }
                 total_seconds += imported.loop_seconds;
-                let title = resolve_title(entry.and_then(|e| e.title.as_deref()), &imported, file);
-                let credit = resolve_credit(
-                    entry.and_then(|e| e.credit.as_deref()),
-                    entry.and_then(|e| e.composer.as_deref()),
-                    &imported,
-                );
-                let source = entry.map_or(Source::Gacha(Rarity::B), source_for);
-                let id = unique_id(&format!("midi_{}", snake(stem_of(file))), &mut used);
-                let def = leak_bgm(id, title, imported.bpm);
+                let title = resolve_title(sidecar.title.as_deref(), &imported, file);
+                let credit = resolve_credit(sidecar.credit.as_deref(), &imported);
+                let source = source_for(&sidecar, file);
+                let base = match sidecar.id.as_deref() {
+                    Some(id) => id.to_owned(),
+                    None => format!("midi_{}", snake(stem_of(file))),
+                };
+                let id = unique_id(&base, &mut used);
+                let mood = sidecar
+                    .description
+                    .as_deref()
+                    .map_or("", |mood| leak(mood.to_owned()));
+                let def = leak_bgm(id, title, mood, imported.bpm);
                 let item = leak_item(id, title, source);
                 let song = Box::leak(Box::new(imported.song));
                 reg.bundled.push(RegisteredTrack {
@@ -309,7 +305,10 @@ pub fn build(
                     item,
                     origin: TrackOrigin::Bundled,
                     credit,
+                    icon: sidecar.icon.unwrap_or(TrackIcon::MusicNote),
                     song,
+                    order: sidecar.order.unwrap_or(usize::MAX),
+                    sort_name: file.to_ascii_lowercase(),
                 });
             }
             Err(e) => eprintln!("midi: skipping bundled {file} ({e:?})"),
@@ -337,12 +336,16 @@ pub fn build(
                 }
                 total_seconds += imported.loop_seconds;
                 let title = resolve_title(c.title.as_deref(), &imported, &c.file_name);
-                let credit = resolve_credit(c.credit.as_deref(), None, &imported);
+                let credit = resolve_credit(c.credit.as_deref(), &imported);
+                let mood = c
+                    .description
+                    .as_deref()
+                    .map_or("", |mood| leak(mood.to_owned()));
                 let id = unique_id(
                     &format!("custom_{}", snake(stem_of(&c.file_name))),
                     &mut used,
                 );
-                let def = leak_bgm(id, title, imported.bpm);
+                let def = leak_bgm(id, title, mood, imported.bpm);
                 let item = leak_item(id, title, Source::Default);
                 let song = Box::leak(Box::new(imported.song));
                 reg.custom.push(RegisteredTrack {
@@ -350,7 +353,12 @@ pub fn build(
                     item,
                     origin: TrackOrigin::Custom,
                     credit,
+                    icon: c.icon,
                     song,
+                    // The custom list starts alphabetically; `order` must not
+                    // disturb that.
+                    order: usize::MAX,
+                    sort_name: c.file_name.to_ascii_lowercase(),
                 });
             }
             Err(e) => reg.broken.push(BrokenMidi {
@@ -361,7 +369,12 @@ pub fn build(
     }
 
     for list in [&mut reg.bundled, &mut reg.custom] {
-        list.sort_by(|a, b| a.def.title.cmp(b.def.title).then(a.def.id.cmp(b.def.id)));
+        list.sort_by(|a, b| {
+            a.order
+                .cmp(&b.order)
+                .then_with(|| a.sort_name.cmp(&b.sort_name))
+                .then_with(|| a.def.id.cmp(b.def.id))
+        });
     }
     reg
 }
@@ -375,8 +388,15 @@ pub fn install(registry: Registry) {
 /// Returns whether this call installed it.
 pub fn install_default() -> bool {
     let custom = crate::save::load_custom_midis();
-    let registry = build(bundled::BUNDLED, bundled::MANIFEST, custom);
+    let registry = build(bundled::BUNDLED, custom);
     REGISTRY.set(registry).is_ok()
+}
+
+/// Icon chosen by the track's sidecar; built-ins and unknown ids get the note.
+pub fn icon(id: &str) -> TrackIcon {
+    registry()
+        .and_then(|r| r.track(id))
+        .map_or(TrackIcon::MusicNote, |t| t.icon)
 }
 
 pub fn registry() -> Option<&'static Registry> {
@@ -394,6 +414,8 @@ pub fn origin(id: &str) -> TrackOrigin {
         .unwrap_or(TrackOrigin::BuiltIn)
 }
 
+/// Dev/online metadata only (arranger attribution). Never render in-game;
+/// player-facing screens only see titles via [`display_title`].
 pub fn credit(id: &str) -> &'static str {
     if let Some(c) = registry().and_then(|r| r.credit(id)) {
         return c;
@@ -405,10 +427,10 @@ pub fn credit(id: &str) -> &'static str {
     }
 }
 
-/// Displayed title for any BGM id, including slot-overridden built-ins.
+/// Displayed title for any BGM id, built-in or registry track.
 pub fn display_title(id: &str) -> &'static str {
-    if let Some(t) = registry().and_then(|r| r.display_title(id)) {
-        return t;
+    if let Some(t) = registry().and_then(|r| r.track(id)) {
+        return t.def.title;
     }
     content::BGMS
         .iter()
@@ -416,7 +438,7 @@ pub fn display_title(id: &str) -> &'static str {
         .map_or("", |b| b.title)
 }
 
-/// Override or registry audio; built-in synth songs are looked up separately.
+/// Registry audio; built-in synth songs are looked up separately.
 pub fn song(id: &str) -> Option<&'static Song> {
     registry().and_then(|r| r.song(id))
 }
@@ -427,51 +449,27 @@ pub fn broken() -> &'static [BrokenMidi] {
 
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
-fn options(entry: Option<&ManifestEntry>) -> MidiOptions {
-    let mut opts = MidiOptions::default();
-    let Some(entry) = entry else {
-        return opts;
-    };
-    if let Some(scale) = entry.bpm_scale {
-        opts.bpm_scale = scale;
+fn options(sidecar: &Sidecar) -> MidiOptions {
+    MidiOptions {
+        bpm_scale: sidecar.bpm_scale.unwrap_or(1.0),
+        channel_overrides: sidecar.channels.clone(),
+        loop_start: sidecar.loop_start,
+        loop_end: sidecar.loop_end,
+        start_bar: sidecar.start_bar,
     }
-    for (channel, preset) in &entry.channels {
-        let Ok(channel) = channel.trim().parse::<u8>() else {
-            continue;
-        };
-        let Some(preset) = InstrumentPreset::from_name(preset) else {
-            continue;
-        };
-        if channel < 16 {
-            opts.channel_overrides.push((channel, preset));
-        }
-    }
-    opts.channel_overrides.sort_by_key(|(ch, _)| *ch);
-    opts
 }
 
-fn source_for(entry: &ManifestEntry) -> Source {
-    let rarity = match entry.rarity.as_deref().map(str::trim) {
-        Some("B") | Some("b") => Rarity::B,
-        Some("A") | Some("a") => Rarity::A,
-        Some("S") | Some("s") => Rarity::S,
-        Some(other) => {
-            eprintln!("midi: {} has unknown rarity {other:?}; using B", entry.file);
-            Rarity::B
-        }
-        None => Rarity::B,
-    };
-    match entry.unlock.as_deref().map(str::trim) {
-        None | Some("") | Some("gacha") => Source::Gacha(rarity),
+/// Rarity is being removed from the game; bundled tracks keep the historical
+/// B-Rank default and only the unlock source varies.
+fn source_for(sidecar: &Sidecar, file: &str) -> Source {
+    match sidecar.unlock.as_deref() {
+        None | Some("gacha") => Source::Gacha(Rarity::B),
         Some("default") => Source::Default,
         Some(id) => match content::achievement(id) {
             Some(a) => Source::Achievement(a.id),
             None => {
-                eprintln!(
-                    "midi: {} unlocks with unknown achievement {id:?}; using gacha",
-                    entry.file
-                );
-                Source::Gacha(rarity)
+                eprintln!("midi: {file}: unknown achievement {id:?} in unlock; using gacha");
+                Source::Gacha(Rarity::B)
             }
         },
     }
@@ -487,20 +485,12 @@ fn resolve_title(over: Option<&str>, imported: &ImportedSong, file: &str) -> &'s
     leak(midi::title_from_filename(stem_of(file)))
 }
 
-fn resolve_credit(
-    over: Option<&str>,
-    composer: Option<&str>,
-    imported: &ImportedSong,
-) -> &'static str {
-    let base = match over.map(str::trim).filter(|c| !c.is_empty()) {
-        Some(credit) => credit.to_owned(),
-        None => {
-            midi::credit_fallback(&imported.meta).unwrap_or_else(|| UNKNOWN_ARRANGER.to_owned())
-        }
-    };
-    match composer.map(str::trim).filter(|c| !c.is_empty()) {
-        Some(composer) => leak(format!("{base} - {composer}")),
-        None => leak(base),
+fn resolve_credit(over: Option<&str>, imported: &ImportedSong) -> &'static str {
+    match over.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(credit) => leak(credit.to_owned()),
+        None => leak(
+            midi::credit_fallback(&imported.meta).unwrap_or_else(|| UNKNOWN_ARRANGER.to_owned()),
+        ),
     }
 }
 
@@ -508,11 +498,16 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
-fn leak_bgm(id: &'static str, title: &'static str, bpm: u32) -> &'static BgmDef {
+fn leak_bgm(
+    id: &'static str,
+    title: &'static str,
+    mood: &'static str,
+    bpm: u32,
+) -> &'static BgmDef {
     Box::leak(Box::new(BgmDef {
         id,
         title,
-        mood: "",
+        mood,
         bpm: bpm.max(1),
     }))
 }
@@ -523,7 +518,6 @@ fn leak_item(id: &'static str, title: &'static str, source: Source) -> &'static 
         name: title,
         kind: ItemKind::Bgm,
         source,
-        blurb: "",
     }))
 }
 
@@ -566,10 +560,6 @@ fn stem_of(file: &str) -> &str {
         Some(ext) if ext.eq_ignore_ascii_case(".mid") => &base[..base.len() - 4],
         _ => base,
     }
-}
-
-fn same_file(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
 }
 
 /// A tiny original MIDI file (four notes, 120 BPM) used by the manual startup
@@ -622,6 +612,7 @@ pub(crate) fn test_midi_bytes() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::synth::Pitch;
     use midly::num::{u4, u7, u15, u24, u28};
     use midly::{Format, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 
@@ -686,8 +677,8 @@ mod tests {
         bytes
     }
 
-    fn manifest(json: &str) -> Option<&str> {
-        Some(json)
+    fn ini(text: &str) -> Option<&'static str> {
+        Some(Box::leak(text.to_owned().into_boxed_str()))
     }
 
     fn custom(file_name: &str, bytes: Vec<u8>) -> CustomFile {
@@ -698,69 +689,100 @@ mod tests {
         }
     }
 
-    fn bundled(file: &str, bytes: Vec<u8>) -> (&'static str, Vec<u8>) {
-        (Box::leak(file.to_owned().into_boxed_str()), bytes)
-    }
+    type Bundled = (&'static str, &'static [u8], Option<&'static str>);
 
-    fn as_pairs(files: Vec<(&'static str, Vec<u8>)>) -> Vec<(&'static str, &'static [u8])> {
-        files
-            .into_iter()
-            .map(|(name, bytes)| (name, Box::leak(bytes.into_boxed_slice()) as &[u8]))
-            .collect()
+    fn bundled(file: &str, bytes: Vec<u8>, ini: Option<&'static str>) -> Bundled {
+        (
+            Box::leak(file.to_owned().into_boxed_str()),
+            Box::leak(bytes.into_boxed_slice()),
+            ini,
+        )
     }
 
     #[test]
-    fn slot_override_keeps_the_built_in_slot() {
-        let files = as_pairs(vec![bundled("coffee.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"coffee.mid","replaces":"schale_coffee_break",
-            "title":"RE Aoharu","credit":"Owner Arrangement"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
-        assert_eq!(reg.display_title("schale_coffee_break"), Some("RE Aoharu"));
-        assert_eq!(reg.credit("schale_coffee_break"), Some("Owner Arrangement"));
-        assert!(reg.song("schale_coffee_break").is_some());
-        // The slot keeps its item, rarity, source.
-        let item = content::ITEMS
-            .iter()
-            .find(|i| i.id == "schale_coffee_break")
-            .unwrap();
-        assert_eq!(item.source, Source::Gacha(Rarity::A));
-        // Ownership is untouched: still locked on a fresh save, unlocked by id.
-        let mut save = crate::save::SaveData::default();
-        assert!(!save.is_unlocked("schale_coffee_break"));
-        assert!(save.unlock("schale_coffee_break"));
-        assert!(save.is_unlocked("schale_coffee_break"));
+    fn bundled_files_never_replace_built_in_slots() {
+        let files = vec![bundled(
+            "coffee.mid",
+            midi(None, None),
+            ini("title = RE Aoharu\ncredits = Owner Arrangement"),
+        )];
+        let reg = build(&files, Vec::new());
+        assert_eq!(reg.bundled.len(), 1, "the file must add a row");
+        assert_eq!(reg.bundled[0].def.title, "RE Aoharu");
+        assert!(reg.song("schale_coffee_break").is_none());
+        assert_eq!(reg.credit("schale_coffee_break"), None);
         assert_eq!(reg.origin("schale_coffee_break"), None);
-        assert_eq!(reg.all_bgms().len(), content::BGMS.len());
-        assert!(reg.bundled.is_empty(), "override must not add a row");
+        assert_eq!(reg.all_bgms().len(), content::BGMS.len() + 1);
+        assert!(
+            content::BGMS.iter().all(|b| reg.song(b.id).is_none()),
+            "no built-in slot may carry bundled audio"
+        );
     }
 
     #[test]
-    fn missing_override_file_keeps_the_original() {
-        let json = r#"{"tracks":[{"file":"turf.mid","replaces":"turf_final_spurt",
-            "title":"Umapyoi Densetsu","credit":"Someone"}]}"#;
-        let reg = build(&[], manifest(json), Vec::new());
-        assert_eq!(reg.override_count(), 0);
-        assert_eq!(reg.display_title("turf_final_spurt"), None);
-        assert!(reg.song("turf_final_spurt").is_none());
+    fn explicit_sidecar_id_replaces_the_derived_one() {
+        let files = vec![
+            bundled("a_tune.mid", midi(None, None), ini("id = a_song")),
+            bundled("b_tune.mid", midi(None, None), None),
+        ];
+        let reg = build(&files, Vec::new());
+        let ids: Vec<_> = reg.bundled.iter().map(|t| t.def.id).collect();
+        assert!(ids.contains(&"a_song"));
+        assert!(ids.contains(&"midi_b_tune"));
+        assert_eq!(
+            reg.track("a_song").unwrap().item.source,
+            Source::Gacha(Rarity::B)
+        );
     }
 
     #[test]
-    fn broken_override_file_keeps_the_original() {
-        let files = as_pairs(vec![bundled("broken.mid", b"not a midi".to_vec())]);
-        let json =
-            r#"{"tracks":[{"file":"broken.mid","replaces":"schale_coffee_break","title":"X"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
-        assert_eq!(reg.override_count(), 0);
-        assert!(reg.broken.is_empty(), "bundled failures are not listed");
+    fn bundled_tracks_follow_file_presence() {
+        let reg = build(bundled::BUNDLED, Vec::new());
+        for (file, id) in [
+            ("hologram_tubers.mid", "hologram_tubers"),
+            ("ninja.mid", "ninja"),
+        ] {
+            let present = bundled::BUNDLED
+                .iter()
+                .any(|(name, _, _)| name.eq_ignore_ascii_case(file));
+            let track = reg.track(id);
+            assert_eq!(track.is_some(), present, "{id}");
+            if let Some(track) = track {
+                assert_eq!(track.item.source, Source::Gacha(Rarity::B));
+            }
+        }
+        assert!(reg.broken.is_empty());
+        // Bundled files only add tracks; built-in slots keep their synth audio.
+        assert!(
+            content::BGMS.iter().all(|b| reg.song(b.id).is_none()),
+            "no built-in slot may carry bundled audio"
+        );
+    }
+
+    #[test]
+    fn bundled_ini_fields_are_applied() {
+        let Some((_, _, ini)) = bundled::BUNDLED
+            .iter()
+            .find(|(name, _, _)| name.eq_ignore_ascii_case("ninja.mid"))
+        else {
+            return;
+        };
+        let sidecar = parse_sidecar(*ini, "ninja.mid");
+        assert_eq!(sidecar.id.as_deref(), Some("ninja"));
+        assert_eq!(sidecar.title.as_deref(), Some("Kunai Commute"));
+        assert_eq!(sidecar.credit.as_deref(), Some("Naruto"));
+        assert_eq!(sidecar.start_bar, Some(16));
+        assert_eq!(sidecar.unlock.as_deref(), Some("gacha"));
+        assert!(sidecar.order.is_some());
     }
 
     #[test]
     fn broken_bundled_track_is_skipped() {
-        let files = as_pairs(vec![
-            bundled("bad.mid", b"garbage".to_vec()),
-            bundled("good.mid", midi(None, None)),
-        ]);
-        let reg = build(&files, None, Vec::new());
+        let files = vec![
+            bundled("bad.mid", b"garbage".to_vec(), None),
+            bundled("good.mid", midi(None, None), None),
+        ];
+        let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 1);
         assert!(reg.bundled[0].def.id.starts_with("midi_good"));
         assert!(reg.broken.is_empty());
@@ -768,28 +790,33 @@ mod tests {
 
     #[test]
     fn bundled_track_joins_the_gacha_pool() {
-        let files = as_pairs(vec![bundled("bop.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"bop.mid","rarity":"A","unlock":"gacha","title":"Bop"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
+        let files = vec![bundled(
+            "bop.mid",
+            midi(None, None),
+            ini("unlock = gacha\ntitle = Bop"),
+        )];
+        let reg = build(&files, Vec::new());
         let id = reg.bundled[0].item.id;
-        let pool = reg.gacha_items(Rarity::A);
+        let pool = reg.gacha_items(Rarity::B);
         assert!(pool.iter().any(|i| i.id == id));
-        assert!(!reg.gacha_items(Rarity::B).iter().any(|i| i.id == id));
-        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::A));
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
     }
 
     #[test]
     fn bundled_default_unlock_is_default_source() {
-        let files = as_pairs(vec![bundled("free.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"free.mid","unlock":"default","title":"Free"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
+        let files = vec![bundled(
+            "free.mid",
+            midi(None, None),
+            ini("unlock = default\ntitle = Free"),
+        )];
+        let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled[0].item.source, Source::Default);
         assert_eq!(reg.gacha_items(Rarity::B).len(), 0);
     }
 
     #[test]
     fn custom_tracks_are_default_and_never_gacha() {
-        let reg = build(&[], None, vec![custom("my_tune.mid", midi(None, None))]);
+        let reg = build(&[], vec![custom("my_tune.mid", midi(None, None))]);
         assert_eq!(reg.custom.len(), 1);
         let track = &reg.custom[0];
         assert_eq!(track.item.source, Source::Default);
@@ -802,14 +829,12 @@ mod tests {
     }
 
     #[test]
-    fn bundled_tracks_are_sorted_by_title_after_built_ins() {
-        let files = as_pairs(vec![
-            bundled("z.mid", midi(None, None)),
-            bundled("a.mid", midi(None, None)),
-        ]);
-        let json =
-            r#"{"tracks":[{"file":"z.mid","title":"Zeta"},{"file":"a.mid","title":"Alpha"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
+    fn bundled_tracks_follow_order_keys_after_built_ins() {
+        let files = vec![
+            bundled("z.mid", midi(None, None), ini("title = Zeta\norder = 2")),
+            bundled("a.mid", midi(None, None), ini("title = Alpha\norder = 1")),
+        ];
+        let reg = build(&files, Vec::new());
         let all = reg.all_bgms();
         assert_eq!(all[0].id, content::BGMS[0].id);
         let tail: Vec<&str> = all[content::BGMS.len()..].iter().map(|b| b.title).collect();
@@ -817,52 +842,155 @@ mod tests {
     }
 
     #[test]
+    fn bundled_tracks_without_order_sort_by_file_name_last() {
+        let files = vec![
+            bundled("z.mid", midi(None, None), ini("title = Zeta")),
+            bundled("a.mid", midi(None, None), ini("title = Alpha")),
+            bundled("m.mid", midi(None, None), ini("title = Middle\norder = 0")),
+        ];
+        let reg = build(&files, Vec::new());
+        let tail: Vec<&str> = reg.bundled.iter().map(|t| t.def.title).collect();
+        assert_eq!(tail, vec!["Middle", "Alpha", "Zeta"]);
+    }
+
+    #[test]
+    fn description_and_loop_overrides_apply() {
+        let files = vec![bundled(
+            "x.mid",
+            midi(None, None),
+            ini(
+                "id = x\ntitle = X\ndescription = Sunny lo-fi loop\nloop_start = 48\nloop_end = 96",
+            ),
+        )];
+        let reg = build(&files, Vec::new());
+        assert_eq!(reg.track("x").unwrap().def.mood, "Sunny lo-fi loop");
+        let song = reg.song("x").unwrap();
+        assert_eq!(song.intro_steps(), 2);
+        assert_eq!(song.body_steps(), 2);
+    }
+
+    #[test]
+    fn credits_and_credit_are_both_accepted() {
+        let files = vec![
+            bundled(
+                "x.mid",
+                midi(None, None),
+                ini("credits = Owner Arrangement"),
+            ),
+            bundled("y.mid", midi(None, None), ini("credit = Other Arrangement")),
+        ];
+        let reg = build(&files, Vec::new());
+        let credits: Vec<&str> = reg.bundled.iter().map(|t| t.credit).collect();
+        assert_eq!(credits, vec!["Owner Arrangement", "Other Arrangement"]);
+    }
+
+    #[test]
+    fn unknown_sidecar_keys_are_tolerated() {
+        let files = vec![bundled(
+            "x.mid",
+            midi(None, None),
+            ini("title = X\nrarity = S\nmystery = 1\nchannel.9 = drums"),
+        )];
+        let reg = build(&files, Vec::new());
+        assert_eq!(reg.bundled.len(), 1);
+        assert_eq!(reg.bundled[0].def.title, "X");
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
+    }
+
+    #[test]
+    fn icon_defaults_and_unknown_names_fall_back_to_the_note() {
+        let absent = parse_sidecar(None, "x.mid");
+        assert_eq!(absent.icon, None);
+        let unknown = parse_sidecar(Some("icon = padlock"), "x.mid");
+        assert_eq!(unknown.icon, None);
+        let sparkle = parse_sidecar(Some("icon = sparkle"), "x.mid");
+        assert_eq!(sparkle.icon, Some(TrackIcon::Sparkle));
+        let reg = build(
+            &[bundled("x.mid", midi(None, None), ini("icon = heart"))],
+            Vec::new(),
+        );
+        assert_eq!(reg.bundled[0].icon, TrackIcon::Heart);
+    }
+
+    /// Every bundled `.mid` in `assets/midi/` must import cleanly, loop for a
+    /// sensible length and carry notes on a lead channel. Guards the shipped
+    /// assets against importer regressions without pinning their contents.
+    #[test]
+    fn every_bundled_midi_imports_with_a_sane_loop() {
+        assert!(!bundled::BUNDLED.is_empty(), "assets/midi is empty");
+        for (file, bytes, _) in bundled::BUNDLED {
+            let imported = midi::import(bytes, &MidiOptions::default())
+                .unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            assert!(
+                (20.0..=midi::MAX_LOOP_SECONDS).contains(&imported.song.body_seconds()),
+                "{file}: loop is {:.1} s",
+                imported.song.body_seconds()
+            );
+            let lead = imported.song.channels.iter().any(|c| {
+                c.notes
+                    .iter()
+                    .any(|n| matches!(n.pitch, Pitch::Midi(k) if k >= 60))
+            });
+            assert!(lead, "{file}: no melodic lead notes");
+        }
+    }
+
+    #[test]
+    fn missing_bundled_files_are_hidden_and_never_break_the_build() {
+        // A sidecar whose file is absent must not add a row, a broken row or a
+        // shop/gacha item.
+        let reg = build(&[], Vec::new());
+        assert!(reg.track("ghost").is_none());
+        assert!(reg.broken.is_empty());
+        assert!(reg.gacha_items(Rarity::B).iter().all(|i| i.id != "ghost"));
+        let files = vec![bundled(
+            "broken.mid",
+            b"nope".to_vec(),
+            ini("id = bad\nunlock = gacha"),
+        )];
+        let reg = build(&files, Vec::new());
+        assert!(reg.track("bad").is_none());
+        assert!(reg.broken.is_empty());
+    }
+
+    #[test]
     fn title_and_credit_fallbacks() {
-        let files = as_pairs(vec![bundled(
+        let files = vec![bundled(
             "my_cool-song_v2.mid",
             midi(Some("Real Name"), Some("Some Arranger")),
-        )]);
-        let named = build(&files, None, Vec::new());
+            None,
+        )];
+        let named = build(&files, Vec::new());
         assert_eq!(named.bundled[0].def.title, "Real Name");
         assert_eq!(named.bundled[0].credit, "Some Arranger");
 
         let plain = build(
-            &as_pairs(vec![bundled("my_cool-song_v2.mid", midi(None, None))]),
-            None,
+            &[bundled("my_cool-song_v2.mid", midi(None, None), None)],
             Vec::new(),
         );
         assert_eq!(plain.bundled[0].def.title, "My Cool Song V2");
         assert_eq!(plain.bundled[0].credit, UNKNOWN_ARRANGER);
 
-        let title_from_manifest = build(
-            &files,
-            manifest(r#"{"tracks":[{"file":"my_cool-song_v2.mid","title":"Override"}]}"#),
+        let title_from_ini = build(&files, Vec::new());
+        let overridden = build(
+            &[bundled(
+                "my_cool-song_v2.mid",
+                midi(Some("Real Name"), Some("Some Arranger")),
+                ini("title = Override"),
+            )],
             Vec::new(),
         );
-        assert_eq!(title_from_manifest.bundled[0].def.title, "Override");
-    }
-
-    #[test]
-    fn composer_is_appended_to_the_credit() {
-        let files = as_pairs(vec![bundled("x.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"x.mid","title":"X","credit":"Arranger","composer":"Composer"}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
-        assert_eq!(reg.bundled[0].credit, "Arranger - Composer");
-        let empty = as_pairs(vec![bundled("y.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"y.mid","title":"Y","credit":"Arranger","composer":""}]}"#;
-        assert_eq!(
-            build(&empty, manifest(json), Vec::new()).bundled[0].credit,
-            "Arranger"
-        );
+        assert_eq!(title_from_ini.bundled[0].def.title, "Real Name");
+        assert_eq!(overridden.bundled[0].def.title, "Override");
     }
 
     #[test]
     fn ids_are_deduped() {
-        let files = as_pairs(vec![
-            bundled("Song.mid", midi(None, None)),
-            bundled("song.MID", midi(None, None)),
-        ]);
-        let reg = build(&files, None, Vec::new());
+        let files = vec![
+            bundled("Song.mid", midi(None, None), None),
+            bundled("song.MID", midi(None, None), None),
+        ];
+        let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 2);
         let ids: Vec<&str> = reg.bundled.iter().map(|t| t.def.id).collect();
         assert!(ids.contains(&"midi_song"));
@@ -874,7 +1002,7 @@ mod tests {
         let files = (0..MAX_CUSTOM_FILES + 1)
             .map(|i| custom(&format!("t{i:02}.mid"), midi(None, None)))
             .collect();
-        let reg = build(&[], None, files);
+        let reg = build(&[], files);
         assert_eq!(reg.custom.len(), MAX_CUSTOM_FILES);
         assert_eq!(reg.broken.len(), 1);
         assert_eq!(reg.broken[0].message, TOO_MANY_FILES);
@@ -884,7 +1012,6 @@ mod tests {
     fn oversize_custom_file_is_too_large() {
         let reg = build(
             &[],
-            None,
             vec![custom("big.mid", vec![0u8; midi::MAX_FILE_BYTES + 1])],
         );
         assert!(reg.custom.is_empty());
@@ -896,7 +1023,7 @@ mod tests {
 
     #[test]
     fn overlong_custom_file_is_too_long() {
-        // One note held for ~1000 bars at 120 BPM -> well past 4 minutes.
+        // One note held for ~1000 bars at 120 BPM -> well past 5 minutes.
         let track = vec![
             meta(0, MetaMessage::Tempo(u24::new(500_000))),
             note_on(0, 60, 0),
@@ -909,7 +1036,7 @@ mod tests {
         };
         let mut bytes = Vec::new();
         smf.write_std(&mut bytes).unwrap();
-        let reg = build(&[], None, vec![custom("long.mid", bytes)]);
+        let reg = build(&[], vec![custom("long.mid", bytes)]);
         assert!(reg.custom.is_empty());
         assert_eq!(
             reg.broken[0].message,
@@ -919,7 +1046,7 @@ mod tests {
 
     #[test]
     fn unparseable_custom_file_is_listed() {
-        let reg = build(&[], None, vec![custom("junk.mid", b"nope".to_vec())]);
+        let reg = build(&[], vec![custom("junk.mid", b"nope".to_vec())]);
         assert_eq!(reg.broken.len(), 1);
         assert_eq!(reg.broken[0].file_name, "junk.mid");
         assert_eq!(
@@ -931,29 +1058,29 @@ mod tests {
     #[test]
     fn custom_id_dedupes_against_bundled_ids() {
         // "song.mid" bundled -> midi_song; custom "midi_song.mid" -> custom_midi_song.
-        let files = as_pairs(vec![bundled("song.mid", midi(None, None))]);
-        let reg = build(
-            &files,
-            None,
-            vec![custom("midi_song.mid", midi(None, None))],
-        );
+        let files = vec![bundled("song.mid", midi(None, None), None)];
+        let reg = build(&files, vec![custom("midi_song.mid", midi(None, None))]);
         assert_eq!(reg.bundled[0].def.id, "midi_song");
         assert_eq!(reg.custom[0].def.id, "custom_midi_song");
     }
 
     #[test]
-    fn custom_sidecar_title_and_credit_win() {
+    fn custom_sidecar_fields_win() {
         let mut file = custom("tune.mid", midi(Some("Meta Name"), Some("Meta Credit")));
         file.title = Some("Sidecar Title".to_owned());
+        file.description = Some("Sidecar mood".to_owned());
         file.credit = Some("Sidecar Credit".to_owned());
-        let reg = build(&[], None, vec![file]);
+        file.icon = TrackIcon::Sparkle;
+        let reg = build(&[], vec![file]);
         assert_eq!(reg.custom[0].def.title, "Sidecar Title");
+        assert_eq!(reg.custom[0].def.mood, "Sidecar mood");
         assert_eq!(reg.custom[0].credit, "Sidecar Credit");
+        assert_eq!(reg.custom[0].icon, TrackIcon::Sparkle);
     }
 
     #[test]
     fn broken_custom_rows_keep_the_filename() {
-        let reg = build(&[], None, vec![custom("zzz.mid", Vec::new())]);
+        let reg = build(&[], vec![custom("zzz.mid", Vec::new())]);
         assert_eq!(reg.broken[0].file_name, "zzz.mid");
         assert_eq!(
             reg.broken[0].message,
@@ -963,11 +1090,22 @@ mod tests {
 
     #[test]
     fn channel_overrides_and_bpm_scale_apply() {
-        let files = as_pairs(vec![bundled("x.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"x.mid","title":"X","bpm_scale":2.0}]}"#;
-        let reg = build(&files, manifest(json), Vec::new());
+        let files = vec![bundled(
+            "x.mid",
+            midi(None, None),
+            ini("title = X\nbpm_scale = 2.0\nchannel.9 = drums"),
+        )];
+        let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled[0].def.bpm, 240);
         assert!((reg.song("midi_x").unwrap().bpm - 240.0).abs() < 0.01);
+        let sidecar = parse_sidecar(Some("channel.9 = drums\nchannel.3 = triangle"), "x.mid");
+        assert_eq!(
+            sidecar.channels,
+            vec![
+                (3, InstrumentPreset::Triangle),
+                (9, InstrumentPreset::Drums)
+            ]
+        );
     }
 
     /// Writes `OSHI_HOP_MIDI_DIR_FIXTURE` (env) with one original `.mid` and one
@@ -984,10 +1122,39 @@ mod tests {
     }
 
     #[test]
-    fn malformed_manifest_is_ignored() {
-        let files = as_pairs(vec![bundled("x.mid", midi(None, None))]);
-        let reg = build(&files, Some("{ not json"), Vec::new());
+    fn credits_are_metadata_and_never_displayed_in_game() {
+        // Credits are dev/online attribution only. The in-game guarantee is
+        // structural: screens receive `BgmDef` (id/title/mood/bpm, no credit),
+        // and no display field may carry a credit string.
+        let reg = build(bundled::BUNDLED, Vec::new());
+        for t in reg.tracks() {
+            if !t.credit.is_empty() {
+                assert!(
+                    !t.def.title.contains(t.credit) && !t.def.mood.contains(t.credit),
+                    "{}: credit leaked into a display field",
+                    t.def.id
+                );
+            }
+            assert_ne!(display_title(t.def.id), t.credit, "{}", t.def.id);
+        }
+        for b in content::BGMS {
+            assert_ne!(display_title(b.id), credit(b.id), "{}", b.id);
+        }
+    }
+
+    #[test]
+    fn broken_sidecar_values_fall_back_to_defaults() {
+        let files = vec![bundled(
+            "x.mid",
+            midi(None, None),
+            ini(
+                "title = X\nbpm_scale = fast\norder = later\nunlock = no_such_achievement\nicon = padlock",
+            ),
+        )];
+        let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 1);
+        assert_eq!(reg.bundled[0].def.bpm, 120);
         assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
+        assert_eq!(reg.bundled[0].icon, TrackIcon::MusicNote);
     }
 }

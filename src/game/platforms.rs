@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use macroquad::math::Vec2;
 
 use super::entities::{Enemy, EnemyKind, Pickup, PickupKind};
+use super::events::EventKind;
 use super::player::{DT, GRAVITY};
 use crate::rng::Rng;
 
@@ -25,13 +26,26 @@ pub const STATIC_MAX_X: f32 = 436.0;
 pub const MAX_GAP: f32 = 136.0;
 pub const GHOST_VANISH: f32 = 0.20;
 pub const SHATTER_TIME: f32 = 0.6;
-pub const GEN_AHEAD: f32 = 250.0;
+/// Pads are generated this far above the camera top. Must exceed `ENEMY_BAND + 80`
+/// by a margin: an enemy band rolls ~`ENEMY_BAND + 80` px below the pad frontier,
+/// so with a smaller GEN_AHEAD the band would land inside the visible screen and
+/// enemies would pop in mid-screen instead of scrolling in from the top like pads.
+pub const GEN_AHEAD: f32 = 620.0;
 pub const ENEMY_MIN_M: f32 = 350.0;
 pub const ENEMY_BAND: f32 = 420.0;
 pub const LAG_MIN_M: f32 = 1200.0;
-pub const SHARD_ARC_CHANCE: f32 = 0.10;
+/// DESIGN §2.5: a Lag Spike keeps this much horizontal clearance from the pads it sits
+/// between, so the guaranteed path is always dodgeable.
+pub const LAG_CLEAR_X: f32 = 56.0;
+/// Vertical reach of that check: `MAX_GAP` plus a Lag Spike's and a pad's half heights.
+pub const LAG_CLEAR_Y: f32 = 160.0;
 /// Horizontal span of one full wrap (player wraps -16 <-> 496).
 pub const WRAP_SPAN: f32 = 512.0;
+/// Wrap Loop event: path gaps are forced at least this large so the horizontal reach
+/// stays under half a wrap and every jump genuinely requires the screen wrap.
+pub const LOOP_MIN_GAP: f32 = 124.0;
+/// Enemy Swarm event: enemies per 420 px band instead of the usual single roll.
+pub const SWARM_PER_BAND: i32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
@@ -75,6 +89,10 @@ pub struct Platform {
     pub bounces_left: u8,
     pub vanish: Option<f32>,
     pub shatter: Option<f32>,
+    /// Landed on at least once this run (fresh-pad streak, docs/chat-triggers.md).
+    pub used: bool,
+    /// Glass Gauntlet event pads: bounce once like a normal pad, then shatter.
+    pub bounce_then_break: bool,
 }
 
 impl Platform {
@@ -90,6 +108,8 @@ impl Platform {
             bounces_left: 1,
             vanish: None,
             shatter: None,
+            used: false,
+            bounce_then_break: false,
         }
     }
 
@@ -214,7 +234,26 @@ pub struct Generator {
     next_band_bottom: f32,
     recent: VecDeque<Vec2>,
     pub ghost_bounces: u8,
+    /// Teaching pads still to place on the first screen (owner request): a one-time
+    /// Ghost Ping pad, then a glass decoy, each beside the guaranteed path.
+    intro: IntroPads,
+    /// Active special event forcing the layout theme (DESIGN §2.7), set by the game.
+    event: Option<EventKind>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IntroPads {
+    Ghost,
+    Glass,
+    Done,
+}
+
+/// Highest world y (lowest on screen) where each teaching pad may go; both stay well
+/// inside the first screen (camera top 0, HUD below y 58).
+const INTRO_GHOST_MAX_Y: f32 = 590.0;
+const INTRO_GLASS_MAX_Y: f32 = 470.0;
+/// Horizontal distance from the path pad, so the teaching pad never overlaps it.
+const INTRO_SIDE_DX: f32 = 190.0;
 
 impl Generator {
     pub fn new(seed: u64, ghost_bounces: u8) -> Self {
@@ -227,7 +266,14 @@ impl Generator {
             next_band_bottom: FLOOR_Y - ENEMY_MIN_M * 10.0,
             recent,
             ghost_bounces,
+            intro: IntroPads::Ghost,
+            event: None,
         }
+    }
+
+    /// Force (or clear) the special-event layout theme.
+    pub fn set_event(&mut self, event: Option<EventKind>) {
+        self.event = event;
     }
 
     /// Starting floor: 5 evenly spaced pads at y = 740 plus one at y = 660 over the spawn.
@@ -244,12 +290,16 @@ impl Generator {
     }
 
     /// Generate until the highest pad is `GEN_AHEAD` px above the camera top.
-    pub fn fill(&mut self, cam_top: f32, out: &mut Spawns) {
+    /// While `boost` is true (a flight power-up is active) enemy bands are consumed
+    /// but no enemies spawn.
+    pub fn fill(&mut self, cam_top: f32, boost: bool, out: &mut Spawns) {
         while self.prev_y > cam_top - GEN_AHEAD {
             self.step(out);
             // Wait until the pads just above the band exist too, for the clearance check.
+            // The band lands `ENEMY_BAND + 80` px below the frontier; GEN_AHEAD is large
+            // enough that this stays above the camera top, so enemies never spawn on screen.
             while self.prev_y < self.next_band_bottom - ENEMY_BAND - 80.0 {
-                self.enemy_band(out);
+                self.enemy_band(out, boost);
                 self.next_band_bottom -= ENEMY_BAND;
             }
         }
@@ -281,6 +331,19 @@ impl Generator {
             return self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
         };
         let reach = max_reach_dx(gap);
+        if self.event == Some(EventKind::LoopGauntlet) {
+            // The wrap must be the short way and the direct jump must be out of reach.
+            for _ in 0..16 {
+                let x = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
+                let d = (x - px).abs();
+                if d > WRAP_SPAN / 2.0 && wrap_dist(x, px) <= reach {
+                    return x;
+                }
+            }
+            let d = (WRAP_SPAN - reach * 0.95).max(WRAP_SPAN / 2.0 + 8.0);
+            let dir = if px < 240.0 { 1.0 } else { -1.0 };
+            return (px + dir * d).clamp(STATIC_MIN_X, STATIC_MAX_X);
+        }
         for _ in 0..12 {
             let x = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
             if wrap_dist(x, px) <= reach {
@@ -293,9 +356,24 @@ impl Generator {
 
     fn step(&mut self, out: &mut Spawns) {
         let band = *band_for(height_m_at(self.prev_y));
-        let gap = self.rng.range_f32(band.gap.0, band.gap.1).min(MAX_GAP);
+        // Wrap Loop forces a big gap so the horizontal reach stays under half a wrap,
+        // making the screen wrap genuinely required (LOOP_MIN_GAP derivation in DESIGN §2.7).
+        let gap = if self.event == Some(EventKind::LoopGauntlet) {
+            self.rng
+                .range_f32(LOOP_MIN_GAP, band.gap.1.max(LOOP_MIN_GAP + 4.0))
+                .min(MAX_GAP)
+        } else {
+            self.rng.range_f32(band.gap.0, band.gap.1).min(MAX_GAP)
+        };
         let y = self.prev_y - gap;
-        let kind = self.pick_kind(&band);
+        let mut kind = self.pick_kind(&band);
+        match self.event {
+            Some(EventKind::GlassGauntlet) => kind = PlatformKind::Breakable,
+            Some(EventKind::MovingGauntlet) => kind = PlatformKind::Moving,
+            // Loop pads must be static so the forced wrap placement applies.
+            Some(EventKind::LoopGauntlet) => kind = PlatformKind::Normal,
+            _ => {}
+        }
         let mut p = if kind == PlatformKind::Moving {
             let x = self.rng.range_f32(MOVE_MIN_X, MOVE_MAX_X);
             let mut p = Platform::new(kind, x, y);
@@ -306,6 +384,11 @@ impl Generator {
             let x = self.pick_x(gap);
             Platform::new(kind, x, y)
         };
+        if kind == PlatformKind::Breakable && self.event == Some(EventKind::GlassGauntlet) {
+            p.bounce_then_break = true;
+            // Bounces before shattering, so it stays on the guaranteed-solvable path.
+            p.guaranteed = true;
+        }
         if kind == PlatformKind::Ghost {
             p.bounces_left = self.ghost_bounces;
         }
@@ -316,8 +399,13 @@ impl Generator {
                 anim: SPRING_ANIM,
             });
         }
-        let mut has_power = false;
-        if kind == PlatformKind::Normal && p.spring.is_none() && self.rng.chance(band.power) {
+        // Power Shower: a power-up on every plain pad plus one extra floating nearby.
+        let power_chance = if self.event == Some(EventKind::PowerShower) {
+            1.0
+        } else {
+            band.power
+        };
+        if kind == PlatformKind::Normal && p.spring.is_none() && self.rng.chance(power_chance) {
             let r = self.rng.next_f32();
             let pk = if r < 0.30 {
                 PickupKind::Spurt
@@ -331,17 +419,43 @@ impl Generator {
                 kind: pk,
                 phase: self.rng.range_f32(0.0, std::f32::consts::TAU),
             });
-            has_power = true;
+            if self.event == Some(EventKind::PowerShower) {
+                let r = self.rng.next_f32();
+                let pk = if r < 0.30 {
+                    PickupKind::Spurt
+                } else if r < 0.65 {
+                    PickupKind::Halo
+                } else {
+                    PickupKind::Shield
+                };
+                out.pickups.push(Pickup {
+                    pos: Vec2::new(
+                        self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X),
+                        y - PICKUP_LIFT_CENTER - self.rng.range_f32(30.0, 70.0),
+                    ),
+                    kind: pk,
+                    phase: self.rng.range_f32(0.0, std::f32::consts::TAU),
+                });
+            }
         }
-        if !has_power && self.rng.chance(SHARD_ARC_CHANCE) {
-            self.shard_arc(p.x, y, out);
-        }
-        if band.breakable > 0.0 && self.rng.chance(band.breakable) {
+        // Breakable decoys are the theme of the Glass Gauntlet; other events suppress them.
+        let decoys_allowed = !matches!(
+            self.event,
+            Some(
+                EventKind::MovingGauntlet
+                    | EventKind::LoopGauntlet
+                    | EventKind::MoneyRush
+                    | EventKind::EnemySwarm
+                    | EventKind::PowerShower
+            )
+        );
+        if decoys_allowed && band.breakable > 0.0 && self.rng.chance(band.breakable) {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
             let dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
             out.platforms
                 .push(Platform::new(PlatformKind::Breakable, dx, dy));
         }
+        self.intro_pad(&p, out);
         self.prev_x = (kind != PlatformKind::Moving).then_some(p.x);
         self.prev_y = y;
         self.recent.push_back(p.center());
@@ -351,38 +465,59 @@ impl Generator {
         out.platforms.push(p);
     }
 
-    fn shard_arc(&mut self, cx: f32, top: f32, out: &mut Spawns) {
-        let n = self.rng.range_i32(1, 3);
-        let base_y = top - self.rng.range_f32(36.0, 56.0);
-        for i in 0..n {
-            let k = i as f32 - (n - 1) as f32 / 2.0;
-            let x = (cx + k * 24.0).clamp(16.0, 464.0);
-            out.pickups.push(Pickup {
-                pos: Vec2::new(x, base_y + k * k * 8.0),
-                kind: PickupKind::Shard,
-                phase: i as f32 * 0.6,
-            });
-        }
-    }
-
-    fn enemy_band(&mut self, out: &mut Spawns) {
-        let bottom = self.next_band_bottom;
-        let m = height_m_at(bottom - ENEMY_BAND / 2.0);
-        if m < ENEMY_MIN_M || !self.rng.chance(band_for(m).enemy) {
+    /// Off-path extras (not `guaranteed`) at the height of path pad `p`, on the far side.
+    fn intro_pad(&mut self, p: &Platform, out: &mut Spawns) {
+        let (kind, max_y, next) = match self.intro {
+            IntroPads::Ghost => (PlatformKind::Ghost, INTRO_GHOST_MAX_Y, IntroPads::Glass),
+            IntroPads::Glass => (PlatformKind::Breakable, INTRO_GLASS_MAX_Y, IntroPads::Done),
+            IntroPads::Done => return,
+        };
+        if p.y > max_y || p.kind == PlatformKind::Moving {
             return;
         }
-        let kind = self.pick_enemy(m);
-        let half = kind.size() / 2.0;
-        for _ in 0..10 {
-            let pos = Vec2::new(
-                self.rng.range_f32(50.0, 430.0),
-                self.rng.range_f32(bottom - ENEMY_BAND, bottom),
-            );
-            if self.clear_of_path(pos, half) {
-                let phase = self.rng.range_f32(0.0, 3.0);
-                let dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
-                out.enemies.push(Enemy::new(kind, pos, phase, dir));
-                return;
+        let x = if p.x < 240.0 {
+            p.x + INTRO_SIDE_DX
+        } else {
+            p.x - INTRO_SIDE_DX
+        };
+        let mut pad = Platform::new(kind, x.clamp(STATIC_MIN_X, STATIC_MAX_X), p.y);
+        pad.guaranteed = false;
+        if kind == PlatformKind::Ghost {
+            pad.bounces_left = self.ghost_bounces;
+        }
+        out.platforms.push(pad);
+        self.intro = next;
+    }
+
+    fn enemy_band(&mut self, out: &mut Spawns, boost: bool) {
+        let bottom = self.next_band_bottom;
+        let m = height_m_at(bottom - ENEMY_BAND / 2.0);
+        // No enemies while a flight boost is active (owner request): the band is
+        // still consumed by the caller, it just spawns nothing.
+        if boost || m < ENEMY_MIN_M || !self.rng.chance(band_for(m).enemy) {
+            return;
+        }
+        // Enemy Swarm event: several enemies per band instead of one.
+        let count = if self.event == Some(EventKind::EnemySwarm) {
+            SWARM_PER_BAND
+        } else {
+            1
+        };
+        for _ in 0..count {
+            let kind = self.pick_enemy(m);
+            let half = kind.size() / 2.0;
+            for _ in 0..10 {
+                let pos = Vec2::new(
+                    self.rng.range_f32(50.0, 430.0),
+                    self.rng.range_f32(bottom - ENEMY_BAND, bottom),
+                );
+                let fair = kind != EnemyKind::Lag || self.lag_clear_of_chain(pos, out.platforms);
+                if fair && self.clear_of_path(pos, half) {
+                    let phase = self.rng.range_f32(0.0, 3.0);
+                    let dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                    out.enemies.push(Enemy::new(kind, pos, phase, dir));
+                    break;
+                }
             }
         }
     }
@@ -402,6 +537,16 @@ impl Generator {
         }
     }
 
+    /// A Lag Spike may not sit within `LAG_CLEAR_X` of the guaranteed chain at its height.
+    /// `fill` has already generated every pad from the floor up past the band, so the live
+    /// platform list is the complete chain here.
+    fn lag_clear_of_chain(&self, pos: Vec2, platforms: &[Platform]) -> bool {
+        platforms.iter().filter(|p| p.guaranteed).all(|p| {
+            let c = p.center();
+            (pos.y - c.y).abs() > LAG_CLEAR_Y || (pos.x - c.x).abs() >= LAG_CLEAR_X
+        })
+    }
+
     /// Keeps at least 30 px between an enemy and every guaranteed pad.
     fn clear_of_path(&self, pos: Vec2, half: Vec2) -> bool {
         self.recent.iter().all(|c| {
@@ -419,7 +564,7 @@ const PICKUP_LIFT_CENTER: f32 = super::entities::PICKUP_LIFT + 14.0;
 mod tests {
     use super::*;
 
-    fn generate_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<Enemy>) {
+    fn generate_full_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<Pickup>, Vec<Enemy>) {
         let mut platforms = Generator::initial_platforms();
         let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
         let mut g = Generator::new(seed, 1);
@@ -428,7 +573,12 @@ mod tests {
             pickups: &mut pickups,
             enemies: &mut enemies,
         };
-        g.fill(FLOOR_Y - top_m * 10.0, &mut out);
+        g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
+        (platforms, pickups, enemies)
+    }
+
+    fn generate_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<Enemy>) {
+        let (platforms, _, enemies) = generate_full_to(seed, top_m);
         (platforms, enemies)
     }
 
@@ -438,7 +588,7 @@ mod tests {
             let (platforms, _) = generate_to(seed, 20_000.0);
             let mut path: Vec<&Platform> = platforms
                 .iter()
-                .filter(|p| p.kind != PlatformKind::Breakable)
+                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
                 .collect();
             path.sort_by(|a, b| b.y.total_cmp(&a.y));
             assert!(height_m_at(path.last().unwrap().y) >= 20_000.0);
@@ -460,6 +610,25 @@ mod tests {
     }
 
     #[test]
+    fn first_screen_always_teaches_a_ghost_pad_and_a_glass_decoy() {
+        for seed in 0..200 {
+            let (platforms, _) = generate_to(seed, 80.0);
+            for kind in [PlatformKind::Ghost, PlatformKind::Breakable] {
+                let pad = platforms
+                    .iter()
+                    .find(|p| p.kind == kind && p.y > 100.0 && p.y <= INTRO_GHOST_MAX_Y)
+                    .unwrap_or_else(|| panic!("seed {seed}: no {kind:?} on the first screen"));
+                for other in platforms.iter().filter(|o| o.guaranteed) {
+                    let clear = (other.y - pad.y).abs() >= PAD_H
+                        || other.kind == PlatformKind::Moving
+                        || (other.x - pad.x).abs() >= PAD_W + 8.0;
+                    assert!(clear, "seed {seed}: {kind:?} overlaps a path pad");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn enemies_only_above_350m_and_clear_of_pads() {
         let (platforms, enemies) = generate_to(99, 5000.0);
         assert!(!enemies.is_empty());
@@ -476,6 +645,200 @@ mod tests {
                 assert!(height_m_at(e.pos.y) >= 800.0);
             }
         }
+    }
+
+    #[test]
+    fn enemies_enter_from_the_top_not_mid_screen() {
+        // Simulate real play: the camera climbs in small steps and fill is called
+        // every frame. Every enemy must spawn above the current screen top.
+        let mut total = 0;
+        for seed in 0..16u64 {
+            let mut platforms = Generator::initial_platforms();
+            let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+            let mut g = Generator::new(seed, 1);
+            let mut cam_top = 0.0f32;
+            while cam_top > FLOOR_Y - 10_000.0 {
+                let before = enemies.len();
+                {
+                    let mut out = Spawns {
+                        platforms: &mut platforms,
+                        pickups: &mut pickups,
+                        enemies: &mut enemies,
+                    };
+                    g.fill(cam_top, false, &mut out);
+                }
+                for e in &enemies[before..] {
+                    assert!(
+                        e.pos.y <= cam_top - 40.0,
+                        "seed {seed}: enemy at {:?} spawned on screen at cam_top {cam_top}",
+                        e.pos
+                    );
+                }
+                cam_top -= 8.0;
+            }
+            total += enemies.len();
+        }
+        assert!(total > 20, "expected enemies over 16 seeds, got {total}");
+    }
+
+    #[test]
+    fn lag_spikes_keep_clear_of_the_reachable_chain() {
+        let mut lags = 0;
+        for seed in 0..64u64 {
+            let (platforms, enemies) = generate_to(seed, 12_000.0);
+            let chain: Vec<&Platform> = platforms.iter().filter(|p| p.guaranteed).collect();
+            for e in enemies.iter().filter(|e| e.kind == EnemyKind::Lag) {
+                lags += 1;
+                for p in &chain {
+                    let c = p.center();
+                    if (e.pos.y - c.y).abs() <= LAG_CLEAR_Y {
+                        assert!(
+                            (e.pos.x - c.x).abs() >= LAG_CLEAR_X,
+                            "seed {seed}: lag at {e:?} is {} px from pad {p:?}",
+                            (e.pos.x - c.x).abs()
+                        );
+                    }
+                }
+            }
+        }
+        assert!(lags > 0, "no Lag Spikes generated over 64 seeds");
+    }
+
+    fn generate_event_to(
+        seed: u64,
+        top_m: f32,
+        event: EventKind,
+    ) -> (Vec<Platform>, Vec<Pickup>, Vec<Enemy>) {
+        let mut platforms = Generator::initial_platforms();
+        let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+        let mut g = Generator::new(seed, 1);
+        g.set_event(Some(event));
+        let mut out = Spawns {
+            platforms: &mut platforms,
+            pickups: &mut pickups,
+            enemies: &mut enemies,
+        };
+        g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
+        (platforms, pickups, enemies)
+    }
+
+    #[test]
+    fn glass_gauntlet_path_is_bouncing_glass_only() {
+        for seed in 0..32u64 {
+            let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::GlassGauntlet);
+            let path: Vec<&Platform> = platforms
+                .iter()
+                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
+                .collect();
+            assert!(path.len() > 10);
+            for p in &path {
+                assert_eq!(p.kind, PlatformKind::Breakable, "seed {seed}: {p:?}");
+                assert!(p.bounce_then_break, "seed {seed}: gauntlet pad must bounce");
+            }
+            // Still a solvable chain: gaps and reach respected.
+            let mut sorted: Vec<&Platform> = path.clone();
+            sorted.sort_by(|a, b| b.y.total_cmp(&a.y));
+            for w in sorted.windows(2) {
+                let gap = w[0].y - w[1].y;
+                assert!(gap <= MAX_GAP);
+                assert!(wrap_dist(w[0].x, w[1].x) <= max_reach_dx(gap) + 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn moving_gauntlet_path_is_moving_only() {
+        for seed in 0..32u64 {
+            let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::MovingGauntlet);
+            let path: Vec<&Platform> = platforms
+                .iter()
+                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
+                .collect();
+            assert!(path.len() > 10);
+            for p in &path {
+                assert_eq!(p.kind, PlatformKind::Moving, "seed {seed}: {p:?}");
+                assert!(p.speed > 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn loop_gauntlet_every_jump_requires_the_wrap() {
+        for seed in 0..32u64 {
+            let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::LoopGauntlet);
+            let mut path: Vec<&Platform> = platforms
+                .iter()
+                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
+                .collect();
+            path.sort_by(|a, b| b.y.total_cmp(&a.y));
+            assert!(path.len() > 10);
+            for w in path.windows(2) {
+                assert_eq!(w[1].kind, PlatformKind::Normal, "seed {seed}");
+                let gap = w[0].y - w[1].y;
+                assert!(gap >= LOOP_MIN_GAP - 0.01, "seed {seed}: gap {gap}");
+                let d = (w[0].x - w[1].x).abs();
+                assert!(
+                    d > WRAP_SPAN / 2.0,
+                    "seed {seed}: direct jump possible, |dx| {d}"
+                );
+                assert!(
+                    wrap_dist(w[0].x, w[1].x) <= max_reach_dx(gap) + 0.01,
+                    "seed {seed}: wrap jump unreachable"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn enemy_swarm_multiplies_band_spawns() {
+        let (_, normal) = generate_to(7, 6000.0);
+        let (_, _, swarm) = generate_event_to(7, 6000.0, EventKind::EnemySwarm);
+        assert!(
+            swarm.len() >= normal.len() * 2,
+            "swarm {} vs normal {}",
+            swarm.len(),
+            normal.len()
+        );
+        assert!(swarm.len() >= 10, "swarm should be dense: {}", swarm.len());
+    }
+
+    #[test]
+    fn no_enemies_spawn_while_boost_active() {
+        // Same seed, same height: with boost on, not a single enemy may spawn.
+        for seed in [1, 7, 42, 1337, 0xDEAD_BEEF] {
+            let mut platforms = Generator::initial_platforms();
+            let (mut pickups, mut enemies) = (Vec::new(), Vec::new());
+            let mut g = Generator::new(seed, 1);
+            let mut out = Spawns {
+                platforms: &mut platforms,
+                pickups: &mut pickups,
+                enemies: &mut enemies,
+            };
+            g.fill(FLOOR_Y - 6000.0, true, &mut out);
+            assert!(
+                enemies.is_empty(),
+                "seed {seed}: {} enemies spawned during boost",
+                enemies.len()
+            );
+            // Sanity: without the boost the same seed does produce enemies.
+            let (_, _, normal) = generate_full_to(seed, 6000.0);
+            assert!(
+                !normal.is_empty(),
+                "seed {seed}: expected enemies without boost"
+            );
+        }
+    }
+
+    #[test]
+    fn power_shower_fills_the_sky_with_pickups() {
+        let (_, normal_pickups, _) = generate_full_to(7, 2000.0);
+        let (_, shower, _) = generate_event_to(7, 2000.0, EventKind::PowerShower);
+        assert!(
+            shower.len() >= normal_pickups.len() * 2 && shower.len() >= 15,
+            "shower {} vs normal {}",
+            shower.len(),
+            normal_pickups.len()
+        );
     }
 
     #[test]

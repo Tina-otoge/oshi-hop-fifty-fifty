@@ -7,6 +7,8 @@ pub mod characters;
 pub mod cosmetics;
 pub mod gallery;
 pub mod hats;
+pub mod icons;
+pub mod logo;
 pub mod palette;
 pub mod platforms;
 pub mod shapes;
@@ -20,14 +22,14 @@ use macroquad::math::{Rect, Vec2};
 use macroquad::text::{Font, TextParams, draw_text_ex, load_ttf_font_from_bytes, measure_text};
 use macroquad::window::{clear_background, screen_height, screen_width};
 
-pub use background::draw_background;
-pub use characters::{Pose, draw_character};
+pub use background::{draw_background, draw_background_id, draw_background_in};
+pub use characters::{Pose, draw_character, draw_character_outfit};
 pub use cosmetics::{SkinColors, draw_trail_particle, skin_colors};
 pub use palette::rarity_color;
 pub use platforms::{PlatformLook, draw_platform};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,
-    rounded_rect, shard_icon, v2,
+    rounded_rect, v2,
 };
 
 pub const LOGICAL_W: f32 = 480.0;
@@ -35,12 +37,17 @@ pub const LOGICAL_H: f32 = 800.0;
 
 const REGULAR_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Regular.ttf");
 const BOLD_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Bold.ttf");
+const KAOMOJI_TTF: &[u8] = include_bytes!("../assets/fonts/NotoSansJP-Kaomoji-Bold.ttf");
 
-/// Embedded Liberation Sans (DESIGN §6.2). Cheap to clone (shared atlas).
+/// Embedded Liberation Sans (DESIGN §6.2) plus the kaomoji font subset for danmaku
+/// lines with Japanese glyphs. Cheap to clone (shared atlas).
 #[derive(Clone)]
 pub struct Fonts {
     pub regular: Font,
     pub bold: Font,
+    /// Noto Sans JP Bold subset (ASCII, Latin-1 and the glyphs in
+    /// `assets/fonts/kaomoji-glyphs.txt`), used for kaomoji chat lines only.
+    pub kaomoji: Font,
 }
 
 impl Fonts {
@@ -49,6 +56,7 @@ impl Fonts {
         Ok(Fonts {
             regular: load_ttf_font_from_bytes(REGULAR_TTF)?,
             bold: load_ttf_font_from_bytes(BOLD_TTF)?,
+            kaomoji: load_ttf_font_from_bytes(KAOMOJI_TTF)?,
         })
     }
 }
@@ -116,6 +124,58 @@ pub fn draw_text(
     }
     draw_text_ex(s, x, base, text_params(font, size, color));
     Rect::new(x, pos.y, w, size * CAP_HEIGHT)
+}
+
+/// Like [`draw_text`], but centered on `pos` and rotated `rot_deg` around that center
+/// (used by the logo wordmark's per-letter tilt). The outline stamp rotates with the text.
+pub fn draw_text_rot(
+    font: &Font,
+    s: &str,
+    size: f32,
+    pos: Vec2,
+    color: Color,
+    rot_deg: f32,
+    outline: Option<(Color, f32)>,
+) -> Rect {
+    let w = text_width(font, s, size);
+    let cap = size * CAP_HEIGHT;
+    let rot = rot_deg.to_radians();
+    // macroquad rotates around the draw origin (left end of the baseline); shift the
+    // origin so the rotation pivots on the text's own center instead.
+    let (sin, cos) = rot.sin_cos();
+    let (dx, dy) = (w / 2.0, -cap / 2.0);
+    let x = pos.x - (dx * cos - dy * sin);
+    let base = pos.y + cap / 2.0 - (dx * sin + dy * cos);
+    let mut p = text_params(font, size, color);
+    p.rotation = rot;
+    if let Some((oc, t)) = outline {
+        let steps = if t > 1.5 { 12 } else { 8 };
+        for i in 0..steps {
+            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+            let mut op = text_params(font, size, oc);
+            op.rotation = rot;
+            // Rotate the outline offset around the glyph origin so the stamp follows the tilt.
+            let ox = a.cos() * t * rot.cos() - a.sin() * t * rot.sin();
+            let oy = a.cos() * t * rot.sin() + a.sin() * t * rot.cos();
+            draw_text_ex(s, x + ox, base + oy, op);
+        }
+    }
+    draw_text_ex(s, x, base, p);
+    Rect::new(pos.x - w / 2.0, pos.y, w, cap)
+}
+
+/// `$` money glyph centered on `c` (cap-height centered), with a stamped ink outline.
+pub fn money_icon(font: &Font, c: Vec2, size: f32, color: Color) {
+    let y = c.y - size * CAP_HEIGHT / 2.0;
+    draw_text(
+        font,
+        "$",
+        size,
+        v2(c.x, y),
+        color,
+        Align::Center,
+        Some((palette::INK, 1.5)),
+    );
 }
 
 /// Center `s` inside `rect` both horizontally and vertically (cap-height based).
@@ -193,6 +253,28 @@ pub fn logical_camera(offset: Vec2) -> Camera2D {
             (vp.h * dpi).round() as i32,
         )),
         ..Default::default()
+    }
+}
+
+/// Clip subsequent drawing to a logical rect (None = full window). Uses macroquad's
+/// scissor state, converted from logical space to window pixels.
+pub fn set_scissor(logical: Option<Rect>) {
+    let clip = logical.map(|r| {
+        let win = v2(screen_width(), screen_height());
+        let dpi = macroquad::miniquad::window::dpi_scale();
+        let vp = letterbox_viewport(win);
+        let sx = vp.w / LOGICAL_W;
+        let sy = vp.h / LOGICAL_H;
+        (
+            ((vp.x + r.x * sx) * dpi).round() as i32,
+            ((vp.y + r.y * sy) * dpi).round() as i32,
+            (r.w * sx * dpi).round() as i32,
+            (r.h * sy * dpi).round() as i32,
+        )
+    });
+    // SAFETY: scissor only touches the draw-call state, which the next `gl.draw` reads.
+    unsafe {
+        macroquad::window::get_internal_gl().quad_gl.scissor(clip);
     }
 }
 

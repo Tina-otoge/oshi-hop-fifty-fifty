@@ -8,7 +8,7 @@ use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
 use crate::content::{self, ItemKind, copy};
 use crate::economy;
-use crate::render::{self, Align, palette as pal, v2};
+use crate::render::{self, Align, icons, logo, palette as pal, v2};
 
 /// Focus layout: PLAY / 3 rows of 2 / QUIT.
 const ROWS: [usize; 5] = [1, 2, 2, 2, 1];
@@ -51,7 +51,7 @@ fn dest(i: usize) -> Nav {
 impl MainMenu {
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         let keys = cx.input.keys;
-        if keys.back {
+        if keys.back && !cx.input.right_click {
             if cx.time < self.back_armed_until {
                 return Nav::Quit;
             }
@@ -87,40 +87,21 @@ impl MainMenu {
         render::fill_rect(bar, pal::with_alpha(pal::PAPER, 0.9));
         render::fill_rect(Rect::new(0.0, 36.0, 480.0, 2.0), pal::CARD_SHADOW);
         let s = &cx.save;
-        render::shard_icon(v2(22.0, 18.0), 14.0);
-        let shards = format!("SHARDS: {}", fmt_thousands(s.shards));
+        render::money_icon(&f.bold, v2(22.0, 18.0), 16.0, pal::MONEY);
+        let money = format!("MONEY: {}", fmt_thousands(s.money()));
         render::draw_text(
             &f.bold,
-            &shards,
+            &money,
             16.0,
             v2(34.0, 12.0),
-            pal::SHARD,
+            pal::MONEY,
             Align::Left,
             None,
         );
-        let sparks = format!("SPARKS: {}", fmt_thousands(s.sparks));
-        render::draw_text(
-            &f.bold,
-            &sparks,
-            16.0,
-            v2(466.0, 12.0),
-            pal::RARITY_A,
-            Align::Right,
-            None,
-        );
-
-        render::draw_text(
-            &f.bold,
-            copy::TITLE,
-            34.0,
-            v2(240.0, 66.0),
-            pal::INK,
-            Align::Center,
-            Some((pal::CARD_SHADOW, 2.0)),
-        );
+        logo::draw_logo(&f.bold, v2(240.0, 62.0), 0.78, cx.time);
         render::draw_text(
             &f.regular,
-            copy::SUBTITLE,
+            cx.subtitle,
             13.0,
             v2(240.0, 112.0),
             pal::MUTED,
@@ -140,15 +121,11 @@ impl MainMenu {
             .filter(|d| s.is_unlocked(d.id))
             .count();
         let total = content::items_of_kind(ItemKind::Character).count();
-        let can_pull = s.shards >= economy::SINGLE_PULL_PRICE;
+        let can_pull = s.money() >= economy::SINGLE_PULL_PRICE;
         let labels = [
             copy::MENU_ITEMS[0].to_string(),
             format!("{} {owned}/{total}", copy::MENU_ITEMS[1]),
-            if can_pull {
-                format!("{} [!]", copy::MENU_ITEMS[2])
-            } else {
-                copy::MENU_ITEMS[2].to_string()
-            },
+            copy::MENU_ITEMS[2].to_string(),
             copy::MENU_ITEMS[3].to_string(),
             copy::MENU_ITEMS[4].to_string(),
             copy::MENU_ITEMS[5].to_string(),
@@ -167,6 +144,10 @@ impl MainMenu {
                 hit = Some(i);
             }
         }
+        if can_pull {
+            let r = rects()[2];
+            icons::notification_dot(v2(r.x + r.w - 10.0, r.y + 10.0), 12.0, pal::DANGER, cx.time);
+        }
 
         let best = format!("BEST: {}m", fmt_thousands(s.best_height_m));
         render::draw_text(
@@ -180,7 +161,7 @@ impl MainMenu {
         );
         render::draw_text(
             &f.bold,
-            "[TAP OR ARROWS+ENTER]",
+            "TAP, OR ARROWS AND ENTER",
             11.0,
             v2(462.0, 746.0),
             pal::MUTED,

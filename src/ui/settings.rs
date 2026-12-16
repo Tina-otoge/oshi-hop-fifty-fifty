@@ -12,7 +12,6 @@ use crate::render::{self, Align, palette as pal, v2};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Item {
     Volume(usize),
-    ChatToasts,
     Steering,
     TiltSens,
     TouchHud,
@@ -62,7 +61,6 @@ impl Settings {
             Item::Volume(0),
             Item::Volume(1),
             Item::Volume(2),
-            Item::ChatToasts,
             Item::Steering,
         ];
         if cx.steering() == Steering::Tilt {
@@ -106,11 +104,6 @@ impl Settings {
                     cur + d
                 };
                 Self::set_volume(cx, i, next);
-            }
-            Item::ChatToasts => {
-                cx.save.show_chat_toasts = !cx.save.show_chat_toasts;
-                cx.sfx(Sfx::UiConfirm);
-                cx.persist();
             }
             Item::Steering => {
                 let next = cx.steering().next(tilt_available());
@@ -251,14 +244,6 @@ impl Settings {
 
     fn toggle_label(&self, cx: &Ctx, item: Item) -> String {
         match item {
-            Item::ChatToasts => {
-                let v = if cx.save.show_chat_toasts {
-                    "ON"
-                } else {
-                    "OFF"
-                };
-                format!("CHAT COMMENTS: {v}")
-            }
             Item::Steering => format!("TOUCH STEERING: {}", cx.steering().label()),
             Item::TiltSens => format!("TILT SENSITIVITY: {:.1}", cx.save.tilt_sensitivity),
             Item::TouchHud => format!("TOUCH HUD: {}", cx.touch_hud().label()),
@@ -283,10 +268,26 @@ impl Settings {
         let minus = Rect::new(MINUS_X, y, 48.0, 48.0);
         let plus = Rect::new(PLUS_X, y, 48.0, 48.0);
         let mut out = None;
-        if widgets::button(cx, minus, "-", Style::Normal, false) {
+        if widgets::icon_button(
+            cx,
+            minus,
+            Some(&|c, s, col| render::icons::minus(c, s, col)),
+            None,
+            22.0,
+            Style::Normal,
+            false,
+        ) {
             out = Some(-1);
         }
-        if widgets::button(cx, plus, "+", Style::Normal, false) {
+        if widgets::icon_button(
+            cx,
+            plus,
+            Some(&|c, s, col| render::icons::plus(c, s, col)),
+            None,
+            22.0,
+            Style::Normal,
+            false,
+        ) {
             out = Some(1);
         }
         let bar = bar_rect(i);
@@ -341,7 +342,7 @@ impl Settings {
         );
         super::caption(
             f,
-            "Shards, unlocks and milestones will be lost.",
+            "Money, unlocks and milestones will be lost.",
             240.0,
             350.0,
         );

@@ -11,9 +11,10 @@ use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
-use crate::content::{self, Perk, copy};
+use crate::content::{self, copy};
 use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
+use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, palette as pal, v2};
 use touch::{FingerEvent, Phase, TouchControls};
@@ -36,9 +37,6 @@ pub struct Play {
     game: GameState,
     state: State,
     touch: TouchControls,
-    /// Edge-triggered shot waiting for the next fixed step (`Some(target)`).
-    pending_shoot: Option<Option<Vec2>>,
-    shoot_held: bool,
     steer: f32,
     drag_x: Option<f32>,
     mouse_was_down: bool,
@@ -47,8 +45,8 @@ pub struct Play {
 /// Pick the run BGM: a random unlocked track when shuffle is on, else the equipped one.
 fn start_run_bgm(cx: &mut Ctx) {
     if cx.save.bgm_shuffle {
-        let owned: Vec<&str> = content::BGMS
-            .iter()
+        let owned: Vec<&str> = content::tracks::all_bgms()
+            .into_iter()
             .filter(|b| cx.save.is_unlocked(b.id))
             .map(|b| b.id)
             .collect();
@@ -66,17 +64,12 @@ impl Play {
         let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
         let mut game = GameState::new(cx.loadout(), seed);
         game.set_best_m(cx.save.best_height_m);
-        game.set_chat(
-            cx.save.show_chat_toasts,
-            std::mem::take(&mut cx.chat_memory),
-        );
+        game.set_chat(std::mem::take(&mut cx.chat_memory));
         start_run_bgm(cx);
         Play {
             game,
             state: State::Running,
             touch: TouchControls::default(),
-            pending_shoot: None,
-            shoot_held: false,
             steer: 0.0,
             drag_x: None,
             mouse_was_down: false,
@@ -93,8 +86,6 @@ impl Play {
         if self.is_running() {
             self.state = State::Paused { focus: 0 };
             self.touch.clear();
-            self.pending_shoot = None;
-            self.shoot_held = false;
         }
     }
 
@@ -103,11 +94,53 @@ impl Play {
         self.game.take_chat_memory()
     }
 
+    /// Debug capture (`--shot-screen play --skin <id>`): replace the generated field with a
+    /// fixed row of normal, glass decoy and Ghost Ping pads at one height, the camera pinned
+    /// at the floor, so the looks can be compared at real in-game scale.
+    pub fn shot_glass_row(&mut self) {
+        self.state = State::Running;
+        let g = &mut self.game;
+        g.platforms.clear();
+        g.pickups.clear();
+        g.enemies.clear();
+        g.cam_top = 0.0;
+        let row = [
+            PlatformKind::Normal,
+            PlatformKind::Normal,
+            PlatformKind::Breakable,
+            PlatformKind::Ghost,
+        ];
+        for (i, kind) in row.into_iter().enumerate() {
+            g.platforms
+                .push(Platform::new(kind, 87.0 + 102.0 * i as f32, 520.0));
+        }
+        g.platforms
+            .push(Platform::new(PlatformKind::Normal, 240.0, 740.0));
+        g.player.pos = Vec2::new(240.0, 740.0);
+        g.player.vel = Vec2::ZERO;
+    }
+
     /// Debug capture: fill the danmaku band so screenshots show the chat.
     pub fn shot_chat(&mut self) {
         for pool in [Pool::M1000, Pool::NewPb, Pool::M500] {
             self.game.chat_burst(pool);
         }
+    }
+
+    /// Debug capture (`--shot-screen game_over[_pb]`): end the run at `m` meters, with a
+    /// new PB when asked, and let the death burst reach mid-scroll before the capture.
+    pub fn shot_game_over(&mut self, cx: &mut Ctx, m: u32, pb: bool) {
+        self.game.shot_height(m);
+        let prior = if pb { 100 } else { m + 500 };
+        self.game.set_best_m(prior);
+        cx.save.best_height_m = prior;
+        self.game.end_chat();
+        // Scroll the burst away from the right edge so the capture shows it behind the
+        // panel, plus the 60 capture frames that follow.
+        for _ in 0..130 {
+            self.game.chat_update_after_death(1.0 / 60.0);
+        }
+        self.finish(cx);
     }
 
     /// Debug capture (`--shot-screen`): run `steps` input-free fixed steps, then
@@ -178,9 +211,7 @@ impl Play {
             return;
         }
         let events = self.finger_events();
-        let out = self
-            .touch
-            .update(&events, cx.time, cx.steering(), cx.touch_hud_visible());
+        let out = self.touch.update(&events, cx.steering());
         if out.pause {
             cx.sfx(Sfx::UiMove);
             self.pause();
@@ -201,46 +232,33 @@ impl Play {
             self.steer = out.steer;
             self.drag_x = out.drag_x;
         }
-        let kp = mq::is_key_pressed;
-        if kp(KeyCode::Space) || kp(KeyCode::Up) || kp(KeyCode::W) {
-            self.pending_shoot = Some(None);
-        }
-        if let Some(target) = out.shoot_tap {
-            self.pending_shoot = Some(Some(target));
-        }
-        self.shoot_held = out.shoot_held;
     }
 
     fn step(&mut self, cx: &mut Ctx) {
-        let shot = self.pending_shoot.take();
         let input = GameInput {
             steer: self.steer,
             drag_target_x: self.drag_x,
-            shoot: shot.is_some() || self.shoot_held,
-            shoot_target: shot.flatten(),
         };
         for e in self.game.update(&input) {
             match e {
                 GameEvent::Sfx(s) => cx.sfx(s),
                 GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
-                GameEvent::ShardsGained(_) | GameEvent::Died => {}
+                GameEvent::MoneyGained(_) | GameEvent::Died => {}
             }
         }
     }
 
     fn finish(&mut self, cx: &mut Ctx) {
         let stats = self.game.stats();
-        let perk =
-            content::character(self.game.loadout.character).map_or(Perk::ComfyVibes, |c| c.perk);
-        let before = cx.save.unlocked_achievements.len();
-        let reward = economy::finish_run(&mut cx.save, &stats, perk);
+        // No milestone toasts here: the game over panel lists them, and toasts would
+        // stack over its buttons.
+        let reward = economy::finish_run(&mut cx.save, &stats);
         cx.persist();
-        cx.announce_achievements(before);
-        let quip = *cx.rng.pick(copy::GAME_OVER_QUIPS);
+        let quip = *cx.rng.pick(&copy::game_over_quips().collect::<Vec<_>>());
         self.state = State::Over(Box::new(GameOver {
             reward,
             stats,
-            viewers: self.game.viewers(),
+            viewers: self.game.peak_viewers(),
             quip,
             focus: 0,
         }));
@@ -256,7 +274,6 @@ fn overlay_button(i: usize, top: f32) -> Rect {
 impl Play {
     /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
     pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
-        self.game.set_chat_enabled(cx.save.show_chat_toasts);
         if self.is_running() {
             self.read_input(cx);
             for _ in 0..steps {
@@ -344,6 +361,7 @@ impl Play {
         if keys.back {
             choice = Some(2);
         }
+        self.game.chat_update_after_death(cx.dt);
         let go = &**go;
         widgets::dim(0.5);
         let card = Rect::new(50.0, 116.0, 380.0, 624.0);
@@ -378,27 +396,39 @@ impl Play {
             Align::Center,
             None,
         );
-        let viewers = format!("Peak Viewers: {}", fmt_thousands(go.viewers));
-        super::caption(&f, &viewers, 240.0, 236.0);
-
-        let pickups = go.stats.pickup_shards + go.stats.enemy_shards;
-        let height_sh = go.reward.shards.saturating_sub(pickups);
         let row = |label: &str, value: String, y: f32, c| {
             render::draw_text(&f.bold, label, 16.0, v2(84.0, y), c, Align::Left, None);
             render::draw_text(&f.bold, &value, 16.0, v2(396.0, y), c, Align::Right, None);
         };
-        row("Height Shards:", format!("+{height_sh}"), 272.0, pal::INK);
-        row("Pickups & Pops:", format!("+{pickups}"), 300.0, pal::INK);
-        render::fill_rect(Rect::new(84.0, 326.0, 312.0, 2.0), pal::CARD_SHADOW);
         row(
-            "TOTAL EARNED:",
-            format!("+{}", go.reward.shards),
-            338.0,
-            pal::SHARD,
+            "MONEY GAINED:",
+            format!("+${}", go.stats.superchat_money),
+            264.0,
+            pal::MONEY,
         );
-        let mut y = 372.0;
+        row("TOP VIEWERS:", fmt_thousands(go.viewers), 290.0, pal::INK);
+        row(
+            "TOP SUPERCHAT:",
+            format!("+${}", go.stats.top_superchat),
+            316.0,
+            pal::INK,
+        );
+        row(
+            "SUPERCHATS:",
+            format!("{}", go.stats.superchats),
+            342.0,
+            pal::INK,
+        );
+        row(
+            "CHAT MESSAGES:",
+            format!("{}", go.stats.chat_messages),
+            368.0,
+            pal::INK,
+        );
+        render::fill_rect(Rect::new(84.0, 388.0, 312.0, 2.0), pal::CARD_SHADOW);
+        let mut y = 400.0;
         for a in go.reward.achievements.iter().take(3) {
-            let t = format!("MILESTONE: {} +{}", a.name, a.reward_shards);
+            let t = format!("MILESTONE: {} +${}", a.name, a.reward_money);
             render::draw_text(
                 &f.bold,
                 &t,
@@ -410,6 +440,20 @@ impl Play {
             );
             y += 20.0;
         }
+        let extra = go.reward.achievements.len().saturating_sub(3);
+        if extra > 0 {
+            let t = format!("+{extra} MORE MILESTONES");
+            render::draw_text(
+                &f.bold,
+                &t,
+                11.0,
+                v2(240.0, y),
+                pal::rgb(0xCA8A04),
+                Align::Center,
+                None,
+            );
+            y += 18.0;
+        }
         let quip = format!("\"{}\"", go.quip);
         let mut qy = y.max(380.0) + 10.0;
         for line in render::wrap_text(&f.regular, &quip, 13.0, 300.0)
@@ -420,32 +464,35 @@ impl Play {
             qy += 18.0;
         }
 
-        let shards = cx.save.shards;
-        let pull_style = if shards >= economy::SINGLE_PULL_PRICE {
+        let money = cx.save.money();
+        let pull_style = if money >= economy::SINGLE_PULL_PRICE {
             Style::Gold
         } else {
             Style::Normal
         };
         let labels = [
             ("RUN IT BACK (R)".to_string(), Style::Primary),
-            (
-                format!("PULL GACHA ({})", fmt_thousands(shards)),
-                pull_style,
-            ),
+            (format!("PULL GACHA ({})", fmt_thousands(money)), pull_style),
             ("MAIN MENU".to_string(), Style::Normal),
         ];
         for (i, (label, style)) in labels.iter().enumerate() {
-            if widgets::button(cx, overlay_button(i, 520.0), label, *style, i == go.focus) {
+            if widgets::button(cx, overlay_button(i, 544.0), label, *style, i == go.focus) {
                 choice = Some(i);
             }
         }
+        // Owner request: after-death chat scrolls over the result panel. It takes no
+        // input, so the buttons underneath stay tappable.
+        self.game.draw_chat(&cx.fonts);
         let Some(c) = choice else {
             return Nav::Stay;
         };
         cx.sfx(Sfx::UiConfirm);
         cx.input.pointer.consume();
         match c {
-            0 => Nav::To(Dest::NewRun),
+            0 => {
+                self.game.clear_chat();
+                Nav::To(Dest::NewRun)
+            }
             1 => Nav::To(Dest::Gacha),
             _ => Nav::To(Dest::MainMenu),
         }

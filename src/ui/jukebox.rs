@@ -1,5 +1,6 @@
 //! Jukebox (DESIGN §5.2, §13.5): cassette deck with BPM equalizer + SHUFFLE pill, and a
-//! scrollable track list. Row body previews (plays the BGM); `[ USE ]` sets the run BGM.
+//! scrollable track list. Row body previews (plays the BGM, owned or not);
+//! `[ USE ]` sets the run BGM (owned tracks only).
 //! Keys: Up/Down focus, Space preview, Enter use, S shuffle.
 
 use macroquad::math::Rect;
@@ -7,8 +8,8 @@ use macroquad::math::Rect;
 use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, Scroll, item_rarity, rarity_char};
-use crate::audio::Sfx;
-use crate::content::{self, BGMS, BgmDef};
+use crate::audio::{Sfx, spectrum};
+use crate::content::{self, BgmDef, tracks};
 use crate::render::{self, Align, palette as pal, v2};
 
 const VIEW: Rect = Rect {
@@ -31,6 +32,19 @@ pub struct Jukebox {
     focus: usize,
     scroll: Scroll,
     init: bool,
+    /// Smoothed band levels shared by the deck and the now-playing row, so the
+    /// bars attack at once and fall gently instead of flickering per frame.
+    eq: [f32; spectrum::BANDS],
+}
+
+impl Jukebox {
+    /// Advances the shared smoothing with this frame's audio levels and returns
+    /// the deck's 12 bands plus 4 averaged ones for the now-playing row.
+    fn eq_levels(&mut self, cx: &Ctx) -> ([f32; spectrum::BANDS], [f32; 4]) {
+        let target = cx.audio.spectrum();
+        spectrum::smooth_levels(&mut self.eq, target.as_ref(), cx.dt);
+        (self.eq, spectrum::bars_from_bands(&self.eq))
+    }
 }
 
 fn use_rect(row: Rect) -> Rect {
@@ -39,12 +53,9 @@ fn use_rect(row: Rect) -> Rect {
 
 impl Jukebox {
     fn preview(&self, cx: &mut Ctx, b: &BgmDef) {
-        if cx.save.is_unlocked(b.id) {
-            cx.audio.play_bgm(b.id);
-            cx.sfx(Sfx::UiMove);
-        } else {
-            cx.sfx(Sfx::UiDenied);
-        }
+        // Locked tracks preview too; only equipping is gated (USE / try_equip).
+        cx.audio.play_bgm(b.id);
+        cx.sfx(Sfx::UiMove);
     }
 
     fn use_track(&self, cx: &mut Ctx, b: &BgmDef) {
@@ -60,9 +71,10 @@ impl Jukebox {
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        let bgms = tracks::all_bgms();
         if !self.init {
             self.init = true;
-            self.focus = BGMS
+            self.focus = bgms
                 .iter()
                 .position(|b| b.id == cx.save.equipped_bgm)
                 .unwrap_or(0);
@@ -73,7 +85,7 @@ impl Jukebox {
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
-        let n = BGMS.len();
+        let n = bgms.len();
         if keys.s {
             self.toggle_shuffle(cx);
         } else if keys.up || keys.down {
@@ -83,23 +95,24 @@ impl Jukebox {
             cx.sfx(Sfx::UiMove);
         }
         if keys.space {
-            self.preview(cx, &BGMS[self.focus]);
+            self.preview(cx, bgms[self.focus]);
         } else if keys.enter {
-            self.use_track(cx, &BGMS[self.focus]);
+            self.use_track(cx, bgms[self.focus]);
         }
         let content_h = n as f32 * (ROW_H + ROW_GAP);
         let (input, dt) = (cx.input, cx.dt);
         self.scroll.update(&input, VIEW, content_h, dt);
 
         widgets::screen_bg(cx);
+        let (deck_levels, row_levels) = self.eq_levels(cx);
         let mut action: Option<(usize, bool)> = None;
-        for (i, b) in BGMS.iter().enumerate() {
+        for (i, b) in bgms.iter().enumerate() {
             let y = VIEW.y + 4.0 + i as f32 * (ROW_H + ROW_GAP) - self.scroll.offset;
             if y + ROW_H < VIEW.y || y > VIEW.y + VIEW.h {
                 continue;
             }
             let r = Rect::new(18.0, y, 444.0, ROW_H);
-            if let Some(use_it) = self.draw_row(cx, b, r, i == self.focus)
+            if let Some(use_it) = self.draw_row(cx, b, r, i == self.focus, &row_levels)
                 && VIEW.contains(cx.input.pointer.pos)
             {
                 action = Some((i, use_it));
@@ -110,12 +123,12 @@ impl Jukebox {
         if let Some((i, use_it)) = action {
             self.focus = i;
             if use_it {
-                self.use_track(cx, &BGMS[i]);
+                self.use_track(cx, bgms[i]);
             } else {
-                self.preview(cx, &BGMS[i]);
+                self.preview(cx, bgms[i]);
             }
         }
-        if self.draw_deck(cx) {
+        if self.draw_deck(cx, &deck_levels) {
             self.toggle_shuffle(cx);
         }
         if widgets::back_button(cx) {
@@ -125,7 +138,14 @@ impl Jukebox {
     }
 
     /// Returns `Some(true)` when USE was tapped, `Some(false)` for the row body.
-    fn draw_row(&self, cx: &Ctx, b: &BgmDef, r: Rect, focused: bool) -> Option<bool> {
+    fn draw_row(
+        &self,
+        cx: &Ctx,
+        b: &BgmDef,
+        r: Rect,
+        focused: bool,
+        eq_levels: &[f32],
+    ) -> Option<bool> {
         let p = &cx.input.pointer;
         let ur = use_rect(r);
         let held = p.held_still(r) && !ur.contains(p.pos);
@@ -146,16 +166,17 @@ impl Jukebox {
         };
         render::panel_colored(rr, fill, border);
         let tc = if unlocked { pal::INK } else { pal::MUTED };
-        let title = if playing {
-            format!("> {}", b.title)
+        let text_x = if playing {
+            render::icons::equalizer(v2(rr.x + 22.0, rr.y + 20.0), 16.0, eq_levels);
+            rr.x + 38.0
         } else {
-            b.title.to_string()
+            rr.x + 14.0
         };
         render::draw_text(
             &cx.fonts.bold,
-            &title,
+            b.title,
             16.0,
-            v2(rr.x + 14.0, rr.y + 12.0),
+            v2(text_x, rr.y + 12.0),
             tc,
             Align::Left,
             None,
@@ -167,11 +188,17 @@ impl Jukebox {
         } else {
             "LOCKED - GACHA".to_string()
         };
+        let sub_x = if unlocked {
+            rr.x + 14.0
+        } else {
+            render::icons::padlock(v2(rr.x + 20.0, rr.y + 40.0), 10.0, pal::MUTED);
+            rr.x + 28.0
+        };
         render::draw_text(
             &cx.fonts.bold,
             &sub,
             11.0,
-            v2(rr.x + 14.0, rr.y + 34.0),
+            v2(sub_x, rr.y + 34.0),
             pal::MUTED,
             Align::Left,
             None,
@@ -197,7 +224,7 @@ impl Jukebox {
     }
 
     /// Cassette deck card; returns true when SHUFFLE was tapped.
-    fn draw_deck(&self, cx: &Ctx) -> bool {
+    fn draw_deck(&self, cx: &Ctx, eq_levels: &[f32]) -> bool {
         let deck = Rect::new(12.0, 64.0, 456.0, 176.0);
         render::panel_colored(deck, pal::rgb(0x1E1B2E), pal::INK);
         let cur = cx
@@ -206,19 +233,8 @@ impl Jukebox {
             .and_then(content::bgm)
             .or_else(|| content::bgm(&cx.save.equipped_bgm));
         let f = &cx.fonts;
-        let bpm = cur.map_or(120, |b| b.bpm) as f32;
-        let beat = cx.time * bpm / 60.0;
-        for i in 0..12 {
-            let k = i as f32;
-            let phase =
-                (beat * std::f32::consts::PI * (1.0 + (i % 3) as f32 * 0.5) + k * 1.7).sin();
-            let pulse = (1.0 - beat.fract()).powf(2.0);
-            let h = 10.0 + (phase.abs() * 0.6 + pulse * 0.4) * 70.0;
-            let c = pal::lerp(pal::MINT, pal::SHARD, k / 11.0);
-            let r = Rect::new(30.0 + k * 20.0, 224.0 - h, 14.0, h);
-            render::fill_rounded_rect(r, 3.0, c);
-        }
-        let (title, mood) = cur.map_or(("-", ""), |b| (b.title, b.mood));
+        render::icons::equalizer(v2(154.0, 156.0), 160.0, eq_levels);
+        let (title, mood) = cur.map_or(("", ""), |b| (b.title, b.mood));
         render::draw_text(
             &f.bold,
             "NOW PLAYING",

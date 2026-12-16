@@ -8,7 +8,7 @@ use super::super::widgets::{self, Style};
 use super::super::{Ctx, rarity_char};
 use super::{item_icon, kind_label, result_line};
 use crate::audio::Sfx;
-use crate::content::{self, Rarity, copy};
+use crate::content::{self, ItemKind, Rarity, copy};
 use crate::economy::PullResult;
 use crate::render::{self, Align, palette as pal, v2};
 
@@ -153,12 +153,11 @@ impl PullAnim {
         let rr = Rect::new(r.x + (r.w - w) / 2.0, r.y, w, r.h);
         if !face {
             render::panel_colored(rr, pal::rgb(0x1E1B2E), color);
-            render::text_in_rect(
-                &cx.fonts.bold,
-                "?",
-                if big { 64.0 } else { 34.0 },
-                rr,
+            render::icons::sealed_card(
+                v2(rr.x + rr.w / 2.0, rr.y + rr.h / 2.0),
+                rr.h * 0.55,
                 color,
+                cx.time,
             );
             return;
         }
@@ -215,6 +214,17 @@ impl PullAnim {
                 Align::Center,
                 Some((pal::INK, 1.0)),
             );
+            if def.kind == ItemKind::Background && res.is_new {
+                render::draw_text(
+                    &f.regular,
+                    copy::PULL_BACKGROUND,
+                    11.0,
+                    v2(cxp, y + 22.0),
+                    pal::MUTED,
+                    Align::Center,
+                    None,
+                );
+            }
         }
         let tag_y = if big {
             r.y + r.h - 34.0
@@ -226,17 +236,19 @@ impl PullAnim {
                 cx,
                 "NEW!",
                 v2(cxp, tag_y),
-                pal::SHARD,
+                pal::MONEY,
                 pal::WHITE,
                 Align::Center,
             );
+        } else if let Some(lv) = res.level_up {
+            let t = format!("LV {lv}");
+            widgets::tag(cx, &t, v2(cxp, tag_y), pal::MINT, pal::INK, Align::Center);
         } else {
-            let t = format!("+{} SPK", res.sparks_gained);
             widgets::tag(
                 cx,
-                &t,
+                "DUPE",
                 v2(cxp, tag_y),
-                pal::RARITY_A,
+                pal::MUTED,
                 pal::WHITE,
                 Align::Center,
             );
@@ -277,24 +289,28 @@ impl PullAnim {
                 Some((pal::INK, 2.0)),
             );
         }
-        let sparks: u32 = self.results.iter().map(|r| r.sparks_gained).sum();
-        if sparks > 0 {
+        let levels: u32 = self.results.iter().filter(|r| r.level_up.is_some()).count() as u32;
+        if levels > 0 {
             render::draw_text(
                 &f.regular,
-                copy::PULL_DUPLICATE,
+                copy::PULL_DUPLICATE_LEVEL,
                 13.0,
                 v2(240.0, y + 56.0),
                 pal::CARD_SHADOW,
                 Align::Center,
                 None,
             );
-            let t = format!("+{sparks} SPARKS");
+            let t = if levels == 1 {
+                "+1 LEVEL".to_string()
+            } else {
+                format!("+{levels} LEVELS")
+            };
             render::draw_text(
                 &f.bold,
                 &t,
                 16.0,
                 v2(240.0, y + 78.0),
-                pal::RARITY_A,
+                pal::MINT,
                 Align::Center,
                 Some((pal::WHITE, 1.0)),
             );

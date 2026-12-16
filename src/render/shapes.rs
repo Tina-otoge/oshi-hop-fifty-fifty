@@ -341,32 +341,6 @@ pub fn polygon(pts: &[Vec2], fill: Color, outline: Option<(Color, f32)>) {
     m.draw();
 }
 
-/// Pity Shard style diamond (DESIGN §2.4): pink outer, gold inner facet, white glint.
-pub fn shard_icon(c: Vec2, size: f32) {
-    let h = size / 2.0;
-    let outer = [
-        v2(c.x, c.y - h),
-        v2(c.x + h, c.y),
-        v2(c.x, c.y + h),
-        v2(c.x - h, c.y),
-    ];
-    polygon(&outer, palette::SHARD, Some((palette::INK, 1.5)));
-    let q = h * 0.45;
-    let inner = [
-        v2(c.x, c.y - q),
-        v2(c.x + q, c.y),
-        v2(c.x, c.y + q),
-        v2(c.x - q, c.y),
-    ];
-    polygon(&inner, palette::rgb(0xFDE047), None);
-    circle(
-        v2(c.x - h * 0.3, c.y - h * 0.3),
-        size * 0.07,
-        palette::WHITE,
-        None,
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -21,6 +21,7 @@ use macroquad::color::Color;
 use macroquad::math::Rect;
 
 use crate::audio::{AudioSystem, Sfx};
+use crate::content::backgrounds as background;
 use crate::content::{self, ItemDef, Rarity, Source};
 use crate::game::danmaku::ChatMemory;
 use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
@@ -74,17 +75,21 @@ pub struct Ctx {
     pub toasts: Toasts,
     /// Recently shown danmaku lines; lent to each run so milestones vary between runs.
     pub chat_memory: ChatMemory,
+    /// This launch's splash line from `assets/subtitles.md`.
+    pub subtitle: &'static str,
     dirty: bool,
 }
 
 impl Ctx {
     pub fn new(fonts: Fonts, audio: AudioSystem, save: SaveData, save_path: PathBuf) -> Ctx {
+        let mut rng = Rng::from_time();
+        let subtitle = *rng.pick(&content::copy::subtitles().collect::<Vec<_>>());
         let mut cx = Ctx {
             fonts,
             audio,
             save,
             save_path,
-            rng: Rng::from_time(),
+            rng,
             input: Input::default(),
             time: 0.0,
             dt: 0.0,
@@ -92,6 +97,7 @@ impl Ctx {
             shake: Shake::default(),
             toasts: Toasts::default(),
             chat_memory: ChatMemory::default(),
+            subtitle,
             dirty: false,
         };
         cx.apply_volumes();
@@ -127,7 +133,19 @@ impl Ctx {
     pub fn apply_volumes(&mut self) {
         let s = &self.save;
         self.audio
-            .set_volumes(s.master_volume, s.bgm_volume, s.sfx_volume);
+            .set_volumes(effective_master(s), s.bgm_volume, s.sfx_volume);
+    }
+
+    /// Flip the master mute (now-playing chip tap); the slider values stay as set.
+    pub fn toggle_mute(&mut self) {
+        self.save.muted = !self.save.muted;
+        self.sfx(if self.save.muted {
+            Sfx::UiMove
+        } else {
+            Sfx::UiConfirm
+        });
+        self.apply_volumes();
+        self.persist();
     }
 
     /// Menus loop the equipped BGM (no-op if it is already playing).
@@ -155,8 +173,16 @@ impl Ctx {
             .to_vec();
         for id in new {
             if let Some(a) = content::achievement(&id) {
-                let text = format!("MILESTONE: {} +{} SHARDS", a.name, a.reward_shards);
+                let text = format!("MILESTONE: {} +${}", a.name, a.reward_money);
                 self.toasts.push(text, pal::RARITY_S);
+                let bg = match a.reward_item {
+                    Some("streamer_bedroom") => Some(content::copy::NEW_BG_PARTNER),
+                    Some("server_farm") => Some(content::copy::NEW_BG_RATE_UP),
+                    _ => None,
+                };
+                if let Some(bg) = bg {
+                    self.toasts.push(bg, pal::MINT);
+                }
             }
         }
     }
@@ -203,6 +229,11 @@ impl Toasts {
     }
 }
 
+/// Master volume as heard: 0 while muted, with the saved slider value preserved.
+pub fn effective_master(s: &SaveData) -> f32 {
+    if s.muted { 0.0 } else { s.master_volume }
+}
+
 /// `1420` -> `"1,420"`.
 pub fn fmt_thousands(n: u32) -> String {
     let s = n.to_string();
@@ -232,9 +263,16 @@ pub fn rarity_char(r: Rarity) -> char {
     }
 }
 
-/// Lock hint for an item the player does not own (DESIGN §7.1).
+/// Lock hint for an item the player does not own (DESIGN §7.1, DESIGN-BACKGROUNDS §6).
 pub fn lock_text(def: &ItemDef) -> &'static str {
     use content::copy;
+    if def.kind == content::ItemKind::Background {
+        return match def.source {
+            Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER,
+            Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP,
+            _ => copy::LOCKED_COSMETIC,
+        };
+    }
     match (def.kind, def.source) {
         (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE,
         (content::ItemKind::Character, Source::Gacha(Rarity::S)) => copy::LOCKED_CHARACTER_S,
@@ -346,7 +384,7 @@ impl Ctx {
         TouchHud::from_id(&self.save.touch_hud_mode)
     }
 
-    /// SHOOT button + zone hints: Android or after any touch in `AUTO` (DESIGN §13.3).
+    /// Touch zone hints: Android or after any touch in `AUTO` (DESIGN §13.3).
     pub fn touch_hud_visible(&self) -> bool {
         match self.touch_hud() {
             TouchHud::On => true,
@@ -356,8 +394,11 @@ impl Ctx {
     }
 
     /// Fresh starter save (Settings > RESET SAVE DATA), written immediately.
+    /// The session-only `--force-unlock` flag survives the wipe.
     pub fn wipe_save(&mut self) {
+        let force_unlock = self.save.force_unlock;
         self.save = SaveData::default();
+        self.save.force_unlock = force_unlock;
         self.apply_volumes();
         self.persist();
         self.audio.stop_bgm();
@@ -372,6 +413,8 @@ impl Ctx {
             hat: static_id(&s.equipped_hat, save::DEFAULT_HAT),
             trail: static_id(&s.equipped_trail, save::DEFAULT_TRAIL),
             skin: static_id(&s.equipped_platform, save::DEFAULT_PLATFORM),
+            background: background::static_id(&s.equipped_background),
+            outfit: s.character_outfit(&s.equipped_character),
         }
     }
 }
@@ -402,6 +445,18 @@ mod tests {
     }
 
     #[test]
+    fn mute_zeroes_the_effective_master_but_keeps_the_slider() {
+        let s = SaveData {
+            master_volume: 0.8,
+            ..SaveData::default()
+        };
+        assert_eq!(effective_master(&s), 0.8);
+        let s = SaveData { muted: true, ..s };
+        assert_eq!(effective_master(&s), 0.0);
+        assert_eq!(s.master_volume, 0.8);
+    }
+
+    #[test]
     fn steering_cycle_skips_unavailable_tilt() {
         assert_eq!(Steering::Zones.next(false), Steering::Drag);
         assert_eq!(Steering::Drag.next(false), Steering::Zones);
@@ -409,6 +464,17 @@ mod tests {
         assert_eq!(Steering::Tilt.next(true), Steering::Zones);
         assert_eq!(Steering::from_id("bogus"), Steering::Zones);
         assert_eq!(TouchHud::from_id(TouchHud::Off.id()), TouchHud::Off);
+    }
+
+    #[test]
+    fn background_lock_text_names_the_milestone() {
+        use content::copy;
+        let s = content::item("streamer_bedroom").unwrap();
+        assert_eq!(lock_text(s), copy::LOCKED_BG_PARTNER);
+        let f = content::item("server_farm").unwrap();
+        assert_eq!(lock_text(f), copy::LOCKED_BG_RATE_UP);
+        let g = content::item("shrine_stairs").unwrap();
+        assert_eq!(lock_text(g), copy::LOCKED_COSMETIC);
     }
 
     #[test]

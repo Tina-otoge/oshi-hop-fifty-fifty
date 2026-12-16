@@ -403,12 +403,59 @@ pub struct Song {
     /// Sixteenth-note steps per 4/4 bar (normally 16).
     pub steps_per_bar: u32,
     pub bars: u32,
+    /// Loop region in sequencer steps: steps before `loop_start` are the intro
+    /// (played once), `[loop_start, loop_end)` repeats. `loop_end == 0` means
+    /// "up to the end"; a song with no markers has `loop_start == 0`, so it
+    /// loops whole as before.
+    pub loop_start: u32,
+    pub loop_end: u32,
     pub channels: Vec<Channel>,
 }
 
 impl Song {
     pub fn total_steps(&self) -> u32 {
         self.steps_per_bar * self.bars
+    }
+
+    pub fn intro_steps(&self) -> u32 {
+        self.loop_start.min(self.total_steps())
+    }
+
+    pub fn body_steps(&self) -> u32 {
+        self.loop_end_steps() - self.intro_steps()
+    }
+
+    fn loop_end_steps(&self) -> u32 {
+        let end = if self.loop_end == 0 {
+            self.total_steps()
+        } else {
+            self.loop_end
+        };
+        end.clamp(self.intro_steps(), self.total_steps())
+    }
+
+    pub fn intro_seconds(&self) -> f32 {
+        self.intro_steps() as f32 * self.step_seconds()
+    }
+
+    pub fn body_seconds(&self) -> f32 {
+        self.body_steps() as f32 * self.step_seconds()
+    }
+
+    /// Samples in the one-shot intro.
+    pub fn intro_len(&self, sr: u32) -> usize {
+        samples_for(self.step_samples(sr), self.intro_steps())
+    }
+
+    /// Samples in the looping body. Derived from the pass length so the two
+    /// halves add up to exactly [`Song::pass_len`] (no lost sample at the join).
+    pub fn body_len(&self, sr: u32) -> usize {
+        self.pass_len(sr).saturating_sub(self.intro_len(sr))
+    }
+
+    /// Samples in one whole pass: intro then body once.
+    pub fn pass_len(&self, sr: u32) -> usize {
+        samples_for(self.step_samples(sr), self.total_steps())
     }
 
     pub fn step_seconds(&self) -> f32 {
@@ -419,16 +466,26 @@ impl Song {
         self.total_steps() as f32 * self.step_seconds()
     }
 
-    /// Exact loop length in samples.
+    /// Exact length of one whole pass (intro + body) in samples.
     pub fn loop_len(&self, sr: u32) -> usize {
-        (f64::from(self.total_steps()) * self.step_samples(sr)).round() as usize
+        self.pass_len(sr)
     }
 
     /// Exact (fractional) length of one step in samples.
     pub fn step_samples(&self, sr: u32) -> f64 {
+        // A step is half an eighth note (DESIGN §4: 1 step = 1/16 in 4/4), so
+        // one step is 15/bpm seconds whatever the meter; the importer adjusts
+        // `bpm` for non-4/4 meters to keep written note lengths.
         let bar = 240.0 / f64::from(self.bpm) * f64::from(sr);
         bar / f64::from(self.steps_per_bar)
     }
+}
+
+/// Rounds a step count to whole samples. The loop point must land on exactly
+/// the same sample as step 0 of a pass, so every derived length goes through
+/// this one rounding.
+fn samples_for(step_samples: f64, steps: u32) -> usize {
+    (f64::from(steps) * step_samples).round() as usize
 }
 
 /// Voices for one drum hit. `gain` scales the kit, `seed` varies the noise.
@@ -458,16 +515,32 @@ pub fn drum_voices(pitch: Pitch, gain: f32, seed: u32) -> Vec<Voice> {
 }
 
 /// All voices of a song with their start sample, for `passes` back-to-back loops.
+#[cfg(test)]
 fn schedule(song: &Song, sr: u32, passes: usize) -> Vec<(usize, Voice)> {
     let loop_len = song.loop_len(sr);
+    let mut out = Vec::new();
+    for pass in 0..passes {
+        for (start, v) in region_voices(song, sr, 0, song.total_steps()) {
+            out.push((pass * loop_len + start, v));
+        }
+    }
+    out
+}
+
+/// Voices of notes starting in steps `from_step..to_step`, with start samples
+/// relative to `from_step`.
+fn region_voices(song: &Song, sr: u32, from_step: u32, to_step: u32) -> Vec<(usize, Voice)> {
     let step_samples = song.step_samples(sr);
     let step_secs = song.step_seconds();
     let mut out = Vec::new();
     for (ci, ch) in song.channels.iter().enumerate() {
         let inst = ch.inst;
         for (ni, n) in ch.notes.iter().enumerate() {
+            if n.step < from_step || n.step >= to_step {
+                continue;
+            }
             let seed = (ci as u32 + 1) * 7919 + ni as u32 * 104_729;
-            let offset = (f64::from(n.step) * step_samples).round() as usize;
+            let offset = (f64::from(n.step - from_step) * step_samples).round() as usize;
             let voices = match n.pitch {
                 Pitch::Midi(m) => {
                     let midi = i32::from(m) + i32::from(inst.transpose);
@@ -478,10 +551,8 @@ fn schedule(song: &Song, sr: u32, passes: usize) -> Vec<(usize, Voice)> {
                 }
                 drum => drum_voices(drum, inst.gain, seed),
             };
-            for pass in 0..passes {
-                for v in &voices {
-                    out.push((pass * loop_len + offset, *v));
-                }
+            for v in voices {
+                out.push((offset, v));
             }
         }
     }
@@ -489,6 +560,7 @@ fn schedule(song: &Song, sr: u32, passes: usize) -> Vec<(usize, Voice)> {
 }
 
 /// Mixes `passes` consecutive loops into a float buffer including release tails.
+#[cfg(test)]
 fn mix(song: &Song, sr: u32, passes: usize) -> Vec<f32> {
     let voices = schedule(song, sr, passes);
     let end = voices
@@ -503,19 +575,76 @@ fn mix(song: &Song, sr: u32, passes: usize) -> Vec<f32> {
     buf
 }
 
-/// Renders exactly one loop. Release tails that spill past the loop end are
-/// folded back onto the start, so playing it with looping on is seamless.
-pub fn render_song(song: &Song, sr: u32) -> Vec<i16> {
-    let loop_len = song.loop_len(sr);
-    if loop_len == 0 {
+/// Mixes one pass of the steps `from_step..to_step`, including the release
+/// tails of the notes in it.
+fn mix_region(song: &Song, sr: u32, from_step: u32, to_step: u32) -> Vec<f32> {
+    let voices = region_voices(song, sr, from_step, to_step);
+    let region_len = (f64::from(to_step - from_step) * song.step_samples(sr)).round() as usize;
+    let end = voices
+        .iter()
+        .map(|(s, v)| s + v.len_samples(sr))
+        .max()
+        .unwrap_or(0);
+    let mut buf = vec![0.0f32; end.max(region_len)];
+    for (start, v) in &voices {
+        v.render_into(&mut buf, *start, sr);
+    }
+    buf
+}
+
+/// The loop body as floats, exactly `body_len` samples. Release tails that
+/// spill past the loop end are folded back onto its start.
+fn render_loop_f32(song: &Song, sr: u32) -> Vec<f32> {
+    let len = song.body_len(sr);
+    if len == 0 {
         return Vec::new();
     }
-    let buf = mix(song, sr, 1);
-    let mut out = buf[..loop_len].to_vec();
-    for (i, x) in buf[loop_len..].iter().enumerate() {
-        out[i % loop_len] += x;
+    let end_step = song.intro_steps() + song.body_steps();
+    let buf = mix_region(song, sr, song.intro_steps(), end_step);
+    let mut out = buf[..len].to_vec();
+    for (i, x) in buf[len..].iter().enumerate() {
+        out[i % len] += x;
+    }
+    out
+}
+
+/// Renders one full pass: the intro, then the loop body once. The body is the
+/// same seamless buffer [`render_loop`] returns, so a marked song can also be
+/// played whole.
+pub fn render_song(song: &Song, sr: u32) -> Vec<i16> {
+    let pass_len = song.pass_len(sr);
+    if pass_len == 0 {
+        return Vec::new();
+    }
+    if song.intro_steps() == 0 {
+        return to_i16(&render_loop_f32(song, sr));
+    }
+    let intro_len = song.intro_len(sr);
+    let intro = mix_region(song, sr, 0, song.intro_steps());
+    let body = render_loop_f32(song, sr);
+    let mut out = vec![0.0f32; pass_len];
+    for (i, x) in intro.iter().enumerate().take(pass_len) {
+        out[i] += x;
+    }
+    for (i, x) in body.iter().enumerate() {
+        out[intro_len + i] += x;
     }
     to_i16(&out)
+}
+
+/// The one-shot intro: every note starting before the loop point, rendered
+/// from step 0 with its full release tail. Longer than `intro_len` when a tail
+/// rings past the loop point, so playback can overlap the body's start.
+pub fn render_intro(song: &Song, sr: u32) -> Vec<i16> {
+    if song.intro_steps() == 0 {
+        return Vec::new();
+    }
+    to_i16(&mix_region(song, sr, 0, song.intro_steps()))
+}
+
+/// The looping body, exactly `body_len` samples, seamless when looped.
+pub fn render_loop(song: &Song, sr: u32) -> Vec<i16> {
+    to_i16(&render_loop_f32(song, sr))
 }
 
 #[cfg(test)]
@@ -534,6 +663,8 @@ pub(crate) mod tests {
             bpm: 120.0,
             steps_per_bar: 16,
             bars: 1,
+            loop_start: 0,
+            loop_end: 16,
             channels: vec![ch, drums],
         }
     }
@@ -601,10 +732,12 @@ pub(crate) mod tests {
         assert_seamless(&song);
     }
 
-    /// The folded single loop must equal the second loop of a continuous
-    /// two-pass render, i.e. looping it sounds exactly like the song repeating.
+    /// The folded loop must equal the second loop of a continuous two-pass
+    /// render, i.e. looping it sounds exactly like the song repeating. For a
+    /// song with an intro, the looping body is what is compared.
     pub(crate) fn assert_seamless(song: &Song) {
         let sr = SAMPLE_RATE;
+        assert_eq!(song.intro_steps(), 0, "compare the body of a marked song");
         let len = song.loop_len(sr);
         let looped = render_song(song, sr);
         let twice = to_i16(&mix(song, sr, 2)[len..2 * len]);
@@ -617,6 +750,54 @@ pub(crate) mod tests {
         assert!(
             worst <= 2,
             "loop differs from continuous playback by {worst}"
+        );
+    }
+
+    /// A one-bar intro plus a one-bar loop; the last note rings over the seam.
+    fn looped() -> Song {
+        let lead = Instrument::new(Wave::Square(0.25), Adsr::new(0.005, 0.08, 0.7, 0.1), 0.3);
+        let mut ch = Channel::new(lead);
+        ch.push(0, "C4:8 E4:8 G4:8 C5:8");
+        Song {
+            bpm: 120.0,
+            steps_per_bar: 16,
+            bars: 2,
+            loop_start: 16,
+            loop_end: 32,
+            channels: vec![ch],
+        }
+    }
+
+    #[test]
+    fn split_lengths_add_up_to_the_pass() {
+        let song = looped();
+        let sr = SAMPLE_RATE;
+        assert_eq!(song.intro_steps(), 16);
+        assert_eq!(song.body_steps(), 16);
+        assert_eq!(song.intro_len(sr) + song.body_len(sr), song.pass_len(sr));
+        let intro = render_intro(&song, sr);
+        let body = render_loop(&song, sr);
+        let whole = render_song(&song, sr);
+        assert!(intro.len() >= song.intro_len(sr));
+        assert_eq!(body.len(), song.body_len(sr));
+        assert_eq!(whole.len(), song.pass_len(sr));
+    }
+
+    #[test]
+    fn loop_body_wrap_is_seamless() {
+        let song = looped();
+        let sr = SAMPLE_RATE;
+        let body = render_loop(&song, sr);
+        let len = body.len();
+        let interior = body
+            .windows(2)
+            .map(|w| (i32::from(w[1]) - i32::from(w[0])).unsigned_abs())
+            .max()
+            .unwrap();
+        let seam = (i32::from(body[0]) - i32::from(body[len - 1])).unsigned_abs();
+        assert!(
+            seam <= interior,
+            "body loop seam jumps {seam}, interior max {interior}"
         );
     }
 }

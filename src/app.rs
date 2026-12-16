@@ -25,7 +25,7 @@ use crate::ui::play::Play;
 use crate::ui::settings::Settings;
 use crate::ui::title::Title;
 use crate::ui::wardrobe::Wardrobe;
-use crate::ui::{Ctx, Dest, Nav};
+use crate::ui::{Ctx, Dest, Nav, widgets};
 
 pub const STEP: f32 = 1.0 / 60.0;
 /// Most fixed steps per rendered frame (avoids a spiral of death after a hitch).
@@ -34,7 +34,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 12] = [
+pub const SHOT_SCREENS: [&str; 15] = [
     "title",
     "main_menu",
     "char_select",
@@ -47,6 +47,9 @@ pub const SHOT_SCREENS: [&str; 12] = [
     "settings",
     "play",
     "game_over",
+    "icons",
+    "game_over_pb",
+    "wardrobe_backgrounds",
 ];
 /// Frames rendered before a capture (the 10-pull flip needs ~1.8 s to settle).
 const SHOT_FRAMES: u32 = 60;
@@ -94,10 +97,16 @@ struct App {
     /// The run in progress; kept while visiting Settings from the pause menu.
     play: Option<Play>,
     fixed: FixedStep,
+    /// `--shot-screen icons`: draw the icon QA sheet instead of a screen.
+    shot_icons: bool,
 }
 
 impl App {
     fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        if self.shot_icons {
+            render::icons::draw_qa_sheet(&cx.fonts, cx.time);
+            return Nav::Stay;
+        }
         match &mut self.screen {
             Screen::Title(s) => s.frame(cx),
             Screen::MainMenu(s) => s.frame(cx),
@@ -120,6 +129,11 @@ impl App {
             Screen::Achievements(s) => s.frame(cx),
             Screen::Settings(s) => s.frame(cx),
         }
+    }
+
+    /// Screens where the global now-playing chip is shown (owner request).
+    fn now_playing_visible(&self) -> bool {
+        matches!(self.screen, Screen::MainMenu(_) | Screen::Play)
     }
 
     fn go(&mut self, cx: &mut Ctx, dest: Dest) {
@@ -155,9 +169,27 @@ impl App {
         }
     }
 
-    /// Jump straight to a `SHOT_SCREENS` entry with deterministic state.
-    fn enter_shot(&mut self, cx: &mut Ctx, name: &str) {
+    /// Jump straight to a `SHOT_SCREENS` entry with deterministic state. `skin` (from
+    /// `--skin <id>`) equips that platform skin for the capture and, for `play`, swaps in
+    /// the fixed glass-comparison pad row. `background` (from `--background <id>`) equips
+    /// that background for run captures.
+    fn enter_shot(
+        &mut self,
+        cx: &mut Ctx,
+        name: &str,
+        skin: Option<&str>,
+        background: Option<&str>,
+    ) {
         cx.rng = Rng::new(0x0511_4057);
+        cx.subtitle = crate::content::copy::subtitles().next().unwrap_or_default();
+        if let Some(id) = skin {
+            cx.save.unlock(id);
+            cx.save.equip(id);
+        }
+        if let Some(id) = background {
+            cx.save.unlock(id);
+            cx.save.equip(id);
+        }
         match name {
             "main_menu" => self.go(cx, Dest::MainMenu),
             "char_select" => self.go(cx, Dest::CharSelect),
@@ -170,25 +202,37 @@ impl App {
             "gacha" => self.go(cx, Dest::Gacha),
             "gacha_results" => {
                 self.go(cx, Dest::Gacha);
-                cx.save.shards = cx.save.shards.max(economy::TEN_PULL_PRICE);
+                cx.save.money = cx.save.money.max(economy::TEN_PULL_PRICE);
                 if let Screen::Gacha(g) = &mut self.screen {
-                    g.do_pull(cx, 10);
+                    g.do_pull(cx, economy::Banner::Oshi, 10);
                 }
             }
             "wardrobe" => self.go(cx, Dest::Wardrobe),
+            "wardrobe_backgrounds" => {
+                self.go(cx, Dest::Wardrobe);
+                if let Screen::Wardrobe(s) = &mut self.screen {
+                    s.focus_tab(&cx.save, 3);
+                }
+            }
             "jukebox" => self.go(cx, Dest::Jukebox),
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
-            "play" | "game_over" => {
+            "icons" => self.shot_icons = true,
+            "play" | "game_over" | "game_over_pb" => {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
                     // The remaining capture frames add another second of play.
-                    if name == "play" {
+                    if name == "play" && skin.is_some() {
+                        play.shot_glass_row();
+                        play.shot_chat();
+                    } else if name == "play" {
                         play.simulate(cx, 90, false);
                         play.shot_chat();
                         play.simulate(cx, 30, false);
+                    } else if name == "game_over_pb" {
+                        play.shot_game_over(cx, 2600, true);
                     } else {
-                        play.simulate(cx, 120, true);
+                        play.shot_game_over(cx, 4000, false);
                     }
                 }
             }
@@ -207,7 +251,7 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
         v2(240.0, 340.0),
         pal::INK,
         Align::Center,
-        Some((pal::SHARD, 2.0)),
+        Some((pal::MONEY, 2.0)),
     );
     if let Some(p) = progress {
         // DESIGN §14.6, only while MIDI tracks are queued.
@@ -234,19 +278,31 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
     }
 }
 
-/// The game. Desktop: `Window::from_config(conf, app::run())`.
-pub async fn run() {
-    run_app(None).await;
+/// The game. Desktop: `Window::from_config(conf, app::run(force_unlock))`.
+/// `force_unlock` is the `--force-unlock` flag: every item reads as unlocked and
+/// money reads as a pinned amount for this session only; nothing is persisted.
+pub async fn run(force_unlock: bool) {
+    run_app(None, force_unlock).await;
 }
 
 /// Debug capture: boot with a throwaway save (`OSHI_HOP_SAVE` if set, else a fresh
 /// save written next to the real one as `shot-save.json`), jump to `screen` (one of
 /// `SHOT_SCREENS`), render a fixed number of 1/60 s frames, export `png` and exit.
-pub async fn run_shot(screen: String, png: String) {
-    run_app(Some((screen, png))).await;
+/// `skin` (`--skin <id>`) equips a platform skin for the capture.
+pub async fn run_shot(
+    screen: String,
+    png: String,
+    skin: Option<String>,
+    background: Option<String>,
+    height: Option<f32>,
+) {
+    run_app(Some((screen, png, skin, background, height)), false).await;
 }
 
-async fn run_app(shot: Option<(String, String)>) {
+/// (`screen`, `png`, `--skin`, `--background`, `--height`).
+type ShotRequest = (String, String, Option<String>, Option<String>, Option<f32>);
+
+async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
     prevent_quit();
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -275,18 +331,27 @@ async fn run_app(shot: Option<(String, String)>) {
         }
         Some(_) => shot_save(),
     };
-    // Older saves predate a bundled track's achievement; grant those now.
+    // Older saves predate a bundled track's or a milestone background's reward.
     economy::grant_registry_achievement_tracks(&mut data);
+    economy::grant_missing_achievement_items(&mut data);
+    // `--force-unlock` overlays the session only; the flag is serde-skipped and all
+    // unlock/money writes no-op, so the flushed save stays exactly as loaded.
+    data.force_unlock = force_unlock;
     let mut cx = Ctx::new(fonts, audio, data, path);
     let mut app = App {
         screen: Screen::Title(Title),
         play: None,
         fixed: FixedStep::default(),
+        shot_icons: false,
     };
     cx.play_menu_bgm();
     let mut shot_left = 0;
-    if let Some((name, _)) = &shot {
-        app.enter_shot(&mut cx, name);
+    if let Some((name, _, skin, background, height)) = &shot {
+        app.enter_shot(&mut cx, name, skin.as_deref(), background.as_deref());
+        // Background QA: show a band's look while the capture stays at the floor.
+        if let Some(h) = height {
+            render::background::set_height_override(Some(*h));
+        }
         shot_left = if name == "gacha_results" {
             SHOT_FRAMES_GACHA
         } else {
@@ -325,10 +390,17 @@ async fn run_app(shot: Option<(String, String)>) {
         render::begin_logical(cx.shake.offset());
         let nav = app.frame(&mut cx);
         cx.toasts.draw(&cx.fonts);
+        // Owner request: the now-playing chip floats above every other element
+        // (result screen included) on the main menu and during a run, and its tap
+        // toggles the master mute.
+        if app.now_playing_visible() && widgets::now_playing_chip(&cx) {
+            cx.toggle_mute();
+            cx.input.pointer.consume();
+        }
         if !cx.input.pointer.down {
             cx.flush();
         }
-        if let Some((_, png)) = &shot {
+        if let Some((_, png, _, _, _)) = &shot {
             shot_left -= 1;
             if shot_left == 0 {
                 get_screen_data().export_png(png);

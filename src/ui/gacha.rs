@@ -1,8 +1,8 @@
-//! Gacha & Spark Shop (DESIGN §3.2, §3.3, §5.2, §13.5): STANDARD BANNER tab with target
-//! oshi selection + pity readout + 1x/10x pulls, SPARK SHOP tab, and the pull overlay.
+//! Gacha banners (DESIGN §3.2, §5.2, §13.5): three banner tabs — the STANDARD
+//! OSHI BANNER with target oshi selection + pity readout, plus STAGE and BGM
+//! banners with flat rates — and the pull overlay.
 
 pub mod pull;
-pub mod shop;
 
 use macroquad::math::{Rect, Vec2};
 
@@ -11,11 +11,11 @@ use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
 use crate::content::{self, ItemDef, ItemKind, Rarity, copy};
-use crate::economy::{self, PullResult, ShopError};
+use crate::economy::{self, Banner, PullResult, ShopError};
 use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
 use crate::save::SaveData;
 
-const TAB_LABELS: [&str; 2] = ["STANDARD BANNER", "SPARK SHOP"];
+const TAB_LABELS: [&str; 3] = ["OSHI BANNER", "STAGE BANNER", "BGM BANNER"];
 const ARROW_L: Rect = Rect {
     x: 36.0,
     y: 214.0,
@@ -70,7 +70,7 @@ pub fn result_line(results: &[PullResult]) -> &'static str {
     }
 }
 
-/// Small procedural icon for any item (cards, shop rows). `s` ~ 1.0 fits a 48 px box.
+/// Small procedural icon for any item (cards, banner previews). `s` ~ 1.0 fits a 48 px box.
 pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
     match def.kind {
         ItemKind::Character => {
@@ -83,7 +83,7 @@ pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
             let mut pose = Pose::new(v2(c.x, c.y + 30.0 * s));
             pose.scale = v2(s * 1.1, s * 1.1);
             pose.time = time;
-            render::draw_character("mochi_tan", def.id, &pose);
+            render::draw_character(render::characters::SILHOUETTE, def.id, &pose);
         }
         ItemKind::Trail => {
             for k in 0..7u32 {
@@ -99,29 +99,22 @@ pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
         ItemKind::PlatformSkin => {
             render::draw_platform(PlatformLook::SketchPad, def.id, c, 44.0 * s, time);
         }
-        ItemKind::Bgm => {
-            let ink = pal::INK;
-            render::circle(v2(c.x - 8.0 * s, c.y + 10.0 * s), 6.0 * s, ink, None);
-            render::circle(v2(c.x + 10.0 * s, c.y + 6.0 * s), 6.0 * s, ink, None);
-            render::line(
-                v2(c.x - 3.0 * s, c.y + 10.0 * s),
-                v2(c.x - 3.0 * s, c.y - 14.0 * s),
-                2.5 * s,
-                ink,
+        ItemKind::Background => {
+            render::draw_background_in(
+                Rect::new(c.x - 22.0 * s, c.y - 22.0 * s, 44.0 * s, 44.0 * s),
+                0.0,
+                0.0,
+                0.6,
+                def.id,
             );
-            render::line(
-                v2(c.x + 15.0 * s, c.y + 6.0 * s),
-                v2(c.x + 15.0 * s, c.y - 18.0 * s),
-                2.5 * s,
-                ink,
-            );
-            render::line(
-                v2(c.x - 3.0 * s, c.y - 14.0 * s),
-                v2(c.x + 15.0 * s, c.y - 18.0 * s),
-                4.0 * s,
-                ink,
+            render::rounded_rect(
+                Rect::new(c.x - 22.0 * s, c.y - 22.0 * s, 44.0 * s, 44.0 * s),
+                3.0,
+                pal::with_alpha(pal::WHITE, 0.0),
+                Some((pal::INK, 1.5)),
             );
         }
+        ItemKind::Bgm => content::tracks::icon(def.id).draw(c, 34.0 * s, pal::INK, time),
     }
 }
 
@@ -132,6 +125,7 @@ pub fn kind_label(kind: ItemKind) -> &'static str {
         ItemKind::Hat => "HAT",
         ItemKind::Trail => "TRAIL",
         ItemKind::PlatformSkin => "PLATFORM",
+        ItemKind::Background => "BACKGROUND",
     }
 }
 
@@ -140,7 +134,6 @@ pub struct Gacha {
     tab: usize,
     focus: usize,
     anim: Option<pull::PullAnim>,
-    shop: shop::Shop,
 }
 
 impl Gacha {
@@ -157,18 +150,20 @@ impl Gacha {
             return Nav::To(Dest::MainMenu);
         }
         if keys.tab_prev || keys.tab_next {
-            self.tab = wrap(self.tab, 2, if keys.tab_prev { -1 } else { 1 });
+            self.tab = wrap(self.tab, 3, if keys.tab_prev { -1 } else { 1 });
             cx.sfx(Sfx::UiMove);
         }
         widgets::screen_bg(cx);
-        if self.tab == 0 {
-            self.banner(cx);
+        let banner = Banner::ALL[self.tab];
+        if banner.has_pity() {
+            self.banner(cx, banner);
         } else {
-            self.shop.frame(cx);
+            self.simple_banner(cx, banner);
         }
         let rects = [
-            Rect::new(12.0, 64.0, 226.0, 48.0),
-            Rect::new(242.0, 64.0, 226.0, 48.0),
+            Rect::new(12.0, 64.0, 148.0, 48.0),
+            Rect::new(166.0, 64.0, 148.0, 48.0),
+            Rect::new(320.0, 64.0, 148.0, 48.0),
         ];
         if let Some(t) = widgets::tabs(cx, &rects, &TAB_LABELS, self.tab)
             && t != self.tab
@@ -199,9 +194,9 @@ impl Gacha {
         cx.persist();
     }
 
-    pub(crate) fn do_pull(&mut self, cx: &mut Ctx, count: u32) {
+    pub(crate) fn do_pull(&mut self, cx: &mut Ctx, banner: Banner, count: u32) {
         let before = cx.save.unlocked_achievements.len();
-        match economy::pull(&mut cx.save, &mut cx.rng, count) {
+        match economy::pull(&mut cx.save, &mut cx.rng, banner, count) {
             Ok(results) => {
                 cx.persist();
                 cx.announce_achievements(before);
@@ -210,13 +205,13 @@ impl Gacha {
             }
             Err(ShopError::CantAfford) => {
                 cx.sfx(Sfx::UiDenied);
-                cx.toasts.push(copy::NOT_ENOUGH_SHARDS, pal::DANGER);
+                cx.toasts.push(copy::NOT_ENOUGH_MONEY, pal::DANGER);
             }
             Err(_) => cx.sfx(Sfx::UiDenied),
         }
     }
 
-    fn banner(&mut self, cx: &mut Ctx) {
+    fn banner(&mut self, cx: &mut Ctx, banner: Banner) {
         let keys = cx.input.keys;
         if self.focus == 0 && (keys.left || keys.right) {
             self.cycle_target(cx, if keys.left { -1 } else { 1 });
@@ -230,8 +225,8 @@ impl Gacha {
         if keys.confirm() {
             match self.focus {
                 0 => self.cycle_target(cx, 1),
-                1 => self.do_pull(cx, 1),
-                _ => self.do_pull(cx, 10),
+                1 => self.do_pull(cx, banner, 1),
+                _ => self.do_pull(cx, banner, 10),
             }
             if self.anim.is_some() {
                 return;
@@ -243,7 +238,7 @@ impl Gacha {
         let f = cx.fonts.clone();
         render::draw_text(
             &f.bold,
-            "STANDARD OSHI BANNER",
+            banner.title(),
             22.0,
             v2(240.0, 144.0),
             pal::INK,
@@ -270,20 +265,30 @@ impl Gacha {
             pose.scale = v2(2.0, 2.0);
             pose.time = cx.time;
             render::draw_character(t.id, "none", &pose);
-            let name = format!("TARGET: {} [S]", t.name.to_uppercase());
+            let name = format!("TARGET: {}", t.name.to_uppercase());
+            let rank = super::item_rarity(t).map_or('S', super::rarity_char);
+            let size = 16.0;
+            let tw = render::text_width(&f.bold, &name, size);
+            let start = 240.0 - (tw + 8.0 + 18.0) / 2.0;
             render::draw_text(
                 &f.bold,
                 &name,
-                16.0,
-                v2(240.0, 318.0),
+                size,
+                v2(start, 318.0),
                 pal::INK,
-                Align::Center,
+                Align::Left,
                 None,
             );
-            if let Some(c) = content::character(t.id) {
-                let perk = format!("\"{}: {}\"", c.perk_name, c.perk_desc);
+            render::icons::rank_badge(
+                &f.bold,
+                v2(start + tw + 8.0 + 9.0, 318.0 + size * 0.73 / 2.0),
+                18.0,
+                rank,
+                cx.time,
+            );
+            if content::character(t.id).is_some() {
                 let mut y = 342.0;
-                for line in render::wrap_text(&f.regular, &perk, 13.0, 400.0)
+                for line in render::wrap_text(&f.regular, content::blurb(t.id), 13.0, 400.0)
                     .iter()
                     .take(2)
                 {
@@ -292,8 +297,9 @@ impl Gacha {
                 }
             }
             if cx.save.is_unlocked(t.id) {
-                widgets::tag(
+                widgets::tag_icon(
                     cx,
+                    &|c, s, col| render::icons::check(c, s, col),
                     "OWNED",
                     v2(240.0, 192.0),
                     pal::MINT,
@@ -303,10 +309,26 @@ impl Gacha {
             }
         }
         let mut arrow = None;
-        if widgets::button(cx, ARROW_L, "<", Style::Normal, self.focus == 0) {
+        if widgets::icon_button(
+            cx,
+            ARROW_L,
+            Some(&|c, s, col| render::icons::chevron_left(c, s, col)),
+            None,
+            24.0,
+            Style::Normal,
+            self.focus == 0,
+        ) {
             arrow = Some(-1);
         }
-        if widgets::button(cx, ARROW_R, ">", Style::Normal, self.focus == 0) {
+        if widgets::icon_button(
+            cx,
+            ARROW_R,
+            Some(&|c, s, col| render::icons::chevron_right(c, s, col)),
+            None,
+            24.0,
+            Style::Normal,
+            self.focus == 0,
+        ) {
             arrow = Some(1);
         }
 
@@ -365,9 +387,9 @@ impl Gacha {
             );
         }
 
-        let shards = cx.save.shards;
+        let money = cx.save.money();
         let style = |cost: u32| {
-            if shards >= cost {
+            if money >= cost {
                 Style::Gold
             } else {
                 Style::Disabled
@@ -401,7 +423,7 @@ impl Gacha {
         );
         super::caption(
             &f,
-            "Duplicates convert into Spark Tokens for the Spark Shop.",
+            "Duplicate characters power up a level instead.",
             240.0,
             626.0,
         );
@@ -411,10 +433,132 @@ impl Gacha {
             self.cycle_target(cx, d);
         } else if p1 {
             self.focus = 1;
-            self.do_pull(cx, 1);
+            self.do_pull(cx, banner, 1);
         } else if p10 {
             self.focus = 2;
-            self.do_pull(cx, 10);
+            self.do_pull(cx, banner, 10);
+        }
+    }
+
+    /// Flat-rate banner (stage / BGM): no target, no pity readout.
+    fn simple_banner(&mut self, cx: &mut Ctx, banner: Banner) {
+        let keys = cx.input.keys;
+        if let Some(d) = keys.dir() {
+            let f = grid_nav(&[1, 2], self.focus, d);
+            if f != self.focus {
+                self.focus = f;
+                cx.sfx(Sfx::UiMove);
+            }
+        }
+        if keys.confirm() {
+            match self.focus {
+                1 => self.do_pull(cx, banner, 1),
+                _ => self.do_pull(cx, banner, 10),
+            }
+            if self.anim.is_some() {
+                return;
+            }
+        }
+
+        let card = Rect::new(20.0, 126.0, 440.0, 380.0);
+        render::panel_colored(card, pal::CARD, pal::RARITY_A);
+        let f = cx.fonts.clone();
+        render::draw_text(
+            &f.bold,
+            banner.title(),
+            22.0,
+            v2(240.0, 144.0),
+            pal::INK,
+            Align::Center,
+            Some((pal::RARITY_A, 2.0)),
+        );
+        super::caption(&f, "Flat rates - no pity on this banner", 240.0, 176.0);
+
+        // A few pool items as a preview strip.
+        let pool = banner.pool(Rarity::S);
+        let previews: Vec<&ItemDef> = if pool.is_empty() {
+            banner.pool(Rarity::A)
+        } else {
+            pool
+        }
+        .into_iter()
+        .take(4)
+        .collect();
+        for (i, def) in previews.iter().enumerate() {
+            let x = 240.0 + (i as f32 - (previews.len() as f32 - 1.0) / 2.0) * 100.0;
+            item_icon(def, v2(x, 262.0), 1.4, cx.time);
+            let name = render::wrap_text(&f.bold, def.name, 11.0, 92.0);
+            if let Some(line) = name.first() {
+                render::draw_text(
+                    &f.bold,
+                    line,
+                    11.0,
+                    v2(x, 316.0),
+                    pal::INK,
+                    Align::Center,
+                    None,
+                );
+            }
+        }
+
+        let total = format!("TOTAL PULLS: {}", fmt_thousands(cx.save.total_pulls));
+        render::draw_text(
+            &f.bold,
+            &total,
+            11.0,
+            v2(420.0, 443.0),
+            pal::MUTED,
+            Align::Right,
+            None,
+        );
+
+        let money = cx.save.money();
+        let style = |cost: u32| {
+            if money >= cost {
+                Style::Gold
+            } else {
+                Style::Disabled
+            }
+        };
+        let l1 = format!("1x PULL: {}", economy::SINGLE_PULL_PRICE);
+        let l10 = format!("10x PULL: {}", economy::TEN_PULL_PRICE);
+        let p1 = widgets::button(
+            cx,
+            PULL1,
+            &l1,
+            style(economy::SINGLE_PULL_PRICE),
+            self.focus == 1,
+        );
+        let p10 = widgets::button(
+            cx,
+            PULL10,
+            &l10,
+            style(economy::TEN_PULL_PRICE),
+            self.focus == 2,
+        );
+        let rates = "Rates: S 4% | A 22% | B 74% - no pity";
+        render::draw_text(
+            &f.bold,
+            rates,
+            11.0,
+            v2(240.0, 606.0),
+            pal::MUTED,
+            Align::Center,
+            None,
+        );
+        super::caption(
+            &f,
+            "Duplicate characters power up a level instead.",
+            240.0,
+            626.0,
+        );
+
+        if p1 {
+            self.focus = 1;
+            self.do_pull(cx, banner, 1);
+        } else if p10 {
+            self.focus = 2;
+            self.do_pull(cx, banner, 10);
         }
     }
 }
@@ -428,9 +572,19 @@ mod tests {
             item_id: "x",
             rarity,
             is_new: true,
-            sparks_gained: 0,
+
+            level_up: None,
             fifty_fifty: ff,
             guaranteed,
+        }
+    }
+
+    #[test]
+    fn kind_labels_cover_every_item_kind() {
+        assert_eq!(kind_label(ItemKind::Background), "BACKGROUND");
+        assert_eq!(kind_label(ItemKind::PlatformSkin), "PLATFORM");
+        for def in content::ITEMS {
+            assert!(!kind_label(def.kind).is_empty());
         }
     }
 

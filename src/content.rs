@@ -1,7 +1,9 @@
 //! Static content tables from DESIGN.md (characters, BGMs, cosmetics,
 //! achievements) plus all player-facing copy in `copy`.
 
+pub mod backgrounds;
 pub mod copy;
+pub mod ini;
 pub mod tracks;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,6 +13,7 @@ pub enum ItemKind {
     Hat,
     Trail,
     PlatformSkin,
+    Background,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -34,19 +37,51 @@ pub struct ItemDef {
     pub name: &'static str,
     pub kind: ItemKind,
     pub source: Source,
-    pub blurb: &'static str,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Perk {
-    ComfyVibes,
-    TrashcanDiver,
-    PebbleTax,
-    BlueEnvelopeDodge,
-    DoubleBark,
-    FlashFreezeDash,
-    FinalSpurt,
-    EchoResonance,
+/// Flavor line for an item from `assets/blurbs.md` (`item_id: blurb` per line); "" when
+/// the item has none (registry MIDI tracks use their mood line instead).
+pub fn blurb(id: &str) -> &'static str {
+    static BLURBS: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    BLURBS
+        .get_or_init(|| {
+            copy::text_lines(include_str!("../assets/blurbs.md"))
+                .filter_map(|l| l.split_once(':'))
+                .map(|(id, text)| (id.trim(), text.trim()))
+                .collect()
+        })
+        .get(id)
+        .copied()
+        .unwrap_or("")
+}
+
+/// Character level (DESIGN §3.4): every owned character starts at level 1 and
+/// each duplicate pull raises it by one, up to `MAX_CHARACTER_LEVEL`.
+pub const MAX_CHARACTER_LEVEL: u32 = 5;
+/// Level that unlocks the first alternative outfit.
+pub const OUTFIT_LEVEL: u32 = 2;
+/// Level that unlocks the second alternative outfit.
+pub const OUTFIT2_LEVEL: u32 = 5;
+
+/// Highest outfit index a character of this level may wear (0 = default look).
+pub fn max_outfit(level: u32) -> u8 {
+    if level >= OUTFIT2_LEVEL {
+        2
+    } else if level >= OUTFIT_LEVEL {
+        1
+    } else {
+        0
+    }
+}
+
+/// What reaching `level` unlocks for a character ("" = nothing new).
+pub fn unlock_at(level: u32) -> &'static str {
+    match level {
+        OUTFIT_LEVEL => "ALT OUTFIT",
+        OUTFIT2_LEVEL => "ALT OUTFIT 2",
+        _ => "",
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -54,9 +89,8 @@ pub struct CharacterDef {
     pub id: &'static str,
     pub name: &'static str,
     pub archetype: &'static str,
-    pub perk: Perk,
-    pub perk_name: &'static str,
-    pub perk_desc: &'static str,
+    /// Line shown under the name on the big gacha reveal card ("" = none).
+    pub reveal: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -72,74 +106,125 @@ pub struct AchievementDef {
     pub id: &'static str,
     pub name: &'static str,
     pub desc: &'static str,
-    pub reward_shards: u32,
+    pub reward_money: u32,
     pub reward_item: Option<&'static str>,
 }
 
+/// Roster order (DESIGN-ROSTER §5): Starter, then S, then A, then B; originals before
+/// their rank's later batches.
 pub static CHARACTERS: &[CharacterDef] = &[
     CharacterDef {
         id: "mochi_tan",
         name: "Mochi-tan",
         archetype: "Indie PNGtuber cat-hoodie",
-        perk: Perk::ComfyVibes,
-        perk_name: "Comfy Vibes",
-        perk_desc: "+5% bonus Shards from run height.",
-    },
-    CharacterDef {
-        id: "racco",
-        name: "Racco",
-        archetype: "Galactic trashcan trailblazer (HSR)",
-        perk: Perk::TrashcanDiver,
-        perk_name: "Trashcan Diver",
-        perk_desc: "Shard crystal pickups give +4 Shards instead of +3.",
-    },
-    CharacterDef {
-        id: "pebbo",
-        name: "Pebbo",
-        archetype: "Crystal rock gremlin VTuber",
-        perk: Perk::PebbleTax,
-        perk_name: "Pebble Tax",
-        perk_desc: "Defeating enemies awards +50% extra Shards (rounded up).",
-    },
-    CharacterDef {
-        id: "sensei_chan",
-        name: "Sensei-Chan",
-        archetype: "Halo academy student (Blue Archive)",
-        perk: Perk::BlueEnvelopeDodge,
-        perk_name: "Blue Envelope Dodge",
-        perk_desc: "Starts every run with a free Whale Shield.",
+        reveal: "",
     },
     CharacterDef {
         id: "twin_wan",
         name: "Twin-Wan",
         archetype: "Chaotic twin-hound VTuber",
-        perk: Perk::DoubleBark,
-        perk_name: "Double Bark",
-        perk_desc: "Springs & Ziplines launch +12% higher; Pellet cooldown -25% (0.21 s).",
+        reveal: "",
     },
     CharacterDef {
         id: "gnomie_roo",
         name: "Gnomie-Roo",
-        archetype: "Shark-maid hollow agent (ZZZ)",
-        perk: Perk::FlashFreezeDash,
-        perk_name: "Flash Freeze Dash",
-        perk_desc: "+12% max horizontal speed (425 px/s) and +15% air acceleration.",
+        // nod: Zenless Zone Zero
+        archetype: "Shark-tailed maid agent",
+        reveal: "",
     },
     CharacterDef {
         id: "gold_sprint",
         name: "Gold-Sprint",
-        archetype: "Chaotic turf horse-girl (Umamusume)",
-        perk: Perk::FinalSpurt,
-        perk_name: "Final Spurt",
-        perk_desc: "Final Spurt Shoes & Echo Halo last +25% longer (3.25 s / 2.0 s).",
+        // nod: Umamusume
+        archetype: "Chaotic turf-racing horse-girl",
+        reveal: "",
     },
     CharacterDef {
         id: "shore_echo",
         name: "Shore-Echo",
-        archetype: "Ethereal wave-resonator (WuWa)",
-        perk: Perk::EchoResonance,
-        perk_name: "Echo Resonance",
-        perk_desc: "Normal jump +6% higher and Ghost Ping pads survive 2 bounces.",
+        // nod: Wuthering Waves
+        archetype: "Ethereal tide-singer",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "kuji_ra",
+        name: "Kuji-Ra",
+        archetype: "Narwhal-hood gacha whale",
+        reveal: "Did someone say ten-pull? I brought my whole wallet!",
+    },
+    CharacterDef {
+        id: "hazel_hex",
+        name: "Hazel-Hex",
+        archetype: "Copium-brewing hedge witch",
+        reveal: "Hex-cellent timing! Your luck has been... adjusted. Slightly.",
+    },
+    CharacterDef {
+        id: "racco",
+        name: "Racco",
+        // nod: Honkai: Star Rail
+        archetype: "Space-faring trashcan diver",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "pebbo",
+        name: "Pebbo",
+        archetype: "Crystal rock gremlin VTuber",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "sensei_chan",
+        name: "Sensei-Chan",
+        // nod: Blue Archive
+        archetype: "Halo-wearing academy student",
+        reveal: "",
+    },
+    CharacterDef {
+        id: "beep_ko",
+        name: "Beep-Ko",
+        archetype: "Hobby robot streamer",
+        reveal: "BOOT COMPLETE. OSHI MODE: ON. Hello, operator!",
+    },
+    CharacterDef {
+        id: "oni_giri",
+        name: "Oni-Giri",
+        archetype: "Gentle oni with a rice ball",
+        reveal: "Oni-Giri, reporting! Want half? ...No take-backs.",
+    },
+    CharacterDef {
+        id: "lotl_lulu",
+        name: "Lotl-Lulu",
+        archetype: "Always-smiling axolotl",
+        reveal: "Blub blub! I'm here! I'm small! I regenerate! Hi!",
+    },
+    CharacterDef {
+        id: "momo_lop",
+        name: "Momo-Lop",
+        archetype: "Milk-tea lop bunny",
+        reveal: "Hi hi! I'll hop wherever you point. Mostly up.",
+    },
+    CharacterDef {
+        id: "shroomi",
+        name: "Shroomi",
+        archetype: "Forest mushroom night owl",
+        reveal: "I grew here overnight! Please don't put me in soup.",
+    },
+    CharacterDef {
+        id: "pump_kin",
+        name: "Pump-Kin",
+        archetype: "Spooky-season streamer",
+        reveal: "Trick or treat! I'm the treat. You're welcome.",
+    },
+    CharacterDef {
+        id: "honey_bun",
+        name: "Honey-Bun",
+        archetype: "Busy bee idol",
+        reveal: "Bzz bzz! I brought honey. And chaos. Mostly honey.",
+    },
+    CharacterDef {
+        id: "overtime_oto",
+        name: "Overtime-Oto",
+        archetype: "Corporate streamer on coffee four",
+        reveal: "Sorry, I was in a meeting. ...I am always in a meeting.",
     },
 ];
 
@@ -158,26 +243,30 @@ pub static BGMS: &[BgmDef] = &[
     },
     BgmDef {
         id: "schale_coffee_break",
-        title: "Schale Coffee Break",
-        mood: "Breezy sunny lobby future-chiptune (Blue Archive nod)",
+        // nod: Blue Archive
+        title: "Club Room Coffee Break",
+        mood: "Breezy sunny club-room future-chiptune",
         bpm: 126,
     },
     BgmDef {
         id: "hollow_cassette",
+        // nod: Zenless Zone Zero
         title: "Hollow Cassette",
-        mood: "Funky urban CRT groove (Zenless Zone Zero nod)",
+        mood: "Funky late-night CRT city groove",
         bpm: 118,
     },
     BgmDef {
         id: "turf_final_spurt",
+        // nod: Umamusume
         title: "Turf Final Spurt",
-        mood: "High-energy gallop race fanfare (Umamusume nod)",
+        mood: "High-energy gallop race fanfare",
         bpm: 164,
     },
     BgmDef {
         id: "endfield_conveyor",
-        title: "Endfield Conveyor",
-        mood: "Punchy industrial synth-arpeggio (Arknights: Endfield nod)",
+        // nod: Arknights: Endfield
+        title: "Outpost Conveyor",
+        mood: "Punchy frontier-factory synth arpeggio",
         bpm: 136,
     },
     BgmDef {
@@ -195,35 +284,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Mochi-tan",
         kind: ItemKind::Character,
         source: Source::Default,
-        blurb: "Pastel cat-hoodie PNGtuber. Here for chat and snacks.",
     },
     ItemDef {
         id: "sketchbook_debut",
         name: "Sketchbook Debut",
         kind: ItemKind::Bgm,
         source: Source::Default,
-        blurb: "Bubbly just-chatting ukulele chiptune.",
     },
     ItemDef {
         id: "none",
         name: "None",
         kind: ItemKind::Hat,
         source: Source::Default,
-        blurb: "Nothing on your head. Bold choice.",
     },
     ItemDef {
         id: "ink_dust",
         name: "Ink Dust",
         kind: ItemKind::Trail,
         source: Source::Default,
-        blurb: "Soft graphite puffs left behind every bounce.",
     },
     ItemDef {
         id: "sketchbook_mint",
         name: "Sketchbook Mint",
         kind: ItemKind::PlatformSkin,
         source: Source::Default,
-        blurb: "Mint and sky-blue sketch pad platforms.",
+    },
+    ItemDef {
+        id: "sketchbook_page",
+        name: "Sketchbook Page",
+        kind: ItemKind::Background,
+        source: Source::Default,
     },
     // S-Rank (4 characters).
     ItemDef {
@@ -231,28 +321,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Twin-Wan",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Split-color twin hound. Barks twice, lands once.",
     },
     ItemDef {
         id: "gnomie_roo",
         name: "Gnomie-Roo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Shark-maid hollow agent with a very chunky tail.",
     },
     ItemDef {
         id: "gold_sprint",
         name: "Gold-Sprint",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Turf horse-girl. Cannot stop sprinting, will not stop.",
     },
     ItemDef {
         id: "shore_echo",
         name: "Shore-Echo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Wave resonator with butterflies in her hair.",
+    },
+    ItemDef {
+        id: "kuji_ra",
+        name: "Kuji-Ra",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::S),
+    },
+    ItemDef {
+        id: "hazel_hex",
+        name: "Hazel-Hex",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::S),
     },
     // A-Rank (10).
     ItemDef {
@@ -260,134 +358,190 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Racco",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Galactic trashcan trailblazer. Finds treasure in bins.",
     },
     ItemDef {
         id: "pebbo",
         name: "Pebbo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Crystal rock gremlin. Collects pebble tax.",
     },
     ItemDef {
         id: "sensei_chan",
         name: "Sensei-Chan",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Halo academy student with immaculate bangs.",
+    },
+    ItemDef {
+        id: "beep_ko",
+        name: "Beep-Ko",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::A),
+    },
+    ItemDef {
+        id: "oni_giri",
+        name: "Oni-Giri",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::A),
+    },
+    ItemDef {
+        id: "lotl_lulu",
+        name: "Lotl-Lulu",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::A),
     },
     ItemDef {
         id: "heartbreak_5050",
         name: "50/50 Heartbreak",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
-        blurb: "Upbeat pull anthem for losing the coin flip.",
     },
     ItemDef {
         id: "schale_coffee_break",
-        name: "Schale Coffee Break",
+        // nod: Blue Archive
+        name: "Club Room Coffee Break",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
-        blurb: "Sunny lobby chiptune for a quick coffee run.",
     },
     ItemDef {
         id: "hollow_cassette",
         name: "Hollow Cassette",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
-        blurb: "Funky CRT groove from a worn-out tape.",
     },
     ItemDef {
         id: "red_superchat_badge",
         name: "Red Superchat Badge",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::A),
-        blurb: "A crimson $50 pill orbiting your head. Classy.",
     },
     ItemDef {
         id: "gacha_gold_sparks",
         name: "Gacha Gold Sparks",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::A),
-        blurb: "Four-point gold stars that spin as you rise.",
     },
     ItemDef {
         id: "rgb_gamer_trail",
         name: "RGB Gamer Trail",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::A),
-        blurb: "Crisp squares cycling the full gamer rainbow.",
     },
     ItemDef {
         id: "hollow_crt_neon",
         name: "Hollow CRT Neon",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::A),
-        blurb: "Charcoal platforms with thick glowing neon trim.",
+    },
+    ItemDef {
+        id: "manga_final_chapter",
+        name: "Final Chapter Panel",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::A),
+    },
+    ItemDef {
+        id: "dome_tour_finale",
+        name: "Dome Tour Finale",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::A),
     },
     // B-Rank (9).
+    ItemDef {
+        id: "momo_lop",
+        name: "Momo-Lop",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+    },
+    ItemDef {
+        id: "shroomi",
+        name: "Shroomi",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+    },
+    ItemDef {
+        id: "pump_kin",
+        name: "Pump-Kin",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+    },
+    ItemDef {
+        id: "honey_bun",
+        name: "Honey-Bun",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+    },
+    ItemDef {
+        id: "overtime_oto",
+        name: "Overtime-Oto",
+        kind: ItemKind::Character,
+        source: Source::Gacha(Rarity::B),
+    },
     ItemDef {
         id: "turf_final_spurt",
         name: "Turf Final Spurt",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::B),
-        blurb: "Galloping race fanfare. For maximum sprint energy.",
     },
     ItemDef {
         id: "endfield_conveyor",
-        name: "Endfield Conveyor",
+        // nod: Arknights: Endfield
+        name: "Outpost Conveyor",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::B),
-        blurb: "Industrial synth arpeggios that never stop moving.",
     },
     ItemDef {
         id: "cardboard_crown",
         name: "Cardboard Crown",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::B),
-        blurb: "A kraft-brown three-point crown. Royalty on a budget.",
     },
     ItemDef {
         id: "stream_headphones",
         name: "Stream Headphones",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::B),
-        blurb: "Neon-pink band with cyan earcups. Ready to go live.",
     },
     ItemDef {
         id: "copium_tank",
         name: "Copium Tank",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::B),
-        blurb: "Emerald canister strapped to your back. Huff responsibly.",
     },
     ItemDef {
         id: "sakura_petals",
         name: "Sakura Petals",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::B),
-        blurb: "Pastel pink diamonds drifting softly behind you.",
     },
     ItemDef {
         id: "blue_envelope_tears",
         name: "Blue Envelope Tears",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::B),
-        blurb: "Fluttering blue envelopes. You know exactly why.",
     },
     ItemDef {
         id: "endfield_industrial",
-        name: "Endfield Industrial",
+        // nod: Arknights: Endfield
+        name: "Outpost Industrial",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::B),
-        blurb: "Steel-grey platforms with yellow corner brackets.",
     },
     ItemDef {
         id: "idol_stage_pastel",
         name: "Idol Stage Pastel",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::B),
-        blurb: "Strawberry and sky pastel platforms with a gold star.",
+    },
+    ItemDef {
+        id: "shrine_stairs",
+        name: "Thousand-Step Shrine",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::B),
+    },
+    ItemDef {
+        id: "city_pop_rooftop",
+        name: "City Pop Rooftop",
+        kind: ItemKind::Background,
+        source: Source::Gacha(Rarity::B),
     },
     // Achievement-exclusive items.
     ItemDef {
@@ -395,28 +549,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Pulling At 3AM",
         kind: ItemKind::Bgm,
         source: Source::Achievement("front_page_trending"),
-        blurb: "Dreamy late-night lo-fi for the 3AM stream.",
     },
     ItemDef {
         id: "trashcan_lid_hat",
         name: "Trashcan Lid Hat",
         kind: ItemKind::Hat,
         source: Source::Achievement("zero_cycle"),
-        blurb: "A tilted silver lid with a little arch handle.",
     },
     ItemDef {
         id: "golden_whale_crown",
         name: "Golden Whale Crown",
         kind: ItemKind::Hat,
         source: Source::Achievement("whale_ascent_5000"),
-        blurb: "Gleaming gold crown with a crimson center diamond.",
     },
     ItemDef {
         id: "blue_envelope_stack",
         name: "Blue Envelope Stack",
         kind: ItemKind::PlatformSkin,
         source: Source::Achievement("gacha_addict"),
-        blurb: "Crisp white envelopes with blue flap lines and wax seals.",
+    },
+    ItemDef {
+        id: "streamer_bedroom",
+        name: "Just Chatting Corner",
+        kind: ItemKind::Background,
+        source: Source::Achievement("partner_verified"),
+    },
+    ItemDef {
+        id: "server_farm",
+        name: "Rate-Up Server Farm",
+        kind: ItemKind::Background,
+        source: Source::Achievement("rate_up_regular"),
     },
 ];
 
@@ -425,57 +587,64 @@ pub static ACHIEVEMENTS: &[AchievementDef] = &[
         id: "debut_stream",
         name: "Debut Stream",
         desc: "Reach 250m in a single run.",
-        reward_shards: 100,
+        reward_money: 100,
         reward_item: None,
     },
     AchievementDef {
         id: "partner_verified",
         name: "Partner Verified",
         desc: "Reach 1,000m in a single run.",
-        reward_shards: 200,
-        reward_item: None,
+        reward_money: 200,
+        reward_item: Some("streamer_bedroom"),
     },
     AchievementDef {
         id: "front_page_trending",
         name: "Front Page Trending",
         desc: "Reach 2,500m in a single run.",
-        reward_shards: 350,
+        reward_money: 350,
         reward_item: Some("pulling_at_3am"),
     },
     AchievementDef {
         id: "whale_ascent_5000",
         name: "5000m Whale Ascent",
         desc: "Reach 5,000m in a single run.",
-        reward_shards: 600,
+        reward_money: 600,
         reward_item: Some("golden_whale_crown"),
     },
     AchievementDef {
         id: "first_blood",
         name: "First Blood",
         desc: "Defeat 10 enemies total.",
-        reward_shards: 120,
+        reward_money: 120,
         reward_item: None,
     },
     AchievementDef {
         id: "bouncy_castle",
         name: "Bouncy Castle",
         desc: "Bounce on 25 Hop-Boo Springs total.",
-        reward_shards: 150,
+        reward_money: 150,
         reward_item: None,
     },
     AchievementDef {
         id: "zero_cycle",
         name: "Zero Cycle",
-        desc: "Reach 1,000m in a run without firing a single Pellet.",
-        reward_shards: 250,
+        desc: "Reach 1,000m in a run without stomping a single enemy.",
+        reward_money: 250,
         reward_item: Some("trashcan_lid_hat"),
     },
     AchievementDef {
         id: "gacha_addict",
         name: "Gacha Addict",
         desc: "Perform 30 total pulls on the Banner.",
-        reward_shards: 200,
+        reward_money: 200,
         reward_item: Some("blue_envelope_stack"),
+    },
+    AchievementDef {
+        id: "rate_up_regular",
+        name: "Rate-Up Regular",
+        desc: "Perform 100 total pulls on the Banner.",
+        reward_money: 300,
+        reward_item: Some("server_farm"),
     },
 ];
 
@@ -535,13 +704,35 @@ pub fn is_character(id: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn blurbs_file_matches_the_item_table() {
+        for i in ITEMS {
+            assert!(
+                !blurb(i.id).is_empty(),
+                "{} has no line in assets/blurbs.md",
+                i.id
+            );
+        }
+        for line in copy::text_lines(include_str!("../assets/blurbs.md")) {
+            let (id, text) = line.split_once(':').expect("`item_id: blurb`");
+            assert!(
+                ITEMS.iter().any(|i| i.id == id.trim()),
+                "unknown item id {id:?}"
+            );
+            assert!(text.trim().is_ascii(), "{id}");
+        }
+    }
+
     fn all_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.id, i.name, i.blurb]);
+            out.extend([i.id, i.name, blurb(i.id)]);
         }
         for c in CHARACTERS {
-            out.extend([c.id, c.name, c.archetype, c.perk_name, c.perk_desc]);
+            out.extend([c.id, c.name, c.archetype]);
+            if !c.reveal.is_empty() {
+                out.push(c.reveal);
+            }
         }
         for b in BGMS {
             out.extend([b.id, b.title, b.mood]);
@@ -549,16 +740,16 @@ mod tests {
         for a in ACHIEVEMENTS {
             out.extend([a.id, a.name, a.desc]);
         }
+        out.extend(copy::subtitles());
         out.extend_from_slice(&[
             copy::TITLE,
-            copy::SUBTITLE,
             copy::TITLE_PROMPT,
             copy::PAUSE_TITLE,
             copy::LOCKED_CHARACTER_S,
             copy::LOCKED_CHARACTER_A,
             copy::LOCKED_COSMETIC,
             copy::LOCKED_MILESTONE,
-            copy::NOT_ENOUGH_SHARDS,
+            copy::NOT_ENOUGH_MONEY,
             copy::ALL_OWNED,
         ]);
         out
@@ -571,11 +762,104 @@ mod tests {
         }
     }
 
+    /// Every UI string reachable from the static tables and copy pools. Ids and
+    /// MIDI credits are excluded: ids are stable internal keys and owner-supplied
+    /// attribution is not a nod.
+    fn player_visible_strings() -> Vec<&'static str> {
+        let mut out = Vec::new();
+        for i in ITEMS {
+            out.extend([i.name, blurb(i.id)]);
+        }
+        for c in CHARACTERS {
+            out.extend([c.name, c.archetype]);
+        }
+        for b in BGMS {
+            out.extend([b.title, b.mood]);
+        }
+        for a in ACHIEVEMENTS {
+            out.extend([a.name, a.desc]);
+        }
+        out.extend(copy::all());
+        out
+    }
+
+    /// Case-insensitive substring search for a banned name. Short acronyms (`zzz`)
+    /// only count when spelled in one case, so the sleeping kaomoji `zzZ` is not read
+    /// as the franchise.
+    fn spells_banned(s: &str, name: &str) -> bool {
+        let hay = s.as_bytes();
+        let needle = name.as_bytes();
+        let acronym = needle.len() <= 4 && needle.iter().all(u8::is_ascii_alphabetic);
+        needle.len() <= hay.len()
+            && (0..=hay.len() - needle.len()).any(|i| {
+                let span = &hay[i..i + needle.len()];
+                span.eq_ignore_ascii_case(needle)
+                    && (!acronym
+                        || span.iter().all(u8::is_ascii_lowercase)
+                        || span.iter().all(u8::is_ascii_uppercase))
+            })
+    }
+
+    #[test]
+    fn no_franchise_names_in_player_visible_text() {
+        const BANNED: &[&str] = &[
+            "endfield",
+            "arknights",
+            "blue archive",
+            "schale",
+            "zenless",
+            "zzz",
+            "hsr",
+            "honkai",
+            "star rail",
+            "umamusume",
+            "wuwa",
+            "wuthering",
+            "waveplate",
+            "genshin",
+            "hololive",
+        ];
+        for s in player_visible_strings() {
+            for word in BANNED {
+                assert!(
+                    !spells_banned(s, word),
+                    "franchise name {word:?} in player-visible text: {s}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn pool_counts() {
-        assert_eq!(gacha_pool(Rarity::S).len(), 4);
-        assert_eq!(gacha_pool(Rarity::A).len(), 10);
-        assert_eq!(gacha_pool(Rarity::B).len(), 9);
+        assert_eq!(gacha_pool(Rarity::S).len(), 6);
+        assert_eq!(gacha_pool(Rarity::A).len(), 15);
+        assert_eq!(gacha_pool(Rarity::B).len(), 16);
+    }
+
+    #[test]
+    fn six_unlockable_backgrounds_plus_default() {
+        let all: Vec<&'static ItemDef> = items_of_kind(ItemKind::Background).collect();
+        assert_eq!(all.len(), 7);
+        assert_eq!(all[0].id, "sketchbook_page");
+        assert_eq!(all[0].source, Source::Default);
+        let unlocked = all.iter().filter(|i| i.source != Source::Default).count();
+        assert_eq!(unlocked, 6);
+        let by_source = |s: Source| all.iter().filter(|i| i.source == s).count();
+        assert_eq!(by_source(Source::Gacha(Rarity::B)), 2);
+        assert_eq!(by_source(Source::Gacha(Rarity::A)), 2);
+        assert_eq!(by_source(Source::Achievement("partner_verified")), 1);
+        assert_eq!(by_source(Source::Achievement("rate_up_regular")), 1);
+        for id in [
+            "shrine_stairs",
+            "city_pop_rooftop",
+            "manga_final_chapter",
+            "dome_tour_finale",
+            "streamer_bedroom",
+            "server_farm",
+        ] {
+            assert_eq!(item(id).map(|i| i.kind), Some(ItemKind::Background));
+            assert!(backgrounds::def(id).is_some(), "missing bands for {id}");
+        }
     }
 
     #[test]
@@ -589,6 +873,16 @@ mod tests {
             "gnomie_roo",
             "gold_sprint",
             "shore_echo",
+            "momo_lop",
+            "shroomi",
+            "pump_kin",
+            "honey_bun",
+            "overtime_oto",
+            "beep_ko",
+            "oni_giri",
+            "lotl_lulu",
+            "kuji_ra",
+            "hazel_hex",
         ] {
             assert!(character(id).is_some(), "missing character {id}");
         }
@@ -633,6 +927,7 @@ mod tests {
             "bouncy_castle",
             "zero_cycle",
             "gacha_addict",
+            "rate_up_regular",
         ] {
             assert!(achievement(id).is_some(), "missing achievement {id}");
         }
@@ -670,16 +965,28 @@ mod tests {
     }
 
     #[test]
-    fn eight_characters_with_perks() {
-        assert_eq!(CHARACTERS.len(), 8);
-        let mut perks: Vec<Perk> = CHARACTERS.iter().map(|c| c.perk).collect();
-        perks.sort_by_key(|p| *p as u8);
-        perks.dedup();
-        assert_eq!(perks.len(), 8);
+    fn roster_order_starter_then_s_a_b() {
+        let rank = |id: &str| {
+            item(id).and_then(|i| match i.source {
+                Source::Gacha(r) => Some(r),
+                _ => None,
+            })
+        };
+        assert_eq!(CHARACTERS[0].id, "mochi_tan");
+        let ranks: Vec<Option<Rarity>> = CHARACTERS.iter().map(|c| rank(c.id)).collect();
+        assert!(ranks[1..7].iter().all(|r| *r == Some(Rarity::S)));
+        assert!(ranks[7..13].iter().all(|r| *r == Some(Rarity::A)));
+        assert!(ranks[13..].iter().all(|r| *r == Some(Rarity::B)));
+        for c in CHARACTERS {
+            assert!(is_character(c.id), "character item missing: {}", c.id);
+            assert!(c.name.is_ascii() && c.archetype.is_ascii());
+        }
     }
 
     #[test]
     fn bgm_tempos_and_counts() {
+        // Seven built-in chiptune tracks; bundled MIDI adds the other three of
+        // the ten in DESIGN §4 ("7 original chiptune + 3 owner MIDI").
         assert_eq!(BGMS.len(), 7);
         let bpms: Vec<u32> = BGMS.iter().map(|b| b.bpm).collect();
         assert_eq!(bpms, vec![132, 142, 126, 118, 164, 136, 106]);
@@ -693,7 +1000,8 @@ mod tests {
         assert!(defaults.contains(&"none"));
         assert!(defaults.contains(&"ink_dust"));
         assert!(defaults.contains(&"sketchbook_mint"));
-        assert_eq!(defaults.len(), 5);
+        assert!(defaults.contains(&"sketchbook_page"));
+        assert_eq!(defaults.len(), 6);
     }
 
     #[test]
@@ -710,6 +1018,23 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 8);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 18);
+        assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
+    }
+
+    #[test]
+    fn level_unlock_table() {
+        assert_eq!(max_outfit(1), 0);
+        assert_eq!(max_outfit(OUTFIT_LEVEL), 1);
+        assert_eq!(max_outfit(3), 1);
+        assert_eq!(max_outfit(OUTFIT2_LEVEL), 2);
+        assert_eq!(max_outfit(MAX_CHARACTER_LEVEL), 2);
+        assert_eq!(unlock_at(1), "");
+        assert_eq!(unlock_at(OUTFIT_LEVEL), "ALT OUTFIT");
+        assert_eq!(unlock_at(3), "");
+        assert_eq!(unlock_at(4), "");
+        assert_eq!(unlock_at(OUTFIT2_LEVEL), "ALT OUTFIT 2");
+        assert_eq!(OUTFIT2_LEVEL, MAX_CHARACTER_LEVEL);
+        const { assert!(OUTFIT_LEVEL < OUTFIT2_LEVEL) };
     }
 }

@@ -14,6 +14,7 @@ pub const DEFAULT_BGM: &str = "sketchbook_debut";
 pub const DEFAULT_HAT: &str = "none";
 pub const DEFAULT_TRAIL: &str = "ink_dust";
 pub const DEFAULT_PLATFORM: &str = "sketchbook_mint";
+pub const DEFAULT_BACKGROUND: &str = "sketchbook_page";
 pub const DEFAULT_TARGET_S: &str = "twin_wan";
 pub const TOUCH_CONTROL_MODES: &[&str] = &["zones", "drag", "tilt"];
 pub const DEFAULT_TOUCH_CONTROL_MODE: &str = "zones";
@@ -22,12 +23,15 @@ pub const DEFAULT_TOUCH_HUD_MODE: &str = "auto";
 pub const DEFAULT_TILT_SENSITIVITY: f32 = 1.0;
 pub const TILT_SENSITIVITY_MIN: f32 = 0.6;
 pub const TILT_SENSITIVITY_MAX: f32 = 1.6;
+/// Money shown while `--force-unlock` is active.
+pub const FORCE_UNLOCK_MONEY: u32 = 99_999;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub struct SaveData {
-    pub shards: u32,
-    pub sparks: u32,
+    /// Serialized as `"money"`; `"shards"` is accepted from older saves.
+    #[serde(default, alias = "shards")]
+    pub money: u32,
     pub best_height_m: u32,
     pub total_enemies_defeated: u32,
     pub total_springs_hit: u32,
@@ -39,10 +43,17 @@ pub struct SaveData {
     pub target_s_character: String,
 
     pub unlocked_characters: Vec<String>,
+    /// Duplicate-pull levels per character id (absent = level 1).
+    #[serde(default)]
+    pub character_levels: std::collections::BTreeMap<String, u32>,
+    /// Selected outfit per character id (0 = default; absent = 0).
+    #[serde(default)]
+    pub character_outfits: std::collections::BTreeMap<String, u8>,
     pub unlocked_bgms: Vec<String>,
     pub unlocked_hats: Vec<String>,
     pub unlocked_trails: Vec<String>,
     pub unlocked_platforms: Vec<String>,
+    pub unlocked_backgrounds: Vec<String>,
     pub unlocked_achievements: Vec<String>,
 
     pub equipped_character: String,
@@ -50,25 +61,38 @@ pub struct SaveData {
     pub equipped_trail: String,
     pub equipped_platform: String,
     pub equipped_bgm: String,
+    /// Pre-serde-default saves load as `DEFAULT_BACKGROUND` (DESIGN-BACKGROUNDS §5).
+    #[serde(default = "default_background")]
+    pub equipped_background: String,
     pub bgm_shuffle: bool,
 
     pub master_volume: f32,
     pub bgm_volume: f32,
     pub sfx_volume: f32,
-    pub show_chat_toasts: bool,
+    /// Master mute (now-playing chip toggle); the slider values are kept as set.
+    pub muted: bool,
     /// `"zones"` | `"drag"` | `"tilt"` (DESIGN §13.2).
     pub touch_control_mode: String,
     /// Tilt steering sensitivity, stepped `0.6..=1.6`.
     pub tilt_sensitivity: f32,
     /// `"auto"` | `"on"` | `"off"` (DESIGN §13.4).
     pub touch_hud_mode: String,
+
+    /// Session-only `--force-unlock`: every item reads as unlocked, money reads as
+    /// [`FORCE_UNLOCK_MONEY`] and no unlock/money write takes effect. Never
+    /// serialized, so restarting without the flag restores the real state.
+    #[serde(skip)]
+    pub force_unlock: bool,
+}
+
+fn default_background() -> String {
+    DEFAULT_BACKGROUND.to_string()
 }
 
 impl Default for SaveData {
     fn default() -> Self {
         Self {
-            shards: 0,
-            sparks: 0,
+            money: 0,
             best_height_m: 0,
             total_enemies_defeated: 0,
             total_springs_hit: 0,
@@ -78,24 +102,29 @@ impl Default for SaveData {
             guaranteed_target: false,
             target_s_character: DEFAULT_TARGET_S.to_string(),
             unlocked_characters: vec![DEFAULT_CHARACTER.to_string()],
+            character_levels: std::collections::BTreeMap::new(),
+            character_outfits: std::collections::BTreeMap::new(),
             unlocked_bgms: vec![DEFAULT_BGM.to_string()],
             unlocked_hats: vec![DEFAULT_HAT.to_string()],
             unlocked_trails: vec![DEFAULT_TRAIL.to_string()],
             unlocked_platforms: vec![DEFAULT_PLATFORM.to_string()],
+            unlocked_backgrounds: Vec::new(),
             unlocked_achievements: Vec::new(),
             equipped_character: DEFAULT_CHARACTER.to_string(),
             equipped_hat: DEFAULT_HAT.to_string(),
             equipped_trail: DEFAULT_TRAIL.to_string(),
             equipped_platform: DEFAULT_PLATFORM.to_string(),
             equipped_bgm: DEFAULT_BGM.to_string(),
+            equipped_background: DEFAULT_BACKGROUND.to_string(),
             bgm_shuffle: false,
             master_volume: 0.8,
             bgm_volume: 0.7,
             sfx_volume: 0.8,
-            show_chat_toasts: true,
+            muted: false,
             touch_control_mode: DEFAULT_TOUCH_CONTROL_MODE.to_string(),
             tilt_sensitivity: DEFAULT_TILT_SENSITIVITY,
             touch_hud_mode: DEFAULT_TOUCH_HUD_MODE.to_string(),
+            force_unlock: false,
         }
     }
 }
@@ -108,6 +137,7 @@ fn unlocked_list_mut(save: &mut SaveData, kind: ItemKind) -> &mut Vec<String> {
         ItemKind::Hat => &mut save.unlocked_hats,
         ItemKind::Trail => &mut save.unlocked_trails,
         ItemKind::PlatformSkin => &mut save.unlocked_platforms,
+        ItemKind::Background => &mut save.unlocked_backgrounds,
     }
 }
 
@@ -118,6 +148,7 @@ fn unlocked_list(save: &SaveData, kind: ItemKind) -> &Vec<String> {
         ItemKind::Hat => &save.unlocked_hats,
         ItemKind::Trail => &save.unlocked_trails,
         ItemKind::PlatformSkin => &save.unlocked_platforms,
+        ItemKind::Background => &save.unlocked_backgrounds,
     }
 }
 
@@ -155,20 +186,18 @@ pub fn midi_dir() -> PathBuf {
 }
 
 /// Every `*.mid` in [`midi_dir`], sorted by name, with its optional same-stem
-/// `.json` sidecar (`{"title", "credit"}`). Missing folders are not an error;
-/// on desktop the folder is created so users can find where to drop files.
-#[cfg(target_arch = "wasm32")]
-pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
-    // There is no user-visible folder to scan in the browser.
-    Vec::new()
-}
-
-/// Every `*.mid` in [`midi_dir`], sorted by name, with its optional same-stem
-/// `.json` sidecar (`{"title", "credit"}`). Missing folders are not an error;
-/// on desktop the folder is created so users can find where to drop files.
+/// `.ini` sidecar (`title`, `description`, `credits`, `icon`). Missing folders
+/// are not an error; on desktop the folder is created so users can find where
+/// to drop files.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
     load_custom_midis_from(&midi_dir())
+}
+
+/// Browser build: there is no user-visible folder to scan, so no custom files.
+#[cfg(target_arch = "wasm32")]
+pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
+    Vec::new()
 }
 
 /// Directory-taking half of [`load_custom_midis`] (pure-ish, testable).
@@ -204,30 +233,36 @@ pub fn load_custom_midis_from(dir: &Path) -> Vec<crate::content::tracks::CustomF
         .filter_map(|path| {
             let file_name = path.file_name()?.to_string_lossy().into_owned();
             let bytes = fs::read(&path).ok()?;
-            let sidecar = path.with_extension("json");
-            let (title, credit) = match fs::read_to_string(&sidecar) {
-                Ok(raw) => match serde_json::from_str::<Sidecar>(&raw) {
-                    Ok(s) => (s.title, s.credit),
-                    Err(_) => (None, None),
-                },
-                Err(_) => (None, None),
+            let sidecar = path.with_extension("ini");
+            let sidecar = fs::read_to_string(&sidecar).unwrap_or_default();
+            let sidecar = crate::content::ini::Ini::parse(&sidecar);
+            let field = |key: &str| {
+                sidecar
+                    .get(key)
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+            };
+            let icon = match sidecar.get("icon").map(str::trim) {
+                Some(name) if !name.is_empty() => crate::render::icons::TrackIcon::from_name(name)
+                    .unwrap_or_else(|| {
+                        eprintln!(
+                            "midi: sidecar of {file_name}: unknown icon {name:?}; using music_note"
+                        );
+                        crate::render::icons::TrackIcon::MusicNote
+                    }),
+                _ => crate::render::icons::TrackIcon::MusicNote,
             };
             Some(crate::content::tracks::CustomFile {
                 file_name,
                 bytes,
-                title: title.filter(|t| !t.trim().is_empty()),
-                credit: credit.filter(|c| !c.trim().is_empty()),
+                title: field("title"),
+                description: field("description"),
+                credit: field("credits").or_else(|| field("credit")),
+                icon,
             })
         })
         .collect()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Sidecar {
-    title: Option<String>,
-    credit: Option<String>,
 }
 
 /// Per-user data directory: `$XDG_DATA_HOME/oshi-hop`, else `~/.local/share/oshi-hop`,
@@ -363,18 +398,105 @@ impl SaveData {
     }
 
     /// Whether `id` is unlocked. Unknown ids and non-items are never unlocked.
+    /// Under `--force-unlock` every real item counts as unlocked.
     pub fn is_unlocked(&self, id: &str) -> bool {
         let Some(def) = content::item(id) else {
             return false;
         };
-        if def.source == content::Source::Default {
+        if self.force_unlock || def.source == content::Source::Default {
             return true;
         }
         unlocked_list(self, def.kind).iter().any(|u| u == id)
     }
 
-    /// Unlock an item. Returns true only if it was not unlocked before.
+    /// Spendable money. Under `--force-unlock` this is always [`FORCE_UNLOCK_MONEY`].
+    pub fn money(&self) -> u32 {
+        if self.force_unlock {
+            FORCE_UNLOCK_MONEY
+        } else {
+            self.money
+        }
+    }
+
+    /// Charge `cost` if affordable. Under `--force-unlock` pulls are always
+    /// affordable and the stored balance is left untouched.
+    pub fn spend(&mut self, cost: u32) -> bool {
+        if self.force_unlock {
+            return true;
+        }
+        if self.money < cost {
+            return false;
+        }
+        self.money -= cost;
+        true
+    }
+
+    /// Add `amount` to the stored balance. A no-op under `--force-unlock`.
+    pub fn earn(&mut self, amount: u32) {
+        if !self.force_unlock {
+            self.money += amount;
+        }
+    }
+
+    /// Level of an owned character (DESIGN §3.4); unowned/unknown ids read as 1.
+    /// Under `--force-unlock` every character reads as max level (all outfits).
+    pub fn character_level(&self, id: &str) -> u32 {
+        if self.force_unlock {
+            return content::MAX_CHARACTER_LEVEL;
+        }
+        self.character_levels
+            .get(id)
+            .copied()
+            .unwrap_or(1)
+            .clamp(1, content::MAX_CHARACTER_LEVEL)
+    }
+
+    /// Raise a character's level by one on a duplicate pull. Returns the new
+    /// level, or `None` when the character is already at the cap (or under
+    /// `--force-unlock`, where levels never change).
+    pub fn level_up_character(&mut self, id: &str) -> Option<u32> {
+        if self.force_unlock {
+            return None;
+        }
+        let next = self.character_level(id).checked_add(1)?;
+        if next > content::MAX_CHARACTER_LEVEL {
+            return None;
+        }
+        self.character_levels.insert(id.to_string(), next);
+        Some(next)
+    }
+
+    /// Highest outfit index this character's level unlocks (0 = default look).
+    pub fn max_outfit(&self, id: &str) -> u8 {
+        content::max_outfit(self.character_level(id))
+    }
+
+    /// Currently selected outfit, clamped to what the level unlocks.
+    pub fn character_outfit(&self, id: &str) -> u8 {
+        self.character_outfits
+            .get(id)
+            .copied()
+            .unwrap_or(0)
+            .min(self.max_outfit(id))
+    }
+
+    /// Cycle to the next unlocked outfit; returns the new index. Under
+    /// `--force-unlock` the selection cycles without touching the stored map.
+    pub fn cycle_outfit(&mut self, id: &str) -> u8 {
+        let max = self.max_outfit(id);
+        let next = (self.character_outfit(id) + 1) % (max + 1);
+        if !self.force_unlock {
+            self.character_outfits.insert(id.to_string(), next);
+        }
+        next
+    }
+
+    /// Unlock an item. Returns true only if it was not unlocked before; a no-op
+    /// under `--force-unlock`, where everything already reads as unlocked.
     pub fn unlock(&mut self, id: &str) -> bool {
+        if self.force_unlock {
+            return false;
+        }
         let Some(def) = content::item(id) else {
             return false;
         };
@@ -399,6 +521,7 @@ impl SaveData {
             ItemKind::Hat => self.equipped_hat = id.to_string(),
             ItemKind::Trail => self.equipped_trail = id.to_string(),
             ItemKind::PlatformSkin => self.equipped_platform = id.to_string(),
+            ItemKind::Background => self.equipped_background = id.to_string(),
         }
         true
     }
@@ -412,6 +535,7 @@ impl SaveData {
             ItemKind::Hat,
             ItemKind::Trail,
             ItemKind::PlatformSkin,
+            ItemKind::Background,
         ] {
             let list = unlocked_list_mut(self, kind);
             let mut seen: Vec<String> = Vec::with_capacity(list.len());
@@ -455,6 +579,12 @@ impl SaveData {
         {
             self.equipped_platform = DEFAULT_PLATFORM.to_string();
         }
+        if !self.is_unlocked(&self.equipped_background)
+            || content::item(&self.equipped_background).map(|d| d.kind)
+                != Some(ItemKind::Background)
+        {
+            self.equipped_background = DEFAULT_BACKGROUND.to_string();
+        }
 
         let valid_target = content::character(&self.target_s_character).is_some_and(|c| {
             content::item(c.id).map(|i| i.source)
@@ -462,6 +592,22 @@ impl SaveData {
         });
         if !valid_target {
             self.target_s_character = DEFAULT_TARGET_S.to_string();
+        }
+
+        // Levels/outfits only exist for real characters; clamp to their ranges.
+        self.character_levels.retain(|id, lvl| {
+            content::is_character(id) && (1..=content::MAX_CHARACTER_LEVEL).contains(lvl)
+        });
+        self.character_outfits
+            .retain(|id, _| content::is_character(id));
+        let levels = &self.character_levels;
+        for (id, outfit) in self.character_outfits.iter_mut() {
+            let level = levels
+                .get(id)
+                .copied()
+                .unwrap_or(1)
+                .clamp(1, content::MAX_CHARACTER_LEVEL);
+            *outfit = (*outfit).min(content::max_outfit(level));
         }
 
         self.master_volume = self.master_volume.clamp(0.0, 1.0);
@@ -503,8 +649,8 @@ mod tests {
     #[test]
     fn from_json_str_roundtrip_and_corrupt() {
         let mut s = SaveData {
-            shards: 1234,
-            sparks: 7,
+            money: 1234,
+            total_enemies_defeated: 7,
             ..SaveData::default()
         };
         assert!(s.unlock("racco"));
@@ -516,25 +662,97 @@ mod tests {
     #[test]
     fn default_is_starter_state() {
         let s = SaveData::default();
-        assert_eq!(s.shards, 0);
-        assert_eq!(s.sparks, 0);
+        assert_eq!(s.money, 0);
         assert!(s.is_unlocked("mochi_tan"));
         assert!(s.is_unlocked("sketchbook_debut"));
         assert!(s.is_unlocked("none"));
         assert!(s.is_unlocked("ink_dust"));
         assert!(s.is_unlocked("sketchbook_mint"));
+        assert!(s.is_unlocked("sketchbook_page"));
         assert!(!s.is_unlocked("twin_wan"));
         assert!(!s.is_unlocked("bogus_id"));
         assert_eq!(s.equipped_character, "mochi_tan");
+        assert_eq!(s.equipped_background, DEFAULT_BACKGROUND);
         assert_eq!(s.target_s_character, DEFAULT_TARGET_S);
+    }
+
+    #[test]
+    fn old_save_without_background_field_loads_default() {
+        let path = temp_path("old_save");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // A pre-backgrounds save: no equipped_background, no unlocked_backgrounds.
+        fs::write(
+            &path,
+            br#"{"money": 500, "unlocked_platforms": ["sketchbook_mint", "idol_stage_pastel"],
+                 "equipped_platform": "idol_stage_pastel", "best_height_m": 1200,
+                 "unlocked_achievements": ["partner_verified"]}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.money, 500);
+        assert_eq!(s.equipped_platform, "idol_stage_pastel");
+        assert_eq!(s.equipped_background, "sketchbook_page");
+        assert!(s.unlocked_backgrounds.is_empty());
+        assert!(s.is_unlocked("sketchbook_page"));
+    }
+
+    #[test]
+    fn unknown_fields_in_a_save_are_ignored() {
+        let path = temp_path("unknown_fields");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // `pellets_fired` lived on the old run-only RunStats (never serialized); a save
+        // written by a future/older build must still load rather than fail.
+        fs::write(&path, br#"{"money": 7, "pellets_fired": 12}"#).unwrap();
+        assert_eq!(SaveData::load(&path).money, 7);
+    }
+
+    #[test]
+    fn unknown_or_locked_background_falls_back_to_default() {
+        let path = temp_path("bad_bg");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"equipped_background": "streamer_bedroom",
+                 "unlocked_backgrounds": ["server_farm", "ghost_bg", "twin_wan"]}"#,
+        )
+        .unwrap();
+        // Unowned background id resets; a stale/foreign id is dropped.
+        let s = SaveData::load(&path);
+        assert_eq!(s.equipped_background, "sketchbook_page");
+        assert_eq!(s.unlocked_backgrounds, vec!["server_farm".to_string()]);
+
+        fs::write(&path, br#"{"equipped_background": "not_a_background"}"#).unwrap();
+        assert_eq!(SaveData::load(&path).equipped_background, "sketchbook_page");
+
+        fs::write(
+            &path,
+            br#"{"equipped_background": "server_farm",
+                 "unlocked_backgrounds": ["server_farm", "shrine_stairs"]}"#,
+        )
+        .unwrap();
+        assert_eq!(SaveData::load(&path).equipped_background, "server_farm");
+    }
+
+    #[test]
+    fn background_unlock_and_equip() {
+        let mut s = SaveData::default();
+        assert!(!s.equip("shrine_stairs"), "locked backgrounds cannot equip");
+        assert_eq!(s.equipped_background, DEFAULT_BACKGROUND);
+        assert!(s.unlock("shrine_stairs"));
+        assert!(!s.unlock("shrine_stairs"));
+        assert!(s.equip("shrine_stairs"));
+        assert_eq!(s.equipped_background, "shrine_stairs");
+        assert!(!s.equip("server_farm"), "still locked");
+        assert_eq!(s.equipped_background, "shrine_stairs");
+        // A background id never lands in the platform list.
+        assert!(s.unlocked_platforms.iter().all(|id| id != "shrine_stairs"));
     }
 
     #[test]
     fn roundtrip() {
         let path = temp_path("roundtrip");
         let mut s = SaveData {
-            shards: 321,
-            sparks: 44,
+            money: 321,
             pity_s: 7,
             guaranteed_target: true,
             ..SaveData::default()
@@ -584,11 +802,10 @@ mod tests {
     fn partial_save_uses_defaults() {
         let path = temp_path("partial");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, br#"{"shards": 99, "best_height_m": 512}"#).unwrap();
+        fs::write(&path, br#"{"money": 99, "best_height_m": 512}"#).unwrap();
         let s = SaveData::load(&path);
-        assert_eq!(s.shards, 99);
+        assert_eq!(s.money, 99);
         assert_eq!(s.best_height_m, 512);
-        assert_eq!(s.sparks, 0);
         assert!(s.is_unlocked("mochi_tan"));
         assert_eq!(s.equipped_character, "mochi_tan");
     }
@@ -624,6 +841,22 @@ mod tests {
         assert_eq!(s.touch_control_mode, DEFAULT_TOUCH_CONTROL_MODE);
         assert_eq!(s.touch_hud_mode, DEFAULT_TOUCH_HUD_MODE);
         assert_eq!(s.tilt_sensitivity, TILT_SENSITIVITY_MAX);
+        // Pre-mute saves load unmuted.
+        assert!(!s.muted);
+    }
+
+    #[test]
+    fn muted_flag_roundtrips() {
+        let path = temp_path("muted");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        assert!(!SaveData::default().muted);
+        let s = SaveData {
+            muted: true,
+            ..SaveData::default()
+        };
+        s.save(&path).unwrap();
+        assert!(SaveData::load(&path).muted);
+        fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 
     #[test]
@@ -632,7 +865,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            br#"{"unlocked_characters": [], "unlocked_bgms": [], "unlocked_hats": [], "unlocked_trails": [], "unlocked_platforms": []}"#,
+            br#"{"unlocked_characters": [], "unlocked_bgms": [], "unlocked_hats": [], "unlocked_trails": [], "unlocked_platforms": [], "unlocked_backgrounds": []}"#,
         )
         .unwrap();
         let s = SaveData::load(&path);
@@ -642,9 +875,58 @@ mod tests {
             "none",
             "ink_dust",
             "sketchbook_mint",
+            "sketchbook_page",
         ] {
             assert!(s.is_unlocked(id), "starter {id} should be unlocked");
         }
+    }
+
+    #[test]
+    fn character_levels_default_and_migrate() {
+        // Old save without the new fields: everyone owned reads as level 1, outfit 0.
+        let path = temp_path("levels_legacy");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, br#"{"unlocked_characters": ["mochi_tan", "racco"]}"#).unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.character_level("mochi_tan"), 1);
+        assert_eq!(s.character_level("racco"), 1);
+        assert_eq!(s.character_outfit("racco"), 0);
+
+        // Levels round-trip and clamp; unknown ids and over-cap outfits drop.
+        let mut s = SaveData::default();
+        s.unlock("racco");
+        assert_eq!(s.level_up_character("racco"), Some(2));
+        assert_eq!(s.level_up_character("racco"), Some(3));
+        for _ in 0..5 {
+            s.level_up_character("racco");
+        }
+        assert_eq!(s.level_up_character("racco"), None);
+        assert_eq!(s.character_level("racco"), content::MAX_CHARACTER_LEVEL);
+        s.character_outfits.insert("racco".into(), 2);
+        s.character_outfits.insert("ghost_char".into(), 1);
+        s.character_levels.insert("ghost_char".into(), 9);
+        s.sanitize();
+        assert!(!s.character_levels.contains_key("ghost_char"));
+        assert!(!s.character_outfits.contains_key("ghost_char"));
+        assert_eq!(s.character_outfit("racco"), 2); // lv5 allows outfit 2
+        s.character_levels.insert("mochi_tan".into(), 2);
+        s.character_outfits.insert("mochi_tan".into(), 2);
+        s.sanitize();
+        assert_eq!(s.character_outfit("mochi_tan"), 1); // lv2 clamps outfit to 1
+    }
+
+    #[test]
+    fn outfit_cycle_stays_within_unlocked() {
+        let mut s = SaveData::default();
+        assert_eq!(s.max_outfit("mochi_tan"), 0);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        s.character_levels.insert("mochi_tan".into(), 2);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        s.character_levels.insert("mochi_tan".into(), 5);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 2);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
     }
 
     #[test]
@@ -690,17 +972,20 @@ mod tests {
         fs::write(dir.join("a_song.mid"), b"bytes").unwrap();
         fs::write(dir.join("notes.txt"), b"ignore me").unwrap();
         fs::write(
-            dir.join("a_song.json"),
-            br#"{"title":"Side","credit":"Me","x":1}"#,
+            dir.join("a_song.ini"),
+            "; custom\n[meta]\ntitle = Side\ndescription = Night drive\ncredits = Me\nicon = sparkle\nunknown = 1\n",
         )
         .unwrap();
-        fs::write(dir.join("b_song.json"), b"{ bad json").unwrap();
+        fs::write(dir.join("b_song.ini"), b"= broken\ntitle\n").unwrap();
         let files = load_custom_midis_from(&dir);
         let names: Vec<&str> = files.iter().map(|f| f.file_name.as_str()).collect();
         assert_eq!(names, vec!["a_song.mid", "b_song.MID"]);
         assert_eq!(files[0].title.as_deref(), Some("Side"));
+        assert_eq!(files[0].description.as_deref(), Some("Night drive"));
         assert_eq!(files[0].credit.as_deref(), Some("Me"));
+        assert_eq!(files[0].icon, crate::render::icons::TrackIcon::Sparkle);
         assert_eq!(files[1].title, None);
+        assert_eq!(files[1].icon, crate::render::icons::TrackIcon::MusicNote);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -716,6 +1001,25 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// A save written before the bundled MIDI tracks existed still loads: the
+    /// MIDI ids it cannot resolve are dropped, everything else is kept.
+    #[test]
+    fn pre_midi_save_still_loads() {
+        let path = temp_path("pre_midi");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"money": 42, "equipped_bgm": "schale_coffee_break",
+                "unlocked_bgms": ["sketchbook_debut", "schale_coffee_break"],
+                "some_future_field": true}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.money, 42);
+        assert!(s.unlocked_bgms.contains(&"sketchbook_debut".to_string()));
+        assert_eq!(s, SaveData::load(&path), "loading is stable");
+    }
+
     #[test]
     fn midi_dir_honours_the_env_override() {
         // Env vars are process-wide; only assert the shape when unset.
@@ -728,5 +1032,52 @@ mod tests {
         // These use process-wide env vars, so only check the pure-form logic.
         let p = default_path();
         assert!(p.ends_with("save.json"));
+    }
+
+    #[test]
+    fn force_unlock_shows_everything_but_writes_nothing() {
+        let mut s = SaveData {
+            money: 120,
+            force_unlock: true,
+            ..SaveData::default()
+        };
+        // Every real item reads as unlocked; unknown ids still don't.
+        assert!(s.is_unlocked("twin_wan"));
+        assert!(s.is_unlocked("shrine_stairs"));
+        assert!(!s.is_unlocked("bogus_id"));
+        assert!(s.equip("twin_wan"));
+        // Money reads as the pinned amount and never goes down on pulls.
+        assert_eq!(s.money(), FORCE_UNLOCK_MONEY);
+        assert!(s.spend(10_000));
+        assert_eq!(s.money(), FORCE_UNLOCK_MONEY);
+        assert_eq!(s.money, 120, "stored balance untouched");
+        s.earn(500);
+        assert_eq!(s.money, 120, "earnings not stored either");
+        // Unlocks and levels are no-ops.
+        assert!(!s.unlock("racco"));
+        assert!(!s.unlocked_characters.iter().any(|u| u == "racco"));
+        assert_eq!(s.level_up_character("mochi_tan"), None);
+        assert!(s.character_levels.is_empty());
+        assert_eq!(s.character_level("mochi_tan"), content::MAX_CHARACTER_LEVEL);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
+        assert!(!s.character_outfits.contains_key("mochi_tan"));
+    }
+
+    #[test]
+    fn force_unlock_flag_is_not_serialized() {
+        let s = SaveData {
+            force_unlock: true,
+            ..SaveData::default()
+        };
+        let path = temp_path("force_unlock_skip");
+        s.save(&path).unwrap();
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("force_unlock"));
+        // Reloading without the flag restores the real state.
+        let loaded = SaveData::load(&path);
+        assert!(!loaded.force_unlock);
+        assert_eq!(loaded.money(), 0);
+        assert!(!loaded.is_unlocked("twin_wan"));
+        fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 }

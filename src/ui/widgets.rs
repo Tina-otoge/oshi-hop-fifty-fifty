@@ -5,7 +5,8 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::{Ctx, fmt_thousands};
-use crate::render::{self, Align, palette as pal, v2};
+use crate::content;
+use crate::render::{self, Align, icons, palette as pal, v2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -88,9 +89,72 @@ pub fn button(cx: &Ctx, r: Rect, label: &str, style: Style, focused: bool) -> bo
     button_ex(cx, r, label, 16.0, style, focused, false)
 }
 
-/// Universal `[< BACK]` at top-left (98x48). Returns true when tapped.
+/// A drawn icon callback `(center, size, color)`, e.g. `&|c, s, col| icons::pause(c, s, col)`.
+pub type IconFn<'a> = &'a dyn Fn(Vec2, f32, Color);
+
+/// Icon button (DESIGN §15): the icon alone centered, or icon + word with an 8 px gap.
+/// The icon follows the button's text color and press feedback matches `button_ex`.
+/// `word` = `None` draws the icon only; `None` icon with a word is just a labeled button.
+pub fn icon_button(
+    cx: &Ctx,
+    r: Rect,
+    icon: Option<IconFn>,
+    word: Option<&str>,
+    icon_size: f32,
+    style: Style,
+    focused: bool,
+) -> bool {
+    let p = &cx.input.pointer;
+    let held = p.held(r);
+    let tapped = p.tapped(r);
+    let dy = if held { 2.0 } else { 0.0 };
+    let rr = Rect::new(r.x, r.y + dy, r.w, r.h);
+    let (fill, border, text) = style_colors(style, held);
+    if !held {
+        let shadow = Rect::new(r.x + 3.0, r.y + 4.0, r.w, r.h);
+        render::fill_rounded_rect(shadow, 12.0, pal::CARD_SHADOW);
+    }
+    let bw = if style == Style::Gold { 3.0 } else { 2.0 };
+    render::rounded_rect(rr, 12.0, fill, Some((border, bw)));
+    let cy = rr.y + rr.h / 2.0;
+    match (icon, word) {
+        (Some(draw), Some(word)) => {
+            let tw = render::text_width(&cx.fonts.bold, word, 16.0);
+            let x = rr.x + (rr.w - (icon_size + 8.0 + tw)) / 2.0;
+            draw(v2(x + icon_size / 2.0, cy), icon_size, text);
+            render::draw_text(
+                &cx.fonts.bold,
+                word,
+                16.0,
+                v2(x + icon_size + 8.0, cy - 16.0 * 0.73 / 2.0),
+                text,
+                Align::Left,
+                None,
+            );
+        }
+        (Some(draw), None) => draw(v2(rr.x + rr.w / 2.0, cy), icon_size, text),
+        (None, Some(word)) => {
+            render::text_in_rect(&cx.fonts.bold, word, 16.0, rr, text);
+        }
+        (None, None) => {}
+    }
+    if focused {
+        focus_ring(rr, cx.time);
+    }
+    tapped
+}
+
+/// Universal BACK at top-left (98x48): drawn back arrow + the word. Returns true when tapped.
 pub fn back_button(cx: &Ctx) -> bool {
-    button_ex(cx, BACK_RECT, "< BACK", 16.0, Style::Normal, false, false)
+    icon_button(
+        cx,
+        BACK_RECT,
+        Some(&|c, s, col| icons::back_arrow(c, s, col)),
+        Some("BACK"),
+        18.0,
+        Style::Normal,
+        false,
+    )
 }
 
 /// Row of tab pills; returns the tapped tab index.
@@ -117,23 +181,20 @@ pub fn tabs(cx: &Ctx, rects: &[Rect], labels: &[&str], active: usize) -> Option<
     hit
 }
 
-/// `SHARDS: n   SPARKS: n` right-aligned from `right_x` at `y` (cap top).
+/// `MONEY: n` right-aligned from `right_x` at `y` (cap top).
 pub fn currency(cx: &Ctx, right_x: f32, y: f32) {
     let f = &cx.fonts.bold;
-    let sparks = format!("SPARKS: {}", fmt_thousands(cx.save.sparks));
-    let r = render::draw_text(
+    let money = format!("MONEY: {}", fmt_thousands(cx.save.money()));
+    let r2 = render::draw_text(
         f,
-        &sparks,
+        &money,
         16.0,
         v2(right_x, y),
-        pal::RARITY_A,
+        pal::MONEY,
         Align::Right,
         None,
     );
-    let shards = format!("SHARDS: {}", fmt_thousands(cx.save.shards));
-    let sx = r.x - 18.0;
-    let r2 = render::draw_text(f, &shards, 16.0, v2(sx, y), pal::SHARD, Align::Right, None);
-    render::shard_icon(v2(r2.x - 12.0, y + 6.0), 14.0);
+    render::money_icon(f, v2(r2.x - 12.0, y + 6.0), 16.0, pal::MONEY);
 }
 
 /// Graph-paper backdrop slowly drifting (menus).
@@ -193,6 +254,38 @@ pub fn header(cx: &Ctx, title: &str, y: f32) {
     );
 }
 
+/// Small status pill with a drawn icon before the word (padlock / check); returns its rect.
+pub fn tag_icon(
+    cx: &Ctx,
+    draw: IconFn,
+    text: &str,
+    pos: Vec2,
+    fill: Color,
+    fg: Color,
+    align: Align,
+) -> Rect {
+    let icon = 12.0;
+    let w = render::text_width(&cx.fonts.bold, text, 11.0) + 14.0 + icon + 4.0;
+    let x = match align {
+        Align::Left => pos.x,
+        Align::Center => pos.x - w / 2.0,
+        Align::Right => pos.x - w,
+    };
+    let r = Rect::new(x, pos.y, w, 18.0);
+    render::pill(r, fill, Some((pal::INK, 1.5)));
+    draw(v2(r.x + 7.0 + icon / 2.0, r.y + r.h / 2.0), icon, fg);
+    render::draw_text(
+        &cx.fonts.bold,
+        text,
+        11.0,
+        v2(r.x + 7.0 + icon + 4.0, r.y + (r.h - 11.0 * 0.73) / 2.0),
+        fg,
+        Align::Left,
+        None,
+    );
+    r
+}
+
 /// Small rarity / status pill with text, sized to fit; returns its rect.
 pub fn tag(cx: &Ctx, text: &str, pos: Vec2, fill: Color, fg: Color, align: Align) -> Rect {
     let w = render::text_width(&cx.fonts.bold, text, 11.0) + 14.0;
@@ -211,6 +304,60 @@ pub fn tag(cx: &Ctx, text: &str, pos: Vec2, fill: Color, fg: Color, align: Align
 pub fn dim(alpha: f32) {
     let r = Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H);
     render::fill_rect(r, pal::with_alpha(pal::rgb(0x0F1020), alpha));
+}
+
+/// Truncate `s` with `...` so it fits `max_w` at `size` in `font`.
+fn fit_text(font: &macroquad::text::Font, s: &str, size: f32, max_w: f32) -> String {
+    if render::text_width(font, s, size) <= max_w {
+        return s.to_owned();
+    }
+    let mut out = String::new();
+    for ch in s.chars() {
+        let candidate = format!("{out}{ch}...");
+        if render::text_width(font, &candidate, size) > max_w {
+            break;
+        }
+        out.push(ch);
+    }
+    format!("{out}...")
+}
+
+/// Global now-playing chip (DESIGN §13.4, owner request): bottom-left pill with the drawn
+/// music-note icon and the playing track's title. Drawn by the app above every other
+/// element (main menu, run, pause and result screen alike) and tappable as a master
+/// mute toggle. Returns true when tapped.
+pub fn now_playing_chip(cx: &Ctx) -> bool {
+    let id = cx
+        .audio
+        .current_bgm()
+        .map(str::to_owned)
+        .unwrap_or_else(|| cx.save.equipped_bgm.clone());
+    let title = content::tracks::display_title(&id);
+    if title.is_empty() {
+        return false;
+    }
+    let size = 11.0;
+    let text = fit_text(&cx.fonts.bold, title, size, 220.0);
+    let tw = render::text_width(&cx.fonts.bold, &text, size);
+    let r = Rect::new(12.0, 772.0, 36.0 + tw, 26.0);
+    let p = &cx.input.pointer;
+    let dy = if p.held(r) { 2.0 } else { 0.0 };
+    let rr = Rect::new(r.x, r.y + dy, r.w, r.h);
+    render::pill(rr, pal::with_alpha(pal::PAPER, 0.85), Some((pal::INK, 1.5)));
+    let icon_c = v2(rr.x + 15.0, rr.y + rr.h / 2.0);
+    if cx.save.muted {
+        icons::music_note_muted(icon_c, 14.0, pal::INK);
+    } else {
+        icons::music_note(icon_c, 14.0, pal::INK);
+    }
+    render::text_in_rect(
+        &cx.fonts.bold,
+        &text,
+        size,
+        Rect::new(rr.x + 28.0, rr.y, tw, rr.h),
+        pal::INK,
+    );
+    p.tapped(r)
 }
 
 /// Draw the equipped/preview chibi standing on a platform, bouncing.

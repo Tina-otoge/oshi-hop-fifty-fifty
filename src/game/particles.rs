@@ -24,6 +24,8 @@ pub enum Shape {
     Ring,
     /// Speed line along the velocity.
     Streak,
+    /// Tiny 3 x 2 px candy confetti.
+    Confetti,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -247,6 +249,19 @@ fn draw_particle(m: &mut Mesh, p: &Particle, off: Vec2) {
         Shape::Streak => {
             let dir = p.vel.normalize_or_zero();
             m.segment(pos, pos - dir * s, 2.0, c);
+        }
+        Shape::Confetti => {
+            let rot = (p.spin + k * 360.0).to_radians();
+            let (sx, sy) = rot.sin_cos();
+            let w = 1.5;
+            let h = 1.0;
+            m.quad(
+                pos + Vec2::new(-w * sx - h * sy, -w * sy + h * sx),
+                pos + Vec2::new(w * sx - h * sy, w * sy + h * sx),
+                pos + Vec2::new(w * sx + h * sy, w * sy - h * sx),
+                pos + Vec2::new(-w * sx + h * sy, -w * sy - h * sx),
+                c,
+            );
         }
     }
 }

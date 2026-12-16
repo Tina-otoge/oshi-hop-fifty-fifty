@@ -3,11 +3,17 @@
 //! simulation so lane allocation, bursts and anti-repetition are unit-testable.
 //! `ChatMemory` (recently used lines per pool) outlives a run: the app hands it to each
 //! new `GameState` so the same milestone does not replay the same lines.
+//!
+//! MAINTAIN docs/chat-triggers.md: the owner follows chat behavior there. Any change to a
+//! trigger, pool, cooldown, burst size or the activity curve must update that file too.
 
 use std::collections::VecDeque;
+use std::sync::OnceLock;
 
 use macroquad::color::Color;
+use macroquad::math::Rect;
 
+use super::DeathContext;
 use crate::content::copy;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::{self, Align, Fonts, v2};
@@ -36,13 +42,73 @@ const BURST_GAP_MAX: f32 = 0.32;
 const DEFER: f32 = 0.25;
 const MAX_RETRIES: u8 = 2;
 const AMBIENT_MIN_M: u32 = 15;
-const AMBIENT_AFTER_BURST: f32 = 3.0;
+const AMBIENT_AFTER_BURST: f32 = 2.0;
 const STREAK_WINDOW: f32 = 4.0;
 const PB_MIN_PRIOR_M: u32 = 100;
+/// Below this height events, 250/500 and the PB share the quiet-stream budget.
+const QUIET_MAX_M: u32 = 1000;
+const QUIET_BUDGET: u32 = 5;
+const HELLO_M: u32 = 30;
+const HELLO_CHANCE: f32 = 0.80;
+const HELLO_DELAY_MIN: f32 = 6.0;
+const HELLO_DELAY_MAX: f32 = 14.0;
+const QUIET_EVENT_CHANCE: f32 = 0.25;
+const QUIET_M250_CHANCE: f32 = 0.50;
+const QUIET_M500_CHANCE: f32 = 0.65;
+const ACTIVITY_CAP_M: f32 = 5000.0;
+/// Height where the below-1,000 m curve reaches 0.20, matching the linear part above.
+const ACTIVITY_RAMP_M: f32 = 1000.0;
+/// Floor on the below-1,000 m curve so the first hundred metres are not dead silent:
+/// one ambient line per ~2.5 min before the curve overtakes it.
+const ACTIVITY_QUIET_FLOOR: f32 = 0.012;
+const AMBIENT_MIN_INTERVAL: f32 = 1.6;
+const AMBIENT_NUM: f32 = 1.8;
+const LANE_GUARD: usize = 8;
+/// Combo hot (docs/chat-triggers.md): from this fresh-pad combo the stream turns loud.
+const COMBO_HOT_FROM: u32 = 30;
+const COMBO_HOT_STEP: u32 = 10;
+const COMBO_HOT_MAX: u32 = 100;
+/// Step-burst sizes: two lines when the step is crossed early, three from 50 up.
+const COMBO_HOT_STEP_BURST: usize = 2;
+const COMBO_HOT_STEP_BURST_LATER: usize = 3;
+/// Big milestones that get anticipation chat, as `(window start, milestone)` in meters.
+const NEAR_MILESTONES: [(u32, u32); 4] = [(850, 1000), (2275, 2500), (4625, 5000), (7300, 7500)];
+/// Lines queued on first entering a milestone's anticipation window.
+const NEAR_MILESTONE_BURST: usize = 2;
+/// Ambient share from `NearMilestone` inside a window; `0.4` when combo hot also applies.
+const NEAR_MILESTONE_SHARE: f32 = 0.6;
+const NEAR_MILESTONE_SHARE_WITH_COMBO: f32 = 0.4;
+/// Waiting/lurker lines only once the player has sat on the game over screen this long.
+const DEATH_WAITING_AFTER: f32 = 10.0;
+/// Glass-break escalation: the reaction switches pools at these break counts.
+const GLASS_HOT_FROM: u32 = 3;
+const GLASS_FRENZY_FROM: u32 = 6;
+/// Ceiling for a glass-break burst: later breaks cannot fill the whole band.
+const GLASS_BREAK_MAX_LINES: usize = 5;
+/// Quiet-stream PB spends the last reserved budget slot even after two others.
+const QUIET_PB_RESERVED_AFTER: u32 = 3;
 const REGULAR_ALPHA: f32 = 158.0 / 255.0;
 const REGULAR_OUTLINE_ALPHA: f32 = 0.72;
-const PREMIUM_ALPHA: f32 = 190.0 / 255.0;
+/// After-death colored comments are cosmetic (no payout); in-run they are superchats.
+const COLORED_ALPHA: f32 = 190.0 / 255.0;
 const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
+/// Superchat pill: low-opacity colored background, strong text (DESIGN §7.3.1).
+const SUPERCHAT_BG_ALPHA: f32 = 0.30;
+const SUPERCHAT_ALPHA: f32 = 0.90;
+/// Superchat roll: `clamp(0.06 + viewers * 0.00002, 0.06, 0.40)`, milestone/PB
+/// multipliers on top, capped at 0.70 (DESIGN §7.3.1).
+const SUPERCHAT_BASE: f32 = 0.06;
+const SUPERCHAT_PER_VIEWER: f32 = 0.00002;
+const SUPERCHAT_CAP: f32 = 0.40;
+const SUPERCHAT_ROLL_CAP: f32 = 0.70;
+/// Superchat amount: `rand(4..10) + floor(height_m / 500)` Money.
+const SUPERCHAT_MIN: i32 = 4;
+const SUPERCHAT_SPREAD: i32 = 7;
+const SUPERCHAT_PER_M: u32 = 500;
+/// Superchats only spawn while the run is climbing: `height_m` went up within this
+/// window (owner rule: no superchat while staying in place). One second covers a whole
+/// bounce cycle, so normal climbing never flickers; a stall or a fall turns it off.
+const CLIMB_WINDOW_S: f32 = 1.0;
 const PREMIUM_COLORS: [Color; 5] = [
     rgb(0xFACC15),
     rgb(0x38BDF8),
@@ -67,9 +133,33 @@ pub enum Pool {
     PowerUp,
     EnemyPop,
     NearDeath,
+    Lament,
+    Encourage,
+    PbDeath,
+    ShortRun,
+    HighRun,
+    CauseFell,
+    CauseEnemy,
+    CauseGlass,
+    Waiting,
+    GlassBreak,
+    GlassBreakHot,
+    GlassBreakFrenzy,
+    /// Combo 67 surge lines (docs/chat-triggers.md): multiple SIX SEVEEEEN per burst.
+    Combo67,
+    /// Combo hot lines: ambient draws and step bursts while the fresh-pad combo is 30+.
+    ComboHot,
+    /// Anticipation lines while a run approaches a big height milestone.
+    NearMilestone,
+    /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
+    Event,
+    /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+    ShieldLost,
+    /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
+    ShieldQuickLoss,
 }
 
-const POOL_COUNT: usize = 14;
+const POOL_COUNT: usize = Pool::ShieldQuickLoss as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -100,10 +190,29 @@ impl Pool {
             Pool::PowerUp => copy::CHAT_POWER_UP,
             Pool::EnemyPop => copy::CHAT_ENEMY_POP,
             Pool::NearDeath => copy::CHAT_NEAR_DEATH,
+            Pool::Lament => copy::CHAT_LAMENT,
+            Pool::Encourage => copy::CHAT_ENCOURAGE,
+            Pool::PbDeath => copy::CHAT_PB_DEATH,
+            Pool::ShortRun => copy::CHAT_SHORT_RUN,
+            Pool::HighRun => copy::CHAT_HIGH_RUN,
+            Pool::CauseFell => copy::CHAT_CAUSE_FELL,
+            Pool::CauseEnemy => copy::CHAT_CAUSE_ENEMY,
+            Pool::CauseGlass => copy::CHAT_CAUSE_GLASS,
+            Pool::Waiting => copy::CHAT_WAITING,
+            Pool::GlassBreak => copy::CHAT_GLASS_BREAK,
+            Pool::GlassBreakHot => copy::CHAT_GLASS_BREAK_HOT,
+            Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
+            Pool::Combo67 => copy::CHAT_COMBO_67,
+            Pool::ComboHot => copy::CHAT_COMBO_HOT,
+            Pool::NearMilestone => copy::CHAT_NEAR_MILESTONE,
+            Pool::Event => copy::CHAT_EVENT,
+            Pool::ShieldLost => copy::CHAT_SHIELD_LOST,
+            Pool::ShieldQuickLoss => copy::CHAT_SHIELD_QUICK_LOSS,
         }
     }
 
-    /// Comments per burst (trigger table).
+    /// Burst ceiling for event and milestone triggers (DESIGN §7.3.2 table); the activity
+    /// curve scales it down. `Pool::Ambient` and the after-death pools size themselves.
     pub fn burst_size(self) -> usize {
         match self {
             Pool::Ambient => 1,
@@ -111,16 +220,32 @@ impl Pool {
             Pool::M500 | Pool::M1500 => 5,
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::NewPb => 6,
             Pool::M5000 | Pool::M7500 => 8,
-            Pool::SpringStreak => 3,
+            Pool::SpringStreak | Pool::Event => 3,
             Pool::EnemyPop => 2,
+            Pool::Combo67 => 8,
+            Pool::ComboHot => COMBO_HOT_STEP_BURST_LATER,
+            Pool::NearMilestone => NEAR_MILESTONE_BURST,
+            Pool::ShieldLost | Pool::ShieldQuickLoss => 3,
+            _ => 1,
         }
     }
 
+    /// After-death colored share (cosmetic only, DESIGN §7.3.4).
     fn premium_chance(self) -> f32 {
         match self {
-            Pool::NewPb => 0.50,
+            Pool::NewPb | Pool::PbDeath => 0.50,
+            Pool::HighRun => 0.35,
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::M5000 | Pool::M7500 => 0.35,
             _ => 0.18,
+        }
+    }
+
+    /// In-run superchat multiplier for burst pools (DESIGN §7.3.1): milestones x2, PB x3.
+    fn superchat_mult(self) -> f32 {
+        match self {
+            Pool::NewPb => 3.0,
+            Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::M5000 | Pool::M7500 => 2.0,
+            _ => 1.0,
         }
     }
 
@@ -138,18 +263,22 @@ pub enum ChatEvent {
     EnemyPop,
     /// Pad caught near the bottom of the screen, or a Whale Shield absorbed a hit.
     NearDeath,
+    /// A glass decoy shattered. The reaction grows with each break in the same run.
+    GlassBreak,
+    /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
+    ShieldLost,
+    /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
+    ShieldQuickLoss,
 }
 
 impl ChatEvent {
-    fn slot(self) -> usize {
-        self as usize
-    }
-
     fn cooldown(self) -> f32 {
         match self {
             ChatEvent::Boost | ChatEvent::NearDeath => 8.0,
             ChatEvent::PowerUp => 6.0,
             ChatEvent::EnemyPop => 5.0,
+            ChatEvent::GlassBreak => 0.0,
+            ChatEvent::ShieldLost | ChatEvent::ShieldQuickLoss => 6.0,
         }
     }
 
@@ -159,7 +288,14 @@ impl ChatEvent {
             ChatEvent::PowerUp => Pool::PowerUp,
             ChatEvent::EnemyPop => Pool::EnemyPop,
             ChatEvent::NearDeath => Pool::NearDeath,
+            ChatEvent::GlassBreak => Pool::GlassBreak,
+            ChatEvent::ShieldLost => Pool::ShieldLost,
+            ChatEvent::ShieldQuickLoss => Pool::ShieldQuickLoss,
         }
+    }
+
+    fn slot(self) -> usize {
+        self as usize
     }
 }
 
@@ -178,13 +314,20 @@ impl ChatMemory {
         &self.recent[pool.index()]
     }
 
-    /// `n` distinct line indices, preferring lines not in the ring; falls back to the
-    /// oldest remembered lines only when the pool has fewer fresh lines than `n`.
+    /// `n` line indices, preferring lines not in the ring; falls back to the oldest
+    /// remembered lines only when the pool has fewer fresh lines than `n`. A line's
+    /// `{count: N}` marker gives it N sampling slots, so high-count lines (e.g. the
+    /// combo-67 SIX SEVEEEEN) may legitimately repeat within one burst.
     fn choose(&self, pool: Pool, n: usize, rng: &mut Rng) -> Vec<usize> {
         let ring = self.recent(pool);
-        let mut fresh: Vec<usize> = (0..pool.lines().len())
-            .filter(|i| !ring.contains(i))
-            .collect();
+        let mut fresh: Vec<usize> = Vec::new();
+        for i in 0..pool.lines().len() {
+            if ring.contains(&i) {
+                continue;
+            }
+            let count = copy::split_attrs(pool.lines()[i]).1.count as usize;
+            fresh.extend(std::iter::repeat_n(i, count));
+        }
         rng.shuffle(&mut fresh);
         fresh.truncate(n);
         for &i in ring {
@@ -210,7 +353,13 @@ impl ChatMemory {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tint {
     Regular,
-    Premium(Color),
+    /// After-death colored comment: cosmetic only, no payout.
+    Colored(Color),
+    /// In-run superchat: pays `amount` Money when it spawns (DESIGN §7.3.1).
+    Superchat {
+        color: Color,
+        amount: u32,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -224,6 +373,8 @@ pub struct Comment {
     pub speed: f32,
     pub size: f32,
     pub tint: Tint,
+    /// Draw with `Fonts::kaomoji` instead of `Fonts::bold`; decided once at spawn.
+    pub kaomoji: bool,
 }
 
 impl Comment {
@@ -243,15 +394,21 @@ impl Comment {
 
 #[derive(Clone, Debug)]
 struct Pending {
+    /// Display text with the `{...}` attribute marker already stripped.
     text: &'static str,
+    /// Attributes from the line's trailing marker (drives superchat gating at spawn).
+    attrs: copy::LineAttrs,
     delay: f32,
     retries: u8,
-    premium: f32,
+    /// In-run: superchat multiplier for the viewer-scaled roll. After death: the
+    /// cosmetic colored chance.
+    roll: f32,
+    /// Special-event surge: always spawns as a paying superchat in-run.
+    forced: bool,
 }
 
 /// One run's danmaku stream.
 pub struct Danmaku {
-    enabled: bool,
     memory: ChatMemory,
     comments: Vec<Comment>,
     queue: Vec<Pending>,
@@ -262,15 +419,64 @@ pub struct Danmaku {
     pb_done: bool,
     pops: u32,
     last_boost: Option<f32>,
-    ready_at: [f32; 4],
+    ready_at: [f32; 7],
+    /// Glass decoys broken so far this run; drives the reaction's escalation.
+    glass_breaks: u32,
+    /// Quiet-stream comments spent (DESIGN §7.3.3), including the PB reserve.
+    quiet_used: u32,
+    hello_rolled: bool,
+    /// Last height seen by `update`; event triggers fire between steps.
+    height_m: u32,
+    /// `time` of the last step where `height_m` increased; gates superchat spawns.
+    last_rise_t: f32,
+    best_m: u32,
+    /// Live viewer count driving the superchat roll (DESIGN §7.3.1); set by the game.
+    viewers: u32,
+    /// Fresh-pad combo; raises chat activity on top of height (DESIGN §7.3.3).
+    combo: u32,
+    /// Highest combo step (30, 40, ...) already celebrated this streak; reset below 30.
+    combo_hot_step: Option<u32>,
+    /// Index into `NEAR_MILESTONES` of the next milestone still ahead this run.
+    next_near: usize,
+    /// The milestone whose anticipation window the run is inside, if any.
+    near_window: Option<u32>,
+    /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
+    superchat_spawns: Vec<(u32, f32)>,
+    /// Comments shown in-run, superchats included (result screen stat).
+    messages: u32,
+    /// Set once the run ends: the screen keeps scrolling with after-death pacing.
+    death: Option<DeathState>,
+    bg_ambient: Vec<&'static str>,
+}
+
+struct DeathState {
+    context: DeathContext,
+    pacing: DeathPacing,
+    trickle_t: f32,
+    trickle_lines: u32,
+    elapsed: f32,
+    /// Below 1,000 m the trickle is lurkers: waiting and encouragement only.
+    lurkers_only: bool,
+}
+
+impl DeathState {
+    fn new(context: DeathContext, pacing: DeathPacing, trickle_t: f32) -> Self {
+        DeathState {
+            context,
+            pacing,
+            trickle_t,
+            trickle_lines: 0,
+            elapsed: 0.0,
+            lurkers_only: context.height_m < QUIET_MAX_M,
+        }
+    }
 }
 
 impl Danmaku {
     pub fn new(seed: u64) -> Danmaku {
         let mut rng = Rng::new(seed);
-        let ambient_t = ambient_interval(0, &mut rng);
+        let ambient_t = rng.range_f32(HELLO_DELAY_MIN, HELLO_DELAY_MAX);
         Danmaku {
-            enabled: true,
             memory: ChatMemory::default(),
             comments: Vec::new(),
             queue: Vec::new(),
@@ -281,17 +487,117 @@ impl Danmaku {
             pb_done: false,
             pops: 0,
             last_boost: None,
-            ready_at: [0.0; 4],
+            ready_at: [0.0; 7],
+            glass_breaks: 0,
+            quiet_used: 0,
+            hello_rolled: false,
+            height_m: 0,
+            last_rise_t: 0.0,
+            best_m: 0,
+            viewers: 12,
+            combo: 0,
+            combo_hot_step: None,
+            next_near: 0,
+            near_window: None,
+            superchat_spawns: Vec::new(),
+            messages: 0,
+            death: None,
+            bg_ambient: Vec::new(),
         }
     }
 
-    /// Turning chat off clears everything on screen and in the queue.
-    pub fn set_enabled(&mut self, on: bool) {
-        self.enabled = on;
-        if !on {
-            self.comments.clear();
-            self.queue.clear();
+    /// Live viewer count for the superchat roll; the game calls this every step.
+    pub fn set_viewers(&mut self, viewers: u32) {
+        self.viewers = viewers;
+    }
+
+    /// Fresh-pad combo for the activity curve and combo-hot chat; the game calls this
+    /// every step (docs/chat-triggers.md "Combo hot").
+    pub fn set_combo(&mut self, combo: u32) {
+        self.combo = combo;
+        if combo < COMBO_HOT_FROM {
+            self.combo_hot_step = None;
+            return;
         }
+        let step = (combo / COMBO_HOT_STEP).min(COMBO_HOT_MAX / COMBO_HOT_STEP) * COMBO_HOT_STEP;
+        let since = match self.combo_hot_step {
+            Some(last) => last + COMBO_HOT_STEP,
+            None => COMBO_HOT_FROM,
+        };
+        if step >= since && self.death.is_none() {
+            self.combo_hot_step = Some(step);
+            let n = if step >= 50 {
+                COMBO_HOT_STEP_BURST_LATER
+            } else {
+                COMBO_HOT_STEP_BURST
+            };
+            self.burst_mixed(Pool::ComboHot, n, &[]);
+        }
+    }
+
+    /// Share of ambient lines that come from `NearMilestone` inside an anticipation
+    /// window; a hot combo splits it with `ComboHot` (docs/chat-triggers.md).
+    fn near_milestone_share(&self) -> f32 {
+        if self.combo >= COMBO_HOT_FROM {
+            NEAR_MILESTONE_SHARE_WITH_COMBO
+        } else {
+            NEAR_MILESTONE_SHARE
+        }
+    }
+
+    /// Share of ambient lines that come from `ComboHot` while the combo is hot.
+    fn combo_hot_share(&self) -> f32 {
+        if self.combo < COMBO_HOT_FROM {
+            return 0.0;
+        }
+        let span = (COMBO_HOT_MAX - COMBO_HOT_FROM) as f32;
+        let t = ((self.combo - COMBO_HOT_FROM) as f32 / span).clamp(0.0, 1.0);
+        0.45 + 0.4 * t
+    }
+
+    /// Track big-milestone anticipation windows: entering one queues its opener burst.
+    fn update_near_window(&mut self, height_m: u32) {
+        while let Some(&(start, at)) = NEAR_MILESTONES.get(self.next_near) {
+            if height_m < at {
+                if height_m >= start && self.near_window != Some(at) {
+                    self.near_window = Some(at);
+                    self.burst_mixed(Pool::NearMilestone, NEAR_MILESTONE_BURST, &[]);
+                }
+                break;
+            }
+            self.next_near += 1;
+            if self.near_window == Some(at) {
+                self.near_window = None;
+            }
+        }
+    }
+
+    /// Chat activity actually used for volume: height curve plus the combo bonus,
+    /// capped at 1.0 (DESIGN §7.3.3).
+    fn activity_total(&self) -> f32 {
+        (activity(self.height_m) + combo_bonus(self.combo)).min(1.0)
+    }
+
+    /// The run is climbing: `height_m` went up within the last `CLIMB_WINDOW_S` seconds.
+    /// In-run superchats only spawn while climbing (owner rule: no superchat while
+    /// staying in place, i.e. height not going up).
+    fn climbing(&self) -> bool {
+        self.time - self.last_rise_t <= CLIMB_WINDOW_S
+    }
+
+    /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
+    pub fn take_superchat_spawns(&mut self) -> Vec<(u32, f32)> {
+        std::mem::take(&mut self.superchat_spawns)
+    }
+
+    /// Comments shown in-run so far, superchats included (game-over stat).
+    pub fn message_count(&self) -> u32 {
+        self.messages
+    }
+
+    /// Add the equipped background's two ambient lines to the ambient pool (DESIGN-BACKGROUNDS §6).
+    pub fn set_background(&mut self, bg_id: &str) {
+        self.bg_ambient = crate::content::copy::background_chat(bg_id).to_vec();
     }
 
     pub fn set_memory(&mut self, memory: ChatMemory) {
@@ -308,35 +614,40 @@ impl Danmaku {
 
     /// Advance `dt` seconds: scroll, fire height/PB milestones, release queued burst
     /// comments and the ambient trickle. `prior_best_m` is the PB before this run.
-    pub fn update(&mut self, dt: f32, height_m: u32, prior_best_m: u32, viewers: u32) {
+    /// Once `end_run` has been called the stream keeps scrolling on the death pacing.
+    pub fn update(&mut self, dt: f32, height_m: u32, prior_best_m: u32) {
         self.time += dt;
         for c in &mut self.comments {
             c.x -= c.speed * dt;
         }
         self.comments.retain(|c| c.right() >= EXIT_X);
 
-        while let Some(&(at, pool)) = MILESTONES.get(self.next_milestone) {
-            if height_m < at {
-                break;
+        if height_m > self.height_m {
+            self.last_rise_t = self.time;
+        }
+        self.height_m = height_m;
+        self.best_m = prior_best_m;
+        if self.death.is_none() {
+            self.update_near_window(height_m);
+            while let Some(&(at, pool)) = MILESTONES.get(self.next_milestone) {
+                if height_m < at {
+                    break;
+                }
+                self.next_milestone += 1;
+                self.milestone(pool, height_m);
             }
-            self.next_milestone += 1;
-            self.burst(pool);
+            if !self.pb_done && prior_best_m >= PB_MIN_PRIOR_M && height_m > prior_best_m {
+                self.pb_done = true;
+                self.new_pb(height_m);
+            }
         }
-        if !self.pb_done && prior_best_m >= PB_MIN_PRIOR_M && height_m > prior_best_m {
-            self.pb_done = true;
-            self.burst(Pool::NewPb);
-        }
-        if !self.enabled {
-            return;
-        }
-
         let mut queue = std::mem::take(&mut self.queue);
         queue.retain_mut(|p| {
             p.delay -= dt;
             if p.delay > 0.0 {
                 return true;
             }
-            if self.try_spawn(p.text, p.premium) {
+            if self.try_spawn(p.text, p.attrs, p.roll, p.forced) {
                 return false;
             }
             p.retries += 1;
@@ -345,18 +656,62 @@ impl Danmaku {
         });
         self.queue = queue;
 
-        if height_m >= AMBIENT_MIN_M {
-            self.ambient_t -= dt;
-            if self.ambient_t <= 0.0 {
-                self.ambient_t = ambient_interval(viewers, &mut self.rng);
-                self.ambient();
-            }
+        if self.death.is_some() {
+            self.death_trickle(dt);
+        } else if height_m >= AMBIENT_MIN_M {
+            self.ambient_tick(dt, height_m);
         }
     }
 
-    /// Report a gameplay trigger; cooldowns and chances follow the trigger table.
+    /// Ambient cadence follows the activity curve at every height (docs/chat-triggers.md
+    /// "Ambient"); the run's first roll is the one-time `hello` opener at `HELLO_M`.
+    fn ambient_tick(&mut self, dt: f32, height_m: u32) {
+        if !self.hello_rolled {
+            if height_m < HELLO_M {
+                return;
+            }
+            self.ambient_t -= dt;
+            if self.ambient_t > 0.0 {
+                return;
+            }
+            self.hello_rolled = true;
+            if self.rng.chance(HELLO_CHANCE) {
+                self.spawn_opener();
+            }
+            let a = self.activity_total();
+            self.ambient_t = ambient_interval(a, &mut self.rng);
+            return;
+        }
+        self.ambient_t -= dt;
+        if self.ambient_t > 0.0 {
+            return;
+        }
+        let a = self.activity_total();
+        self.ambient_t = ambient_interval(a, &mut self.rng);
+        if self.comments.len() >= LANE_GUARD {
+            return;
+        }
+        self.ambient();
+    }
+
+    /// Quiet-stream budget check (DESIGN §7.3.3): once 3 of the 5 are spent, only a PB
+    /// may use the rest.
+    fn quiet_allows(&self, is_pb: bool) -> bool {
+        self.quiet_used < QUIET_BUDGET && (self.quiet_used < QUIET_PB_RESERVED_AFTER || is_pb)
+    }
+
+    fn quiet_spend(&mut self) {
+        self.quiet_used = (self.quiet_used + 1).min(QUIET_BUDGET);
+    }
+
+    /// Report a gameplay trigger; cooldowns and chances follow the trigger table and
+    /// scale by the activity curve.
     pub fn event(&mut self, ev: ChatEvent) {
-        if !self.enabled {
+        if self.death.is_some() {
+            return;
+        }
+        if ev == ChatEvent::GlassBreak {
+            self.glass_break();
             return;
         }
         let fire = match ev {
@@ -371,46 +726,388 @@ impl Danmaku {
                 self.pops += 1;
                 self.pops == 1 || self.rng.chance(0.5)
             }
-            ChatEvent::PowerUp | ChatEvent::NearDeath => true,
+            ChatEvent::PowerUp
+            | ChatEvent::NearDeath
+            | ChatEvent::ShieldLost
+            | ChatEvent::ShieldQuickLoss => true,
+            // Handled above: a break always reacts, so it has no cooldown or roll.
+            ChatEvent::GlassBreak => unreachable!("glass breaks return early"),
         };
-        if fire && self.time >= self.ready_at[ev.slot()] {
-            self.ready_at[ev.slot()] = self.time + ev.cooldown();
-            self.burst(ev.pool());
+        if !fire || self.time < self.ready_at[ev.slot()] {
+            return;
+        }
+        self.ready_at[ev.slot()] = self.time + ev.cooldown();
+        // The game passes the current height through `update`; events fire between
+        // steps, so the curve uses the height recorded on the last step.
+        let height = self.height_m;
+        let pool = ev.pool();
+        if height < QUIET_MAX_M {
+            if self.rng.chance(QUIET_EVENT_CHANCE) && self.quiet_allows(false) {
+                self.quiet_spend();
+                self.burst_mixed(pool, 1, &[]);
+            }
+            return;
+        }
+        let a = self.activity_total();
+        if self.rng.chance(0.30 + 0.70 * a) {
+            let n = scaled_burst(pool.burst_size(), a);
+            self.burst_mixed(pool, n, &[]);
         }
     }
 
-    /// Queue `pool.burst_size()` distinct lines, staggered like viewers reacting in waves.
-    pub fn burst(&mut self, pool: Pool) {
-        if !self.enabled {
+    /// Glass decoys are optional bait, so a break is a deliberate (often funny) moment:
+    /// the chat always reacts, and each break in the run makes it louder. The first break
+    /// is a single line; from the third the pool heats up; from the sixth it is a frenzy.
+    /// Dying on glass is the loudest reaction of all, so a break ignores the quiet-stream
+    /// budget below 1,000 m (one line, like the other loud moments).
+    fn glass_break(&mut self) {
+        self.glass_breaks += 1;
+        let n = glass_break_size(self.glass_breaks);
+        let pool = if self.glass_breaks >= GLASS_FRENZY_FROM {
+            Pool::GlassBreakFrenzy
+        } else if self.glass_breaks >= GLASS_HOT_FROM {
+            Pool::GlassBreakHot
+        } else {
+            Pool::GlassBreak
+        };
+        if self.height_m < QUIET_MAX_M {
+            self.burst_mixed(pool, 1, &[]);
             return;
         }
-        let lines = pool.lines();
-        let picks = self.memory.choose(pool, pool.burst_size(), &mut self.rng);
+        self.burst_mixed(pool, n, glass_break_extras(self.glass_breaks));
+    }
+
+    fn milestone(&mut self, pool: Pool, height_m: u32) {
+        if height_m < QUIET_MAX_M {
+            let n = milestone_size(pool, self.activity_total(), &mut self.rng);
+            if n > 0 && self.quiet_allows(false) {
+                self.quiet_spend();
+                self.burst_mixed(pool, n, &[]);
+            }
+            return;
+        }
+        let n = milestone_size(pool, self.activity_total(), &mut self.rng);
+        if n > 0 {
+            self.burst_mixed(pool, n, &[]);
+        }
+    }
+
+    fn new_pb(&mut self, height_m: u32) {
+        if height_m < QUIET_MAX_M {
+            let n = pb_size(height_m, self.activity_total());
+            if self.quiet_allows(true) {
+                self.quiet_spend();
+                self.burst_mixed(Pool::NewPb, n, &[]);
+            }
+            return;
+        }
+        let n = pb_size(height_m, self.activity_total());
+        self.burst_mixed(Pool::NewPb, n, &[]);
+    }
+
+    /// Queue `n` distinct lines from `pool`, interlaced with `extras` (cycles of the same
+    /// pools so it can fill a large death burst). Staggers like viewers reacting in waves.
+    fn burst_mixed(&mut self, pool: Pool, n: usize, extras: &[Pool]) {
+        if n == 0 {
+            return;
+        }
+        let mut picks: Vec<(Pool, &'static str, f32)> = Vec::new();
+        let mut queues: Vec<(Pool, Vec<usize>)> = Vec::new();
+        let mut all = Vec::with_capacity(1 + extras.len());
+        all.push(pool);
+        all.extend_from_slice(extras);
+        for &p in &all {
+            queues.push((p, self.memory.choose(p, n, &mut self.rng)));
+        }
+        let mut k = 0;
+        while picks.len() < n {
+            let slot = k % queues.len();
+            let (p, idx) = &mut queues[slot];
+            if let Some(i) = idx.pop() {
+                self.memory.remember(*p, i);
+                let roll = if self.death.is_some() {
+                    p.premium_chance()
+                } else {
+                    p.superchat_mult()
+                };
+                let text = if *p == Pool::NearMilestone {
+                    near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
+                } else {
+                    p.lines()[i]
+                };
+                picks.push((*p, text, roll));
+            } else if queues.iter().all(|(_, ids)| ids.is_empty()) {
+                break;
+            }
+            k += 1;
+        }
+        self.enqueue(picks, false);
+    }
+
+    /// Queue a full trigger-table burst with no activity scaling (debug fills).
+    pub fn burst_direct(&mut self, pool: Pool) {
+        let n = pool.burst_size();
+        self.burst_mixed(pool, n, &[]);
+    }
+
+    /// Special event started (DESIGN §2.7): a small announcement burst.
+    pub fn event_burst(&mut self, n: usize) {
+        self.burst_mixed(Pool::Event, n, &[]);
+    }
+
+    /// Combo 67 surge (docs/chat-triggers.md): a loud burst of SIX SEVEEEEN lines every
+    /// time the fresh-pad combo hits 67. Not chance-rolled and not limited by the
+    /// quiet-stream budget, like the other loud moments.
+    pub fn combo67_surge(&mut self) {
+        let n = Pool::Combo67.burst_size();
+        self.burst_mixed(Pool::Combo67, n, &[]);
+    }
+
+    /// Special-event superchat surge (DESIGN §2.7): `n` lines, each forced to spawn as
+    /// a paying superchat while the run is live.
+    pub fn superchat_surge(&mut self, n: usize) {
+        let ids = self.memory.choose(Pool::Event, n, &mut self.rng);
+        let mut picks = Vec::with_capacity(ids.len());
+        for i in ids {
+            self.memory.remember(Pool::Event, i);
+            picks.push((Pool::Event, Pool::Event.lines()[i], 1.0));
+        }
+        self.enqueue(picks, true);
+    }
+
+    fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>, forced: bool) {
         let mut delay = 0.0;
-        for (k, &i) in picks.iter().enumerate() {
-            self.memory.remember(pool, i);
+        for (k, (_, text, roll)) in picks.into_iter().enumerate() {
             if k > 0 {
                 delay += self.rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
             }
+            let (text, attrs) = copy::split_attrs(text);
             self.queue.push(Pending {
-                text: lines[i],
+                text,
+                attrs,
                 delay,
                 retries: 0,
-                premium: pool.premium_chance(),
+                roll,
+                forced,
             });
         }
         self.ambient_t = self.ambient_t.max(delay + AMBIENT_AFTER_BURST);
     }
 
-    /// One ambient line, skipped (and not remembered) when every lane is busy.
+    /// One ambient line: anticipation while a big milestone is in reach, combo-hot while
+    /// the streak is hot (the two split the share inside a window), else the ambient pool.
     fn ambient(&mut self) {
-        let pool = Pool::Ambient;
+        let mut roll = self.rng.next_f32();
+        if let Some(at) = self.near_window {
+            let share = self.near_milestone_share();
+            if roll < share {
+                self.near_ambient(at);
+                return;
+            }
+            roll = (roll - share) / (1.0 - share);
+        }
+        let hot = self.combo_hot_share();
+        if roll < hot {
+            self.pool_ambient(Pool::ComboHot);
+            return;
+        }
+        self.ambient_regular();
+    }
+
+    fn pool_ambient(&mut self, pool: Pool) {
         let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
             return;
         };
-        if self.try_spawn(pool.lines()[i], pool.premium_chance()) {
+        let (line, attrs) = copy::split_attrs(pool.lines()[i]);
+        if self.try_spawn(line, attrs, 1.0, false) {
             self.memory.remember(pool, i);
         }
+    }
+
+    /// A `NearMilestone` ambient line with `{k}` filled in for `at`.
+    fn near_ambient(&mut self, at: u32) {
+        let Some(&i) = self
+            .memory
+            .choose(Pool::NearMilestone, 1, &mut self.rng)
+            .first()
+        else {
+            return;
+        };
+        let (line, attrs) = copy::split_attrs(near_line(at, i));
+        if self.try_spawn(line, attrs, 1.0, false) {
+            self.memory.remember(Pool::NearMilestone, i);
+        }
+    }
+
+    fn ambient_regular(&mut self) {
+        let pool = Pool::Ambient;
+        let base = pool.lines().len();
+        let total = base + self.bg_ambient.len();
+        if total == 0 {
+            return;
+        }
+        let ring = self.memory.recent(pool);
+        let mut fresh: Vec<usize> = Vec::new();
+        for i in 0..total {
+            if ring.contains(&i) {
+                continue;
+            }
+            let count = if i < base {
+                copy::split_attrs(pool.lines()[i]).1.count as usize
+            } else {
+                1
+            };
+            fresh.extend(std::iter::repeat_n(i, count));
+        }
+        self.rng.shuffle(&mut fresh);
+        if fresh.is_empty() {
+            fresh.extend(ring.iter().copied());
+        }
+        let i = fresh[0];
+        let line = if i < base {
+            pool.lines()[i]
+        } else {
+            self.bg_ambient[i - base]
+        };
+        let (line, attrs) = copy::split_attrs(line);
+        if self.try_spawn(line, attrs, 1.0, false) {
+            self.memory.remember(pool, i);
+        }
+    }
+
+    /// The run's one greeting roll (DESIGN §7.3.3 opener set).
+    fn spawn_opener(&mut self) {
+        let (line, attrs) = copy::split_attrs(self.rng.pick(copy::CHAT_OPENERS));
+        self.try_spawn(line, attrs, 1.0, false);
+    }
+
+    /// Stop the run: queue the death burst and hand the stream over to after-death
+    /// pacing (DESIGN §7.3.4-5).
+    pub fn end_run(&mut self, context: DeathContext) {
+        let pacing = death_pacing(context.height_m, &mut self.rng);
+        self.death = Some(DeathState::new(context, pacing, 0.0));
+        let n = pacing.burst as usize;
+        if n == 0 {
+            return;
+        }
+        let pools = self.death_burst_pools(context, n);
+        let mut fresh: Vec<(Pool, Vec<usize>)> = Vec::new();
+        let mut entries: Vec<(Pool, &'static str, f32)> = Vec::with_capacity(n);
+        for p in pools {
+            if !fresh.iter().any(|(q, _)| *q == p) {
+                let ids = self.memory.choose(p, n, &mut self.rng);
+                fresh.push((p, ids));
+            }
+            let Some((_, ids)) = fresh.iter_mut().find(|(q, _)| *q == p) else {
+                continue;
+            };
+            let Some(i) = ids.pop() else {
+                continue;
+            };
+            self.memory.remember(p, i);
+            entries.push((p, p.lines()[i], p.premium_chance()));
+        }
+        self.enqueue(entries, false);
+        if let Some(d) = &mut self.death {
+            d.trickle_t = pacing.interval_min + self.rng.range_f32(0.0, 0.5);
+        }
+    }
+
+    /// Burst order from DESIGN §7.3.4: cause (50%) vs lament, PB lines, Short/High, then
+    /// alternating lament/encouragement. Below 1,000 m it is a single contextual line.
+    fn death_burst_pools(&mut self, ctx: DeathContext, n: usize) -> Vec<Pool> {
+        let cause = ctx.cause.pool();
+        let mut out = Vec::with_capacity(n);
+        if ctx.height_m < QUIET_MAX_M {
+            // A single contextual line: PB, else a distinctive cause, else the short-run
+            // tease, else cause/lament (DESIGN §7.3.4).
+            let only = if ctx.pb {
+                Pool::PbDeath
+            } else if ctx.cause != super::DeathCause::Fell {
+                cause
+            } else if ctx.short {
+                Pool::ShortRun
+            } else if self.rng.chance(0.5) {
+                cause
+            } else {
+                Pool::Lament
+            };
+            out.push(only);
+            if ctx.pb && ctx.height_m >= 250 {
+                out.push(Pool::PbDeath);
+            }
+            out.truncate(n.max(1));
+            return out;
+        }
+        out.push(if self.rng.chance(0.5) {
+            cause
+        } else {
+            Pool::Lament
+        });
+        if ctx.pb {
+            let pb_lines = ((n as f32 * 0.25).round() as usize).clamp(1, 2);
+            for _ in 0..pb_lines {
+                if out.len() < n {
+                    out.push(Pool::PbDeath);
+                }
+            }
+        }
+        if out.len() < n {
+            if ctx.short {
+                out.push(Pool::ShortRun);
+            } else if ctx.high {
+                out.push(Pool::HighRun);
+            }
+        }
+        while out.len() < n {
+            out.push(if out.len() % 2 == 0 {
+                Pool::Lament
+            } else {
+                Pool::Encourage
+            });
+        }
+        out
+    }
+
+    /// Trickle lines keep coming while the screen is up; the gap grows by `taper` each
+    /// line but never past `ceiling` (DESIGN §7.3.4 pacing table).
+    fn death_trickle(&mut self, dt: f32) {
+        let Some(d) = &mut self.death else {
+            return;
+        };
+        d.elapsed += dt;
+        d.trickle_t -= dt;
+        if d.trickle_t > 0.0 {
+            return;
+        }
+        let pool = trickle_pool(d, &mut self.rng);
+        let premium = pool.premium_chance();
+        d.trickle_lines += 1;
+        let base = self
+            .rng
+            .range_f32(d.pacing.interval_min, d.pacing.interval_max);
+        let grown = d.pacing.interval_min * d.pacing.taper.powi(d.trickle_lines as i32);
+        d.trickle_t = base.max(grown).min(d.pacing.ceiling);
+        let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
+            return;
+        };
+        let (line, attrs) = copy::split_attrs(pool.lines()[i]);
+        if self.try_spawn(line, attrs, premium, false) {
+            self.memory.remember(pool, i);
+        }
+    }
+
+    /// `RUN IT BACK`: clear the screen and resume normal in-run pacing.
+    pub fn clear(&mut self) {
+        self.comments.clear();
+        self.queue.clear();
+        self.death = None;
+    }
+
+    /// Drop only the on-screen comments, keeping the pending queue (test helper).
+    #[cfg(test)]
+    pub fn clear_comments(&mut self) {
+        self.comments.clear();
     }
 
     fn lane_free(&self, lane: usize, speed: f32) -> bool {
@@ -429,7 +1126,21 @@ impl Danmaku {
         })
     }
 
-    fn try_spawn(&mut self, text: &'static str, premium: f32) -> bool {
+    /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count, times the
+    /// burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
+    fn superchat_roll(&self, mult: f32) -> f32 {
+        let base = (SUPERCHAT_BASE + self.viewers as f32 * SUPERCHAT_PER_VIEWER)
+            .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
+        (base * mult).min(SUPERCHAT_ROLL_CAP)
+    }
+
+    fn try_spawn(
+        &mut self,
+        text: &'static str,
+        attrs: copy::LineAttrs,
+        roll: f32,
+        forced: bool,
+    ) -> bool {
         if self.comments.len() >= MAX_ACTIVE {
             return false;
         }
@@ -453,10 +1164,33 @@ impl Danmaku {
         let lo = BAND_TOP + OUTLINE;
         let hi = BAND_BOTTOM - size * (CAP + DESCENT) - OUTLINE;
         let y = (BAND_TOP + lane as f32 * LANE_H + jitter).clamp(lo, hi);
-        let tint = if self.rng.chance(premium) {
-            Tint::Premium(*self.rng.pick(&PREMIUM_COLORS))
+        let (tint, width) = if self.death.is_some() {
+            // After death, colored comments are cosmetic only: no roll for payout, no sound.
+            if self.rng.chance(roll) {
+                (Tint::Colored(*self.rng.pick(&PREMIUM_COLORS)), width)
+            } else {
+                (Tint::Regular, width)
+            }
+        } else if self.climbing()
+            && match attrs.superchat {
+                // `{superchat: false}` never pays, even in a forced surge;
+                // `{superchat: true}` always pays, no roll needed.
+                Some(false) => false,
+                Some(true) => true,
+                None => forced || self.rng.chance(self.superchat_roll(roll)),
+            }
+        {
+            let color = *self.rng.pick(&PREMIUM_COLORS);
+            let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
+                + self.height_m / SUPERCHAT_PER_M;
+            self.superchat_spawns.push((amount, y));
+            let suffix = format!(" +{amount}");
+            (
+                Tint::Superchat { color, amount },
+                width + text_width(&suffix, size),
+            )
         } else {
-            Tint::Regular
+            (Tint::Regular, width)
         };
         self.comments.push(Comment {
             text,
@@ -467,30 +1201,303 @@ impl Danmaku {
             speed,
             size,
             tint,
+            kaomoji: needs_kaomoji_font(text),
         });
+        // After-death comments are cosmetic and don't count toward the run stat.
+        if self.death.is_none() {
+            self.messages += 1;
+        }
         true
     }
 }
 
-/// Ambient spacing shrinks as the audience grows (~500 m and ~2000 m of climbing).
-fn ambient_interval(viewers: u32, rng: &mut Rng) -> f32 {
-    if viewers < 850 {
-        rng.range_f32(5.5, 8.5)
-    } else if viewers < 3400 {
-        rng.range_f32(4.0, 6.5)
+/// Trickle mix from DESIGN §7.3.4: the first 10 s leans on encouragement, later on
+/// lurkers; a PB swaps half the early encouragement draws for PB lines.
+fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
+    // Lurkers asking whether the stream is still alive only make sense once the player
+    // has actually been sitting on the game over screen for a while.
+    let early = d.elapsed < DEATH_WAITING_AFTER;
+    if d.lurkers_only {
+        return if !early && rng.chance(0.55) {
+            Pool::Waiting
+        } else {
+            Pool::Encourage
+        };
+    }
+    let r = rng.next_f32();
+    let mut pool = if early {
+        // The Waiting share is held back, so the remaining 50/30 split (DESIGN §7.3.4)
+        // is renormalized to 62.5% encouragement, then lament or the cause pool.
+        if r < 0.625 {
+            Pool::Encourage
+        } else if rng.chance(0.5) {
+            Pool::Lament
+        } else {
+            d.context.cause.pool()
+        }
+    } else if r < 0.55 {
+        Pool::Waiting
     } else {
-        rng.range_f32(3.0, 5.2)
+        Pool::Encourage
+    };
+    if early && d.context.pb && pool == Pool::Encourage && rng.chance(0.5) {
+        pool = Pool::PbDeath;
+    }
+    pool
+}
+
+/// DESIGN §7.3.3: the single curve every chat volume knob derives from. Below 1,000 m
+/// it accelerates quadratically into `0.20` (with a sparse floor), so there is no surge
+/// when the run crosses 1,000 m.
+pub fn activity(height_m: u32) -> f32 {
+    if height_m < AMBIENT_MIN_M {
+        0.0
+    } else if height_m < QUIET_MAX_M {
+        let t = height_m as f32 / ACTIVITY_RAMP_M;
+        (0.20 * t * t).max(ACTIVITY_QUIET_FLOOR)
+    } else {
+        (height_m as f32 / ACTIVITY_CAP_M).min(1.0)
     }
 }
 
-/// Advance width of `s` in Liberation Sans Bold (Arial Bold metrics, 1/1000 em), so
-/// lanes can be planned without a font handle.
+/// Short label for a big milestone, substituted for `{k}` in anticipation lines.
+fn near_label(at: u32) -> &'static str {
+    match at {
+        1000 => "1k",
+        2500 => "2.5k",
+        5000 => "5k",
+        7500 => "7.5k",
+        _ => "",
+    }
+}
+
+/// `CHAT_NEAR_MILESTONE[i]` with `{k}` filled in for the milestone at `at`. The
+/// substituted strings are built once and leaked: they are `&'static str` like every
+/// other chat line and the table is bounded by the number of big milestones.
+fn near_line(at: u32, i: usize) -> &'static str {
+    static TABLE: OnceLock<[Vec<&'static str>; NEAR_MILESTONES.len()]> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        std::array::from_fn(|m| {
+            let label = near_label(NEAR_MILESTONES[m].1);
+            copy::CHAT_NEAR_MILESTONE
+                .iter()
+                .map(|line| {
+                    if line.contains("{k}") {
+                        Box::leak(line.replace("{k}", label).into_boxed_str())
+                    } else {
+                        *line
+                    }
+                })
+                .collect()
+        })
+    });
+    let m = NEAR_MILESTONES
+        .iter()
+        .position(|&(_, milestone)| milestone == at)
+        .unwrap_or(0);
+    table[m][i]
+}
+
+/// Combo (fresh-pad streak) feeds the same curve: each streak step adds this much
+/// activity, capped, so a hot combo makes chat louder even at low height.
+const COMBO_BONUS_PER: f32 = 0.01;
+const COMBO_BONUS_CAP: f32 = 0.25;
+
+fn combo_bonus(combo: u32) -> f32 {
+    (combo as f32 * COMBO_BONUS_PER).min(COMBO_BONUS_CAP)
+}
+
+/// `max(1.6, 1.8 / activity)`, jittered `x0.75 .. x1.25` per interval; used at every
+/// height above `AMBIENT_MIN_M`.
+fn ambient_interval(activity: f32, rng: &mut Rng) -> f32 {
+    let base = (AMBIENT_NUM / activity).max(AMBIENT_MIN_INTERVAL);
+    base * rng.range_f32(0.75, 1.25)
+}
+
+/// `min(trigger max, max(1, round(1 + 4 * activity)))`.
+fn scaled_burst(max: usize, activity: f32) -> usize {
+    let n = (1.0 + 4.0 * activity).round().max(1.0) as usize;
+    n.min(max).max(1)
+}
+
+/// Milestone sizes from the §7.3.3 table; quiet-mode 250/500 are chance rolls instead.
+fn milestone_size(pool: Pool, activity: f32, rng: &mut Rng) -> usize {
+    match pool {
+        Pool::M250 => usize::from(rng.chance(QUIET_M250_CHANCE)),
+        Pool::M500 => usize::from(rng.chance(QUIET_M500_CHANCE)),
+        Pool::M1000 => 3,
+        Pool::M1500 => 4,
+        Pool::M2500 => 5,
+        Pool::M3000 => 6,
+        Pool::M5000 => 8,
+        Pool::M7500 => 9,
+        // Passed from a low height without crossing 1,000 m first is not expected; use
+        // the scaled curve so the burst still respects activity.
+        _ => scaled_burst(pool.burst_size(), activity),
+    }
+}
+
+/// New-PB burst: `1-2` in quiet mode (2 at or above 500 m), else `clamp(round(6a), 3, 6)`
+/// where `a` is the combo-aware activity.
+fn pb_size(height_m: u32, a: f32) -> usize {
+    if height_m < QUIET_MAX_M {
+        if height_m >= 500 { 2 } else { 1 }
+    } else {
+        ((6.0 * a).round() as usize).clamp(3, 6)
+    }
+}
+
+/// Glass-break burst: one line for the first two breaks, then one more per break up to
+/// the frenzy cap. It never depends on height: the *count* is the escalation.
+fn glass_break_size(breaks: u32) -> usize {
+    (breaks as usize).min(GLASS_BREAK_MAX_LINES)
+}
+
+/// From the third break, a couple of the lines also come from the previous stage's pool so
+/// the same small set of hot lines is not replayed over and over in one run.
+fn glass_break_extras(breaks: u32) -> &'static [Pool] {
+    if breaks >= GLASS_FRENZY_FROM {
+        &[Pool::GlassBreakHot, Pool::GlassBreak]
+    } else if breaks >= GLASS_HOT_FROM {
+        &[Pool::GlassBreak]
+    } else {
+        &[]
+    }
+}
+
+/// One row of the after-death pacing table, interpolated by final height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeathPacing {
+    pub burst: f32,
+    pub interval_min: f32,
+    pub interval_max: f32,
+    pub taper: f32,
+    pub ceiling: f32,
+}
+
+const DEATH_ROWS: [(f32, DeathPacing); 5] = [
+    (
+        0.0,
+        DeathPacing {
+            burst: 0.5,
+            interval_min: 7.0,
+            interval_max: 11.0,
+            taper: 1.0,
+            ceiling: 11.0,
+        },
+    ),
+    (
+        250.0,
+        DeathPacing {
+            burst: 1.0,
+            interval_min: 5.0,
+            interval_max: 8.0,
+            taper: 1.0,
+            ceiling: 8.0,
+        },
+    ),
+    (
+        1000.0,
+        DeathPacing {
+            burst: 3.0,
+            interval_min: 2.0,
+            interval_max: 3.0,
+            taper: 1.06,
+            ceiling: 6.0,
+        },
+    ),
+    (
+        2500.0,
+        DeathPacing {
+            burst: 5.0,
+            interval_min: 1.2,
+            interval_max: 2.0,
+            taper: 1.05,
+            ceiling: 4.5,
+        },
+    ),
+    (
+        5000.0,
+        DeathPacing {
+            burst: 8.0,
+            interval_min: 0.7,
+            interval_max: 1.5,
+            taper: 1.04,
+            ceiling: 3.5,
+        },
+    ),
+];
+
+/// The death burst is a chance roll below 250 m, so it is resolved once with the RNG.
+pub fn death_pacing(height_m: u32, rng: &mut Rng) -> DeathPacing {
+    let h = height_m as f32;
+    // The `< 250` and `250-999` rows are bands; linear interpolation only starts at 1,000 m.
+    let mut out = if h < 250.0 {
+        DEATH_ROWS[0].1
+    } else if h < 1000.0 {
+        DEATH_ROWS[1].1
+    } else {
+        DEATH_ROWS[4].1
+    };
+    for pair in DEATH_ROWS.windows(2) {
+        let (lo, a) = pair[0];
+        let (hi, b) = pair[1];
+        if lo < 1000.0 || h < lo || h > hi {
+            continue;
+        }
+        let t = ((h - lo) / (hi - lo)).clamp(0.0, 1.0);
+        let lerp = |x: f32, y: f32| x + (y - x) * t;
+        out = DeathPacing {
+            burst: lerp(a.burst, b.burst),
+            interval_min: lerp(a.interval_min, b.interval_min),
+            interval_max: lerp(a.interval_max, b.interval_max),
+            taper: lerp(a.taper, b.taper),
+            ceiling: lerp(a.ceiling, b.ceiling),
+        };
+        break;
+    }
+    let whole = if height_m < 250 {
+        rng.chance(0.5)
+    } else {
+        true
+    };
+    out.burst = if whole {
+        out.burst.round().max(1.0)
+    } else {
+        0.0
+    };
+    out
+}
+
+/// True when the line must be drawn with `Fonts::kaomoji`: it contains a char that
+/// Liberation Sans lacks (anything beyond ASCII and Latin-1).
+pub fn needs_kaomoji_font(s: &str) -> bool {
+    s.chars().any(|c| c as u32 > 0xFF)
+}
+
+/// Advance width of `s` in Liberation Sans Bold (Arial Bold metrics, 1/1000 em) plus
+/// estimates for the Noto Sans JP subset glyphs, so lanes can be planned without a
+/// font handle.
 pub fn text_width(s: &str, size: f32) -> f32 {
     let units: u32 = s.chars().map(glyph_units).sum();
     units as f32 / 1000.0 * size
 }
 
 fn glyph_units(c: char) -> u32 {
+    match c as u32 {
+        // CJK, kana and fullwidth forms.
+        0x3000..=0x30FF | 0x4E00..=0x9FFF | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 => 1000,
+        // Halfwidth katakana.
+        0xFF61..=0xFF9F => 500,
+        0x2500..=0x257F => 1000,
+        0x0370..=0x04FF => 600,
+        u if u > 0xFF => 800,
+        _ => glyph_units_latin(c),
+    }
+}
+
+/// Liberation Sans Bold advance widths (1/1000 em).
+fn glyph_units_latin(c: char) -> u32 {
     match c {
         ' ' | '.' | ',' | '/' | 'I' | 'i' | 'j' | 'l' => 278,
         '\'' => 238,
@@ -511,23 +1518,70 @@ fn glyph_units(c: char) -> u32 {
 /// Draw the stream over the background (callers keep it below gameplay entities).
 pub fn draw(d: &Danmaku, fonts: &Fonts) {
     for c in &d.comments {
-        let (fill, outline_a) = match c.tint {
-            Tint::Regular => (
-                pal::with_alpha(pal::WHITE, REGULAR_ALPHA),
-                REGULAR_OUTLINE_ALPHA,
-            ),
-            Tint::Premium(col) => (pal::with_alpha(col, PREMIUM_ALPHA), PREMIUM_OUTLINE_ALPHA),
+        let font = if c.kaomoji {
+            &fonts.kaomoji
+        } else {
+            &fonts.bold
         };
-        let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(outline_a));
-        render::draw_text(
-            &fonts.bold,
-            c.text,
-            c.size,
-            v2(c.x, c.y),
-            fill,
-            Align::Left,
-            Some((outline, OUTLINE)),
-        );
+        match c.tint {
+            Tint::Regular => {
+                let fill = pal::with_alpha(pal::WHITE, REGULAR_ALPHA);
+                let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(REGULAR_OUTLINE_ALPHA));
+                render::draw_text(
+                    font,
+                    c.text,
+                    c.size,
+                    v2(c.x, c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+            }
+            Tint::Colored(col) => {
+                let fill = pal::with_alpha(col, COLORED_ALPHA);
+                let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(PREMIUM_OUTLINE_ALPHA));
+                render::draw_text(
+                    font,
+                    c.text,
+                    c.size,
+                    v2(c.x, c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+            }
+            Tint::Superchat { color, amount } => {
+                // Low-opacity colored pill behind the text, amount appended (DESIGN §7.3.1).
+                let pill = Rect::new(
+                    c.x - 6.0,
+                    c.top() - 2.0,
+                    c.width + 12.0,
+                    c.bottom() - c.top() + 4.0,
+                );
+                render::pill(pill, pal::with_alpha(color, SUPERCHAT_BG_ALPHA), None);
+                let fill = pal::with_alpha(color, SUPERCHAT_ALPHA);
+                let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(PREMIUM_OUTLINE_ALPHA));
+                render::draw_text(
+                    font,
+                    c.text,
+                    c.size,
+                    v2(c.x, c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+                // The amount suffix is ASCII digits, so it keeps the bold font.
+                render::draw_text(
+                    &fonts.bold,
+                    &format!(" +{amount}"),
+                    c.size,
+                    v2(c.x + text_width(c.text, c.size), c.y),
+                    fill,
+                    Align::Left,
+                    Some((outline, OUTLINE)),
+                );
+            }
+        }
     }
 }
 
@@ -544,7 +1598,7 @@ mod tests {
 
     fn run(d: &mut Danmaku, secs: f32, height: u32, check: &mut impl FnMut(&Danmaku)) {
         for _ in 0..(secs / DT) as usize {
-            d.update(DT, height, 0, 4000);
+            d.update(DT, height, 0);
             check(d);
         }
     }
@@ -569,7 +1623,7 @@ mod tests {
             let mut max_seen = 0;
             for k in 0..40 {
                 let pool = [Pool::M5000, Pool::NewPb, Pool::Ambient, Pool::M7500][k % 4];
-                d.burst(pool);
+                d.burst_direct(pool);
                 run(&mut d, 0.7, 3000, &mut |d| {
                     assert_no_overlap(d);
                     max_seen = max_seen.max(d.comments.len());
@@ -591,6 +1645,7 @@ mod tests {
             speed: 120.0,
             size: 17.0,
             tint: Tint::Regular,
+            kaomoji: false,
         });
         assert!(d.lane_free(0, 100.0));
         // A much faster comment would catch the slow one before it leaves.
@@ -606,7 +1661,7 @@ mod tests {
         for pool in [Pool::M5000, Pool::M7500, Pool::NewPb, Pool::M250] {
             for _ in 0..6 {
                 d.queue.clear();
-                d.burst(pool);
+                d.burst_direct(pool);
                 let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
                 assert_eq!(texts.len(), pool.burst_size());
                 for (i, t) in texts.iter().enumerate() {
@@ -617,9 +1672,22 @@ mod tests {
     }
 
     #[test]
+    fn combo67_surge_queues_a_burst_with_multiple_six_seveeeen() {
+        let mut d = Danmaku::new(9);
+        d.combo67_surge();
+        let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
+        assert_eq!(texts.len(), Pool::Combo67.burst_size());
+        let six_seven = texts.iter().filter(|&&t| t == "SIX SEVEEEEN").count();
+        assert!(
+            six_seven >= 2,
+            "surge should include multiple SIX SEVEEEEN, got {six_seven}: {texts:?}"
+        );
+    }
+
+    #[test]
     fn burst_cascade_is_staggered() {
         let mut d = Danmaku::new(4);
-        d.burst(Pool::M1000);
+        d.burst_direct(Pool::M1000);
         let delays: Vec<f32> = d.queue.iter().map(|p| p.delay).collect();
         assert_eq!(delays[0], 0.0);
         for w in delays.windows(2) {
@@ -635,107 +1703,970 @@ mod tests {
         d.comments.iter().map(|c| c.text).chain(queued).collect()
     }
 
-    /// One run that reaches `height`; returns the milestone lines it queued.
-    fn milestone_run(
-        memory: ChatMemory,
-        seed: u64,
-        height: u32,
-    ) -> (Vec<&'static str>, ChatMemory) {
-        let mut d = Danmaku::new(seed);
-        d.set_memory(memory);
-        d.update(DT, height, 0, 100);
-        (lines_in_flight(&d), d.take_memory())
+    /// A run of `secs` climbing at `mps` meters per second from `start_m`, with a typical
+    /// event stream (`ChatEvent`s at `event_rate` per second); returns every line spawned
+    /// or queued.
+    fn climb(
+        d: &mut Danmaku,
+        secs: f32,
+        start_m: u32,
+        mps: f32,
+        event_rate: f32,
+        prior_best: u32,
+    ) -> Vec<&'static str> {
+        let mut seen: Vec<&'static str> = Vec::new();
+        let mut acc = 0.0;
+        let mut event_phase = 0.0;
+        let steps = (secs / DT) as usize;
+        for _ in 0..steps {
+            acc += DT;
+            let h = start_m + (acc * mps) as u32;
+            d.update(DT, h, prior_best);
+            event_phase += event_rate * DT;
+            if event_phase >= 1.0 {
+                event_phase -= 1.0;
+                let ev =
+                    [ChatEvent::Boost, ChatEvent::PowerUp, ChatEvent::EnemyPop][seen.len() % 3];
+                d.event(ev);
+            }
+            for line in lines_in_flight(d) {
+                if !seen.contains(&line) {
+                    seen.push(line);
+                }
+            }
+        }
+        seen
     }
 
     #[test]
-    fn consecutive_runs_get_fresh_milestone_lines() {
-        let mut memory = ChatMemory::default();
-        let (first, m) = milestone_run(memory, 1, 250);
-        memory = m;
-        let (second, m) = milestone_run(memory, 1, 250);
-        memory = m;
-        assert_eq!(first.len(), 4);
-        for t in &second {
-            assert!(!first.contains(t), "250m replayed {t}");
+    fn activity_matches_the_design_table() {
+        assert_eq!(activity(0), 0.0);
+        assert_eq!(activity(14), 0.0);
+        // The low-end floor keeps the first metres sparse but alive, then the curve
+        // accelerates into 0.20 at 1,000 m (no cliff).
+        assert!((activity(15) - ACTIVITY_QUIET_FLOOR).abs() < 1e-6);
+        assert!((activity(100) - ACTIVITY_QUIET_FLOOR).abs() < 1e-6);
+        assert!((activity(500) - 0.05).abs() < 1e-4);
+        assert!((activity(750) - 0.1125).abs() < 1e-4);
+        assert!((activity(950) - 0.1805).abs() < 1e-4);
+        let mut prev = activity(15);
+        for h in 16..1000 {
+            let a = activity(h);
+            assert!(a >= prev - 1e-6, "{h}: activity dropped");
+            prev = a;
         }
-        let (third, _) = milestone_run(memory, 1, 250);
-        for t in &third {
-            assert!(!second.contains(t), "250m replayed {t}");
+        assert!((activity(1000) - 0.20).abs() < 1e-6);
+        assert!((activity(1500) - 0.30).abs() < 1e-6);
+        assert!((activity(2500) - 0.50).abs() < 1e-6);
+        assert!((activity(3000) - 0.60).abs() < 1e-6);
+        assert!((activity(4000) - 0.80).abs() < 1e-6);
+        assert_eq!(activity(5000), 1.0);
+        assert_eq!(activity(9000), 1.0, "capped at 1.0");
+
+        // Ambient intervals (1.8 / a, clamped at 1.6) and the burst/chance columns.
+        let mut rng = Rng::new(1);
+        for (h, interval, chance) in [
+            (1000, 9.0, 0.44),
+            (1500, 6.0, 0.51),
+            (2500, 3.6, 0.65),
+            (3000, 3.0, 0.72),
+            (4000, 2.25, 0.86),
+            (5000, 1.8, 1.0),
+        ] {
+            let a = activity(h);
+            let base = (AMBIENT_NUM / a).max(AMBIENT_MIN_INTERVAL);
+            assert!((base - interval).abs() < 0.01, "{h}: {base} vs {interval}");
+            let jittered = ambient_interval(a, &mut rng);
+            assert!(
+                (interval * 0.75..=interval * 1.25).contains(&jittered),
+                "{h}: {jittered}"
+            );
+            assert!((0.30 + 0.70 * a - chance).abs() < 0.01, "{h}");
         }
-        let ring = milestone_run(ChatMemory::default(), 2, 500).1;
-        assert_eq!(ring.recent(Pool::M500).len(), 5);
-        assert_eq!(ring.recent(Pool::M250).len(), 4);
-        assert!(ring.recent(Pool::M1000).is_empty());
+        for (h, burst) in [(1000, 2), (1500, 2), (2500, 3), (3000, 3), (5000, 5)] {
+            assert_eq!(scaled_burst(8, activity(h)), burst, "{h}");
+        }
+        for (h, burst) in [(1000, 3), (1500, 4), (2500, 5), (3000, 6), (5000, 8)] {
+            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 3);
+            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 3);
+            let pool = match h {
+                1000 => Pool::M1000,
+                1500 => Pool::M1500,
+                2500 => Pool::M2500,
+                3000 => Pool::M3000,
+                _ => Pool::M5000,
+            };
+            assert_eq!(milestone_size(pool, activity(h), &mut rng), burst, "{h}");
+        }
+        for (h, pb) in [
+            (1000, 3),
+            (1500, 3),
+            (2500, 3),
+            (3000, 4),
+            (4000, 5),
+            (5000, 6),
+        ] {
+            assert_eq!(pb_size(h, activity(h)), pb, "{h}");
+        }
+    }
+
+    #[test]
+    fn quiet_climb_spawns_at_most_five_trigger_comments() {
+        // The quiet budget only covers the non-ambient triggers, so a short run cannot
+        // flood: events, 250/500 and the PB together stay inside the 5-line budget.
+        let trigger_pools = [
+            Pool::SpringStreak,
+            Pool::PowerUp,
+            Pool::EnemyPop,
+            Pool::NearDeath,
+            Pool::M250,
+            Pool::M500,
+            Pool::NewPb,
+        ];
+        for seed in 0..200 {
+            let mut d = Danmaku::new(seed);
+            // 0 -> 900 m over 45 s (~20 m/s) with a spring/power-up/pop every ~1.2 s.
+            let seen = climb(&mut d, 45.0, 0, 20.0, 0.85, 50);
+            assert!(d.quiet_used <= QUIET_BUDGET);
+            let triggers = seen
+                .into_iter()
+                .filter(|line| trigger_pools.iter().any(|p| p.lines().contains(line)))
+                .count();
+            // A PB burst can show 2 lines for one budget slot.
+            assert!(
+                triggers <= QUIET_BUDGET as usize + 1,
+                "seed {seed}: {triggers} trigger lines"
+            );
+        }
+    }
+
+    #[test]
+    fn comment_rate_rises_monotonically_with_height() {
+        let count = |height: u32| {
+            let mut best = 0;
+            for seed in 0..30 {
+                let mut d = Danmaku::new(seed);
+                let lines = climb(&mut d, 60.0, height, 0.0, 0.6, 0);
+                best = best.max(lines.len());
+            }
+            best
+        };
+        let (a, b, c, e) = (count(500), count(1000), count(2500), count(5000));
+        assert!(a < b && b < c && c < e, "{a} {b} {c} {e}");
+    }
+
+    /// Ambient lines spawned over `secs` at a fixed height with no combo or events. One
+    /// warm-up update fires (and is discarded with) the height's milestones so they do
+    /// not count as ambient.
+    fn ambient_lines(seed: u64, secs: f32, height: u32) -> usize {
+        let mut d = Danmaku::new(seed);
+        d.update(DT, height, 0);
+        d.comments.clear();
+        d.queue.clear();
+        let mut spawned = 0;
+        let mut known = d.messages as usize;
+        for _ in 0..(secs / DT) as usize {
+            d.update(DT, height, 0);
+            let now = d.messages as usize;
+            spawned += now.saturating_sub(known);
+            known = now;
+        }
+        spawned
+    }
+
+    #[test]
+    fn ambient_volume_accelerates_without_a_cliff_at_1000_m() {
+        let per_minute = |height: u32| {
+            (0..40u64)
+                .map(|seed| ambient_lines(seed, 120.0, height))
+                .sum::<usize>() as f32
+                / 40.0
+        };
+        let heights = [200, 500, 750, 950, 1050];
+        let counts: Vec<f32> = heights.iter().map(|&h| per_minute(h)).collect();
+        for w in counts.windows(2) {
+            assert!(w[0] < w[1], "{heights:?}: {counts:?}");
+        }
+        let (a, b) = (per_minute(950), per_minute(1050));
+        assert!(
+            (a - b).abs() / b.max(a) < 0.35,
+            "cliff at 1,000 m: 950 -> {a}, 1050 -> {b}"
+        );
+    }
+
+    /// `888888` is in both the ambient and combo-hot pools, so text alone cannot tell
+    /// which pool an ambient line came from.
+    fn is_combo_hot_only(text: &str) -> bool {
+        copy::CHAT_COMBO_HOT.contains(&text) && !copy::CHAT_AMBIENT.contains(&text)
+    }
+
+    #[test]
+    fn combo_hot_share_grows_with_the_combo() {
+        let share = |combo: u32| {
+            let mut d = Danmaku::new(1);
+            d.set_combo(combo);
+            d.combo_hot_share()
+        };
+        assert_eq!(share(0), 0.0);
+        assert_eq!(share(29), 0.0);
+        assert!((share(30) - 0.45).abs() < 1e-6);
+        assert!((share(100) - 0.85).abs() < 1e-6);
+        assert!(share(30) < share(50) && share(50) < share(100));
+
+        // Ambient lines are drawn from ComboHot more often the higher the combo.
+        let hot_share = |combo: u32| {
+            let mut d = Danmaku::new(7);
+            d.set_combo(combo);
+            let mut hot = 0;
+            let mut total = 0;
+            for _ in 0..600 {
+                d.comments.clear();
+                d.ambient();
+                let Some(c) = d.comments.first() else {
+                    continue;
+                };
+                total += 1;
+                if is_combo_hot_only(c.text) {
+                    hot += 1;
+                }
+            }
+            hot as f32 / total.max(1) as f32
+        };
+        assert!(hot_share(30) > 0.2, "{}", hot_share(30));
+        assert!(hot_share(30) < hot_share(100));
+    }
+
+    #[test]
+    fn no_combo_hot_while_the_combo_is_below_30() {
+        let mut d = Danmaku::new(3);
+        d.set_combo(29);
+        for _ in 0..600 {
+            d.comments.clear();
+            d.ambient();
+            if let Some(c) = d.comments.first() {
+                assert!(!is_combo_hot_only(c.text), "{}", c.text);
+            }
+        }
+        assert!(d.queue.is_empty());
+    }
+
+    #[test]
+    fn combo_hot_step_bursts_fire_once_per_step_and_reset() {
+        let mut d = Danmaku::new(4);
+        d.set_combo(30);
+        assert_eq!(d.queue.len(), 2, "first step at 30");
+        d.queue.clear();
+        d.set_combo(31);
+        assert!(d.queue.is_empty(), "staying in the step does not re-fire");
+        d.set_combo(40);
+        assert_eq!(d.queue.len(), 2, "the next step");
+        d.queue.clear();
+        d.set_combo(50);
+        assert_eq!(d.queue.len(), 3, "50+ is louder");
+        assert!(
+            d.queue
+                .iter()
+                .all(|p| copy::CHAT_COMBO_HOT.contains(&p.text))
+        );
+        d.queue.clear();
+        d.set_combo(100);
+        assert_eq!(d.queue.len(), 3, "the last step");
+        // A lost streak resets the tracking: back at 30 fires again.
+        d.queue.clear();
+        d.set_combo(0);
+        d.set_combo(30);
+        assert_eq!(d.queue.len(), 2, "step fires again after the streak cracks");
+    }
+
+    fn near_lines_for(at: u32) -> Vec<String> {
+        let label = near_label(at);
+        copy::CHAT_NEAR_MILESTONE
+            .iter()
+            .map(|line| line.replace("{k}", label))
+            .collect()
+    }
+
+    fn near_count(d: &Danmaku, at: u32) -> usize {
+        let lines = near_lines_for(at);
+        d.queue
+            .iter()
+            .map(|p| p.text)
+            .chain(d.comments.iter().map(|c| c.text))
+            .filter(|text| lines.iter().any(|l| l == text))
+            .count()
+    }
+
+    #[test]
+    fn near_milestone_windows_fire_once_and_substitute_the_label() {
+        let mut d = Danmaku::new(9);
+        d.update(DT, NEAR_MILESTONES[0].0 - 1, 0);
+        d.queue.clear();
+        assert_eq!(d.near_window, None, "not in the window yet");
+        d.update(DT, NEAR_MILESTONES[0].0, 0);
+        assert_eq!(d.near_window, Some(1000));
+        assert_eq!(near_count(&d, 1000), NEAR_MILESTONE_BURST, "entering");
+        d.queue.clear();
+        d.update(DT, NEAR_MILESTONES[0].0 + 10, 0);
+        assert!(d.queue.is_empty(), "the window fires once");
+        d.update(DT, 1000, 0);
+        assert_eq!(d.near_window, None, "passed");
+        for _ in 0..120 {
+            d.update(DT, 1100, 0);
+        }
+        assert!(d.near_window.is_none());
+
+        // Each big milestone gets its own window and label.
+        for &(start, at) in &NEAR_MILESTONES {
+            let mut d = Danmaku::new(11);
+            d.update(DT, start, 0);
+            assert_eq!(d.near_window, Some(at));
+            assert_eq!(near_count(&d, at), NEAR_MILESTONE_BURST, "{at}");
+        }
+        for &(at, _) in &NEAR_MILESTONES {
+            for (i, line) in near_lines_for(at).iter().enumerate() {
+                assert!(
+                    copy::chat_line_is_displayable(line) && !line.contains("{k}"),
+                    "{line}"
+                );
+                let _ = i;
+            }
+        }
+        assert_eq!(near_line(1000, 0), "1k soon...");
+        assert_eq!(near_line(2500, 1), "2.5k incoming");
+        assert_eq!(near_line(5000, 4), "5k 5k 5k");
+        assert_eq!(near_line(7500, 2), "almost 7.5k");
+        assert_eq!(near_line(7500, 7), "she can do it");
+    }
+
+    #[test]
+    fn near_milestone_lines_only_appear_inside_a_window() {
+        let mut d = Danmaku::new(13);
+        for height in [100, 500, 830, 1200, 2000] {
+            d.comments.clear();
+            for _ in 0..300 {
+                d.update(DT, height, 0);
+                for at in [1000, 2500, 5000, 7500] {
+                    let lines = near_lines_for(at);
+                    assert!(
+                        !d.comments.iter().any(|c| lines.iter().any(|l| l == c.text)),
+                        "{height} m: {} outside its window",
+                        d.comments.last().unwrap().text
+                    );
+                    assert!(!d.queue.iter().any(|p| lines.iter().any(|l| l == p.text)));
+                }
+            }
+        }
+        // Inside the 1,000 m window the anticipation lines do show up.
+        let mut d = Danmaku::new(17);
+        let lines = near_lines_for(1000);
+        let mut seen = false;
+        for _ in 0..3600 {
+            d.update(DT, 900, 0);
+            seen |= d.comments.iter().any(|c| lines.iter().any(|l| l == c.text));
+        }
+        assert!(seen, "no anticipation ambient line inside the window");
+    }
+
+    #[test]
+    fn near_milestone_ambient_share_splits_with_combo_hot() {
+        let near_lines = near_lines_for(1000);
+        let shares = |combo: u32| {
+            let mut d = Danmaku::new(19);
+            d.near_window = Some(1000);
+            d.set_combo(combo);
+            let mut near = 0;
+            let mut hot = 0;
+            let mut total = 0;
+            for _ in 0..800 {
+                d.comments.clear();
+                d.ambient();
+                let Some(c) = d.comments.first() else {
+                    continue;
+                };
+                total += 1;
+                if near_lines.iter().any(|l| l == c.text) {
+                    near += 1;
+                } else if is_combo_hot_only(c.text) {
+                    hot += 1;
+                }
+            }
+            let total = total.max(1) as f32;
+            (near as f32 / total, hot as f32 / total)
+        };
+        let (near, hot) = shares(0);
+        assert!((near - NEAR_MILESTONE_SHARE).abs() < 0.15, "{near}");
+        assert_eq!(hot, 0.0);
+
+        // With a hot combo the anticipation share drops and ComboHot takes the rest.
+        let (near, hot) = shares(100);
+        let want = NEAR_MILESTONE_SHARE_WITH_COMBO;
+        assert!((near - want).abs() < 0.15, "{near}");
+        assert!((hot - (1.0 - want) * 0.85).abs() < 0.15, "{hot}");
+    }
+
+    #[test]
+    fn on_screen_never_exceeds_the_cap() {
+        for seed in 1..20 {
+            let mut d = Danmaku::new(seed);
+            for _ in 0..600 {
+                d.update(DT, 5000, 0);
+                d.event(ChatEvent::PowerUp);
+                d.event(ChatEvent::Boost);
+                assert!(d.comments.len() <= MAX_ACTIVE);
+            }
+            assert_no_overlap(&d);
+        }
     }
 
     #[test]
     fn milestones_and_pb_fire_once() {
         let mut d = Danmaku::new(3);
-        d.update(DT, 260, 200, 500);
-        let n = lines_in_flight(&d).len();
-        assert_eq!(n, Pool::M250.burst_size() + Pool::NewPb.burst_size());
+        d.update(DT, 260, 200);
+        assert_eq!(d.next_milestone, 1);
+        assert!(d.pb_done);
         for _ in 0..600 {
-            d.update(DT, 270, 200, 500);
+            d.update(DT, 270, 200);
         }
         assert!(d.queue.is_empty());
-        assert_eq!(d.memory.recent(Pool::NewPb).len(), 5);
         let mut low = Danmaku::new(3);
-        low.update(DT, 60, 50, 100);
-        assert!(low.queue.is_empty(), "PB needs a prior best >= 100m");
+        low.update(DT, 60, 50);
+        assert!(!low.pb_done, "PB needs a prior best >= 100m");
+        // Exactly one 250 m milestone even after lingering above it.
+        let mut d = Danmaku::new(3);
+        run(&mut d, 3.0, 260, &mut |_| {});
+        assert_eq!(d.next_milestone, 1);
     }
 
     #[test]
-    fn event_cooldowns_and_streaks() {
-        let mut d = Danmaku::new(5);
-        d.event(ChatEvent::Boost);
-        assert!(d.queue.is_empty(), "a single spring is not a streak");
-        d.event(ChatEvent::Boost);
-        assert_eq!(d.queue.len(), 3);
-        d.event(ChatEvent::Boost);
-        assert_eq!(d.queue.len(), 3, "cooldown");
-        d.event(ChatEvent::EnemyPop);
-        assert_eq!(d.queue.len(), 5, "first pop always comments");
-        d.event(ChatEvent::PowerUp);
-        d.event(ChatEvent::PowerUp);
-        assert_eq!(d.queue.len(), 9);
-        for _ in 0..(8.1 / DT) as usize {
-            d.update(DT, 0, 0, 0);
+    fn quiet_events_are_rare_and_cheap() {
+        let mut fired = 0;
+        for seed in 0..400 {
+            let mut d = Danmaku::new(seed);
+            d.update(DT, 400, 0);
+            d.event(ChatEvent::PowerUp);
+            if !d.queue.is_empty() {
+                fired += 1;
+                assert_eq!(d.queue.len(), 1, "quiet events are one line");
+            }
         }
-        d.event(ChatEvent::NearDeath);
-        d.event(ChatEvent::PowerUp);
-        assert_eq!(d.queue.len(), 8);
+        let rate = fired as f32 / 400.0;
+        assert!(rate <= 0.30, "quiet event rate {rate}");
     }
 
     #[test]
-    fn ambient_trickle_needs_height() {
+    fn quiet_budget_reserves_the_last_lines_for_a_pb() {
         let mut d = Danmaku::new(6);
-        run(&mut d, 20.0, 10, &mut |d| assert!(d.comments.is_empty()));
-        let mut seen = 0;
-        run(&mut d, 20.0, 40, &mut |d| seen = seen.max(d.comments.len()));
-        assert!(seen >= 1);
-        assert!(d.memory.recent(Pool::Ambient).len() >= 2);
+        d.quiet_used = 3;
+        d.update(DT, 300, 0);
+        d.event(ChatEvent::PowerUp);
+        d.update(DT, 300, 0);
+        assert!(d.queue.is_empty(), "budget spent, PB not yet");
+        d.pb_done = false;
+        d.update(DT, 520, 300);
+        let pb: Vec<_> = lines_in_flight(&d)
+            .into_iter()
+            .filter(|line| copy::CHAT_NEW_PB.contains(line))
+            .collect();
+        assert_eq!(pb.len(), 2, "a PB at 500 m gets 2 lines: {pb:?}");
     }
 
     #[test]
-    fn disabled_spawns_nothing() {
-        let mut d = Danmaku::new(7);
-        d.set_enabled(false);
-        d.burst(Pool::M1000);
-        d.event(ChatEvent::PowerUp);
-        d.event(ChatEvent::EnemyPop);
-        for h in (0..8000).step_by(10) {
-            d.update(DT, h, 100, 9000);
+    fn every_glass_break_reacts_and_the_reaction_escalates() {
+        // High up the activity rules would normally gate events behind a chance roll;
+        // a glass break always fires, once per break.
+        for breaks in 1..=8u32 {
+            let mut d = Danmaku::new(5);
+            d.update(DT, 3000, 0);
+            for _ in 0..breaks {
+                d.queue.clear();
+                d.event(ChatEvent::GlassBreak);
+                assert!(!d.queue.is_empty(), "break {breaks} got no reaction");
+            }
+            assert_eq!(d.glass_breaks, breaks);
         }
-        assert!(d.comments.is_empty() && d.queue.is_empty());
-        assert!(d.memory.recent(Pool::M250).is_empty());
-        d.set_enabled(true);
-        d.update(DT, 8000, 100, 9000);
-        assert!(d.queue.is_empty(), "passed milestones do not replay");
+
+        let lines_for = |breaks: u32| {
+            let mut d = Danmaku::new(5);
+            d.update(DT, 3000, 0);
+            for _ in 0..breaks {
+                d.queue.clear();
+                d.event(ChatEvent::GlassBreak);
+            }
+            d.queue.len()
+        };
+        assert_eq!(lines_for(1), 1);
+        assert_eq!(lines_for(2), 2);
+        assert_eq!(lines_for(3), 3);
+        assert_eq!(
+            lines_for(8),
+            GLASS_BREAK_MAX_LINES,
+            "later breaks stay capped"
+        );
+
+        // The pool heats up as the run goes on.
+        let pool_for = |breaks: u32| {
+            let mut d = Danmaku::new(5);
+            d.update(DT, 3000, 0);
+            d.queue.clear();
+            for _ in 0..breaks {
+                d.event(ChatEvent::GlassBreak);
+            }
+            d.queue
+                .iter()
+                .map(|p| {
+                    if copy::CHAT_GLASS_BREAK_FRENZY.contains(&p.text) {
+                        Pool::GlassBreakFrenzy
+                    } else if copy::CHAT_GLASS_BREAK_HOT.contains(&p.text) {
+                        Pool::GlassBreakHot
+                    } else {
+                        Pool::GlassBreak
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(pool_for(1).iter().all(|p| *p == Pool::GlassBreak));
+        assert!(pool_for(GLASS_HOT_FROM).contains(&Pool::GlassBreakHot));
+        assert!(pool_for(GLASS_FRENZY_FROM).contains(&Pool::GlassBreakFrenzy));
+    }
+
+    #[test]
+    fn glass_breaks_still_react_in_the_quiet_stream() {
+        let mut d = Danmaku::new(8);
+        d.update(DT, 400, 0);
+        d.event(ChatEvent::GlassBreak);
+        assert_eq!(d.queue.len(), 1, "one line below 1,000 m");
+        d.queue.clear();
+        d.event(ChatEvent::GlassBreak);
+        assert_eq!(d.queue.len(), 1, "and the next break reacts too");
+    }
+
+    #[test]
+    fn glass_breaks_stop_replaying_the_same_short_pool() {
+        let mut d = Danmaku::new(17);
+        d.update(DT, 3000, 0);
+        d.queue.clear();
+        let mut seen: Vec<&'static str> = Vec::new();
+        for _ in 0..12 {
+            d.event(ChatEvent::GlassBreak);
+            for p in &d.queue {
+                if !seen.contains(&p.text) {
+                    seen.push(p.text);
+                }
+            }
+            d.queue.clear();
+        }
+        // The pools are large, so 12 breaks must surface far more distinct lines than
+        // the old short pool ever could (its whole size was 10).
+        assert!(
+            seen.len() > 30,
+            "only {} distinct lines across 12 breaks",
+            seen.len()
+        );
+    }
+
+    #[test]
+    fn glass_breaks_do_not_react_after_death() {
+        let mut d = Danmaku::new(9);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Glass,
+        });
+        d.queue.clear();
+        d.event(ChatEvent::GlassBreak);
+        assert!(d.queue.is_empty());
+    }
+
+    #[test]
+    fn after_death_burst_sizes_follow_the_table() {
+        let ctx = |h| DeathContext {
+            height_m: h,
+            pb: false,
+            short: h < 150,
+            high: h >= 2500,
+            cause: super::super::DeathCause::Fell,
+        };
+        for (h, want) in [(500, 1), (1000, 3), (2500, 5), (5000, 8)] {
+            let mut d = Danmaku::new(11);
+            d.end_run(ctx(h));
+            let n = d.death.as_ref().unwrap().pacing.burst as usize;
+            assert_eq!(n, want, "{h} m");
+            assert_eq!(d.queue.len(), n, "{h} m burst");
+        }
+        // Below 250 m the burst is a 50% roll for one line.
+        let mut zero = 0;
+        let mut one = 0;
+        for seed in 0..64 {
+            let mut d = Danmaku::new(seed);
+            d.end_run(ctx(100));
+            match d.queue.len() {
+                0 => zero += 1,
+                1 => one += 1,
+                n => panic!("below 250 m burst of {n}"),
+            }
+        }
+        assert!(zero > 0 && one > 0, "both outcomes occur: {zero}/{one}");
+    }
+
+    #[test]
+    fn after_death_trickle_never_stops() {
+        let ctx = DeathContext {
+            height_m: 5000,
+            pb: true,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Glass,
+        };
+        let mut d = Danmaku::new(12);
+        d.end_run(ctx);
+        let mut spawned = Vec::new();
+        let mut seen_count = d.queue.len();
+        let mut t = 0.0;
+        while t < 240.0 {
+            d.update(DT, 5000, 0);
+            if d.queue.len() + d.comments.len() != seen_count {
+                seen_count = d.queue.len() + d.comments.len();
+                spawned.push(t);
+            }
+            t += DT;
+        }
+        assert!(spawned.len() > 30, "trickle stalled: {spawned:?}");
+        let d = &d;
+        let p = d.death.as_ref().unwrap().pacing;
+        assert!(p.ceiling <= 3.5 + 1e-6, "5000m ceiling");
+        assert!(p.taper <= 1.04 + 1e-6);
+    }
+
+    #[test]
+    fn death_pacing_matches_the_table_and_interpolates() {
+        let mut rng = Rng::new(1);
+        let mut row = |h| {
+            let p = death_pacing(h, &mut rng);
+            (p.interval_min, p.interval_max, p.taper, p.ceiling)
+        };
+        assert_eq!(row(300), (5.0, 8.0, 1.0, 8.0));
+        assert_eq!(row(1000), (2.0, 3.0, 1.06, 6.0));
+        assert_eq!(row(2500), (1.2, 2.0, 1.05, 4.5));
+        assert_eq!(row(5000), (0.7, 1.5, 1.04, 3.5));
+        assert_eq!(row(9000), (0.7, 1.5, 1.04, 3.5), "flat above 5,000 m");
+        let (lo, hi, _, ceil) = row(1750);
+        assert!((1.2..=2.0).contains(&lo) && (2.0..=3.0).contains(&hi));
+        assert!((4.5..=6.0).contains(&ceil));
+    }
+
+    #[test]
+    fn after_death_trickle_interval_respects_the_ceiling() {
+        let mut d = Danmaku::new(21);
+        d.end_run(DeathContext {
+            height_m: 1200,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Fell,
+        });
+        let ceiling = d.death.as_ref().unwrap().pacing.ceiling;
+        for _ in 0..60 * 120 {
+            d.update(DT, 1200, 0);
+            let t = d.death.as_ref().unwrap().trickle_t;
+            assert!(t <= ceiling + 1e-4, "trickle interval {t} over {ceiling}");
+        }
+    }
+
+    #[test]
+    fn below_1000_death_trickle_is_lurkers_only() {
+        let mut d = Danmaku::new(22);
+        d.end_run(DeathContext {
+            height_m: 400,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Fell,
+        });
+        d.queue.clear();
+        for _ in 0..60 * 120 {
+            d.update(DT, 400, 0);
+            for c in &d.comments {
+                assert!(
+                    copy::CHAT_WAITING.contains(&c.text) || copy::CHAT_ENCOURAGE.contains(&c.text),
+                    "non-lurker line after a quiet run: {}",
+                    c.text
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn waiting_lines_need_ten_seconds_on_the_game_over_screen() {
+        let ctx = |h| DeathContext {
+            height_m: h,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Fell,
+        };
+        for (seed, h) in [(31, 400), (32, 900), (33, 3000)] {
+            let mut d = Danmaku::new(seed);
+            d.end_run(ctx(h));
+            d.queue.clear();
+            d.comments.clear();
+            let mut first_seen: std::collections::HashMap<&'static str, f32> = Default::default();
+            let mut t = 0.0;
+            while t < 60.0 {
+                d.update(DT, h, 0);
+                t += DT;
+                for c in &d.comments {
+                    first_seen.entry(c.text).or_insert(t);
+                }
+            }
+            let waiting: Vec<_> = first_seen
+                .iter()
+                .filter(|(text, _)| copy::CHAT_WAITING.contains(text))
+                .collect();
+            assert!(!waiting.is_empty(), "{h} m: no waiting line ever appeared");
+            for (text, at) in waiting {
+                assert!(
+                    *at > DEATH_WAITING_AFTER,
+                    "{h} m: waiting line {text:?} at {at:.2} s"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn death_burst_puts_context_first() {
+        let mut d = Danmaku::new(13);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: true,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Enemy,
+        });
+        let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
+        let first_is_cause_or_lament =
+            copy::CHAT_CAUSE_ENEMY.contains(&texts[0]) || copy::CHAT_LAMENT.contains(&texts[0]);
+        assert!(first_is_cause_or_lament, "{:?}", texts[0]);
+        assert!(
+            texts.iter().any(|t| copy::CHAT_PB_DEATH.contains(t)),
+            "PB lines missing: {texts:?}"
+        );
+        let mut high = Danmaku::new(13);
+        high.end_run(DeathContext {
+            height_m: 4000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+        });
+        let texts: Vec<_> = high.queue.iter().map(|p| p.text).collect();
+        assert!(
+            texts.iter().any(|t| copy::CHAT_HIGH_RUN.contains(t)),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|t| copy::CHAT_LAMENT.contains(t)));
+    }
+
+    #[test]
+    fn clear_resets_death_pacing() {
+        let mut d = Danmaku::new(14);
+        d.end_run(DeathContext {
+            height_m: 5000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+        });
+        for _ in 0..600 {
+            d.update(DT, 5000, 0);
+        }
+        d.clear();
+        assert!(d.death.is_none(), "clear drops the death pacing");
+    }
+
+    #[test]
+    fn combo_raises_chat_activity() {
+        assert_eq!(combo_bonus(0), 0.0);
+        assert!((combo_bonus(10) - 0.10).abs() < 1e-6);
+        assert_eq!(combo_bonus(25), COMBO_BONUS_CAP);
+        assert_eq!(combo_bonus(100), COMBO_BONUS_CAP, "capped");
+
+        // Same height, more combo -> more comments per minute.
+        let count = |combo: u32| {
+            let mut best = 0;
+            for seed in 0..30 {
+                let mut d = Danmaku::new(seed);
+                d.set_combo(combo);
+                let lines = climb(&mut d, 60.0, 2500, 0.0, 0.6, 0);
+                best = best.max(lines.len());
+            }
+            best
+        };
+        let (plain, hot) = (count(0), count(30));
+        assert!(plain < hot, "combo 0: {plain} vs combo 30: {hot}");
+        // The combined curve is capped at 1.0.
+        let mut d = Danmaku::new(1);
+        d.height_m = 5000;
+        d.set_combo(100);
+        assert_eq!(d.activity_total(), 1.0);
+    }
+
+    #[test]
+    fn superchat_chance_scales_with_viewers() {
+        let count = |viewers: u32| {
+            let mut d = Danmaku::new(3);
+            d.set_viewers(viewers);
+            let mut n = 0;
+            for _ in 0..3000 {
+                if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
+                    && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
+                {
+                    n += 1;
+                }
+                d.comments.clear();
+            }
+            n
+        };
+        let base = count(12);
+        let mid = count(5000);
+        let high = count(20000);
+        assert!(base < mid && mid < high, "{base} {mid} {high}");
+    }
+
+    #[test]
+    fn superchat_payout_amount_scales_with_height() {
+        let mut d = Danmaku::new(5);
+        d.set_viewers(25000);
+        d.height_m = 5000;
+        let mut spawned = false;
+        for _ in 0..500 {
+            if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
+                && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
+            {
+                spawned = true;
+                break;
+            }
+            d.comments.clear();
+        }
+        assert!(spawned, "no superchat spawned at a 0.40 roll");
+        let spawns = d.take_superchat_spawns();
+        assert_eq!(spawns.len(), 1, "{spawns:?}");
+        let (amount, y) = spawns[0];
+        // rand(4..10) + floor(5000 / 500)
+        assert!((14..=20).contains(&amount), "{amount} at 5,000 m");
+        assert!((BAND_TOP..=BAND_BOTTOM).contains(&y));
+        assert!(d.take_superchat_spawns().is_empty());
+    }
+
+    #[test]
+    fn no_superchats_while_staying_in_place() {
+        let mut d = Danmaku::new(11);
+        d.set_viewers(25000); // roll capped at 0.40
+        // Climbing: height goes up every step, superchats can spawn.
+        let mut climbed = 0;
+        for i in 1..=60u32 {
+            d.update(DT, i * 2, 0);
+            if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
+                && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
+            {
+                climbed += 1;
+            }
+            d.comments.clear();
+        }
+        assert!(climbed > 0, "no superchats while climbing");
+        d.take_superchat_spawns();
+        d.queue.clear();
+
+        // Staying in place: height not going up. Let the climb window expire first
+        // (1.5 s > CLIMB_WINDOW_S), then every spawn must stay a regular comment.
+        let h = 120;
+        for _ in 0..90 {
+            d.update(DT, h, 0);
+        }
+        assert!(!d.climbing(), "stall should end the climb window");
+        for _ in 0..60 {
+            d.update(DT, h, 0);
+            if d.try_spawn("www", copy::NO_ATTRS, 1.0, false) {
+                assert!(
+                    matches!(d.comments.last().unwrap().tint, Tint::Regular),
+                    "superchat spawned while staying in place"
+                );
+            }
+            d.comments.clear();
+        }
+        assert!(
+            d.take_superchat_spawns().is_empty(),
+            "superchat paid out while staying in place"
+        );
+
+        // A forced surge is suppressed too while staying in place.
+        d.superchat_surge(3);
+        for _ in 0..120 {
+            d.update(DT, h, 0);
+            d.comments.clear();
+        }
+        assert!(
+            d.take_superchat_spawns().is_empty(),
+            "forced surge paid out while staying in place"
+        );
+    }
+
+    #[test]
+    fn no_superchats_after_death() {
+        let mut d = Danmaku::new(7);
+        d.set_viewers(25000);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+        });
+        d.queue.clear();
+        d.comments.clear();
+        for _ in 0..500 {
+            if d.try_spawn("www", copy::NO_ATTRS, 0.5, false) {
+                assert!(
+                    matches!(
+                        d.comments.last().unwrap().tint,
+                        Tint::Regular | Tint::Colored(_)
+                    ),
+                    "superchat after death"
+                );
+            }
+            d.comments.clear();
+        }
+        assert!(d.take_superchat_spawns().is_empty());
     }
 
     #[test]
     fn text_width_matches_metrics() {
         assert!((text_width("www", 17.0) - 3.0 * 0.778 * 17.0).abs() < 1e-3);
         assert!(text_width("1000M VERIFIED!!", 20.0) < 480.0 - GAP);
+    }
+
+    #[test]
+    fn text_width_estimates_non_latin_glyphs() {
+        let em = 100.0;
+        let w = |c: char| text_width(&c.to_string(), em);
+        assert_eq!(w('・'), em, "kana middle dot");
+        assert_eq!(w('漢'), em, "CJK ideograph");
+        assert_eq!(w('ー'), em, "katakana prolonged sound mark");
+        assert_eq!(w('｀'), em, "fullwidth grave accent");
+        assert_eq!(w('ﾟ'), em / 2.0, "halfwidth katakana ring");
+        assert_eq!(w('┻'), em, "box drawing");
+        assert_eq!(w('ω'), 0.6 * em, "Greek small omega");
+        assert_eq!(w('Σ'), 0.6 * em, "Greek capital sigma");
+        assert_eq!(w('⊙'), 0.8 * em, "circled dot");
+        assert!(text_width("(´・ω・`)", 20.0) > text_width("(´ω`)", 20.0) + 20.0);
+    }
+
+    #[test]
+    fn kaomoji_font_only_for_lines_beyond_latin_1() {
+        assert!(!needs_kaomoji_font("no scuff today?!"));
+        assert!(!needs_kaomoji_font("café résumé"));
+        assert!(needs_kaomoji_font("(・∀・)"));
+        assert!(needs_kaomoji_font("┻━┻ ︵ヽ(`Д´)ﾉ︵ ┻━┻"));
     }
 }

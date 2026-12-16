@@ -2,6 +2,7 @@
 use macroquad::Window;
 use macroquad::window::Conf;
 use slop_doodlejump::app;
+use slop_doodlejump::content;
 #[cfg(not(target_os = "android"))]
 use slop_doodlejump::render;
 
@@ -23,7 +24,7 @@ fn window_conf() -> Conf {
 #[cfg(target_os = "android")]
 #[macroquad::main(window_conf)]
 async fn main() {
-    app::run().await;
+    app::run(false).await;
 }
 
 #[cfg(not(target_os = "android"))]
@@ -31,13 +32,13 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--smoke") {
         slop_doodlejump::content::tracks::install_default();
-        let samples = slop_doodlejump::audio::render_all_for_smoke();
-        println!("smoke ok ({samples} audio samples rendered)");
+        let (samples, envelope_bytes) = slop_doodlejump::audio::render_and_analyze_for_smoke();
+        println!("smoke ok ({samples} audio samples rendered, {envelope_bytes} spectrum bytes)");
         return;
     }
     if let Some(i) = args.iter().position(|a| a == "--shot-screen") {
         let (Some(screen), Some(png)) = (args.get(i + 1), args.get(i + 2)) else {
-            eprintln!("usage: --shot-screen <screen> <file.png>");
+            eprintln!("usage: --shot-screen <screen> <file.png> [--skin <id>] [--background <id>]");
             std::process::exit(2);
         };
         if !app::SHOT_SCREENS.contains(&screen.as_str()) {
@@ -47,7 +48,14 @@ fn main() {
             );
             std::process::exit(2);
         }
-        Window::from_config(window_conf(), app::run_shot(screen.clone(), png.clone()));
+        let skin = arg_string(&args, "--skin");
+        let background = arg_string(&args, "--background")
+            .and_then(|id| content::backgrounds::def(&id).map(|d| d.id.to_string()));
+        let height = arg_value(&args, "--height");
+        Window::from_config(
+            window_conf(),
+            app::run_shot(screen.clone(), png.clone(), skin, background, height),
+        );
         return;
     }
     if let Some(i) = args.iter().position(|a| a == "--gallery-shot") {
@@ -58,6 +66,8 @@ fn main() {
         let height = arg_value(&args, "--height").unwrap_or(0.0);
         let skin = arg_value(&args, "--skin").unwrap_or(0.0) as usize;
         let shatter = arg_value(&args, "--shatter");
+        // `--page n` is 1-based on the command line.
+        let page = arg_value(&args, "--page").unwrap_or(1.0).max(1.0) as usize - 1;
         let facing = if args.iter().any(|a| a == "--flip") {
             -1.0
         } else {
@@ -65,15 +75,25 @@ fn main() {
         };
         Window::from_config(
             window_conf(),
-            render::gallery::run(Some(path), height, facing, skin, shatter),
+            render::gallery::run(Some(path), height, facing, skin, shatter, page),
         );
         return;
     }
     if args.iter().any(|a| a == "--gallery") {
-        Window::from_config(window_conf(), render::gallery::run(None, 0.0, 1.0, 0, None));
+        Window::from_config(
+            window_conf(),
+            render::gallery::run(None, 0.0, 1.0, 0, None, 0),
+        );
         return;
     }
-    Window::from_config(window_conf(), app::run());
+    let force_unlock = args.iter().any(|a| a == "--force-unlock");
+    Window::from_config(window_conf(), app::run(force_unlock));
+}
+
+#[cfg(not(target_os = "android"))]
+fn arg_string(args: &[String], name: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == name)?;
+    args.get(i + 1).cloned()
 }
 
 #[cfg(not(target_os = "android"))]

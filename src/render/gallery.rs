@@ -12,16 +12,33 @@ use super::palette as pal;
 use super::platforms::{PLATFORM_W, PlatformLook, draw_platform, sample_looks};
 use super::{Align, Fonts, begin_logical, draw_background, draw_text, panel, v2};
 
-pub const CHARACTER_IDS: [&str; 8] = [
+/// Roster order, shown `PER_PAGE` at a time.
+pub const CHARACTER_IDS: [&str; 18] = [
     "mochi_tan",
-    "racco",
-    "pebbo",
-    "sensei_chan",
     "twin_wan",
     "gnomie_roo",
     "gold_sprint",
     "shore_echo",
+    "kuji_ra",
+    "hazel_hex",
+    "racco",
+    "pebbo",
+    "sensei_chan",
+    "beep_ko",
+    "oni_giri",
+    "lotl_lulu",
+    "momo_lop",
+    "shroomi",
+    "pump_kin",
+    "honey_bun",
+    "overtime_oto",
 ];
+
+pub const PER_PAGE: usize = 8;
+
+pub fn page_count() -> usize {
+    CHARACTER_IDS.len().div_ceil(PER_PAGE)
+}
 
 pub const HAT_IDS: [&str; 7] = [
     "none",
@@ -43,6 +60,7 @@ pub async fn run(
     facing: f32,
     skin: usize,
     shatter: Option<f32>,
+    page: usize,
 ) {
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -54,10 +72,17 @@ pub async fn run(
     let mut skin = skin % SKIN_IDS.len();
     let mut height = height.max(0.0);
     let mut facing = if facing < 0.0 { -1.0 } else { 1.0 };
+    let mut page = page.min(page_count() - 1);
     let mut frame = 0u32;
     loop {
         if is_key_pressed(KeyCode::Escape) {
             return;
+        }
+        if is_key_pressed(KeyCode::PageDown) {
+            page = (page + 1) % page_count();
+        }
+        if is_key_pressed(KeyCode::PageUp) {
+            page = (page + page_count() - 1) % page_count();
         }
         if is_key_pressed(KeyCode::Right) {
             skin = (skin + 1) % SKIN_IDS.len();
@@ -82,7 +107,7 @@ pub async fn run(
         if shatter.is_some() {
             draw_glass_frame(&fonts, SKIN_IDS[skin], height, facing, shatter);
         } else {
-            draw_frame(&fonts, SKIN_IDS[skin], height, facing, t);
+            draw_frame(&fonts, SKIN_IDS[skin], height, facing, t, page);
         }
         frame += 1;
         if let Some(path) = &shot
@@ -160,7 +185,7 @@ fn label(fonts: &Fonts, s: &str, pos: Vec2, size: f32) {
     );
 }
 
-fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32) {
+fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, page: usize) {
     begin_logical(Vec2::ZERO);
     draw_background(t * 30.0, height, t);
     draw_text(
@@ -172,19 +197,25 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32) {
         Align::Center,
         Some((pal::PAPER, 2.0)),
     );
-    let hint = format!("skin: {skin_id}  height: {height}m  (arrows, F)");
+    let hint = format!(
+        "skin: {skin_id}  height: {height}m  page: {}/{}  (arrows, F, PgUp/PgDn)",
+        page + 1,
+        page_count()
+    );
     label(fonts, &hint, v2(240.0, 446.0), 11.0);
 
+    let start = page * PER_PAGE;
+    let ids = &CHARACTER_IDS[start..(start + PER_PAGE).min(CHARACTER_IDS.len())];
     let cycle = (t / 1.5) as usize;
-    for (i, id) in CHARACTER_IDS.iter().enumerate() {
+    for (i, id) in ids.iter().enumerate() {
         let col = (i % 4) as f32;
         let row = (i / 4) as f32;
         let feet = v2(60.0 + col * 120.0, 156.0 + row * 150.0);
-        let hat = HAT_IDS[(i + cycle) % HAT_IDS.len()];
+        let hat = HAT_IDS[(start + i + cycle) % HAT_IDS.len()];
         let mut pose = Pose::new(feet);
         pose.scale = v2(2.0, 2.0);
         pose.facing = facing;
-        pose.time = t + i as f32 * 0.37;
+        pose.time = t + (start + i) as f32 * 0.37;
         pose.rising = i % 2 == 1;
         draw_character(id, hat, &pose);
         label(fonts, id, v2(feet.x, feet.y + 8.0), 11.0);
@@ -199,10 +230,10 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32) {
         );
     }
 
-    for (i, id) in CHARACTER_IDS.iter().enumerate() {
+    for (i, id) in ids.iter().enumerate() {
         let mut pose = Pose::new(v2(34.0 + i as f32 * 59.0, 412.0));
         pose.facing = if i.is_multiple_of(2) { facing } else { -facing };
-        pose.time = t + i as f32;
+        pose.time = t + (start + i) as f32;
         if i == 3 {
             pose.scale = v2(1.22, 0.78);
         } else if i == 4 {
@@ -284,7 +315,7 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32) {
         "S-PITY 14/25",
         11.0,
         v2(450.0, 750.0),
-        pal::SHARD,
+        pal::MONEY,
         Align::Right,
         None,
     );

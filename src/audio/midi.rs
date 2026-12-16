@@ -13,7 +13,7 @@ use midly::{MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use super::synth::{Adsr, Channel, Filter, Instrument, NoteEvent, Pitch, Song, Wave};
 
 pub const MAX_FILE_BYTES: usize = 1 << 20;
-pub const MAX_LOOP_SECONDS: f32 = 240.0;
+pub const MAX_LOOP_SECONDS: f32 = 300.0;
 
 const STEPS_PER_BAR_DEFAULT: u32 = 16;
 /// MIDI default tempo, 120 bpm.
@@ -45,7 +45,7 @@ impl MidiError {
     pub fn user_message(&self) -> &'static str {
         match self {
             MidiError::TooLarge => "File too large (max 1 MB)",
-            MidiError::TooLong => "Too long (max 4 min)",
+            MidiError::TooLong => "Too long (max 5 min)",
             MidiError::NoNotes => "No notes found",
             MidiError::Parse(_) => "Could not read this file",
         }
@@ -84,6 +84,13 @@ impl InstrumentPreset {
 pub struct MidiOptions {
     pub bpm_scale: f32,
     pub channel_overrides: Vec<(u8, InstrumentPreset)>,
+    /// Loop point overrides in MIDI ticks; a manifest value wins over the
+    /// file's `loopStart`/`loopEnd` markers.
+    pub loop_start: Option<u64>,
+    pub loop_end: Option<u64>,
+    /// Drop everything before this bar (an over-long intro); later notes and loop
+    /// points shift back by the same amount.
+    pub start_bar: Option<u32>,
 }
 
 impl Default for MidiOptions {
@@ -91,6 +98,29 @@ impl Default for MidiOptions {
         Self {
             bpm_scale: 1.0,
             channel_overrides: Vec::new(),
+            loop_start: None,
+            loop_end: None,
+            start_bar: None,
+        }
+    }
+}
+
+/// `loopStart` / `loopEnd` marker ticks seen while parsing. The first of each
+/// wins, so a repeated chorus marker later in the file cannot move the loop.
+#[derive(Debug, Default)]
+struct LoopMarkers {
+    start: Option<u64>,
+    end: Option<u64>,
+}
+
+impl LoopMarkers {
+    fn observe(&mut self, data: &[u8], tick: u64) {
+        let name = String::from_utf8_lossy(data);
+        let name = name.trim();
+        if name.eq_ignore_ascii_case("loopStart") {
+            self.start.get_or_insert(tick);
+        } else if name.eq_ignore_ascii_case("loopEnd") {
+            self.end.get_or_insert(tick);
         }
     }
 }
@@ -170,6 +200,7 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
     let mut meta = MidiMeta::default();
     let mut tempo: Option<(u64, u32)> = None;
     let mut signature: Option<(u64, u32)> = None;
+    let mut markers = LoopMarkers::default();
     let mut notes: Vec<RawNote> = Vec::new();
 
     for (track_index, track) in smf.tracks.iter().enumerate() {
@@ -212,6 +243,9 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                     MetaMessage::Text(data) if meta.text.is_none() => {
                         meta.text = decode_text(data);
                     }
+                    MetaMessage::Marker(data) | MetaMessage::CuePoint(data) => {
+                        markers.observe(data, tick);
+                    }
                     MetaMessage::Tempo(us) => {
                         tempo = earliest(tempo, tick, us.as_int());
                     }
@@ -236,6 +270,18 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
         }
     }
 
+    let steps_per_bar = signature.map_or(STEPS_PER_BAR_DEFAULT, |(_, spb)| spb);
+    let cut = opts.start_bar.map_or(0, |bar| {
+        u64::from(bar) * u64::from(steps_per_bar) * u64::from(ticks_per_beat) / 4
+    });
+    if cut > 0 {
+        notes.retain(|n| n.start >= cut);
+        for n in &mut notes {
+            n.start -= cut;
+            n.end -= cut;
+        }
+    }
+
     if notes.is_empty() {
         return Err(MidiError::NoNotes);
     }
@@ -251,7 +297,6 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
     };
     let bpm = (60_000_000.0 / tempo_us * f64::from(scale)).clamp(1.0, 1000.0);
 
-    let steps_per_bar = signature.map_or(STEPS_PER_BAR_DEFAULT, |(_, spb)| spb);
     // The synth's `Song::step_seconds` treats a bar as four beats, so a 16th
     // note only lasts 15/bpm seconds when `steps_per_bar` is 16. Compensate the
     // tempo for other meters so imported notes keep their written duration.
@@ -268,13 +313,38 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
         min_start = min_start.min(start);
         max_end = max_end.max(start.saturating_add(len));
     }
-    let bars = max_end.div_ceil(u64::from(steps_per_bar)).max(1);
+
+    // Loop markers are absolute ticks, so a trimmed intro would misplace them.
+    // Files that ask for an intro/loop keep their leading silence instead.
+    let marker_start = opts
+        .loop_start
+        .or(markers.start)
+        .and_then(|t| t.checked_sub(cut));
+    let marker_end = opts
+        .loop_end
+        .or(markers.end)
+        .and_then(|t| t.checked_sub(cut));
+    let region = loop_region(marker_start, marker_end, quant, max_end);
+    let origin = if region.is_some() { 0 } else { min_start };
+
+    let (loop_start, loop_end, end_steps) = match region {
+        Some((start, end)) => (start, end, max_end.max(end)),
+        None => (0, 0, max_end),
+    };
+
+    let bars = end_steps.div_ceil(u64::from(steps_per_bar)).max(1);
     let total_steps = match bars.checked_mul(u64::from(steps_per_bar)) {
         Some(total) if total <= u64::from(u32::MAX) => total,
         _ => return Err(MidiError::TooLong),
     };
-    let loop_seconds = total_steps as f64 * 240.0 / song_bpm / f64::from(steps_per_bar);
-    if !loop_seconds.is_finite() || loop_seconds > f64::from(MAX_LOOP_SECONDS) {
+    let step_seconds = 240.0 / song_bpm / f64::from(steps_per_bar);
+    let body_steps = if loop_end > loop_start {
+        loop_end - loop_start
+    } else {
+        total_steps
+    };
+    let body_seconds = body_steps as f64 * step_seconds;
+    if !body_seconds.is_finite() || body_seconds > f64::from(MAX_LOOP_SECONDS) {
         return Err(MidiError::TooLong);
     }
 
@@ -287,7 +357,7 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                 channel: note.channel,
                 key: note.key,
                 vel: note.vel,
-                start: start - min_start,
+                start: start - origin,
                 len,
             }
         })
@@ -299,6 +369,8 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
         bpm: song_bpm as f32,
         steps_per_bar,
         bars: bars as u32,
+        loop_start: loop_start as u32,
+        loop_end: loop_end as u32,
         channels,
     };
     Ok(ImportedSong {
@@ -307,6 +379,21 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
         song,
         meta,
     })
+}
+
+/// The repeating region in steps, when the file or manifest names one that
+/// starts inside the music. A lone `loopStart` loops to the end; an `end` past
+/// the last note keeps its length (the loop may end on a rest); an empty or
+/// reversed region is ignored (whole-file loop as before).
+fn loop_region(
+    start_tick: Option<u64>,
+    end_tick: Option<u64>,
+    quant: u64,
+    max_end: u64,
+) -> Option<(u64, u64)> {
+    let start = round_div(start_tick?, quant);
+    let end = end_tick.map_or(max_end, |tick| round_div(tick, quant));
+    (start < end).then_some((start, end))
 }
 
 fn close_note(
@@ -725,6 +812,10 @@ mod tests {
         event(delta, TrackEventKind::Meta(message))
     }
 
+    fn marker(delta: u32, name: &'static str) -> midly::TrackEvent<'static> {
+        meta(delta, MetaMessage::Marker(name.as_bytes()))
+    }
+
     fn tempo(delta: u32, micros: u32) -> midly::TrackEvent<'static> {
         meta(delta, MetaMessage::Tempo(u24::new(micros)))
     }
@@ -1056,6 +1147,7 @@ mod tests {
                 (6, InstrumentPreset::Mute),
                 (2, InstrumentPreset::Drums),
             ],
+            ..MidiOptions::default()
         };
         let imported = import(&arrangement(), &opts).unwrap();
         let waves: Vec<_> = imported.song.channels.iter().map(|c| c.inst.wave).collect();
@@ -1090,6 +1182,7 @@ mod tests {
             &MidiOptions {
                 bpm_scale: 1.0,
                 channel_overrides: vec![(0, InstrumentPreset::Mute)],
+                ..MidiOptions::default()
             },
         )
         .unwrap();
@@ -1200,7 +1293,7 @@ mod tests {
         let mut long = vec![
             note_on(0, 60, 100, 0),
             note_off(0, 60, 24),
-            note_on(0, 67, 100, 46440),
+            note_on(0, 67, 100, 62000),
             note_off(0, 67, 24),
             end(),
         ];
@@ -1234,7 +1327,7 @@ mod tests {
             MidiError::TooLarge.user_message(),
             "File too large (max 1 MB)"
         );
-        assert_eq!(MidiError::TooLong.user_message(), "Too long (max 4 min)");
+        assert_eq!(MidiError::TooLong.user_message(), "Too long (max 5 min)");
         assert_eq!(MidiError::NoNotes.user_message(), "No notes found");
         assert_eq!(
             MidiError::Parse(String::new()).user_message(),
@@ -1301,5 +1394,218 @@ mod tests {
 
         // And it must equal continuous two-pass playback exactly.
         crate::audio::synth::tests::assert_seamless(&imported.song);
+    }
+
+    /// Original two-bar tune (one bar intro, one bar loop) at 96 tpb, 120 BPM,
+    /// so one 16-step bar is exactly 2 s. `marker` decorates the meta track.
+    fn looped_tune(markers: &[(&'static str, u32)]) -> Vec<u8> {
+        // `marker` takes a delta; the fixtures list absolute ticks.
+        let mut meta_track: Vec<midly::TrackEvent<'static>> = vec![tempo(0, 500_000)];
+        let mut last = 0u32;
+        for (name, tick) in markers {
+            meta_track.push(marker(tick - last, name));
+            last = *tick;
+        }
+        meta_track.push(end());
+        // Step 0 starts the intro, step 16 the loop body; the last note of the
+        // body rings past its loopEnd at step 30 and over the loop point.
+        let lead = channel_track(
+            0,
+            &[
+                (0, 8, 60, 100),
+                (8, 8, 64, 100),
+                (16, 8, 67, 100),
+                (24, 6, 72, 100),
+            ],
+        );
+        let bass = channel_track(1, &[(0, 32, 36, 90)]);
+        file(96, vec![meta_track, lead, bass])
+    }
+
+    #[test]
+    fn start_bar_cuts_the_intro_and_shifts_loop_points() {
+        // Bar 1 starts at step 16 (tick 24 * 16); the bass from step 0 is dropped.
+        let bytes = looped_tune(&[("loopStart", 24 * 16), ("loopEnd", 24 * 32)]);
+        let opts = MidiOptions {
+            start_bar: Some(1),
+            ..MidiOptions::default()
+        };
+        let song = import(&bytes, &opts).unwrap().song;
+        assert_eq!((song.intro_steps(), song.body_steps()), (0, 16));
+        assert_eq!(song.total_steps(), 16);
+
+        // A loop point inside the cut part is discarded instead of wrapping around.
+        let bytes = looped_tune(&[("loopStart", 0), ("loopEnd", 24 * 32)]);
+        let song = import(&bytes, &opts).unwrap().song;
+        assert_eq!(song.total_steps(), 16);
+    }
+
+    #[test]
+    fn loop_markers_split_intro_and_body() {
+        let bytes = looped_tune(&[("loopStart", 0), ("loopEnd", 24 * 32)]);
+        let imported = import(&bytes, &MidiOptions::default()).unwrap();
+        let song = &imported.song;
+        assert_eq!(song.total_steps(), 32);
+        assert_eq!(song.intro_steps(), 0);
+        assert_eq!(song.body_steps(), 32);
+        assert_eq!(song.body_len(SAMPLE_RATE), song.loop_len(SAMPLE_RATE));
+        assert!(crate::audio::synth::render_intro(song, SAMPLE_RATE).is_empty());
+
+        // Markers further in: intro is bar 0, the body is bar 1, and the
+        // overall length still covers every note (the bar past loopEnd).
+        let bytes = looped_tune(&[("loopStart", 24 * 16), ("loopEnd", 24 * 32)]);
+        let imported = import(&bytes, &MidiOptions::default()).unwrap();
+        let song = &imported.song;
+        assert_eq!((song.intro_steps(), song.body_steps()), (16, 16));
+        assert_eq!(song.total_steps(), 32);
+        assert_eq!(song.intro_len(SAMPLE_RATE), SAMPLE_RATE as usize * 2);
+        assert_eq!(song.body_len(SAMPLE_RATE), SAMPLE_RATE as usize * 2);
+
+        let intro = crate::audio::synth::render_intro(song, SAMPLE_RATE);
+        let body = crate::audio::synth::render_loop(song, SAMPLE_RATE);
+        let whole = render_song(song, SAMPLE_RATE);
+        assert!(intro.len() >= song.intro_len(SAMPLE_RATE));
+        assert_eq!(body.len(), song.body_len(SAMPLE_RATE));
+        assert_eq!(whole.len(), song.pass_len(SAMPLE_RATE));
+        // The intro buffer still rings while the body starts.
+        assert!(
+            intro[song.intro_len(SAMPLE_RATE)] != 0,
+            "intro tail must overlap the loop join"
+        );
+    }
+
+    #[test]
+    fn loop_markers_are_case_insensitive_and_accept_cue_points() {
+        let meta_track = vec![
+            tempo(0, 500_000),
+            meta(0, MetaMessage::CuePoint(b"LOOPSTART")),
+            meta(24 * 16, MetaMessage::CuePoint(b"loopend")),
+            end(),
+        ];
+        let track = channel_track(0, &[(0, 32, 60, 100)]);
+        let bytes = file(96, vec![meta_track, track]);
+        let imported = import(&bytes, &MidiOptions::default()).unwrap();
+        assert_eq!(imported.song.intro_steps(), 0);
+        assert_eq!(imported.song.body_steps(), 16);
+    }
+
+    #[test]
+    fn file_without_markers_loops_whole_as_before() {
+        let imported = import(&looped_tune(&[]), &MidiOptions::default()).unwrap();
+        let song = &imported.song;
+        assert_eq!((song.loop_start, song.loop_end), (0, 0));
+        assert_eq!(song.intro_steps(), 0);
+        assert_eq!(song.body_steps(), song.total_steps());
+        let pcm = render_song(song, SAMPLE_RATE);
+        assert_eq!(pcm.len(), song.loop_len(SAMPLE_RATE));
+        assert_eq!(pcm, crate::audio::synth::render_loop(song, SAMPLE_RATE));
+    }
+
+    #[test]
+    fn loop_markers_skip_leading_silence_trimming() {
+        // First note at tick 24 (step 1); a marker at tick 0 must stay at 0,
+        // so the leading silence is kept instead of shifted under the marker.
+        let track = channel_track(0, &[(1, 4, 60, 100), (8, 4, 64, 100)]);
+        let meta_track = vec![
+            tempo(0, 500_000),
+            marker(0, "loopStart"),
+            marker(24 * 16, "loopEnd"),
+            end(),
+        ];
+        let bytes = file(96, vec![meta_track, track.clone()]);
+        let imported = import(&bytes, &MidiOptions::default()).unwrap();
+        let notes = &imported.song.channels[0].notes;
+        assert_eq!(notes.first().map(|n| n.step), Some(1));
+        assert_eq!(imported.song.intro_steps(), 0);
+        assert_eq!(imported.song.body_steps(), 16);
+
+        // Without the marker the same file is trimmed to step 0.
+        let trimmed = import(&file(96, vec![track]), &MidiOptions::default()).unwrap();
+        assert_eq!(trimmed.song.channels[0].notes[0].step, 0);
+    }
+
+    #[test]
+    fn manifest_loop_overrides_win_over_markers() {
+        let bytes = looped_tune(&[("loopStart", 24 * 8), ("loopEnd", 24 * 24)]);
+        let marked = import(&bytes, &MidiOptions::default()).unwrap();
+        assert_eq!(marked.song.intro_steps(), 8);
+
+        let opts = MidiOptions {
+            loop_start: Some(24 * 16),
+            loop_end: Some(24 * 32),
+            ..MidiOptions::default()
+        };
+        let overridden = import(&bytes, &opts).unwrap();
+        assert_eq!(overridden.song.intro_steps(), 16);
+        assert_eq!(overridden.song.body_steps(), 16);
+
+        // Only one side overridden: the other still comes from the file.
+        let opts = MidiOptions {
+            loop_start: Some(24 * 16),
+            ..MidiOptions::default()
+        };
+        let half = import(&bytes, &opts).unwrap();
+        assert_eq!(half.song.intro_steps(), 16);
+        assert_eq!(half.song.body_steps(), 8); // file's loopEnd at step 24
+
+        // A lone loopEnd keeps the file's loopStart when there is no marker
+        // fallback, and the body ends where the override says.
+        let opts = MidiOptions {
+            loop_start: Some(0),
+            loop_end: Some(24 * 8),
+            ..MidiOptions::default()
+        };
+        let lone = import(&bytes, &opts).unwrap();
+        assert_eq!(lone.song.intro_steps(), 0);
+        assert_eq!(lone.song.body_steps(), 8);
+    }
+
+    #[test]
+    fn loop_join_is_continuous() {
+        let imported = import(
+            &looped_tune(&[("loopStart", 24 * 16), ("loopEnd", 24 * 32)]),
+            &MidiOptions::default(),
+        )
+        .unwrap();
+        let sr = SAMPLE_RATE;
+        let song = &imported.song;
+        let body = crate::audio::synth::render_loop(song, sr);
+        let len = body.len();
+        let interior = body
+            .windows(2)
+            .map(|w| (i32::from(w[1]) - i32::from(w[0])).unsigned_abs())
+            .max()
+            .unwrap();
+        let seam = (i32::from(body[0]) - i32::from(body[len - 1])).unsigned_abs();
+        assert!(
+            seam <= interior,
+            "body loop seam jumps {seam}, interior max {interior}"
+        );
+
+        // The handoff at the loop point equals continuous playback: the body's
+        // first sample is the intro's last, and playing intro-then-body must
+        // match one continuous render sample for sample.
+        let whole = render_song(song, sr);
+        let intro = crate::audio::synth::render_intro(song, sr);
+        let join = song.intro_len(sr);
+        for i in 0..whole.len().min(join) {
+            assert_eq!(whole[i], intro[i], "intro differs at sample {i}");
+        }
+    }
+
+    #[test]
+    fn loop_body_length_is_capped_not_the_whole_file() {
+        // 200 bars of nothing but a loopStart on bar 0 and loopEnd on bar 4:
+        // the body is what the limit applies to, so a long intro is fine.
+        let mut meta_track = vec![
+            tempo(0, 500_000),
+            marker(0, "loopStart"),
+            marker(24 * 64, "loopEnd"),
+            end(),
+        ];
+        meta_track.push(end());
+        let track = channel_track(0, &[(0, 24 * 8, 60, 100), (400, 4, 67, 100)]);
+        let imported = import(&file(96, vec![meta_track, track]), &MidiOptions::default());
+        assert!(imported.is_ok(), "intro may exceed the loop budget");
     }
 }

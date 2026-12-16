@@ -9,11 +9,10 @@ pub enum Sfx {
     Zipline,
     BreakPad,
     GhostPad,
-    Shoot,
     EnemyPop,
     ShieldBreak,
     PowerupStart,
-    ShardPickup,
+    Superchat,
     GameOver,
     UiMove,
     UiConfirm,
@@ -30,11 +29,10 @@ pub const ALL: &[Sfx] = &[
     Sfx::Zipline,
     Sfx::BreakPad,
     Sfx::GhostPad,
-    Sfx::Shoot,
     Sfx::EnemyPop,
     Sfx::ShieldBreak,
     Sfx::PowerupStart,
-    Sfx::ShardPickup,
+    Sfx::Superchat,
     Sfx::GameOver,
     Sfx::UiMove,
     Sfx::UiConfirm,
@@ -54,11 +52,10 @@ impl Sfx {
             Sfx::Zipline => "zipline",
             Sfx::BreakPad => "break_pad",
             Sfx::GhostPad => "ghost_pad",
-            Sfx::Shoot => "shoot",
             Sfx::EnemyPop => "enemy_pop",
             Sfx::ShieldBreak => "shield_break",
             Sfx::PowerupStart => "powerup_start",
-            Sfx::ShardPickup => "shard_pickup",
+            Sfx::Superchat => "superchat",
             Sfx::GameOver => "game_over",
             Sfx::UiMove => "ui_move",
             Sfx::UiConfirm => "ui_confirm",
@@ -137,11 +134,6 @@ fn recipe(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             v.push((0.0, t.sweep(330.0, 0.14).vibrato(18.0, 0.3)));
             0.5
         }
-        Sfx::Shoot => {
-            let s = square(0.125, 980.0, 0.055, pluck(0.01));
-            v.push((0.0, decaying(s.sweep(420.0, 0.065))));
-            0.55
-        }
         Sfx::EnemyPop => {
             let pop = Voice::new(Wave::Noise, 1.0, 0.035, pluck(0.005), 0.8);
             let pop = pop.filter(Filter::Low(5000.0)).seed(23);
@@ -177,12 +169,15 @@ fn recipe_more(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             }
             0.65
         }
-        Sfx::ShardPickup => {
-            let lo = square(0.5, note("E6"), 0.033, held(0.003));
-            let hi = square(0.5, note("B6"), 0.07, pluck(0.005));
-            v.push((0.0, lo));
-            v.push((0.035, decaying(hi)));
-            0.55
+        Sfx::Superchat => {
+            // Small fanfare: quick major arpeggio up, then the coin ping.
+            for (i, n) in ["E6", "G6", "B6", "E7"].iter().enumerate() {
+                let s = square(0.25, note(n), 0.06, held(0.004));
+                v.push((i as f32 * 0.05, s.filter(Filter::Low(7000.0))));
+            }
+            let coin = Voice::new(Wave::Triangle, note("G6"), 0.08, pluck(0.005), 0.7);
+            v.push((0.2, decaying(coin)));
+            0.6
         }
         Sfx::GameOver => {
             let notes = ["E4", "Eb4", "D4", "C4"];
@@ -303,7 +298,7 @@ mod tests {
 
     #[test]
     fn all_sfx_render() {
-        assert_eq!(ALL.len(), 18);
+        assert_eq!(ALL.len(), 17);
         for &s in ALL {
             let pcm = render_sfx(s, SAMPLE_RATE);
             assert!(!pcm.is_empty(), "{s:?} empty");

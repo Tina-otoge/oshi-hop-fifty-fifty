@@ -1,27 +1,58 @@
-//! Character Select (DESIGN §5.2, §13.5): live preview stage + 2x4 portrait cards.
+//! Character Select (DESIGN §5.2, §13.5): live preview stage + scrollable portrait grid.
 //! Tapping/confirming an unlocked card equips it; locked cards browse at full art + buzz.
 
 use macroquad::math::Rect;
 
 use super::nav::grid_nav;
 use super::widgets;
-use super::{Ctx, Dest, Nav, item_rarity, lock_text, rarity_char};
+use super::{Ctx, Dest, Nav, Scroll, item_rarity, lock_text, rarity_char};
 use crate::audio::Sfx;
 use crate::content::{self, CHARACTERS};
 use crate::render::{self, Align, Pose, palette as pal, v2};
 use crate::save::SaveData;
 
-const ROWS: [usize; 2] = [4, 4];
+const COLS: usize = 4;
+const CARD: f32 = 104.0;
+/// Card plus the gap to the next row/column.
+const CELL: f32 = 116.0;
+/// Status line and blurb sit between the stage panel and the grid.
+const STATUS_Y: f32 = 254.0;
+const BLURB_Y: f32 = 276.0;
+const VIEW: Rect = Rect {
+    x: 0.0,
+    y: 318.0,
+    w: 480.0,
+    h: 472.0,
+};
 
 #[derive(Default)]
 pub struct CharSelect {
     focus: usize,
+    scroll: Scroll,
     init: bool,
 }
 
+/// One entry per grid row, 4 cards each, last row partial.
+fn rows(n: usize) -> Vec<usize> {
+    let mut rows = vec![COLS; n / COLS];
+    if !n.is_multiple_of(COLS) {
+        rows.push(n % COLS);
+    }
+    rows
+}
+
+/// Content-space top of the focused card's row (scroll offset is separate).
+fn grid_top(i: usize) -> f32 {
+    (i / COLS) as f32 * CELL
+}
+
+fn grid_content_h(n: usize) -> f32 {
+    rows(n).len() as f32 * CELL
+}
+
 fn card_rect(i: usize) -> Rect {
-    let (col, row) = ((i % 4) as f32, (i / 4) as f32);
-    Rect::new(14.0 + col * 116.0, 262.0 + row * 116.0, 104.0, 104.0)
+    let (col, row) = ((i % COLS) as f32, (i / COLS) as f32);
+    Rect::new(14.0 + col * CELL, VIEW.y + row * CELL, CARD, CARD)
 }
 
 /// Locked cards can be browsed but never equipped.
@@ -31,29 +62,23 @@ fn can_equip(save: &SaveData, id: &str) -> bool {
 
 const LOCK_LABEL: &str = "LOCKED";
 
+/// Stage button cycling the focused character's unlocked outfits.
+const OUTFIT_BTN: Rect = Rect {
+    x: 348.0,
+    y: 210.0,
+    w: 112.0,
+    h: 26.0,
+};
+
 fn lock_badge_width(cx: &Ctx) -> f32 {
     render::text_width(&cx.fonts.bold, LOCK_LABEL, 11.0) + 25.0
 }
 
-/// Dark "LOCKED" pill with a procedurally drawn padlock (no image asset), left edge at `x`.
+/// Dark "LOCKED" pill with the drawn padlock, left edge at `x`.
 fn draw_lock_badge(cx: &Ctx, x: f32, y: f32) -> Rect {
     let r = Rect::new(x, y, lock_badge_width(cx), 18.0);
     render::pill(r, pal::INK, Some((pal::DANGER, 1.5)));
-    let bx = r.x + 10.0;
-    let by = r.y + 10.0;
-    render::circle(
-        v2(bx, by - 3.5),
-        2.7,
-        pal::with_alpha(pal::WHITE, 0.0),
-        Some((pal::WHITE, 1.2)),
-    );
-    render::rounded_rect(
-        Rect::new(bx - 4.0, by - 2.0, 8.0, 6.5),
-        1.5,
-        pal::WHITE,
-        None,
-    );
-    render::circle(v2(bx, by + 1.0), 0.9, pal::INK, None);
+    render::icons::padlock(v2(r.x + 10.0, r.y + 9.0), 14.0, pal::CARD_SHADOW);
     render::draw_text(
         &cx.fonts.bold,
         LOCK_LABEL,
@@ -73,6 +98,8 @@ impl CharSelect {
         if let Some(i) = CHARACTERS.iter().position(|c| !can_equip(save, c.id)) {
             self.focus = i;
         }
+        self.scroll
+            .ensure_visible(grid_top(self.focus), CARD, VIEW.h);
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
@@ -82,26 +109,43 @@ impl CharSelect {
                 .iter()
                 .position(|c| c.id == cx.save.equipped_character)
                 .unwrap_or(0);
+            self.scroll
+                .ensure_visible(grid_top(self.focus), CARD, VIEW.h);
         }
         let keys = cx.input.keys;
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
+        let grid = rows(CHARACTERS.len());
         if let Some(d) = keys.dir() {
-            let f = grid_nav(&ROWS, self.focus, d);
+            let f = grid_nav(&grid, self.focus, d);
             if f != self.focus {
                 self.focus = f;
+                self.scroll
+                    .ensure_visible(grid_top(self.focus), CARD, VIEW.h);
                 cx.sfx(Sfx::UiMove);
             }
         }
         let mut activate = keys.confirm();
+        let content_h = grid_content_h(CHARACTERS.len());
+        let (input, dt) = (cx.input, cx.dt);
+        self.scroll.update(&input, VIEW, content_h, dt);
+
         widgets::screen_bg(cx);
         for i in 0..CHARACTERS.len() {
-            if self.draw_card(cx, i) {
+            let r = card_rect(i);
+            let y = r.y - self.scroll.offset;
+            if y + CARD < VIEW.y || y > VIEW.y + VIEW.h {
+                continue;
+            }
+            if self.draw_card(cx, i, y) && VIEW.contains(cx.input.pointer.pos) {
                 self.focus = i;
                 activate = true;
+                self.scroll.ensure_visible(grid_top(i), CARD, VIEW.h);
             }
         }
+        widgets::mask_outside(VIEW);
+        widgets::scrollbar(VIEW, self.scroll.offset, content_h);
         if activate {
             let id = CHARACTERS[self.focus].id;
             if can_equip(&cx.save, id) {
@@ -110,6 +154,17 @@ impl CharSelect {
                 cx.sfx(Sfx::UiDenied);
             }
         }
+        let focus_id = CHARACTERS[self.focus].id;
+        if can_equip(&cx.save, focus_id)
+            && cx.save.max_outfit(focus_id) > 0
+            && cx.input.pointer.tapped(OUTFIT_BTN)
+        {
+            cx.save.cycle_outfit(focus_id);
+            cx.sfx(Sfx::UiConfirm);
+            cx.persist();
+        }
+        // The stage (panel plus its fixed lock/status and blurb lines) is
+        // drawn over the paper mask above and below the grid viewport.
         self.draw_stage(cx);
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
@@ -117,12 +172,12 @@ impl CharSelect {
         Nav::Stay
     }
 
-    /// Draws one portrait card; returns true when tapped.
-    fn draw_card(&self, cx: &Ctx, i: usize) -> bool {
+    /// Draws one portrait card at view-space `top`; returns true when tapped.
+    fn draw_card(&self, cx: &Ctx, i: usize, top: f32) -> bool {
         let c = &CHARACTERS[i];
-        let r = card_rect(i);
+        let r = Rect::new(card_rect(i).x, top, CARD, CARD);
         let p = &cx.input.pointer;
-        let held = p.held(r);
+        let held = p.held_still(r);
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
         let unlocked = cx.save.is_unlocked(c.id);
         let def = content::item(c.id);
@@ -133,7 +188,7 @@ impl CharSelect {
         let mut pose = Pose::new(v2(rr.x + 52.0, rr.y + 80.0));
         pose.scale = v2(1.25, 1.25);
         pose.time = cx.time + i as f32 * 0.4;
-        render::draw_character(c.id, "none", &pose);
+        render::draw_character_outfit(c.id, "none", cx.save.character_outfit(c.id), &pose);
         let tc = if unlocked { pal::INK } else { pal::CARD_SHADOW };
         render::draw_text(
             &cx.fonts.bold,
@@ -156,10 +211,22 @@ impl CharSelect {
         } else if !unlocked {
             draw_lock_badge(cx, rr.x + rr.w - 6.0 - lock_badge_width(cx), rr.y + 6.0);
         }
+        if unlocked {
+            let lv = format!("LV {}", cx.save.character_level(c.id));
+            render::draw_text(
+                &cx.fonts.bold,
+                &lv,
+                10.0,
+                v2(rr.x + 7.0, rr.y + 7.0),
+                pal::MUTED,
+                Align::Left,
+                None,
+            );
+        }
         if i == self.focus {
             widgets::focus_ring(rr, cx.time);
         }
-        p.tapped(r)
+        p.tapped_still(r)
     }
 
     fn draw_stage(&self, cx: &Ctx) {
@@ -183,7 +250,7 @@ impl CharSelect {
         } else {
             "none"
         };
-        render::draw_character(c.id, hat, &pose);
+        render::draw_character_outfit(c.id, hat, cx.save.character_outfit(c.id), &pose);
 
         let f = &cx.fonts;
         render::draw_text(
@@ -196,49 +263,104 @@ impl CharSelect {
             None,
         );
         let def = content::item(c.id);
-        let label = match def.and_then(item_rarity) {
-            Some(r) => format!("{}-RANK", rarity_char(r)),
-            None => "STARTER".to_string(),
-        };
-        let fill = def
-            .and_then(item_rarity)
-            .map_or(pal::MINT_LIGHT, |r| render::rarity_color(rarity_char(r)));
-        widgets::tag(cx, &label, v2(196.0, 110.0), fill, pal::INK, Align::Left);
+        match def.and_then(item_rarity) {
+            Some(r) => {
+                let rank = rarity_char(r);
+                render::icons::rank_badge(&f.bold, v2(205.0, 119.0), 18.0, rank, cx.time);
+                render::draw_text(
+                    &f.bold,
+                    &format!("{rank}-RANK"),
+                    11.0,
+                    v2(220.0, 113.0),
+                    render::rarity_color(rank),
+                    Align::Left,
+                    None,
+                );
+            }
+            None => {
+                widgets::tag(
+                    cx,
+                    "STARTER",
+                    v2(196.0, 110.0),
+                    pal::MINT_LIGHT,
+                    pal::INK,
+                    Align::Left,
+                );
+            }
+        }
         render::draw_text(
             &f.bold,
-            c.perk_name,
-            16.0,
+            c.archetype,
+            14.0,
             v2(196.0, 140.0),
-            pal::SHARD,
+            pal::MUTED,
             Align::Left,
             None,
         );
-        let mut y = 162.0;
-        for line in render::wrap_text(&f.regular, c.perk_desc, 13.0, 260.0) {
+        // Level pips (top-right of the stage) + next unlock.
+        if unlocked {
+            let level = cx.save.character_level(c.id);
+            for i in 0..content::MAX_CHARACTER_LEVEL {
+                let filled = i < level;
+                let cpos = v2(398.0 + i as f32 * 15.0, 78.0);
+                if filled {
+                    render::circle(cpos, 5.0, pal::MINT, Some((pal::INK, 1.2)));
+                } else {
+                    render::circle(cpos, 5.0, pal::CARD, Some((pal::CARD_SHADOW, 1.6)));
+                }
+            }
+            let lv = format!("LV {level}/{}", content::MAX_CHARACTER_LEVEL);
             render::draw_text(
-                &f.regular,
-                &line,
-                13.0,
-                v2(196.0, y),
+                &f.bold,
+                &lv,
+                10.0,
+                v2(460.0, 92.0),
                 pal::INK,
-                Align::Left,
+                Align::Right,
                 None,
             );
-            y += 17.0;
+            if level < content::MAX_CHARACTER_LEVEL {
+                let next = content::unlock_at(level + 1);
+                if !next.is_empty() {
+                    let t = format!("LV{} {}", level + 1, next);
+                    render::draw_text(
+                        &f.regular,
+                        &t,
+                        10.0,
+                        v2(460.0, 104.0),
+                        pal::MUTED,
+                        Align::Right,
+                        None,
+                    );
+                }
+            }
         }
 
+        if unlocked && cx.save.max_outfit(c.id) > 0 {
+            let label = format!("OUTFIT {}", cx.save.character_outfit(c.id) + 1);
+            render::pill(OUTFIT_BTN, pal::INK, Some((pal::MINT, 1.5)));
+            render::draw_text(
+                &f.bold,
+                &label,
+                12.0,
+                v2(OUTFIT_BTN.x + OUTFIT_BTN.w / 2.0, OUTFIT_BTN.y + 6.0),
+                pal::WHITE,
+                Align::Center,
+                None,
+            );
+        }
         if !unlocked {
             let how = def.map_or("", lock_text);
             let how = how.strip_prefix("LOCKED - ").unwrap_or(how);
             let bw = lock_badge_width(cx);
             let tw = render::text_width(&f.bold, how, 13.0);
             let start = 240.0 - (bw + 8.0 + tw) / 2.0;
-            draw_lock_badge(cx, start, 502.0);
+            draw_lock_badge(cx, start, STATUS_Y - 4.0);
             render::draw_text(
                 &f.bold,
                 how,
                 13.0,
-                v2(start + bw + 8.0, 506.0),
+                v2(start + bw + 8.0, STATUS_Y),
                 pal::DANGER,
                 Align::Left,
                 None,
@@ -253,15 +375,15 @@ impl CharSelect {
                 &f.bold,
                 status,
                 13.0,
-                v2(240.0, 506.0),
+                v2(240.0, STATUS_Y),
                 pal::MUTED,
                 Align::Center,
                 None,
             );
         }
         if let Some(d) = def {
-            let mut y = 532.0;
-            for line in render::wrap_text(&f.regular, d.blurb, 13.0, 420.0) {
+            let mut y = BLURB_Y;
+            for line in render::wrap_text(&f.regular, content::blurb(d.id), 13.0, 420.0) {
                 super::caption(f, &line, 240.0, y);
                 y += 18.0;
             }
@@ -279,5 +401,27 @@ mod tests {
         assert!(can_equip(&save, "mochi_tan"));
         assert!(!can_equip(&save, "twin_wan"));
         assert!(!can_equip(&save, "racco"));
+    }
+
+    #[test]
+    fn grid_rows_cover_the_whole_roster() {
+        assert_eq!(rows(18), [4, 4, 4, 4, 2]);
+        assert_eq!(rows(8), [4, 4]);
+        assert_eq!(rows(4), [4]);
+        assert!(rows(0).is_empty());
+        assert_eq!(rows(1), [1]);
+    }
+
+    #[test]
+    fn last_row_scrolls_fully_into_view() {
+        let n = CHARACTERS.len();
+        let content_h = grid_content_h(n);
+        let last = n - 1;
+        let mut scroll = Scroll::default();
+        scroll.offset = Scroll::max_offset(content_h, VIEW.h);
+        scroll.clamp(content_h, VIEW.h);
+        let bottom = VIEW.y + grid_top(last) + CARD - scroll.offset;
+        assert!(bottom <= VIEW.y + VIEW.h, "last card bottom {bottom}");
+        assert!(grid_top(0) < grid_top(last));
     }
 }

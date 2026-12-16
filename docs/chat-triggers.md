@@ -1,0 +1,312 @@
+# Chat triggers
+
+Everything that makes the danmaku stream chat react. Keep this file in sync with the code:
+the trigger enum and pools live in `src/game/danmaku.rs`, the lines in `src/content/copy.rs`,
+and the game calls them from `src/game.rs`. Detailed volume formulas are in DESIGN §7.3.
+
+Status: **live** = in the game, **planned** = specified here, not implemented yet.
+
+## Data files: `assets/comments/` (planned)
+
+Each trigger is one Markdown file in `assets/comments/`, named after the trigger
+(`default.md`, `almost_game_over.md`, `enemy_kill.md`, `fresh_streak.md`, ...). The game reads
+them; editing a file changes the chat without touching code. They are embedded at build time
+(like `assets/midi/`), so a rebuild picks up changes and Android/web need no file access.
+A test loads every file and fails on an unknown key, a missing field, a bad value or a line
+over 28 characters.
+
+```markdown
+---
+trigger: enemy_kill       # game event this file reacts to (must match a known trigger)
+enabled: true
+cooldown_s: 5.0           # minimum time between two reactions
+chance: activity          # number 0..1, or "activity" = 0.30 + 0.70 * activity(height)
+loud: false               # true = ignores the quiet-stream budget below 1,000 m
+burst:
+  min: 1                  # lines per reaction at activity 0 (or below the first step)
+  max: 2                  # lines per reaction at activity 1
+  scale: activity         # "activity" (lerp min..max by activity), "steps" or "fixed"
+steps:                    # optional, for "steps": value thresholds -> burst size
+  - at: 20                # e.g. streak length, meters, shards in the window
+    burst: 6
+colored_share: 0.18       # share of lines drawn colored / gold (after-death cosmetic;
+                          # in-run, colored = superchat, rolled per spawn, see below)
+window_s: 10.0            # optional, for rate triggers (money rush): rolling window
+threshold: 10             # optional, value that fires the trigger inside the window
+---
+
+One comment per line, as-is (no list markers), 28 characters max. Lines are ASCII or kaomoji: a non-ASCII character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn with the embedded Noto Sans JP subset font). Blank lines are ignored.
+
+BONKED
+the slime got you
+```
+
+`default.md` is the ambient chat and also holds the global volume settings (the
+`activity(height)` curve breakpoints, the quiet-stream budget, the on-screen guard and hard
+cap). The game over pools live in files too (`death_glass.md`, `death_lament.md`, ...), with
+the pacing table in `death.md`'s frontmatter. Each table row below names its file.
+
+## How volume works
+
+One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst
+sizes, and the fresh-pad combo feeds the same curve: the chat uses
+`min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, so a long streak makes the stream louder
+even at low height. Below 1,000 m the curve accelerates (`0.20 * (h / 1000)^2`, floored at
+`0.012`) so chat builds up on the way to 1,000 m instead of switching on there; ambient chat
+follows that interval at every height above 15 m, with the single `hello` roll at 30 m as the
+first line of a run. The run keeps a budget of 5 non-ambient comments below 1,000 m: events,
+the 250/500 milestones and the PB share it, and ambient chat does not spend it.
+Triggers marked **loud** below ignore that budget and the activity curve: they are rare,
+skill-based moments the chat should always react to. The glass break sits between the two:
+every break reacts (never a chance roll) and its escalation is driven by the break count
+rather than by height, so a low break still reacts, with a single line.
+
+Every pool remembers its recent lines for the session, so the same line never shows twice in
+a row. Comments never exceed 14 on screen.
+
+## Superchats (the in-run money)
+
+There are no collectible shards in the playfield anymore: money during a run comes from
+superchats. Superchats only spawn while the run is climbing — `height_m` must have gone up
+within the last 1 s (owner rule: no superchat while staying in place, height not going up);
+forced surges are suppressed too. On every in-run comment spawn, roll
+`p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` against the Live Viewers HUD value
+(`max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15`, DESIGN §2.2); milestone bursts roll at `2 x p`,
+New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opacity (`30%` alpha)
+colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
+Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`
+(`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` fanfare SFX on spawn, the `+N`
+flying into the HUD shard counter, and the amount pinned at the top of the screen with a `40 s`
+countdown timer and a hype train (`HYPE xN` per consecutive superchat inside the window, capped
+`x9`). After death, colored comments are cosmetic only (no roll,
+no sound, no payout). Full visual spec: DESIGN §7.3.1.
+
+## In-run triggers
+
+| Trigger | Condition | Reaction | Status |
+|---|---|---|---|
+| Ambient | Timer from the activity curve at every height above 15 m; the run's first roll is one "hello" roll at 30 m | 1 line: `Ambient`, or `Combo Hot` / `Near Milestone` while those rules apply (below) | live |
+| **Too few viewers** | Live Viewers under 100 (roughly below 700 m); once per run, rolled at the 30 m `hello` roll below 1,000 m at 60%; spends the quiet-stream budget | 1-2 lines, `Too Few Viewers` | planned |
+| Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
+| New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
+| Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown | Up to 3 lines, `Spring Streak` | live |
+| Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
+| Enemy pop | Stomp pop; 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
+| **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
+| Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
+| Glass break | Every Copium Glass decoy that shatters (any touch): no cooldown, no chance roll, one reaction per break. Escalates with the run's break count: `Glass Break` for breaks 1-2, `Glass Break Hot` for 3-5, `Glass Break Frenzy` from 6; burst = break count capped at 5 lines. Below 1,000 m: 1 line (still every break) | 1 line, then 2, 3, 4, 5 lines; each break more agitated | live |
+| Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
+| **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
+| Streak +10 (loud) | Streak reaches 30, 40, 50, ... | Superseded by the live **Combo hot** step bursts, which use `Combo Hot` instead of `Streak Frenzy` | merged into Combo hot |
+| **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
+| **Combo hot** | Fresh-pad combo is 30 or more (see the rules below) | Ambient lines come from `Combo Hot` at `0.45 + 0.4 * (combo - 30) / 70`; each new combo step (30, then every +10) queues 2 lines (3 from 50) | live |
+| **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies | live |
+| **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, several `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
+| **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
+| **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
+| Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |
+| Stomp combo | 2+ enemy stomps without touching a pad in between; 8 s cooldown | Up to 3 lines, `Combo` | planned |
+| Clutch glass save | A glass decoy shatters under the player and they land on a pad within 1.5 s; 10 s cooldown | 2 lines, `Clutch` | planned |
+| Wrap frenzy | 3 screen wraps within 4 s; 15 s cooldown | 1-2 lines, `Dizzy` | planned |
+| Moving-pad streak | Landings in a row on moving pads (`moving_streak.md`): 4 = 1-2 lines, 7 = 3 lines, then every +3 = 3 lines; landing on any other pad resets it; 6 s cooldown between reactions | `Moving Streak`, steps scale | planned |
+| **Moving-pad streak 10** (loud) | 10 moving pads in a row | 5 lines, `Moving Streak`, 50% colored | planned |
+| **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | planned |
+| **Special event start** (loud) | A special event (DESIGN §2.7) rolls above 1,000 m, one 4% roll per 80 m screen, 400 m cooldown after each | 3 lines, `Event` | live |
+| **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
+| **Shield lost** (loud) | Whale Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
+| **Shield quick loss** (loud) | Whale Shield breaks less than 10 s after being equipped (start, pickup, or regen); 6 s cooldown; replaces Shield lost for that break | Up to 3 lines, `Shield Quick Loss` | live |
+
+### Fresh-pad streak rules
+
+- A landing counts when the player auto-jumps off a platform (springs, conveyors, ghost pads
+  and glass decoys included). Landing on a pad already landed on this run cracks the combo
+  instead of resetting it while the combo is colored: pink (21-50) allows 1 crack, yellow
+  (51-99) allows 3, rainbow (100) allows 5; one more consecutive reuse past the allowance
+  resets the streak to 0. At 20 or below a used pad still resets immediately. A fresh-pad
+  landing or a spring bounce clears the crack count.
+- Bouncing on a spring (bunny) always extends the streak, even when the pad underneath was
+  already landed on this run (pad, then its bunny = 2 combo).
+- Flight power-ups, enemy stomps and screen wraps neither count nor break the streak.
+- From 5, a low-opacity `N combo` counter shows in the middle of the screen (big `N`,
+  `combo` on the next line); above 20 it picks up color and a wobble, above 50 gold with
+  an outline and a stronger pulse, and 100 (the cap) cycles the rainbow. Under the `combo`
+  label, one heart per crack the current tier allows shows the retries left; a heart
+  hollows out each time a crack is consumed.
+- At exactly 67 the combo fires the loud **Combo 67** surge (see the trigger table).
+
+### Combo hot rules
+
+- From a combo of 30 the stream turns loud: each ambient line is drawn from `Combo Hot` with
+  probability `0.45 + 0.4 * (combo - 30) / 70` (45% at 30, 85% at 100), otherwise from the
+  normal ambient pool.
+- Crossing 30 and then every +10 (40, 50, ... 100) while the streak continues queues a step
+  burst from `Combo Hot`: 2 lines at 30-49, 3 lines from 50. A step fires once per streak; the
+  tracking resets when the combo drops below 30 (a lost or cracked streak), so reaching 30
+  again fires again. These bursts ignore the quiet budget but respect the lane guard.
+- Combo 67 keeps its own surge; it is not a multiple of 10, so no step lands on it.
+
+### Nearing milestone rules
+
+- Big milestones: 1,000 / 2,500 / 5,000 / 7,500 m. The anticipation window is the last 15% of
+  the way to the milestone from the previous big milestone (or 0), capped at 200 m, so it
+  opens at 850 / 2,275 / 4,625 / 7,300 m. The window closes when the milestone is passed (its
+  normal milestone burst then fires as usual).
+- Entering a window the first time in a run queues 2 lines from `Near Milestone`; it ignores
+  the quiet budget (1,000 m is inside the old quiet zone) but respects the lane guard.
+- Inside a window every ambient line is drawn from `Near Milestone` at 60%. While combo hot
+  also applies, the anticipation share drops to 40% and `Combo Hot` takes 85% of the rest
+  (0.6 x 0.85 = 51%); otherwise the rest is normal ambient.
+- Lines may carry `{k}`, replaced by the milestone label: 1k, 2.5k, 5k, 7.5k. The label never
+  reaches the screen, and `{k}` is not mistaken for a trailing attribute marker.
+
+### Doomed rules
+
+Checked every step while the player is falling (`vy > 0`) and no flight power-up is active:
+- Rescues: every solid pad (glass decoys don't count, ghost pads with bounces left do),
+  every spring and every stompable enemy between the player's feet and the fall line.
+- A rescue is reachable if the player can get under it in time: horizontal distance (with
+  screen wrap) <= max speed x the time left to fall to that height (current `vy`, gravity,
+  terminal speed), with a small margin.
+- Doomed when no rescue is reachable and nothing else can save the run (no Whale Shield
+  effect applies to falls; perks are removed from the game, so nothing else saves a fall).
+- `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
+  one-time pad that has now vanished (the "we used the pad we needed" case), the first line
+  comes from the vanished-pad lines below, the rest from the general ones.
+- While doomed, the screen darkens a bit (a black veil over the world, fading in/out over
+  ~0.3 s with the current condition — it lifts again if a rescue comes into reach; the HUD
+  stays on top). Pads below the fall line still count as rescues until the player's top
+  actually passes the line.
+- The after-death chat keeps its normal cause (`Fell`).
+
+### Near-miss rules
+
+- Checked every step against every alive, collidable enemy: the gap between the player's
+  rect and the enemy's hit rect (hitboxes are already 0.85x the art) reaches 12 px or less
+  without the two overlapping.
+- Not a near-miss: stomps (overlap from above ends in a pop), Whale Shield absorbs,
+  invulnerability frames, knocked-away enemies, and anything during a flight power-up.
+- `Near-miss` is **loud**: it fires even in the quiet stream below 1,000 m and ignores the
+  activity curve, with a 6 s cooldown between reactions.
+
+### Frenzy (streak 20+)
+
+- On reaching 20: a burst of 6 lines from `Streak Frenzy`, 60% colored.
+- While the streak stays at 20 or more, ambient comments come every 0.6 to 1.0 s from
+  `Streak Frenzy`, the on-screen guard rises to the hard cap of 14, and comments scroll 15%
+  faster. The viewer count in the HUD climbs while it lasts.
+- When the streak breaks: the `Streak Lost` burst, then normal activity resumes 3 s later.
+
+## After-death triggers (game over screen)
+
+Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no input.
+
+| Context | Condition | Pools |
+|---|---|---|
+| Cause: glass | The last pad touched was a glass decoy within 3 s of the fall | `Glass` |
+| Cause: enemy | The run ended on an enemy hit | `Enemy` |
+| Cause: fell | Otherwise | `Fell` |
+| New PB | New best this run, prior best at least 100 m | `PB In Death` |
+| Short run | Final height under 150 m | `Short Run` |
+| High run | Final height 2,500 m or more, not a PB | `High Run` |
+| Always | Burst, then a trickle that slows down but never stops | `Lament`, `Encouragement` |
+| Waiting | More than 10 s on the game over screen (never before) | `Waiting` (plus `Encouragement`) |
+
+Burst size and trickle speed follow the final height (DESIGN §7.3.4 table). The trickle
+holds the `Waiting` pool back for the first 10 s: without it the mix is ~62% `Encouragement`
+and the rest split between `Lament` and the cause pool; below 1,000 m it is encouragement
+only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
+
+## New pools (ASCII or kaomoji, 28 characters max)
+
+**Too Few Viewers**: `where is everyone` | `its so quiet in here` | `just us today?` |
+`empty stream arc` | `hello? anyone?` | `crickets` | `viewers: 20 lmao` |
+`the algorithm forgot us` | `mods asleep` | `say something lol`
+
+**Streak Hype**: `no repeats??` | `fresh pads only` | `clean route` | `she's cooking` |
+`10 new pads in a row` | `dont look back` | `route planning arc` | `efficient climb`
+
+**Streak Frenzy**: `AAAAAAAAA` | `HOW` | `WHAT IS THIS ROUTE` | `CHAT IS SHE GOD` |
+`W W W W W` | `888888888888` | `CLIP IT CLIP IT` | `NO REPEATS ALL GAME` | `IM SHAKING` |
+`STREAK STREAK STREAK` | `dont blink chat` | `world record pace??` | `LOCKED IN` |
+`my heart cant take this` | `HOLY` | `TAS run???`
+
+**Streak Lost**: `NOOO THE STREAK` | `it was so clean` | `streak diff` | `pain.` |
+`we were so back` | `rip streak` | `the old pad got her`
+
+**Combo 67** (the pool lists `SIX SEVEEEEN` several times on purpose, so one surge shows
+it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7 6 7` |
+`SIX SEVEEEN`
+
+**Combo Hot** (combo 30+): `cooking` | `COOKING` | `let her cook` | `LET HER COOK` |
+`she's cooking fr` | `chef mode` | `yoooo` | `YOOOOOO` | `actual pro??` | `is she a pro player` |
+`streamer cracked??` | `she's CRACKED` | `no misses??` | `HOW is she not missing` |
+`clean clean clean` | `dont choke now` | `nobody talk` | `chat dont jinx it` | `DONT JINX IT` |
+`locked in fr` | `hands diff` | `insane combo` | `this combo is crazy` | `someone clip that` |
+`CLIP IT` | `frame perfect` | `she's in the zone` | `keep going keep going` | `is this a replay` |
+`speedrunner energy` | `how is this legal` | `chat we're witnessing history` | `888888` |
+`www she's not stopping` | `W combo`
+
+**Near Milestone** (`{k}` = 1k / 2.5k / 5k / 7.5k): `{k} soon...` | `{k} incoming` |
+`almost {k}` | `{k} IS RIGHT THERE` | `{k} {k} {k}` | `first try {k}??` | `copium for {k}` |
+`she can do it` | `SHE CAN DO IT` | `believers unite` | `believers where you at` |
+`doubters leaving chat` | `dont fall now` | `DONT FALL` | `hands steady` | `breathe` |
+`chat hold your breath` | `so close` | `SO CLOSE` | `come onnnn` | `COME ON` | `nobody move` |
+`im not breathing` | `i cant watch` | `praying` | `push push push` | `just a bit more` |
+`WE BELIEVE`
+
+**Money Rush**: `money money money` | `shards printer` | `cha-ching` | `rich arc` |
+`the economy is booming` | `pull fund secured` | `stonks`
+
+**Whale Rush**: `WHALE ALERT` | `SHE IS RICH` | `10-pull money incoming` | `budget? what budget` |
+`shards raining` | `pity fund: FULL` | `the bank called`
+
+**Loop**: `is she stuck` | `loop stream` | `same pad again?` | `afk?` | `bouncing in place` |
+`that pad pays rent`
+
+**Combo**: `COMBO` | `double stomp!!` | `air chain` | `never touched the ground` | `chain it`
+
+**Clutch**: `CLUTCH` | `saved by a pixel` | `glass who?` | `that was close` | `reflexes!!`
+
+**Dizzy**: `im dizzy` | `wrap wrap wrap` | `portal gaming` | `which side is she on` |
+`edge lord`
+
+**Near Miss**: `SO CLOSE` | `near miss!!` | `pixel dodge` | `threaded the needle` |
+`HOW` | `clip that` | `hitbox diff` | `that was not luck` | `clean dodge` |
+`i blinked and missed it` | `close one!!` | `not today` | `grazed it` | `my heart`
+
+**Moving Streak**: `surfing the pads` | `moving pads only??` | `conveyor queen` |
+`she likes them moving` | `timing god` | `the floor is static` | `ride the wave` |
+`chasing platforms` | `zoom zoom pads` | `how is she timing this` | `MOVING PAD MASTER` |
+`never touched a still pad`
+
+**Event** (special-event announcements and the completion surge): `EVENT INCOMING` |
+`special event!!` | `what is happening` | `chat lock in` | `this is not a drill` |
+`event arc` | `rare event spotted` | `stream going crazy` | `everyone focus` |
+`clip it clip it`
+
+**Doomed** (vanished-pad lines first, then general): `the pad is GONE` |
+`she needed that pad` | `one-time pad betrayal` | `used the stairs, ate the stairs` |
+`no way back up` / `its over` | `chat its over` | `no pads left` | `shes not making it` |
+`pray` | `F incoming` | `i cant watch` | `down she goes` | `this is the end`
+
+**Glass Break** (breaks 1-2, calm): `there it goes` | `glass again?` | `not the glass` |
+`o7 pad` | `it broke` | `shattered` | `another one bites` | `rip that pad` |
+`glass pad down` | `saw that coming`
+
+**Glass Break Hot** (breaks 3-5, annoyed): `THE GLASS AGAIN` | `stop breaking them!!` |
+`why is it always glass` | `glass magnet oshi` | `ITS ALWAYS GLASS` | `she hates glass pads` |
+`glass collector` | `all those pads gone??` | `THE SHATTERING` | `glass on glass crime`
+
+**Glass Break Frenzy** (breaks 6+, loud): `GLASS GLASS GLASS` | `SHE KEEPS DOING IT` |
+`GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` |
+`GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
+
+**Shield Lost** (shield breaks on an enemy hit): `shield down!!` | `the shield broke` |
+`o7 shield` | `rip the shield` | `shield gone www` | `that shield had one job` |
+`shield diff failed` | `no more safety net` | `shield shattered` | `whale shield popped`
+
+**Shield Quick Loss** (shield breaks under 10 s after equipping): `10 SECONDS?!` |
+`instant shield break` | `that was fast www` | `shield speedrun` | `equip and break??` |
+`under 10s shield` | `new shield who dis` | `shield lasted 0s` | `worst shield ever` |
+`shield any% lost`
+

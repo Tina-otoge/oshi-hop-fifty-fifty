@@ -1,8 +1,6 @@
-//! Player tuning (perks) and pure physics (DESIGN §2.2, §3.4).
+//! Player tuning and pure physics (DESIGN §2.2).
 
 use macroquad::math::Vec2;
-
-use crate::content::Perk;
 
 pub const DT: f32 = 1.0 / 60.0;
 pub const GRAVITY: f32 = 1750.0;
@@ -27,12 +25,7 @@ pub const POWER_EXIT_BLEND: f32 = 0.25;
 pub const SPURT_VY: f32 = -1020.0;
 pub const HALO_VY: f32 = -760.0;
 
-/// "+N% higher" means apex height, so velocity scales with the square root.
-fn higher(v: f32, pct: f32) -> f32 {
-    v * (1.0 + pct).sqrt()
-}
-
-/// Every number a perk can change, resolved once per run.
+/// Player motion numbers, shared by every character.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tuning {
     pub jump_vy: f32,
@@ -40,60 +33,26 @@ pub struct Tuning {
     pub zipline_vy: f32,
     pub max_speed: f32,
     pub accel: f32,
-    pub pellet_cooldown: f32,
     pub spurt_time: f32,
     pub halo_time: f32,
     pub ghost_bounces: u8,
-    pub shard_value: u32,
-    pub enemy_bonus: f32,
-    pub start_shield: bool,
+    /// Hits a Whale Shield absorbs before it breaks.
+    pub shield_hits: u8,
 }
 
-impl Tuning {
-    pub fn for_perk(perk: Perk) -> Self {
-        let mut t = Tuning {
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning {
             jump_vy: -730.0,
             spring_vy: -1260.0,
             zipline_vy: -1050.0,
             max_speed: 380.0,
             accel: 2600.0,
-            pellet_cooldown: 0.28,
             spurt_time: 2.6,
             halo_time: 1.6,
             ghost_bounces: 1,
-            shard_value: 3,
-            enemy_bonus: 0.0,
-            start_shield: false,
-        };
-        match perk {
-            Perk::ComfyVibes => {}
-            Perk::TrashcanDiver => t.shard_value = 4,
-            Perk::PebbleTax => t.enemy_bonus = 0.5,
-            Perk::BlueEnvelopeDodge => t.start_shield = true,
-            Perk::DoubleBark => {
-                t.spring_vy = higher(t.spring_vy, 0.12);
-                t.zipline_vy = higher(t.zipline_vy, 0.12);
-                t.pellet_cooldown = 0.21;
-            }
-            Perk::FlashFreezeDash => {
-                t.max_speed *= 1.12;
-                t.accel *= 1.15;
-            }
-            Perk::FinalSpurt => {
-                t.spurt_time *= 1.25;
-                t.halo_time *= 1.25;
-            }
-            Perk::EchoResonance => {
-                t.jump_vy = -752.0;
-                t.ghost_bounces = 2;
-            }
+            shield_hits: 1,
         }
-        t
-    }
-
-    /// Shards for defeating an enemy worth `base` (Pebble Tax rounds up).
-    pub fn enemy_reward(&self, base: u32) -> u32 {
-        (base as f32 * (1.0 + self.enemy_bonus)).ceil() as u32
     }
 }
 
@@ -284,5 +243,24 @@ pub fn approach(v: f32, target: f32, step: f32) -> f32 {
         (v + step).min(target)
     } else {
         (v - step).max(target)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_tuning_is_the_starter_numbers() {
+        let t = Tuning::default();
+        assert_eq!(t.jump_vy, -730.0);
+        assert_eq!(t.spring_vy, -1260.0);
+        assert_eq!(t.zipline_vy, -1050.0);
+        assert_eq!(t.max_speed, 380.0);
+        assert_eq!(t.accel, 2600.0);
+        assert_eq!(t.spurt_time, 2.6);
+        assert_eq!(t.halo_time, 1.6);
+        assert_eq!(t.ghost_bounces, 1);
+        assert_eq!(t.shield_hits, 1);
     }
 }

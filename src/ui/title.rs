@@ -3,7 +3,7 @@
 
 use super::{Ctx, Dest, Nav, widgets};
 use crate::content::copy;
-use crate::render::{self, Align, palette as pal, v2};
+use crate::render::{self, Align, logo, palette as pal, v2};
 
 #[derive(Default)]
 pub struct Title;
@@ -11,7 +11,7 @@ pub struct Title;
 impl Title {
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         let keys = cx.input.keys;
-        let nav = if keys.back {
+        let nav = if keys.back && !cx.input.right_click {
             Nav::Quit
         } else if keys.any() || cx.input.pointer.tapped_anywhere() {
             cx.sfx(crate::audio::Sfx::UiConfirm);
@@ -27,18 +27,10 @@ impl Title {
         widgets::screen_bg(cx);
         let f = &cx.fonts;
         let bob = (cx.time * 2.0).sin() * 4.0;
-        render::draw_text(
-            &f.bold,
-            copy::TITLE,
-            40.0,
-            v2(240.0, 170.0 + bob),
-            pal::INK,
-            Align::Center,
-            Some((pal::SHARD, 3.0)),
-        );
+        logo::draw_logo(&f.bold, v2(240.0, 150.0 + bob), 1.0, cx.time);
         render::draw_text(
             &f.regular,
-            copy::SUBTITLE,
+            cx.subtitle,
             16.0,
             v2(240.0, 226.0),
             pal::MUTED,

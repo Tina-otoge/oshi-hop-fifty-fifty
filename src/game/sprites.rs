@@ -1,4 +1,4 @@
-//! Drawing of the playfield: platforms, pickups, enemies, pellets and the player.
+//! Drawing of the playfield: platforms, pickups, enemies and the player.
 
 use std::f32::consts::PI;
 
@@ -6,7 +6,8 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::GameState;
-use super::entities::{Enemy, EnemyKind, Pellet, Pickup, PickupKind};
+use super::entities::{Enemy, EnemyKind, Pickup, PickupKind};
+use super::events::EventKind;
 use super::platforms::{GHOST_VANISH, PAD_W, Platform, PlatformKind, SHATTER_TIME};
 use super::player::Flight;
 use crate::render::palette::{self as pal, rgb};
@@ -20,13 +21,15 @@ fn visible(screen_y: f32) -> bool {
 }
 
 pub fn draw_world(g: &GameState, fonts: &Fonts) {
-    render::draw_background(g.cam_top, g.height_m() as f32, g.time);
+    render::draw_background_id(g.cam_top, g.height_m() as f32, g.time, g.loadout.background);
+    // Background layer: pads and the player draw on top of the combo.
+    super::hud::draw_combo(g, fonts);
     super::danmaku::draw(&g.chat, fonts);
     for p in &g.platforms {
         draw_platform(p, g.loadout.skin, g.cam_top, g.time);
     }
     for p in &g.pickups {
-        draw_pickup(p, g.cam_top, g.time, fonts);
+        draw_pickup(p, g.cam_top, g.time);
     }
     for e in &g.enemies {
         draw_enemy(e, g.cam_top, fonts);
@@ -36,10 +39,94 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     if let Some(dx) = g.player.ghost_offset() {
         draw_player(g, dx);
     }
-    for p in &g.pellets {
-        draw_pellet(p, g.cam_top);
-    }
     g.particles.draw(g.cam_top, fonts);
+    draw_power_timer(g, fonts);
+    if let Some((kind, progress)) = g.active_event() {
+        draw_event_glow(kind, progress, g.time, fonts);
+    }
+    // Doomed (docs/chat-triggers.md): the run can no longer be saved, so the world dims
+    // a little. Drawn last in world space; the HUD renders on top of it afterwards.
+    let doom = g.doomed_alpha();
+    if doom > 0.0 {
+        render::fill_rect(
+            Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
+            pal::with_alpha(pal::INK, doom),
+        );
+    }
+}
+
+/// Special event (DESIGN §2.7): the whole screen glows in the event color with a pulsing
+/// border, plus a bottom progress bar and label. Drawn last in world space; the HUD
+/// renders on top of it afterwards.
+fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts) {
+    let col = kind.glow();
+    let pulse = 0.5 + 0.5 * (time * 4.0).sin();
+    render::fill_rect(
+        Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
+        pal::with_alpha(col, 0.07 + 0.05 * pulse),
+    );
+    let a = 0.30 + 0.35 * pulse;
+    let t = 3.0 + 2.0 * pulse;
+    let w = render::LOGICAL_W;
+    let h = render::LOGICAL_H;
+    let c = pal::with_alpha(col, a);
+    render::fill_rect(Rect::new(0.0, 0.0, w, t), c);
+    render::fill_rect(Rect::new(0.0, h - t, w, t), c);
+    render::fill_rect(Rect::new(0.0, 0.0, t, h), c);
+    render::fill_rect(Rect::new(w - t, 0.0, t, h), c);
+    render::fill_rect(
+        Rect::new(0.0, h - 4.0, w * progress.clamp(0.0, 1.0), 4.0),
+        col,
+    );
+    render::draw_text(
+        &fonts.bold,
+        kind.label(),
+        13.0,
+        v2(w / 2.0, h - 26.0),
+        pal::with_alpha(col, 0.95),
+        Align::Center,
+        Some((pal::with_alpha(pal::INK, 0.75), 1.5)),
+    );
+}
+
+/// Lifted clear of the Echo Halo rings (`54 ± 12` px above the feet) and the tallest hats.
+pub const POWER_BAR_LIFT: f32 = 80.0;
+pub const POWER_BAR_W: f32 = 48.0;
+pub const POWER_BAR_H: f32 = 9.0;
+
+pub fn power_bar_rect(feet: Vec2) -> Rect {
+    let x = (feet.x - POWER_BAR_W / 2.0).clamp(2.0, crate::render::LOGICAL_W - POWER_BAR_W - 2.0);
+    Rect::new(x, feet.y - POWER_BAR_LIFT, POWER_BAR_W, POWER_BAR_H)
+}
+
+/// Remaining flight time rides above the character, so it reads as the player's own state
+/// instead of fixed screen furniture.
+fn draw_power_timer(g: &GameState, fonts: &Fonts) {
+    let Some(power) = g.player.power else {
+        return;
+    };
+    let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
+    let bar = power_bar_rect(feet);
+    let col = match power.kind {
+        Flight::Spurt => pal::GOLD,
+        Flight::Halo => pal::CYAN,
+    };
+    render::pill(bar, pal::with_alpha(pal::CARD, 0.9), Some((pal::INK, 2.0)));
+    let k = (power.left / power.total).clamp(0.0, 1.0);
+    if k > 0.02 {
+        let fill = Rect::new(bar.x + 2.0, bar.y + 2.0, (bar.w - 4.0) * k, bar.h - 4.0);
+        render::pill(fill, col, None);
+    }
+    let txt = format!("{:.1}s", power.left.max(0.0));
+    render::draw_text(
+        &fonts.bold,
+        &txt,
+        10.0,
+        v2(bar.x + bar.w / 2.0, bar.y - 12.0),
+        pal::INK,
+        Align::Center,
+        Some((pal::with_alpha(pal::WHITE, 0.85), 1.5)),
+    );
 }
 
 pub fn platform_look(p: &Platform) -> PlatformLook {
@@ -80,13 +167,12 @@ fn outlined(m: &mut Mesh, pts: &[Vec2], fill: Color) {
     m.stroke(pts, 2.0, pal::INK, true);
 }
 
-fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
+fn draw_pickup(p: &Pickup, cam_top: f32, time: f32) {
     let c = p.center(time) - v2(0.0, cam_top);
     if !visible(c.y) {
         return;
     }
     match p.kind {
-        PickupKind::Shard => render::shard_icon(c, 16.0),
         PickupKind::Spurt => {
             let mut m = Mesh::new();
             let wing = [
@@ -122,21 +208,8 @@ fn draw_pickup(p: &Pickup, cam_top: f32, time: f32, fonts: &Fonts) {
             m.draw();
         }
         PickupKind::Shield => {
-            render::circle(c, 12.0, pal::with_alpha(pal::GOLD_LIGHT, 0.4), None);
-            let mut m = Mesh::new();
-            let pts = ellipse_pts(c, 12.0, 12.0, 0.0, 28);
-            m.stroke(&pts, 4.0, pal::INK, true);
-            m.stroke(&pts, 2.5, pal::GOLD, true);
-            m.draw();
-            render::draw_text(
-                &fonts.bold,
-                "$",
-                12.0,
-                c - v2(0.0, 4.5),
-                rgb(0xA16207),
-                Align::Center,
-                None,
-            );
+            render::circle(c, 13.0, pal::with_alpha(pal::SILVER_LIGHT, 0.5), None);
+            render::icons::shield(c, 26.0, pal::SILVER);
         }
     }
 }
@@ -192,11 +265,7 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
             }
         }
         EnemyKind::Lag => {
-            let col = if e.flash > 0.0 {
-                pal::WHITE
-            } else {
-                pal::DANGER
-            };
+            let col = pal::DANGER;
             let rot = e.spin().to_radians();
             for i in 0..3 {
                 let a0 = rot + i as f32 * 2.0 * PI / 3.0;
@@ -225,19 +294,6 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
     }
 }
 
-fn draw_pellet(p: &Pellet, cam_top: f32) {
-    let c = p.pos - v2(0.0, cam_top);
-    let xf = Affine::rotate_about(p.angle(), Vec2::ZERO);
-    let at = |pts: [Vec2; 4]| pts.map(|q| c + xf.apply(q));
-    let outer = at([v2(0.0, -7.0), v2(5.0, 0.0), v2(0.0, 7.0), v2(-5.0, 0.0)]);
-    let core = at([v2(0.0, -3.5), v2(2.2, 0.0), v2(0.0, 3.5), v2(-2.2, 0.0)]);
-    let mut m = Mesh::new();
-    m.disc(c, 9.0, pal::with_alpha(pal::DANGER, 0.25));
-    outlined(&mut m, &outer, pal::DANGER);
-    m.poly(&core, rgb(0xFFF1F2));
-    m.draw();
-}
-
 fn draw_player(g: &GameState, dx: f32) {
     let p = &g.player;
     let feet = v2(p.pos.x + dx, p.pos.y - g.cam_top);
@@ -264,7 +320,7 @@ fn draw_player(g: &GameState, dx: f32) {
         alpha,
         rotation: p.rotation(),
     };
-    render::draw_character(g.loadout.character, g.loadout.hat, &pose);
+    render::draw_character_outfit(g.loadout.character, g.loadout.hat, g.loadout.outfit, &pose);
     let Some(power) = p.power else {
         return;
     };
@@ -294,4 +350,28 @@ fn draw_player(g: &GameState, dx: f32) {
         }
     }
     fx.draw();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn power_bar_sits_above_the_character() {
+        let feet = v2(240.0, 500.0);
+        let bar = power_bar_rect(feet);
+        assert!(bar.bottom() < feet.y - 46.0, "must clear the head and hats");
+        assert_eq!(bar.center().x, feet.x);
+        // Halo rings reach y - 66; the bar and its timer label stay above them.
+        assert!(bar.y - 12.0 < feet.y - 66.0);
+    }
+
+    #[test]
+    fn power_bar_stays_inside_the_wrapped_playfield() {
+        for x in [0.0, 480.0, -8.0, 488.0] {
+            let bar = power_bar_rect(v2(x, 200.0));
+            assert!(bar.x >= 0.0, "{x} -> {bar:?}");
+            assert!(bar.right() <= crate::render::LOGICAL_W, "{x} -> {bar:?}");
+        }
+    }
 }
