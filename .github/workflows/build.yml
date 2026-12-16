@@ -122,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.commit || 'master' }}
+          ref: ${{ inputs.commit || github.ref }}
 
       - name: Build the web build image
         run: docker build -f Containerfile.web -t oshi-web .
@@ -169,4 +169,6 @@ jobs:
           path: |
             .local/web-smoke/
             .local/web-smoke-mobile/
+            .local/web-smoke-after-tap-desktop.json
+            .local/web-smoke-after-tap-mobile.json
           if-no-files-found: warn
