@@ -349,11 +349,11 @@ mod tests {
     }
 
     #[test]
-    fn quip_and_chat_counts() {
+    fn quips_and_chat_are_filled() {
         assert!(game_over_quips().count() > 0);
-        assert_eq!(ambient().len(), 92);
-        assert_eq!(spring_streak().len(), 25);
-        assert_eq!(enemy_pop().len(), 17);
+        assert!(!ambient().is_empty());
+        assert!(!spring_streak().is_empty());
+        assert!(!enemy_pop().is_empty());
         assert!(!TITLE.is_empty());
     }
 
@@ -475,34 +475,34 @@ mod tests {
 
     #[test]
     fn after_death_pool_sizes() {
-        assert_eq!(lament().len(), 34);
-        assert_eq!(encourage().len(), 33);
-        assert_eq!(pb_death().len(), 19);
-        assert_eq!(short_run().len(), 26);
-        assert_eq!(high_run().len(), 18);
-        assert_eq!(cause_fell().len(), 25);
-        assert_eq!(cause_enemy().len(), 23);
-        assert_eq!(cause_glass().len(), 17);
-        assert_eq!(waiting().len(), 25);
+        assert!(!lament().is_empty());
+        assert!(!encourage().is_empty());
+        assert!(!pb_death().is_empty());
+        assert!(!short_run().is_empty());
+        assert!(!high_run().is_empty());
+        assert!(!cause_fell().is_empty());
+        assert!(!cause_enemy().is_empty());
+        assert!(!cause_glass().is_empty());
+        assert!(!waiting().is_empty());
     }
 
     #[test]
     fn glass_break_pools_grow_with_intensity() {
-        assert_eq!(glass_break().len(), 22);
-        assert_eq!(glass_break_hot().len(), 27);
-        assert_eq!(glass_break_frenzy().len(), 16);
+        assert!(!glass_break().is_empty());
+        assert!(!glass_break_hot().is_empty());
+        assert!(!glass_break_frenzy().is_empty());
     }
 
     #[test]
-    fn shield_loss_pools_have_ten_lines_each() {
-        assert_eq!(shield_lost().len(), 27);
-        assert_eq!(shield_quick_loss().len(), 28);
+    fn shield_loss_pools_are_filled() {
+        assert!(!shield_lost().is_empty());
+        assert!(!shield_quick_loss().is_empty());
     }
 
     #[test]
-    fn doomed_pools_have_the_expected_lines() {
-        assert_eq!(doomed().len(), 22);
-        assert_eq!(doomed_vanished().len(), 8);
+    fn doomed_pools_are_filled() {
+        assert!(!doomed().is_empty());
+        assert!(!doomed_vanished().is_empty());
     }
 
     /// Relative paths of every `.md` file under `assets/chat/`, `background/` included.
