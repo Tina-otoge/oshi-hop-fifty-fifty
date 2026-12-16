@@ -545,7 +545,6 @@ pub const CHAT_GLASS_BREAK_FRENZY: &[&str] = &[
     "MONEY EVERYWHERE",
     "CHAT IS SHAKING",
     "NOT AGAIN NOT AGAIN",
-    "GLASS GENOCIDE",
     "THE GLASS CURSE",
     "SCREEN FULL OF MONEY",
     "MY HEART EVERY TIME",
@@ -1318,7 +1317,7 @@ mod tests {
     fn glass_break_pools_grow_with_intensity() {
         assert_eq!(CHAT_GLASS_BREAK.len(), 19);
         assert_eq!(CHAT_GLASS_BREAK_HOT.len(), 25);
-        assert_eq!(CHAT_GLASS_BREAK_FRENZY.len(), 15);
+        assert_eq!(CHAT_GLASS_BREAK_FRENZY.len(), 14);
     }
 
     #[test]
