@@ -59,6 +59,7 @@ background (DESIGN-BACKGROUNDS §6).
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
 | `CauseFell` / `CauseEnemy` / `CauseGlass` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md` | Cause of death |
+| `CauseSlime` / `CauseCloud` | `cause_slime.md`, `cause_cloud.md` | Enemy death, mixed with `CauseEnemy` lines (burst and trickle) |
 | `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
 | `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
 | Per-background ambient | `background/<bg_id>.md` | Equipped background |

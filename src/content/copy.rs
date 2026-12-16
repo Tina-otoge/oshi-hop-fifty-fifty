@@ -207,8 +207,12 @@ chat_pools! {
     high_run => "assets/chat/high_run.md",
     /// The run ended by falling, the default cause.
     cause_fell => "assets/chat/cause_fell.md",
-    /// The run ended on an enemy hit.
+    /// The run ended on an enemy hit; enemy-name lines live in the two files below.
     cause_enemy => "assets/chat/cause_enemy.md",
+    /// The run ended on a slime hit; mixed with `cause_enemy.md`.
+    cause_slime => "assets/chat/cause_slime.md",
+    /// The run ended on a cloud hit; mixed with `cause_enemy.md`.
+    cause_cloud => "assets/chat/cause_cloud.md",
     /// A glass decoy was the last pad touched before the fall.
     cause_glass => "assets/chat/cause_glass.md",
     /// Game over screen held for more than 20 s.
@@ -486,6 +490,8 @@ mod tests {
         assert!(!high_run().is_empty());
         assert!(!cause_fell().is_empty());
         assert!(!cause_enemy().is_empty());
+        assert!(!cause_slime().is_empty());
+        assert!(!cause_cloud().is_empty());
         assert!(!cause_glass().is_empty());
         assert!(!waiting().is_empty());
         assert!(!stuck().is_empty());

@@ -274,6 +274,8 @@ pub struct DeathContext {
     /// Final height of at least 2,500 m and not a PB.
     pub high: bool,
     pub cause: DeathCause,
+    /// The enemy that landed the killing hit; only set when `cause` is Enemy.
+    pub killer: Option<EnemyKind>,
     /// The run's peak Live Viewers; sizes the death burst.
     pub peak_viewers: u32,
 }
@@ -1974,6 +1976,11 @@ impl GameState {
             short: height_m < 150,
             high: height_m >= 2500 && !pb,
             cause,
+            killer: if cause == DeathCause::Enemy {
+                self.killer
+            } else {
+                None
+            },
             peak_viewers: self.peak_viewers,
         }
     }

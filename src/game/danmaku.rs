@@ -14,6 +14,7 @@ use macroquad::color::Color;
 use macroquad::math::Rect;
 
 use super::DeathContext;
+use super::entities::EnemyKind;
 use super::events::{EVENT_KINDS, EventKind};
 use crate::content::copy;
 use crate::render::palette::{self as pal, rgb};
@@ -164,6 +165,10 @@ pub enum Pool {
     CauseFell,
     CauseEnemy,
     CauseGlass,
+    /// The killing enemy was a slime; mixed with `CauseEnemy` on an enemy death.
+    CauseSlime,
+    /// The killing enemy was a cloud; mixed with `CauseEnemy` on an enemy death.
+    CauseCloud,
     Waiting,
     /// Height has not gone up for `STUCK_AFTER` seconds.
     Stuck,
@@ -230,6 +235,8 @@ impl Pool {
             Pool::CauseFell => copy::cause_fell(),
             Pool::CauseEnemy => copy::cause_enemy(),
             Pool::CauseGlass => copy::cause_glass(),
+            Pool::CauseSlime => copy::cause_slime(),
+            Pool::CauseCloud => copy::cause_cloud(),
             Pool::Waiting => copy::waiting(),
             Pool::Stuck => copy::stuck(),
             Pool::Combo67 => copy::combo_67(),
@@ -1401,6 +1408,7 @@ impl Danmaku {
     /// Death burst mix (docs/chat-triggers.md "After death"): half the lines name the
     /// cause, interleaved with the rest (PB lines, short/high run, then lament and
     /// encouragement). A PB leads with a PB line; otherwise the cause goes first.
+    /// An enemy death alternates the generic enemy lines with the killer's own file.
     fn death_burst_pools(&mut self, ctx: DeathContext, n: usize) -> Vec<Pool> {
         let cause = match ctx.cause {
             super::DeathCause::Glass => Pool::CauseGlass,
@@ -1426,7 +1434,16 @@ impl Danmaku {
             });
         }
         others.truncate(n_other);
-        let mut causes = std::iter::repeat_n(cause, n_cause);
+        let causes: Vec<Pool> = match (ctx.cause, ctx.killer) {
+            (super::DeathCause::Enemy, Some(kind)) => {
+                let specific = cause_specific_pool(kind);
+                (0..n_cause)
+                    .map(|i| if i % 2 == 0 { cause } else { specific })
+                    .collect()
+            }
+            _ => vec![cause; n_cause],
+        };
+        let mut causes = causes.into_iter();
         let mut others = others.into_iter();
         (0..n)
             .filter_map(|k| {
@@ -1622,6 +1639,27 @@ impl Danmaku {
     }
 }
 
+/// The killer's enemy-name file (`cause_slime.md` / `cause_cloud.md`), mixed with
+/// `Pool::CauseEnemy` on an enemy death.
+fn cause_specific_pool(kind: EnemyKind) -> Pool {
+    match kind {
+        EnemyKind::Slime => Pool::CauseSlime,
+        EnemyKind::Cloud => Pool::CauseCloud,
+    }
+}
+
+/// The cause pool for an after-death trickle draw: an enemy death half the time names
+/// the killer instead of staying on the generic enemy lines.
+fn cause_trickle_pool(ctx: &DeathContext, rng: &mut Rng) -> Pool {
+    if ctx.cause == super::DeathCause::Enemy
+        && let Some(kind) = ctx.killer
+        && rng.chance(0.5)
+    {
+        return cause_specific_pool(kind);
+    }
+    ctx.cause.pool()
+}
+
 /// Trickle mix from DESIGN §7.3.4: the first 10 s leans on encouragement, later on
 /// lurkers; a PB swaps half the early encouragement draws for PB lines.
 fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
@@ -1644,7 +1682,7 @@ fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
         } else if rng.chance(0.5) {
             Pool::Lament
         } else {
-            d.context.cause.pool()
+            cause_trickle_pool(&d.context, rng)
         }
     } else if r < 0.55 {
         Pool::Waiting
@@ -2235,6 +2273,7 @@ mod tests {
             short: false,
             high: true,
             cause: DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         d.queue.clear();
@@ -2759,6 +2798,7 @@ mod tests {
             short: false,
             high: true,
             cause,
+            killer: None,
             peak_viewers: 1000,
         });
         d.queue.iter().map(|p| p.text).collect()
@@ -2822,6 +2862,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         d.queue.clear();
@@ -2850,6 +2891,7 @@ mod tests {
                 short: h < 150,
                 high: h >= 2500,
                 cause: super::super::DeathCause::Fell,
+                killer: None,
                 peak_viewers: 0,
             });
             assert_eq!(d.queue.len(), 5, "{h} m");
@@ -2865,6 +2907,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Enemy,
+            killer: None,
             peak_viewers: 1000,
         });
         let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
@@ -2879,6 +2922,72 @@ mod tests {
     }
 
     #[test]
+    fn enemy_death_burst_mixes_generic_and_killer_lines() {
+        for (kind, specific) in [
+            (EnemyKind::Slime, copy::cause_slime()),
+            (EnemyKind::Cloud, copy::cause_cloud()),
+        ] {
+            let mut d = Danmaku::new(21);
+            d.end_run(DeathContext {
+                height_m: 3000,
+                pb: false,
+                short: false,
+                high: false,
+                cause: super::super::DeathCause::Enemy,
+                killer: Some(kind),
+                peak_viewers: 1000,
+            });
+            let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
+            let generic = texts
+                .iter()
+                .filter(|t| copy::cause_enemy().contains(t))
+                .count();
+            let named = texts.iter().filter(|t| specific.contains(t)).count();
+            assert_eq!(
+                generic + named,
+                texts.len().div_ceil(2),
+                "{kind:?}: {texts:?}"
+            );
+            assert!(generic > 0 && named > 0, "{kind:?}: {texts:?}");
+            assert!(copy::cause_enemy().contains(&texts[0]), "cause leads");
+            assert!(!specific.contains(&texts[1]), "killer line interleaved");
+        }
+    }
+
+    #[test]
+    fn enemy_death_trickle_mixes_generic_and_killer_lines() {
+        let mut d = Danmaku::new(23);
+        d.end_run(DeathContext {
+            height_m: 5000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Enemy,
+            killer: Some(EnemyKind::Cloud),
+            peak_viewers: 0,
+        });
+        d.queue.clear();
+        d.comments.clear();
+        let mut seen: Vec<&'static str> = Vec::new();
+        for _ in 0..60 * 240 {
+            d.update(DT, 5000, 0);
+            for c in &d.comments {
+                if !seen.contains(&c.text) {
+                    seen.push(c.text);
+                }
+            }
+        }
+        assert!(
+            seen.iter().any(|t| copy::cause_enemy().contains(t)),
+            "no generic enemy line in the trickle"
+        );
+        assert!(
+            seen.iter().any(|t| copy::cause_cloud().contains(t)),
+            "no cloud line in the trickle"
+        );
+    }
+
+    #[test]
     fn after_death_trickle_never_stops() {
         let ctx = DeathContext {
             height_m: 5000,
@@ -2886,6 +2995,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Glass,
+            killer: None,
             peak_viewers: 0,
         };
         let mut d = Danmaku::new(12);
@@ -2934,6 +3044,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         let ceiling = d.death.as_ref().unwrap().pacing.ceiling;
@@ -2953,6 +3064,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         d.queue.clear();
@@ -2976,6 +3088,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         };
         for (seed, h) in [(31, 400), (32, 900), (33, 3000)] {
@@ -3050,6 +3163,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Enemy,
+            killer: None,
             peak_viewers: 0,
         });
         let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
@@ -3068,6 +3182,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         let texts: Vec<_> = high.queue.iter().map(|p| p.text).collect();
@@ -3087,6 +3202,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         for _ in 0..600 {
@@ -3412,6 +3528,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            killer: None,
             peak_viewers: 0,
         });
         d.queue.clear();
