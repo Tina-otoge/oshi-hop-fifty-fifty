@@ -1,4 +1,6 @@
-//! All user-facing copy from DESIGN.md section 7. Pure ASCII only.
+//! All user-facing copy from DESIGN.md section 7. Pure ASCII, except danmaku chat
+//! lines, whose non-ASCII chars must be Latin-1 or in `assets/fonts/kaomoji-glyphs.txt`
+//! (drawn with the embedded kaomoji font subset).
 
 pub const TITLE: &str = "OSHI HOP: 50/50";
 /// Splash subtitles under the logo, one per line in `assets/subtitles.md`; one is picked at
@@ -73,8 +75,11 @@ pub fn gacha_line_keys() -> Vec<&'static str> {
     keys
 }
 
-// Niconico danmaku chat pools (DESIGN 7.3.3). Every line is ASCII and, once the
-// optional trailing attribute marker is stripped, <= 28 chars. The marker looks
+// Niconico danmaku chat pools (DESIGN 7.3.3). Every line, once the optional trailing
+// attribute marker is stripped, is <= 28 characters (not bytes). Lines are ASCII or
+// kaomoji: a line may contain non-ASCII chars only when each one is Latin-1 or in
+// `assets/fonts/kaomoji-glyphs.txt`, and such lines are drawn with the kaomoji font
+// subset instead of Liberation Sans. The marker looks
 // like `{count: 10, superchat: true}` at the very end of the line: `count` is the
 // line's sampling weight (a line with count 10 is picked as if it appeared 10 times),
 // `superchat: true` makes the line spawn only as a paying superchat, `superchat:
@@ -210,6 +215,16 @@ pub const CHAT_AMBIENT: &[&str] = &[
     "drip check passed",
     "the crown is gold",
     "king of the hill",
+    "(´・ω・`)",
+    "(・∀・)",
+    "( ´ω` )",
+    "(*´▽`*)",
+    "ヽ(・∀・)ﾉ",
+    "(=^・ω・^=)",
+    "(￣▽￣)",
+    "(・_・)",
+    "(´▽`)ﾉ hi chat",
+    "(´ω`) comfy",
 ];
 
 pub const CHAT_250M: &[&str] = &[
@@ -477,6 +492,10 @@ pub const CHAT_NEW_PB: &[&str] = &[
     "we did it together",
     "my oshi is the best",
     "the goat confirmed",
+    "＼(^o^)／",
+    "ヽ(°〇°)ﾉ",
+    "(ﾉ´ヮ`)ﾉ*:・ﾟ",
+    "o(≧▽≦)o",
 ];
 
 pub const CHAT_SPRING_STREAK: &[&str] = &[
@@ -527,6 +546,9 @@ pub const CHAT_GLASS_BREAK: &[&str] = &[
     "blame the pad",
     "the pad did it",
     "you shall not pass",
+    "(°□°)",
+    "(°_°)",
+    "(ﾟдﾟ)",
 ];
 
 /// Glass reactions once the chat has had enough (DESIGN 7.3.6).
@@ -556,6 +578,8 @@ pub const CHAT_GLASS_BREAK_HOT: &[&str] = &[
     "patch notes: nerf",
     "elo hell is glass",
     "the LP is gone",
+    "(╯°□°)╯︵ ┻━┻",
+    "(ノ`Д´)ノ",
 ];
 
 pub const CHAT_GLASS_BREAK_FRENZY: &[&str] = &[
@@ -573,6 +597,8 @@ pub const CHAT_GLASS_BREAK_FRENZY: &[&str] = &[
     "the mods are asleep",
     "who let her cook",
     "burnt the kitchen",
+    "┻━┻ ︵ヽ(`Д´)ﾉ︵ ┻━┻",
+    "(╯°□°)╯︵ ┻━┻",
 ];
 
 /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
@@ -657,6 +683,10 @@ pub const CHAT_COMBO_HOT: &[&str] = &[
     "888888",
     "www she's not stopping",
     "W combo",
+    "Σ(ﾟДﾟ)",
+    "(⊙_⊙)",
+    "o(`ω´ )o",
+    "(ﾟдﾟ) cooking",
 ];
 
 /// Nearing a big height milestone (docs/chat-triggers.md "Nearing milestone"). `{k}` is
@@ -690,6 +720,9 @@ pub const CHAT_NEAR_MILESTONE: &[&str] = &[
     "push push push",
     "just a bit more",
     "WE BELIEVE",
+    "(-人-) praying",
+    "(っ °Д °;)っ",
+    "(｀・ω・´)ゞ",
 ];
 
 pub const CHAT_POWER_UP: &[&str] = &[
@@ -899,6 +932,8 @@ pub const CHAT_SHIELD_LOST: &[&str] = &[
     "working as intended",
     "the rescue is up",
     "permadeath armed",
+    "(ﾟдﾟ;)",
+    "Σ(°△°|||)",
 ];
 
 /// Shield lost less than 10 s after equipping it (docs/chat-triggers.md "Shield quick loss").
@@ -963,6 +998,13 @@ pub const CHAT_LAMENT: &[&str] = &[
     "sleep well oshi",
     "one more run",
     "best effort noted",
+    "(´；ω；`)",
+    "(T_T)",
+    "(╥﹏╥)",
+    "orz",
+    "(._.)",
+    "(ノД`)",
+    "(´・ω・`) F",
 ];
 
 pub const CHAT_ENCOURAGE: &[&str] = &[
@@ -996,6 +1038,9 @@ pub const CHAT_ENCOURAGE: &[&str] = &[
     "you deserve the pb",
     "never alone",
     "kind to yourself",
+    "┬─┬ノ( º _ ºノ) calm down chat",
+    "(ﾉ´ー`)ﾉ there there",
+    "(っ´ω`)っ hug",
 ];
 
 pub const CHAT_PB_DEATH: &[&str] = &[
@@ -1167,6 +1212,9 @@ pub const CHAT_WAITING: &[&str] = &[
     "retry incoming soon",
     "any minute now",
     "soon tm",
+    "(￣o￣) zzZ",
+    "( ´ ー ` )",
+    "(・・?)",
 ];
 
 /// The lines a quiet stream's one `hello` roll may pick (DESIGN 7.3.3).
@@ -1227,7 +1275,18 @@ pub fn background_chat(bg_id: &str) -> &'static [&'static str] {
     }
 }
 
-/// All copy strings, for checks that every user-facing default is ASCII.
+/// True when every char of `s` can be drawn: ASCII and Latin-1 are in Liberation
+/// Sans, the rest must be in the embedded kaomoji font subset.
+pub fn chat_line_is_displayable(s: &str) -> bool {
+    s.chars()
+        .all(|c| c.is_ascii() || (c as u32) <= 0xFF || KAOMOJI_GLYPHS.contains(c))
+}
+
+/// Non-ASCII chars the embedded kaomoji font subset covers, one per character.
+const KAOMOJI_GLYPHS: &str = include_str!("../../assets/fonts/kaomoji-glyphs.txt");
+
+/// All copy strings, for checks that every user-facing default is ASCII (except the
+/// kaomoji chat lines in `CHAT_POOLS`).
 pub fn all() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = vec![
         TITLE,
@@ -1265,8 +1324,11 @@ mod tests {
     }
 
     #[test]
-    fn all_copy_is_ascii() {
+    fn non_chat_copy_is_ascii() {
         for s in all() {
+            if CHAT_POOLS.iter().any(|pool| pool.contains(&s)) {
+                continue;
+            }
             assert!(s.is_ascii(), "non-ASCII copy: {s}");
         }
     }
@@ -1302,7 +1364,7 @@ mod tests {
     #[test]
     fn quip_and_chat_counts() {
         assert!(game_over_quips().count() > 0);
-        assert_eq!(CHAT_AMBIENT.len(), 82);
+        assert_eq!(CHAT_AMBIENT.len(), 92);
         assert_eq!(CHAT_SPRING_STREAK.len(), 25);
         assert_eq!(CHAT_ENEMY_POP.len(), 17);
         assert!(!TITLE.is_empty());
@@ -1317,10 +1379,13 @@ mod tests {
                 let (display, _) = split_attrs(line);
                 // The owner-approved combo-hot line is one character over the 28 cap.
                 assert!(
-                    display.len() <= 28 || display == "chat we're witnessing history",
+                    display.chars().count() <= 28 || display == "chat we're witnessing history",
                     "too long: {line}"
                 );
-                assert!(line.is_ascii(), "non-ASCII chat: {line}");
+                assert!(
+                    chat_line_is_displayable(line),
+                    "non-displayable chat: {line}"
+                );
                 if unique {
                     assert!(!pool[..i].contains(line), "duplicate: {line}");
                 }
@@ -1369,9 +1434,12 @@ mod tests {
                         other => panic!("unknown attribute {other} in: {line}"),
                     }
                 }
-                // The marker must be at the end and the display text stays ASCII.
+                // The marker must be at the end and the display text stays renderable.
                 let (display, attrs) = split_attrs(line);
-                assert!(display.is_ascii() && !display.is_empty(), "{line}");
+                assert!(
+                    chat_line_is_displayable(display) && !display.is_empty(),
+                    "{line}"
+                );
                 assert!(attrs.count >= 1, "{line}");
             }
         }
@@ -1423,27 +1491,27 @@ mod tests {
 
     #[test]
     fn after_death_pool_sizes() {
-        assert_eq!(CHAT_LAMENT.len(), 27);
-        assert_eq!(CHAT_ENCOURAGE.len(), 30);
+        assert_eq!(CHAT_LAMENT.len(), 34);
+        assert_eq!(CHAT_ENCOURAGE.len(), 33);
         assert_eq!(CHAT_PB_DEATH.len(), 19);
         assert_eq!(CHAT_SHORT_RUN.len(), 26);
         assert_eq!(CHAT_HIGH_RUN.len(), 18);
         assert_eq!(CHAT_CAUSE_FELL.len(), 25);
         assert_eq!(CHAT_CAUSE_ENEMY.len(), 23);
         assert_eq!(CHAT_CAUSE_GLASS.len(), 17);
-        assert_eq!(CHAT_WAITING.len(), 22);
+        assert_eq!(CHAT_WAITING.len(), 25);
     }
 
     #[test]
     fn glass_break_pools_grow_with_intensity() {
-        assert_eq!(CHAT_GLASS_BREAK.len(), 19);
-        assert_eq!(CHAT_GLASS_BREAK_HOT.len(), 25);
-        assert_eq!(CHAT_GLASS_BREAK_FRENZY.len(), 14);
+        assert_eq!(CHAT_GLASS_BREAK.len(), 22);
+        assert_eq!(CHAT_GLASS_BREAK_HOT.len(), 27);
+        assert_eq!(CHAT_GLASS_BREAK_FRENZY.len(), 16);
     }
 
     #[test]
     fn shield_loss_pools_have_ten_lines_each() {
-        assert_eq!(CHAT_SHIELD_LOST.len(), 25);
+        assert_eq!(CHAT_SHIELD_LOST.len(), 27);
         assert_eq!(CHAT_SHIELD_QUICK_LOSS.len(), 28);
     }
 

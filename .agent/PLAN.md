@@ -15,11 +15,13 @@ Chat triggers and volume: `docs/chat-triggers.md`.
 ## Stack
 - Rust edition 2024, stable toolchain inside the image.
 - `macroquad 0.4` (with `audio`) for window, drawing, input and sound on every target.
-- `midly` for MIDI import, `serde` + `serde_json` for the save file and MIDI manifest. In-house xorshift RNG.
+- `midly` for MIDI import, `serde` + `serde_json` for the save file. In-house xorshift RNG.
 
 ## Commands
 - `make build` / `make test` / `make lint` (clippy `--all-targets -D warnings` + `fmt --check`) /
-  `make fmt` / `make smoke` (headless sim, no window) / `make run` (host).
+  `make fmt` / `make smoke` (headless sim, no window) / `make run VOLUME=0` (host).
+- `--volume <0..1>` pins the master volume for one process without touching the save. Agents always
+  pass `--volume 0` (see AGENTS.md). Screenshot modes default to 0 when it is omitted.
 - Android: `make android-image && make android ANDROID_ARGS="--crate ."` → `android/dist/oshi-hop.apk`.
 - Screenshot QA (host binary, after `make build`):
   - `--shot-screen <screen> <png>` with a screen from `app::SHOT_SCREENS`; optional `--skin <id>`,
@@ -66,21 +68,23 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 
 ## MIDI pipeline
 UX in DESIGN §14.
-- `build.rs` embeds every `assets/midi/*.mid` plus the optional `assets/midi/tracks.json` manifest. A missing
+- `build.rs` embeds every `assets/midi/*.mid` and its optional same-stem `<stem>.ini` sidecar. A missing
   file never fails the build.
-- Manifest: `{ "tracks": [ { "file", "replaces"?, "id"?, "title"?, "mood"?, "credit"?, "composer"?,
-  "unlock"?: "gacha|default|<achievement id>", "bpm_scale"?, "channels"?: { "<0-15>": "<preset>" },
-  "loop_start"?, "loop_end"? } ] }`.
-  - `replaces` is a slot override: the built-in BGM keeps its id, unlock and ownership; only audio,
-    title and credit change. If the file is missing or fails to parse, the synth original plays.
-  - A bundled track whose file is missing is hidden from Jukebox and gacha, but save ownership is kept.
-- Runtime custom files in the MIDI dir are always owned, never in gacha. Optional same-name `.json` sidecar
-  `{ "title", "credit" }`. Tracks load once at startup, with no rescan.
-- Limits: file ≤ 1 MiB, loop body ≤ 300 s (`midi::MAX_LOOP_SECONDS`), ≤ 32 custom files, 20 min total
+- Sidecar keys (all optional, `src/content/ini.rs` parses them): `id`, `title`, `description` (Jukebox
+  mood line), `credits`, `icon` (`music_note|heart|shield|sparkle|check`), `unlock`
+  (`gacha|default|<achievement id>`), `order` (Jukebox order among bundled tracks, then file name),
+  `bpm_scale`, `channel.<0-15> = <preset>`, `loop_start`/`loop_end` (MIDI ticks), `start_bar`.
+  Unknown keys warn and are ignored.
+  - Bundled tracks only add rows; they never replace a built-in BGM slot. A file that is missing or fails
+    to parse is hidden from Jukebox and gacha.
+- Runtime custom files in the MIDI dir are always owned, never in gacha. Optional same-name `.ini`
+  sidecar (`title`, `description`, `credits`, `icon`; other keys ignored). Tracks load once at startup,
+  with no rescan.
+- Limits: file ≤ 1 MiB, loop body ≤ 300 s (`midi::MAX_LOOP_SECONDS`), ≤ 32 custom files, 40 min total
   rendered audio. Files over a limit show as broken rows.
 - Import: ticks quantized to 16th steps, first tempo only, reduced to NES-style roles (skyline lead, bass,
-  one ≤ 2-note harmony, ch 10 drums → noise kit). Manifest `channels` overrides win.
-- Loop markers: `loopStart`/`loopEnd` marker or cue events (or manifest ticks) play the intro once, then
+  one ≤ 2-note harmony, ch 10 drums → noise kit). Sidecar `channel.N` overrides win.
+- Loop markers: `loopStart`/`loopEnd` marker or cue events (or sidecar ticks) play the intro once, then
   loop the body. Playback uses two sounds (intro one-shot, looped body) switched from `audio::update()`.
 - Music policy: built-in BGMs are original. Third-party arrangements only come in as MIDI files the owner
   supplies. Agents never transcribe, compose from memory or download songs. Tests use generated MIDI only.

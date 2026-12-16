@@ -51,7 +51,7 @@ fn dest(i: usize) -> Nav {
 impl MainMenu {
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         let keys = cx.input.keys;
-        if keys.back {
+        if keys.back && !cx.input.right_click {
             if cx.time < self.back_armed_until {
                 return Nav::Quit;
             }

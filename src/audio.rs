@@ -10,11 +10,24 @@ pub mod synth;
 pub mod wav;
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use macroquad::audio::{PlaySoundParams, Sound};
 
 use crate::content::tracks;
+
+static MASTER_OVERRIDE: OnceLock<f32> = OnceLock::new();
+
+/// Pins the master volume for this process (`--volume`), above the saved setting.
+/// Not persisted, so a muted test run never changes the player's save.
+pub fn override_master_volume(volume: f32) {
+    let _ = MASTER_OVERRIDE.set(volume.clamp(0.0, 1.0));
+}
+
+fn master_or_override(master: f32) -> f32 {
+    MASTER_OVERRIDE.get().copied().unwrap_or(master)
+}
 
 pub use sfx::Sfx;
 
@@ -135,7 +148,7 @@ impl AudioSystem {
             intro_deadline: None,
             bgm_start: None,
             body_start: None,
-            master: 1.0,
+            master: master_or_override(1.0),
             bgm_vol: 1.0,
             sfx_vol: 1.0,
         }
@@ -356,7 +369,7 @@ impl AudioSystem {
 
     /// Volumes in 0..=1; the BGM volume is applied live to the current track.
     pub fn set_volumes(&mut self, master: f32, bgm: f32, sfx: f32) {
-        self.master = master.clamp(0.0, 1.0);
+        self.master = master_or_override(master.clamp(0.0, 1.0));
         self.bgm_vol = bgm.clamp(0.0, 1.0);
         self.sfx_vol = sfx.clamp(0.0, 1.0);
         if let Some(bgm) = self.playing_bgm() {
