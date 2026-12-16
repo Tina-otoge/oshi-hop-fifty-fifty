@@ -1,27 +1,14 @@
 //! All user-facing copy from DESIGN.md section 7. Pure ASCII only.
 
 pub const TITLE: &str = "OSHI HOP: 50/50";
-/// Splash subtitles under the logo; one is picked at random per launch.
-pub const SUBTITLES: &[&str] = &[
-    "Clip It or It Didn't Happen",
-    "Don't Fall, Chat Is Watching",
-    "Jump. Stream. Pull. Repeat.",
-    "Climb for Your Oshi",
-    "Chat, Is This Real?",
-    "She Can't Keep Getting Away With This",
-    "Hydrate Between Runs",
-    "Mods, Clip That",
-    "Gravity Is Not a Bug",
-    "Powered by Superchats",
-    "No Thoughts, Only Hops",
-    "First Try, Probably",
-    "One More Run, Then Bed",
-    "Touch Grass? Touch Pads.",
-    "Pity Is Just a Number",
-    "Chat Said Jump",
-    "Your Oshi Believes in You",
-    "Now Streaming in Vertical",
-];
+/// Splash subtitles under the logo, one per line in `assets/subtitles.md`; one is picked at
+/// random per launch.
+pub fn subtitles() -> impl Iterator<Item = &'static str> {
+    include_str!("../../assets/subtitles.md")
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
 pub const TITLE_PROMPT: &str = "PRESS ENTER OR SPACE TO GO LIVE";
 
 pub const MENU_ITEMS: &[&str] = &[
@@ -1197,7 +1184,7 @@ pub fn all() -> Vec<&'static str> {
         NEW_BG_PARTNER,
         NEW_BG_RATE_UP,
     ];
-    out.extend_from_slice(SUBTITLES);
+    out.extend(subtitles());
     out.extend_from_slice(MENU_ITEMS);
     out.extend_from_slice(PAUSE_ITEMS);
     out.extend_from_slice(GAME_OVER_QUIPS);
@@ -1214,8 +1201,8 @@ mod tests {
 
     #[test]
     fn subtitles_fit_under_the_logo() {
-        assert!(SUBTITLES.len() >= 18);
-        for s in SUBTITLES {
+        assert!(subtitles().count() >= 18);
+        for s in subtitles() {
             assert!(s.is_ascii() && s.len() <= 40, "{s}");
         }
     }

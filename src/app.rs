@@ -181,7 +181,7 @@ impl App {
         background: Option<&str>,
     ) {
         cx.rng = Rng::new(0x0511_4057);
-        cx.subtitle = crate::content::copy::SUBTITLES[0];
+        cx.subtitle = crate::content::copy::subtitles().next().unwrap_or_default();
         if let Some(id) = skin {
             cx.save.unlock(id);
             cx.save.equip(id);
