@@ -2,6 +2,7 @@
 //! base size ~36x46 px. `Pose` places, squashes, flips details and fades the whole sticker.
 
 mod roster_a;
+mod roster_new;
 mod roster_rework1;
 mod roster_rework2;
 mod roster_s;
@@ -260,8 +261,9 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "lotl_lulu" => roster_rework2::lotl_lulu(&mut sk, &mut extra, &cx),
         "kuji_ra" => roster_rework1::koko_nocrit(&mut sk, &mut extra, &cx),
         "hazel_hex" => roster_rework1::kaboomin(&mut sk, &cx),
-        // Placeholder until the new sprites land (drawing agents own them).
-        "vamp_pip" | "peli_can" | "chen_ching" => roster_a::mochi_tan(&mut sk, &cx),
+        "vamp_pip" => roster_new::vamp_pip(&mut sk, &mut extra, &cx),
+        "peli_can" => roster_new::peli_can(&mut sk, &mut extra, &cx),
+        "chen_ching" => roster_new::chen_ching(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
     if let Some(tint) = outfit_tint(outfit) {
@@ -359,11 +361,8 @@ fn hat_anchor(char_id: &str) -> Vec2 {
     match char_id {
         "mochi_tan" => v2(0.0, -42.0),
         "pebbo" | "gnomie_roo" => v2(0.0, -41.0),
-        "momo_lop" | "overtime_oto" | "peli_can" => v2(0.0, -41.0),
+        "momo_lop" | "overtime_oto" | "vamp_pip" | "peli_can" | "chen_ching" => v2(0.0, -41.0),
         "lotl_lulu" => v2(0.0, -42.0),
-        // The three new oshis use a default anchor until their sprites land.
-        "vamp_pip" => v2(0.0, -41.0),
-        "chen_ching" => v2(0.0, -41.0),
         "oni_giri" | "beep_ko" => v2(0.0, -41.5),
         // Gloomi lost the mushroom cap, so hats now sit on her hair top.
         "shroomi" => v2(0.0, -42.0),
