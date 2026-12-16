@@ -214,7 +214,15 @@ impl App {
                     s.focus_tab(&cx.save, 3);
                 }
             }
-            "jukebox" => self.go(cx, Dest::Jukebox),
+            "jukebox" => {
+                // Own a few extra tracks so the shuffle checkboxes show. Shuffle stays
+                // OFF to match the screen the user sees first.
+                for id in ["schale_coffee_break", "hollow_cassette", "turf_final_spurt"] {
+                    cx.save.unlock(id);
+                }
+                cx.save.set_in_shuffle("hollow_cassette", false);
+                self.go(cx, Dest::Jukebox);
+            }
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
