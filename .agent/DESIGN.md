@@ -58,7 +58,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
   - Upward-only tracking: `camera_top = min(camera_top, player_y - 340.0)`. Never scrolls downward.
 - **Scoring & Height**:
   - `height_m = floor(max_climb_px / 10.0)` (10 px = 1 meter).
-  - Flavor HUD **Live Viewers**: the displayed count rubber-bands (per-step spring `0.08` plus a smoothed random wobble of `±5%` of target) around the target `max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15` — anchors: ~50 below 500 m, ~600 at 1,000 m, ~20,000 at 2,000 m. Game-over shows the run's peak.
+  - Flavor HUD **Live Viewers**: the displayed count rubber-bands (per-step spring `0.08` plus a smoothed random wobble of `±5%` of target) around the target `(max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15) * (1 + hype)` — anchors: ~50 below 500 m, ~600 at 1,000 m, ~20,000 at 2,000 m. Game-over shows the run's peak.
   - **Combo hype** (owner request, 2026-12-16): a hidden run-scoped multiplier on that target, `target * (1 + hype)`, never shown in the UI.
     - `hype` starts at `0` each run. Every fresh-pad combo step (including spring bounces that extend the combo) adds `0.005` while the combo is at most `100`; steps past 100 add nothing (the combo keeps counting, but stops feeding viewers). So one clean 100 combo is worth `+50%` viewers.
     - Breaking a combo (the streak resets to 0) **halves** `hype`, it never zeroes it. A crack that holds the streak changes nothing.
