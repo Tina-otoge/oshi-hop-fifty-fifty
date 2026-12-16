@@ -1,17 +1,15 @@
 //! Procedural Vket/VTuber-style game logo (owner request 2026-12-15): sticker wordmark
-//! "OSHI HOP" with a tilted gold "50/50" plate, a bunny-ear chibi + halo mascot peeking
-//! from behind the first letter, a drawn LIVE chip and sparkles. All shapes, no borrowed
-//! art, no font glyphs as icons. Drawn via per-letter `draw_text_rot` calls so letters can
-//! tilt/bob individually; `copy::TITLE` stays the accessible text copy.
-
-use std::f32::consts::PI;
+//! "OSHI HOP" with a tilted gold "50/50" plate, a drawn LIVE chip and sparkles. All
+//! shapes, no borrowed art, no font glyphs as icons. Drawn via per-letter
+//! `draw_text_rot` calls so letters can tilt/bob individually; `copy::TITLE` stays the
+//! accessible text copy.
 
 use macroquad::math::{Rect, Vec2};
 use macroquad::text::Font;
 
 use super::icons;
 use super::palette::{self as pal, with_alpha};
-use super::shapes::{Mesh, arc_pts, ellipse_pts, rounded_rect_pts, v2};
+use super::shapes::{Mesh, rounded_rect_pts, v2};
 use super::{Align, draw_text, draw_text_rot, text_width};
 
 /// Per-letter playful rotation (deg) for "OSHI HOP".
@@ -140,11 +138,6 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         None,
     );
 
-    draw_mascot(
-        v2(c.x - total / 2.0 - s * 0.02, top - s * 0.34),
-        s * 0.62,
-        t,
-    );
     draw_live_chip(
         font,
         v2(c.x + total / 2.0 + s * 0.08, top - s * 0.62),
@@ -164,76 +157,6 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         t + 1.7,
     );
     drawn
-}
-
-/// Bunny-ear chibi head with a halo, peeking from behind the wordmark's left edge.
-/// Local origin at the head center; drawn directly (not through Sketch, to layer behind).
-fn draw_mascot(c: Vec2, s: f32, t: f32) {
-    let bob = (t * 2.0).sin() * 1.5;
-    let c = v2(c.x, c.y + bob);
-    let mut m = Mesh::new();
-    // Halo (behind everything): gold ring, tilted like a sticker.
-    let hy = c.y - s * 0.78;
-    let halo = ellipse_pts(v2(c.x, hy), s * 0.42, s * 0.13, -8.0, 28);
-    m.poly(&halo, pal::GOLD);
-    m.stroke(&halo, 1.6, pal::INK, true);
-    // Bunny ears: two tall rounded ears with pink inner, flopped outward.
-    for side in [-1.0f32, 1.0] {
-        let ex = c.x + side * s * 0.30;
-        let ey = c.y - s * 0.52;
-        let tip = v2(ex + side * s * 0.16, ey - s * 0.62);
-        let base_l = v2(ex - side * s * 0.16, ey + s * 0.10);
-        let base_r = v2(ex + side * s * 0.16, ey + s * 0.10);
-        let ear = vec![
-            base_l,
-            v2(ex - side * s * 0.10, ey - s * 0.42),
-            tip,
-            v2(ex + side * s * 0.10, ey - s * 0.42),
-            base_r,
-        ];
-        m.fan(&ear, pal::WHITE);
-        m.stroke(&ear, 2.0, pal::INK, true);
-        let inner = vec![
-            v2(ex - side * s * 0.05, ey - s * 0.06),
-            v2(ex - side * s * 0.03, ey - s * 0.34),
-            v2(ex + side * s * 0.05, ey - s * 0.46),
-            v2(ex + side * s * 0.06, ey - s * 0.08),
-        ];
-        m.fan(&inner, pal::BLUSH);
-    }
-    // Head: round skin blob with ink outline.
-    let head = ellipse_pts(c, s * 0.46, s * 0.42, 0.0, 24);
-    m.fan(&head, pal::SKIN);
-    m.stroke(&head, 2.2, pal::INK, true);
-    // Eyes: big oval eyes with specular dot.
-    for side in [-1.0f32, 1.0] {
-        let e = v2(c.x + side * s * 0.17, c.y - s * 0.02);
-        m.ellipse(e, s * 0.085, s * 0.12, pal::EYE);
-        m.disc(v2(e.x + s * 0.03, e.y - s * 0.045), s * 0.028, pal::WHITE);
-    }
-    // Blush + mouth.
-    m.ellipse(
-        v2(c.x - s * 0.28, c.y + s * 0.12),
-        s * 0.07,
-        s * 0.045,
-        pal::BLUSH,
-    );
-    m.ellipse(
-        v2(c.x + s * 0.28, c.y + s * 0.12),
-        s * 0.07,
-        s * 0.045,
-        pal::BLUSH,
-    );
-    let mouth = arc_pts(
-        v2(c.x, c.y + s * 0.10),
-        s * 0.07,
-        s * 0.06,
-        0.15 * PI,
-        0.85 * PI,
-        8,
-    );
-    m.stroke(&mouth, 1.6, pal::INK, false);
-    m.draw();
 }
 
 /// Streamer LIVE chip: white pill, ink border, pulsing red live dot + "LIVE" word.
