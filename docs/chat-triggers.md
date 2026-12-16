@@ -35,7 +35,7 @@ window_s: 10.0            # optional, for rate triggers (money rush): rolling wi
 threshold: 10             # optional, value that fires the trigger inside the window
 ---
 
-One comment per line, as-is (no list markers), pure ASCII, 28 characters max. Blank lines are ignored.
+One comment per line, as-is (no list markers), 28 characters max. Lines are ASCII or kaomoji: a non-ASCII character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn with the embedded Noto Sans JP subset font). Blank lines are ignored.
 
 BONKED
 the slime got you
@@ -91,7 +91,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
 | Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown | Up to 3 lines, `Spring Streak` | live |
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
-| Enemy pop | Stomp pop (or a perk pop); 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
+| Enemy pop | Stomp pop; 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
 | **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
 | Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
 | Glass break | Every Copium Glass decoy that shatters (any touch): no cooldown, no chance roll, one reaction per break. Escalates with the run's break count: `Glass Break` for breaks 1-2, `Glass Break Hot` for 3-5, `Glass Break Frenzy` from 6; burst = break count capped at 5 lines. Below 1,000 m: 1 line (still every break) | 1 line, then 2, 3, 4, 5 lines; each break more agitated | live |
@@ -168,7 +168,7 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   screen wrap) <= max speed x the time left to fall to that height (current `vy`, gravity,
   terminal speed), with a small margin.
 - Doomed when no rescue is reachable and nothing else can save the run (no Whale Shield
-  effect applies to falls; an unused Safe Mode perk means not doomed).
+  effect applies to falls; perks are removed from the game, so nothing else saves a fall).
 - `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
   one-time pad that has now vanished (the "we used the pad we needed" case), the first line
   comes from the vanished-pad lines below, the rest from the general ones.
@@ -216,7 +216,7 @@ holds the `Waiting` pool back for the first 10 s: without it the mix is ~62% `En
 and the rest split between `Lament` and the cause pool; below 1,000 m it is encouragement
 only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
-## New pools (pure ASCII, 28 characters max)
+## New pools (ASCII or kaomoji, 28 characters max)
 
 **Too Few Viewers**: `where is everyone` | `its so quiet in here` | `just us today?` |
 `empty stream arc` | `hello? anyone?` | `crickets` | `viewers: 20 lmao` |

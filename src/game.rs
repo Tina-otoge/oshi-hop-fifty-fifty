@@ -14,7 +14,6 @@ pub mod sprites;
 use macroquad::math::{Rect, Vec2};
 
 use crate::audio::sfx::Sfx;
-use crate::content::{self, Perk};
 use crate::economy::RunStats;
 use crate::render::Fonts;
 use crate::render::palette::{self as pal, rgb};
@@ -30,10 +29,6 @@ use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HAL
 use player::{
     DT, FLIP_TIME, Flight, GRAVITY, HITBOX_H, HITBOX_W, Player, Power, TERMINAL_VY, Tuning,
 };
-
-/// Hazel-Hex's soft bounce off Copium Glass before it shatters.
-const GLASS_CHARM_VY: f32 = -560.0;
-const REGEN_SECS: f32 = 20.0;
 
 /// Camera keeps the player top this far below the screen top (upward-only tracking).
 pub const CAMERA_LEAD: f32 = 340.0;
@@ -205,8 +200,6 @@ pub struct Loadout {
     pub trail: &'static str,
     pub skin: &'static str,
     pub background: &'static str,
-    /// Character level (dupe pulls) — gates the skill boost at level 3.
-    pub level: u32,
     /// Selected outfit (0 = default; 1/2 need levels 2/5).
     pub outfit: u8,
 }
@@ -238,7 +231,6 @@ pub enum GameEvent {
 
 pub struct GameState {
     pub loadout: Loadout,
-    pub perk: Perk,
     pub tune: Tuning,
     pub player: Player,
     pub platforms: Vec<Platform>,
@@ -251,19 +243,15 @@ pub struct GameState {
     pub time: f32,
     max_climb: f32,
     stats: RunStats,
-    pad_streak: u32,
     /// Landings in a row on pads not landed on before this run (fresh-pad streak).
     fresh_streak: u32,
     /// Consecutive used-pad landings that cracked the combo instead of resetting it;
     /// cleared by a fresh-pad landing or a spring bounce.
     combo_cracks: u32,
     shield_hits: u8,
-    shield_broken_t: Option<f32>,
-    /// When the current shield was equipped (start, pickup, or regen); used to
-    /// detect a quick loss (< 10 s) for the Shield Quick Loss chat trigger.
+    /// When the current shield was equipped; used to detect a quick loss (< 10 s)
+    /// for the Shield Quick Loss chat trigger.
     shield_equipped_t: Option<f32>,
-    shield_regen_used: bool,
-    safe_mode_used: bool,
     best_m: u32,
     trail_t: f32,
     chat: Danmaku,
@@ -306,20 +294,10 @@ pub struct GameState {
 
 impl GameState {
     pub fn new(loadout: Loadout, seed: u64) -> Self {
-        let perk = content::character(loadout.character)
-            .map(|c| c.perk)
-            .unwrap_or(Perk::ComfyVibes);
-        let tune = Tuning::for_perk_at(perk, loadout.level);
-        let mut player = Player::new(Vec2::new(240.0, FLOOR_Y));
-        player.shield = tune.start_shield;
-        let shield_hits = if tune.start_shield {
-            tune.shield_hits
-        } else {
-            0
-        };
+        let tune = Tuning::default();
+        let player = Player::new(Vec2::new(240.0, FLOOR_Y));
         let mut g = GameState {
             loadout,
-            perk,
             tune,
             player,
             platforms: Generator::initial_platforms(),
@@ -332,14 +310,10 @@ impl GameState {
             time: 0.0,
             max_climb: 0.0,
             stats: RunStats::default(),
-            pad_streak: 0,
             fresh_streak: 0,
             combo_cracks: 0,
-            shield_hits,
-            shield_broken_t: None,
-            shield_equipped_t: if tune.start_shield { Some(0.0) } else { None },
-            shield_regen_used: false,
-            safe_mode_used: false,
+            shield_hits: 0,
+            shield_equipped_t: None,
             best_m: 0,
             trail_t: 0.0,
             chat: Danmaku::new(seed ^ 0xC4A7_D4A3),
@@ -366,9 +340,6 @@ impl GameState {
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
         g.chat.set_background(loadout.background);
-        // Busy Bee: +50% superchat chance (DESIGN §7.3.1).
-        g.chat
-            .set_superchat_boost(if perk == Perk::BusyBee { 1.5 } else { 1.0 });
         g
     }
 
@@ -533,7 +504,6 @@ impl GameState {
             self.collect_pickups(&mut ev);
         }
         self.power_fx();
-        self.update_shield_regen();
         self.update_camera();
         self.update_viewers();
         self.chat.set_viewers(self.viewers());
@@ -541,7 +511,7 @@ impl GameState {
         self.chat.update(DT, self.height_m(), self.best_m);
         // Superchats are the only in-run money (DESIGN §7.3.1): each one pays out on spawn.
         for (amount, y) in self.chat.take_superchat_spawns() {
-            let n = amount + self.tune.superchat_bonus;
+            let n = amount;
             self.stats.superchats += 1;
             self.stats.top_superchat = self.stats.top_superchat.max(n);
             ev.push(GameEvent::Sfx(Sfx::Superchat));
@@ -678,14 +648,6 @@ impl GameState {
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 return;
             }
-            if !spring && kind == PlatformKind::Breakable && self.perk == Perk::GlassCharm {
-                self.player.bounce(GLASS_CHARM_VY);
-                self.count_fresh_landing(i);
-                self.shatter_glass(i);
-                ev.push(GameEvent::Sfx(Sfx::Jump));
-                ev.push(GameEvent::Sfx(Sfx::BreakPad));
-                return;
-            }
             if !spring && kind == PlatformKind::Breakable {
                 self.shatter_glass(i);
                 self.last_touch = Some((kind, self.time));
@@ -747,7 +709,6 @@ impl GameState {
                     ev.push(GameEvent::Sfx(Sfx::Jump));
                 }
             }
-            self.track_sketch_pad(kind, ev);
             return;
         }
     }
@@ -788,69 +749,13 @@ impl GameState {
         self.chat.event(ChatEvent::GlassBreak);
     }
 
-    /// Binky: every 5th consecutive Sketch Pad bounce plays the Zipline flip and a heart
-    /// burst. Any other landed kind resets the streak.
-    fn track_sketch_pad(&mut self, kind: PlatformKind, ev: &mut Vec<GameEvent>) {
-        if self.perk != Perk::Binky {
-            return;
-        }
-        if kind != PlatformKind::Normal {
-            self.pad_streak = 0;
-            return;
-        }
-        self.pad_streak += 1;
-        if self.pad_streak.is_multiple_of(5) {
-            self.player.flip = FLIP_TIME;
-            let seed = self.seed();
-            self.particles.burst(
-                self.player.center(),
-                6,
-                150.0,
-                7.0,
-                pal::MONEY,
-                Shape::Star,
-                0.5,
-                seed,
-            );
-            ev.push(GameEvent::Sfx(Sfx::Spring));
-        }
-    }
-
-    /// Regenerate: a broken Whale Shield returns once, 20 s later.
-    fn update_shield_regen(&mut self) {
-        if self.perk != Perk::Regenerate || self.player.shield || self.shield_regen_used {
-            return;
-        }
-        let Some(broken) = self.shield_broken_t else {
-            return;
-        };
-        if self.time - broken >= REGEN_SECS {
-            self.player.shield = true;
-            self.shield_hits = self.tune.shield_hits;
-            self.shield_broken_t = None;
-            self.shield_equipped_t = Some(self.time);
-            self.shield_regen_used = true;
-            self.particles.ring(
-                self.player.center(),
-                30.0,
-                pal::with_alpha(pal::MONEY, 0.9),
-                0.45,
-            );
-            self.particles.popup(
-                self.player.center() - Vec2::new(0.0, 40.0),
-                "SHIELD!",
-                rgb(0xCA8A04),
-            );
-        }
-    }
-
     fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
         self.stats.superchat_money += n;
         ev.push(GameEvent::MoneyGained(n));
         self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
     }
 
-    /// Pop enemy `j` (stomp or a perk): rewards + particles; removed by `cull`.
+    /// Pop enemy `j` (stomp): rewards + particles; removed by `cull`.
     fn defeat(&mut self, j: usize, ev: &mut Vec<GameEvent>) {
         let (kind, at) = (self.enemies[j].kind, self.enemies[j].center());
         self.enemies[j].dead = true;
@@ -865,23 +770,6 @@ impl GameState {
         let seed = self.seed();
         self.particles
             .burst(at, 10, 200.0, 6.0, color, Shape::Square, 0.45, seed);
-        if self.perk == Perk::CostumeParty {
-            for (k, candy) in [0xF97316, 0xFEF08A, 0xA855F7, 0xFFFFFF]
-                .into_iter()
-                .enumerate()
-            {
-                self.particles.burst(
-                    at,
-                    2,
-                    180.0,
-                    3.0,
-                    rgb(candy),
-                    Shape::Confetti,
-                    0.6,
-                    seed.wrapping_add(k as u32),
-                );
-            }
-        }
     }
 
     fn enemy_contacts(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
@@ -893,7 +781,7 @@ impl GameState {
             }
             let c = e.center();
             if e.kind.stompable() && self.player.vel.y > 0.0 && prev_feet <= c.y {
-                self.player.bounce(self.tune.stomp_vy);
+                self.player.bounce(player::STOMP_VY);
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 self.stats.enemies_stomped += 1;
                 self.defeat(j, ev);
@@ -908,7 +796,6 @@ impl GameState {
                     continue;
                 }
                 self.player.shield = false;
-                self.shield_broken_t = Some(self.time);
                 self.player.invuln = SHIELD_INVULN;
                 self.enemies[j].knock_away(self.player.pos.x);
                 self.stats.enemies_defeated += 1;
@@ -957,7 +844,6 @@ impl GameState {
                 PickupKind::Shield => {
                     self.player.shield = true;
                     self.shield_hits = self.tune.shield_hits;
-                    self.shield_broken_t = None;
                     self.shield_equipped_t = Some(self.time);
                     self.chat.event(ChatEvent::PowerUp);
                     ev.push(GameEvent::Sfx(Sfx::PowerupStart));
@@ -1083,17 +969,14 @@ impl GameState {
         }
     }
 
-    /// The current doomed verdict as `(doomed, soft_lock)`. Doomed with a flight power-up
-    /// never applies, and an unused Safe Mode means the run is still savable.
+    /// The current doomed verdict as `(doomed, soft_lock)`. Never doomed with a flight
+    /// power-up.
     ///
-    /// Falling: no rescue between the feet and the fall line is reachable in time (the
-    /// "unreachable fall" case). Otherwise the bounce graph answers whether the surfaces
-    /// in reach form a closed set below the generator frontier (the soft-lock case).
+    /// Falling with no rescue between the feet and the fall line is the plain fall case.
+    /// Otherwise the bounce graph decides: if the surfaces in reach form a closed set that
+    /// cannot get near the generated frontier, the run is soft-locked and doomed too.
     fn doomed_now(&mut self) -> (bool, bool) {
         if self.over || self.player.power.is_some() {
-            return (false, false);
-        }
-        if self.perk == Perk::SafeMode && !self.safe_mode_used {
             return (false, false);
         }
         if self.player.tumble.is_some() {
@@ -1270,7 +1153,7 @@ impl GameState {
                 top: r.y,
                 x_lo: lo,
                 x_hi: hi,
-                launch_vy: self.tune.stomp_vy,
+                launch_vy: player::STOMP_VY,
             });
         }
         n
@@ -1359,9 +1242,6 @@ impl GameState {
 
     fn check_death(&mut self, ev: &mut Vec<GameEvent>) {
         if self.player.top() > self.cam_top + FALL_LINE {
-            if self.try_safe_mode(ev) {
-                return;
-            }
             if self.player.tumble.is_none() {
                 ev.push(GameEvent::Sfx(Sfx::GameOver));
             }
@@ -1369,41 +1249,6 @@ impl GameState {
             self.over = true;
             self.end_chat();
         }
-    }
-
-    /// Safe Mode: the first fall off the bottom relaunches the player from the bottom edge
-    /// instead of ending the run. Returns true when it fired.
-    fn try_safe_mode(&mut self, ev: &mut Vec<GameEvent>) -> bool {
-        if self.perk != Perk::SafeMode || self.safe_mode_used {
-            return false;
-        }
-        self.safe_mode_used = true;
-        self.player.pos.y = self.cam_top + FALL_LINE - 8.0 + HITBOX_H;
-        self.player.pos.x = self.player.pos.x.clamp(16.0, 464.0);
-        self.player.vel.y = 0.0;
-        self.player.tumble = None;
-        self.player.power = None;
-        self.player.bounce(self.tune.spring_vy);
-        self.player.invuln = 1.0;
-        let seed = self.seed();
-        self.particles.burst(
-            self.player.center(),
-            14,
-            240.0,
-            7.0,
-            pal::CYAN,
-            Shape::Diamond,
-            0.5,
-            seed,
-        );
-        self.particles.popup(
-            self.player.center() - Vec2::new(0.0, 40.0),
-            "REBOOT!",
-            rgb(0x0E7490),
-        );
-        ev.push(GameEvent::Sfx(Sfx::Spring));
-        ev.push(GameEvent::Shake(3.0, 0.10));
-        true
     }
 
     /// Start the after-death stream exactly once (also used by `--shot-screen`).
@@ -1480,7 +1325,6 @@ mod tests {
         trail: "ink_dust",
         skin: "sketchbook_mint",
         background: "sketchbook_page",
-        level: 1,
         outfit: 0,
     };
 
@@ -1592,15 +1436,13 @@ mod tests {
     }
 
     #[test]
-    fn zipline_and_double_bark() {
-        let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::Zipline, false);
-        let base = apex_after_bounce(&mut g);
-        assert!((base - 315.0).abs() < 6.0, "zipline apex {base}");
-        let mut g = with_char("twin_wan");
-        single_pad(&mut g, PlatformKind::Zipline, false);
-        let boosted = apex_after_bounce(&mut g);
-        assert!((boosted / base - 1.15).abs() < 0.02, "{boosted} vs {base}");
+    fn zipline_launches_high_for_every_character() {
+        for character in ["mochi_tan", "twin_wan"] {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Zipline, false);
+            let apex = apex_after_bounce(&mut g);
+            assert!((apex - 315.0).abs() < 6.0, "{character}: {apex}");
+        }
     }
 
     #[test]
@@ -1644,7 +1486,7 @@ mod tests {
 
     #[test]
     fn ghost_pad_vanishes_after_bounce_budget() {
-        for (character, budget) in [("mochi_tan", 1), ("shore_echo", 2)] {
+        for character in ["mochi_tan", "shore_echo"] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::Ghost, false);
             g.platforms[0].bounces_left = g.tune.ghost_bounces;
@@ -1656,7 +1498,7 @@ mod tests {
                     .filter(|e| **e == GameEvent::Sfx(Sfx::Jump))
                     .count();
             }
-            assert_eq!(bounces, budget, "{character}");
+            assert_eq!(bounces, 1, "{character}");
         }
     }
 
@@ -1681,8 +1523,8 @@ mod tests {
     }
 
     #[test]
-    fn steering_respects_max_speed_and_perk() {
-        for (character, max) in [("mochi_tan", 380.0), ("gnomie_roo", 425.6)] {
+    fn steering_respects_max_speed() {
+        for character in ["mochi_tan", "gnomie_roo"] {
             let mut g = with_char(character);
             for _ in 0..60 {
                 g.update(&GameInput {
@@ -1691,7 +1533,7 @@ mod tests {
                 });
             }
             assert!(
-                (g.player.vel.x - max).abs() < 0.5,
+                (g.player.vel.x - 380.0).abs() < 0.5,
                 "{character}: {}",
                 g.player.vel.x
             );
@@ -1735,54 +1577,34 @@ mod tests {
     }
 
     #[test]
-    fn perks_change_documented_numbers() {
-        let t = |p| Tuning::for_perk(p);
-        let base = t(Perk::ComfyVibes);
-        assert_eq!(base.jump_vy, -730.0);
-        assert_eq!(t(Perk::EchoResonance).jump_vy, -752.0);
-        assert_eq!(t(Perk::EchoResonance).ghost_bounces, 2);
-        assert_eq!(t(Perk::TrashcanDiver).superchat_bonus, 2);
-        assert_eq!(base.superchat_bonus, 0);
-        assert!(t(Perk::BlueEnvelopeDodge).start_shield);
-        assert!(with_char("sensei_chan").player.shield);
-        let db = t(Perk::DoubleBark);
-        let ratio = (db.spring_vy / base.spring_vy).powi(2);
-        assert!((ratio - 1.15).abs() < 1e-4);
-        let zl = (db.zipline_vy / base.zipline_vy).powi(2);
-        assert!((zl - 1.15).abs() < 1e-4);
-        assert!((t(Perk::FlashFreezeDash).accel - 2990.0).abs() < 0.1);
-        assert!((t(Perk::FinalSpurt).spurt_time - 3.25).abs() < 1e-4);
-        assert!((t(Perk::FinalSpurt).halo_time - 2.0).abs() < 1e-4);
-        assert!((t(Perk::BigStomp).stomp_vy - -916.788).abs() < 1e-2);
-        assert_eq!(t(Perk::DeepPockets).shield_hits, 2);
-        assert_eq!(base.shield_hits, 1);
-    }
+    fn every_character_plays_like_the_starter() {
+        let starter = with_char("mochi_tan");
+        assert_eq!(starter.tune, Tuning::default());
+        assert_eq!(GRAVITY, 1750.0, "sanity: the run physics is loaded");
 
-    #[test]
-    fn big_stomp_bounces_higher() {
-        let stomp = |character| {
+        // Same seed and the same input sequence must produce the same run for any
+        // character: positions, camera, stats and events.
+        let run = |character| {
             let mut g = with_char(character);
-            single_pad(&mut g, PlatformKind::Normal, false);
-            g.player.pos = Vec2::new(240.0, 400.0);
-            g.player.vel = Vec2::new(0.0, 300.0);
-            g.enemies.push(Enemy::new(
-                EnemyKind::Slime,
-                Vec2::new(240.0, 420.0),
-                0.0,
-                1.0,
-            ));
-            for _ in 0..30 {
-                let ev = g.update(&GameInput::default());
-                if ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)) {
-                    return -g.player.vel.y;
+            let mut trail = Vec::new();
+            for step in 0..900 {
+                let input = GameInput {
+                    steer: [1.0, 0.0, -0.6][(step / 40) % 3],
+                    ..Default::default()
+                };
+                let ev = g.update(&input);
+                trail.push((g.player.pos, g.cam_top, g.height_m(), g.stats()));
+                if ev.contains(&GameEvent::Died) {
+                    break;
                 }
             }
-            panic!("no stomp");
+            trail
         };
-        let base = stomp("mochi_tan");
-        assert!((base - 820.0).abs() < 1e-3, "{base}");
-        let boosted = stomp("oni_giri");
-        assert!((boosted / base - 1.25f32.sqrt()).abs() < 1e-3, "{boosted}");
+        assert_eq!(run("mochi_tan"), run("twin_wan"));
+        assert_eq!(run("mochi_tan"), run("kuji_ra"));
+        assert_eq!(run("mochi_tan"), run("beep_ko"));
+        assert_eq!(starter.tune, with_char("sensei_chan").tune);
+        assert!(!with_char("sensei_chan").player.shield, "no free shield");
     }
 
     /// Clear the world and drop the player into the empty lower screen (cam_top stays 0,
@@ -1859,48 +1681,13 @@ mod tests {
     }
 
     #[test]
-    fn safe_mode_means_not_doomed_until_used() {
+    fn a_fall_is_always_doomed_and_ends_the_run() {
         let mut g = with_char("beep_ko");
         empty_fall(&mut g, 240.0, 700.0, 500.0);
         g.update(&GameInput::default());
-        assert!(!g.doomed(), "an unused Safe Mode can still save the run");
-        // First fall past the line: Safe Mode relaunches instead of dooming.
-        g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H - 2.0);
-        g.player.vel = Vec2::new(0.0, 100.0);
-        for _ in 0..2 {
-            g.update(&GameInput::default());
-        }
-        assert!(!g.is_over());
-        assert!(!g.doomed());
-        // Second fall with Safe Mode spent: doomed fires before the actual fall.
+        assert!(g.doomed(), "nothing below the feet");
         g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H + 50.0);
         g.player.vel = Vec2::new(0.0, TERMINAL_VY);
-        g.update(&GameInput::default());
-        assert!(g.doomed());
-        assert!(g.is_over());
-    }
-
-    #[test]
-    fn safe_mode_relaunches_once_then_dies() {
-        let mut g = with_char("beep_ko");
-        g.platforms.clear();
-        g.cam_top = -2000.0;
-        g.player.pos = Vec2::new(240.0, g.cam_top + FALL_LINE + HITBOX_H - 2.0);
-        g.player.vel = Vec2::new(0.0, 100.0);
-        let mut ev = Vec::new();
-        for _ in 0..2 {
-            ev.extend(g.update(&GameInput::default()));
-        }
-        assert!(ev.contains(&GameEvent::Sfx(Sfx::Spring)), "{ev:?}");
-        assert!(!ev.contains(&GameEvent::Died));
-        assert!(!g.is_over(), "the first fall must not end the run");
-        assert_eq!(g.player.vel.y, g.tune.spring_vy);
-        assert!(g.player.invuln > 0.0);
-
-        // The second fall ends the run normally.
-        g.platforms.clear();
-        g.player.pos = Vec2::new(240.0, g.cam_top + FALL_LINE + HITBOX_H + 50.0);
-        g.player.vel = Vec2::new(0.0, 950.0);
         let mut died = false;
         for _ in 0..10 {
             died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
@@ -1944,54 +1731,31 @@ mod tests {
     }
 
     #[test]
-    fn glass_charm_soft_bounces_before_shattering() {
-        let mut g = with_char("hazel_hex");
-        single_pad(&mut g, PlatformKind::Breakable, false);
-        for _ in 0..60 {
-            g.update(&GameInput::default());
-            if g.player.vel.y < 0.0 {
-                break;
+    fn glass_never_bounces_for_any_character() {
+        for character in ["hazel_hex", "mochi_tan"] {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Breakable, false);
+            for _ in 0..60 {
+                g.update(&GameInput::default());
             }
-        }
-        assert!(
-            (g.player.vel.y - (-560.0)).abs() < 1e-3,
-            "{}",
-            g.player.vel.y
-        );
-        assert!(g.platforms[0].shatter.is_some());
-        let mut plain = with_char("mochi_tan");
-        single_pad(&mut plain, PlatformKind::Breakable, false);
-        for _ in 0..60 {
-            plain.update(&GameInput::default());
-        }
-        assert!(plain.player.vel.y > 0.0);
-    }
-
-    #[test]
-    fn binky_counts_sketch_pad_streaks() {
-        let mut g = with_char("momo_lop");
-        single_pad(&mut g, PlatformKind::Normal, false);
-        let mut flips = 0;
-        let mut was_flipping = false;
-        for _ in 0..1200 {
-            g.update(&GameInput::default());
-            let flipping = g.player.flip > 0.0;
-            if flipping && !was_flipping {
-                flips += 1;
-            }
-            was_flipping = flipping;
-        }
-        assert!(flips >= 2, "expected a flip every 5th bounce, saw {flips}");
-        let mut other = with_char("mochi_tan");
-        single_pad(&mut other, PlatformKind::Normal, false);
-        for _ in 0..400 {
-            other.update(&GameInput::default());
-            assert!(other.player.flip == 0.0);
+            assert!(g.player.vel.y > 0.0, "{character}");
         }
     }
 
     #[test]
-    fn regenerate_restores_the_shield_once_after_20s() {
+    fn no_character_flips_on_a_plain_pad() {
+        for character in ["momo_lop", "mochi_tan"] {
+            let mut g = with_char(character);
+            single_pad(&mut g, PlatformKind::Normal, false);
+            for _ in 0..400 {
+                g.update(&GameInput::default());
+                assert!(g.player.flip == 0.0, "{character}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_shield_never_regenerates() {
         let mut g = with_char("lotl_lulu");
         single_pad(&mut g, PlatformKind::Normal, false);
         g.player.shield = true;
@@ -2013,7 +1777,7 @@ mod tests {
         g.enemies.clear();
         g.platforms.clear();
         g.player.pos = Vec2::new(240.0, 0.0);
-        for _ in 0..(REGEN_SECS / DT) as u32 + 10 {
+        for _ in 0..(25.0 / DT) as u32 {
             if g.is_over() {
                 g.over = false;
                 g.player.pos = Vec2::new(240.0, g.cam_top + 200.0);
@@ -2021,75 +1785,30 @@ mod tests {
             }
             g.update(&GameInput::default());
         }
-        assert!(g.player.shield);
-        // A second break does not come back.
-        g.player.shield = false;
-        g.shield_broken_t = None;
-        g.update(&GameInput::default());
         assert!(!g.player.shield);
     }
 
     #[test]
-    fn deep_pockets_absorbs_two_hits_and_cracks() {
-        let mut g = with_char("kuji_ra");
-        single_pad(&mut g, PlatformKind::Normal, false);
-        g.player.shield = true;
-        g.shield_hits = 2;
-        g.enemies.push(Enemy::new(
-            EnemyKind::Slime,
-            Vec2::new(240.0, 420.0),
-            0.0,
-            1.0,
-        ));
-        g.player.pos = Vec2::new(240.0, 450.0);
-        g.player.vel = Vec2::new(0.0, -300.0);
-        for _ in 0..10 {
-            g.update(&GameInput::default());
-        }
-        assert!(g.player.shield, "first hit must crack, not break");
-        assert_eq!(g.shield_hits, 1);
-        g.enemies.clear();
-        g.enemies.push(Enemy::new(
-            EnemyKind::Slime,
-            Vec2::new(240.0, 420.0),
-            0.0,
-            1.0,
-        ));
-        g.player.invuln = 0.0;
-        g.player.pos = Vec2::new(240.0, 450.0);
-        g.player.vel = Vec2::new(0.0, -300.0);
-        for _ in 0..10 {
-            g.update(&GameInput::default());
-        }
-        assert!(!g.player.shield, "second hit breaks it");
-    }
-
-    #[test]
-    fn costume_party_confetti_only_for_pump_kin() {
-        let count = |character| {
+    fn whale_shield_absorbs_exactly_one_hit() {
+        for character in ["kuji_ra", "mochi_tan"] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::Normal, false);
-            g.player.pos = Vec2::new(240.0, 400.0);
-            g.player.vel = Vec2::new(0.0, 300.0);
+            g.player.shield = true;
+            g.shield_hits = g.tune.shield_hits;
             g.enemies.push(Enemy::new(
                 EnemyKind::Slime,
                 Vec2::new(240.0, 420.0),
                 0.0,
                 1.0,
             ));
+            g.player.pos = Vec2::new(240.0, 450.0);
+            g.player.vel = Vec2::new(0.0, -300.0);
             for _ in 0..10 {
                 g.update(&GameInput::default());
             }
-            g.particles
-                .items
-                .iter()
-                .filter(|p| p.shape == Shape::Confetti)
-                .count()
-        };
-        assert!(count("pump_kin") >= 4);
-        assert_eq!(count("mochi_tan"), 0);
+            assert!(!g.player.shield, "{character}: one hit breaks it");
+        }
     }
-
     #[test]
     fn generator_spawns_only_power_up_pickups() {
         let mut generator = Generator::new(77, 1);
@@ -2109,25 +1828,27 @@ mod tests {
 
     #[test]
     fn superchats_pay_out_money_and_play_the_sfx() {
-        let mut g = with_char("racco"); // Trashcan Diver: +2 per superchat
-        g.chat.set_viewers(25000);
-        g.chat.superchat_surge(8);
-        let mut ev = Vec::new();
-        for _ in 0..600 {
-            ev.extend(g.update(&GameInput::default()));
+        for character in ["racco", "mochi_tan"] {
+            let mut g = with_char(character);
+            g.chat.set_viewers(25000);
+            g.chat.superchat_surge(8);
+            let mut ev = Vec::new();
+            for _ in 0..600 {
+                ev.extend(g.update(&GameInput::default()));
+            }
+            let gained = g.stats().superchat_money;
+            assert!(gained > 0, "{character}: no superchat paid out");
+            assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)), "{character}");
+            // Base amounts are >= 4 and every character pays the same.
+            assert!(gained >= 4, "{character}");
+            assert_eq!(g.money(), gained);
+            // Every paid superchat is counted, and the top one tracked.
+            let s = g.stats();
+            assert!(s.superchats >= 1);
+            assert!(s.top_superchat >= 4);
+            assert!(s.top_superchat <= s.superchat_money);
+            assert!(s.chat_messages >= s.superchats);
         }
-        let gained = g.stats().superchat_money;
-        assert!(gained > 0, "no superchat paid out");
-        assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
-        // Racco's +2 bonus is included: every payout is amount + 2, amounts are >= 4.
-        assert!(gained >= 6);
-        assert_eq!(g.money(), gained);
-        // Every paid superchat is counted, and the top one tracked.
-        let s = g.stats();
-        assert!(s.superchats >= 1);
-        assert!(s.top_superchat >= 6);
-        assert!(s.top_superchat <= s.superchat_money);
-        assert!(s.chat_messages >= s.superchats);
     }
 
     #[test]
@@ -2196,6 +1917,9 @@ mod tests {
 
         let mut g = with_char("sensei_chan");
         single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = g.tune.shield_hits;
+        g.shield_equipped_t = Some(0.0);
         g.player.pos = Vec2::new(240.0, 450.0);
         g.player.vel = Vec2::new(0.0, -300.0);
         g.enemies.push(Enemy::new(
@@ -2224,8 +1948,11 @@ mod tests {
         g.set_chat(ChatMemory::default());
         // Run at max activity so chat events always fire (chance = 1.0).
         g.max_climb = 50000.0;
-        // sensei_chan starts with a shield equipped at t=0; advance past 10 s so
-        // the break is NOT a quick loss.
+        // The shield is equipped at t=0; advance past 10 s so the break is NOT a
+        // quick loss.
+        g.player.shield = true;
+        g.shield_hits = 1;
+        g.shield_equipped_t = Some(0.0);
         for _ in 0..((11.0 / DT) as usize) {
             g.update(&GameInput::default());
         }
@@ -2264,6 +1991,9 @@ mod tests {
             single_pad(&mut g, PlatformKind::Normal, false);
             g.set_chat(ChatMemory::default());
             g.max_climb = 50000.0;
+            g.player.shield = true;
+            g.shield_hits = 1;
+            g.shield_equipped_t = Some(g.time);
             g.player.pos = Vec2::new(240.0, 450.0);
             g.player.vel = Vec2::new(0.0, -300.0);
             g.enemies.push(Enemy::new(
@@ -2311,7 +2041,7 @@ mod tests {
 
     #[test]
     fn spurt_flies_and_chat_fires_once() {
-        let mut g = with_char("gold_sprint");
+        let mut g = with_char("mochi_tan");
         g.set_chat(ChatMemory::default());
         g.player.power = Some(Power {
             kind: Flight::Spurt,
@@ -2327,16 +2057,16 @@ mod tests {
             steps += 1;
         }
         assert!(
-            steps.abs_diff((3.25_f32 / DT).round() as usize) <= 1,
+            steps.abs_diff((g.tune.spurt_time / DT).round() as usize) <= 1,
             "{steps}"
         );
         assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
-        assert!(g.height_m() >= 300, "{}", g.height_m());
+        assert!(g.height_m() >= 200, "{}", g.height_m());
         let memory = g.take_chat_memory();
         let used = memory.recent(danmaku::Pool::M250).len();
         // Quiet stream: the 250 m milestone is a 35% roll for one line.
         assert!(used <= 1, "{used} 250m lines");
-        assert!(seen <= 2, "{seen} comments while climbing to 300 m");
+        assert!(seen <= 2, "{seen} comments while climbing to 250 m");
     }
 
     #[test]

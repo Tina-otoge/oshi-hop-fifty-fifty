@@ -414,7 +414,6 @@ impl Ctx {
             trail: static_id(&s.equipped_trail, save::DEFAULT_TRAIL),
             skin: static_id(&s.equipped_platform, save::DEFAULT_PLATFORM),
             background: background::static_id(&s.equipped_background),
-            level: s.character_level(&s.equipped_character),
             outfit: s.character_outfit(&s.equipped_character),
         }
     }

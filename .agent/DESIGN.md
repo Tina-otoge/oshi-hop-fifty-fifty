@@ -18,7 +18,7 @@
 - **Subtitle**: `A Pity-Fueled Vertical Ascent`
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
-- **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji).
+- **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy outside danmaku chat is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji). Chat lines may use kaomoji from the embedded **Noto Sans JP** subset (`assets/fonts/kaomoji-glyphs.txt`; see §7.3).
 - **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
@@ -32,7 +32,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 |---|---|---|---|---|
 | Move Left | `Left Arrow` | `A` | Hold left half (`ZONES`) / drag left / tilt | Smooth air accel, screen wrap-around |
 | Move Right | `Right Arrow` | `D` | Hold right half (`ZONES`) / drag right / tilt | Smooth air accel, screen wrap-around |
-| Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / Android Back | Opens Pause overlay or returns |
+| Pause / Back | `Escape` | `P` (gameplay only) | Tap top-right pause button (icon: pause) / top-left BACK button (icon: back arrow + word `BACK`) / right click / Android Back | Opens Pause overlay or returns. Right click never quits: it does nothing on the main menu and acts as a tap on the title |
 | Quick Restart (Game Over) | `R` | `Space` / `Enter` | Tap `RUN IT BACK` | Instant new run |
 | Menu Navigate | `Arrow Keys` | `W / A / S / D` | Tap any button/card; drag vertically to scroll lists | Keyboard + pointer always stay in sync |
 | Menu Confirm | `Enter` | `Space` | Tap target (`>= 48x48 px`) | Equips, pulls, confirms |
@@ -157,6 +157,10 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
 | **S-Rank** (Character) | `150 Sparks` | *(Spark or Gacha only)* | True "sparking your oshi" |
 
 ### 3.4 Playable Characters (38 Total: the original 8 below + 30 in `.agent/DESIGN-ROSTER.md`)
+> **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
+> now plays exactly like the starter (Mochi-tan); characters are cosmetic collectibles only.
+> The perk text below is kept as design history for the rework, not as current behavior.
+
 The "Archetype" column is UI copy (shown in char select) and contains no franchise names; the franchise each one nods to lives only in a `// nod: X` comment (see §7.5 for the old -> new strings).
 Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Head**: `24 px` dia circle (`#FFF1E6` skin) centered at `(0, -28)` from feet.
@@ -164,7 +168,7 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Body**: `20 x 16 px` rounded-look trapezoid/rect from `y = -18` to `y = -2`, two tiny `5 x 4 px` feet at bottom.
 - **Squash & Stretch**: On bounce, set `scale = (1.22, 0.78)` lerping back to `(1.0, 1.0)` over `0.10 s`. While `vy < -500`, gently stretch to `(0.90, 1.12)`.
 
-**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1, level 3 unlocks the character's skill (a boost to its perk numbers, e.g. Echo Resonance's extra ghost bounce), level 5 unlocks alt outfit 2. Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage; no skill below level 3. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
+**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
 
 | # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
@@ -262,7 +266,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
 - **Perc (per bar)**: `K H H - S H K - K H H K S - H S`
 
 ### Track 3: `Club Room Coffee Break` *(B-Rank -- Gacha/Shop; id `schale_coffee_break`, `// nod: Blue Archive`)*
-- Fallback title only: with the owner's MIDI present, the slot displays the manifest title (`RE Aoharu`) and its attribution credit.
+- Fallback title only: with the owner's MIDI present, the slot displays the sidecar title (`RE Aoharu`) and its attribution credit.
 - **Mood**: Breezy sunny club-room future-chiptune.
 - **Tempo / Key**: `126 BPM`, F Major, 4-bar loop.
 - **Lead (Square 25%)**:
@@ -338,9 +342,9 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
 - **Perc (gentle lo-fi per bar)**: `K - - - S - - H - - K - S - H -`
 
 ### 4.8 Tracks 8-10: Owner-Supplied MIDI (Bundled)
-Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner supplies the files, agents never transcribe or compose them. All three: **A-Rank, gacha pool + Spark Shop** (one easy-to-change rank line in the manifest), Jukebox group `BUNDLED`, credit shown as `by <credit>`.
+Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner supplies the files, agents never transcribe or compose them. All three: **gacha pool**, Jukebox group `BUNDLED`, credit shown as `by <credit>`.
 
-| # | id | Title (UI) | Mood (UI, 1 line) | Credit (manifest, verbatim) | Loop |
+| # | id | Title (UI) | Mood (UI, 1 line) | Credit (sidecar, verbatim) | Loop |
 |---|---|---|---|---|---|
 | 8 | `hologram_tubers` | `Hologram Tubers` | `Glittery idol-stage synthpop for a hologram debut` | `MIDI arrangement supplied by owner` | Whole song loops |
 | 9 | `unpaid_overtime` | `Unpaid Overtime` | `Tired-but-wired late-shift groove that never clocks out` | `Arrangement supplied by owner` | Intro plays once, then `[loopStart, loopEnd)` repeats |
@@ -452,7 +456,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |  |                                    |  |
 |  | [(ch L)] [ 2x Target Chibi ] [(ch R)]| |  (icon_button chevrons, 52x52; switch Target)
 |  |       TARGET: TWIN-WAN (rank S)    |  |  ((rank S) = icon: rank badge S, 18 px)
-|  |   "Double Bark: +12% Spring Boost" |  |
+|  |   "Split-color twin hound..."      |  |  (item blurb; no perk line)
 |  |                                    |  |
 |  |  S-PITY: 14/25  |  NEXT S: 50/50   |  |  (Gold "GUARANTEED!" if active)
 |  |  A-PITY:  4/10                     |  |
@@ -466,7 +470,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 
 #### Character Select / Wardrobe / Jukebox / Settings
 All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arrow `18 px` at left + word `BACK` 16 px Bold) at top-left `(10, 8)`.
-- **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + perk text) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
+- **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + archetype line) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin, over the highlighted Background). Middle tab row of 4 tabs `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` (`105 x 48 px` each, `8 px` gaps, labels 13 px Bold, `Q/E` or tap; details in `.agent/DESIGN-BACKGROUNDS.md`). Bottom drag-scrollable list of `444 x 56 px` rows whose right side shows a word tag in a drawn rounded pill: `EQUIPPED` (mint `#34D399` pill, icon: check 12 px before the word), `OWNED` (white pill), or (icon: padlock 12 px) + `LOCKED - GACHA` / `LOCKED - MILESTONE` (slate `#E2E8F0` pill). No bracket characters.
 - **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 10 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
 - **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
@@ -502,7 +506,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
   - Screen Headers / HUD Distance: `22 px` Bold
   - Menu Buttons / Item Names: `16 px` Bold
   - Danmaku Chat Comments: `15 px` / `17 px` / `20 px` Bold with `1.8 px` dark outline (see §7.3)
-  - Body / Perks / Quips: `13 px` Regular
+  - Body / Blurbs / Quips: `13 px` Regular
   - Badges / Pity Counters / Key Hints: `11 px` Bold
 - **Logo (Vket/VTuber sticker wordmark, owner request 2026-12-15)**: drawn in `src/render/logo.rs`,
   used on the Title screen (`46 px` letters, scale 1.0) and Main Menu (scale 0.78). Per-letter
@@ -528,7 +532,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 
 ---
 
-## 7. Copy (All User-Facing Strings -- Pure ASCII)
+## 7. Copy (All User-Facing Strings -- Pure ASCII, Kaomoji Allowed in Chat)
 
 ### 7.1 Title & Menu Labels
 - Title: `OSHI HOP: 50/50`
@@ -695,7 +699,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - **Trickle mix**: waiting/lurker lines never appear in the first `10 s` on the screen (chat only asks "is the stream frozen" once the player has actually sat there). First `10 s`: `62.5%` Encouragement, the rest split evenly between Lament and the cause pool (the `20%` Waiting share is dropped and the rest renormalized); below `1,000 m` it is Encouragement only. After `10 s`: `55%` Waiting, `45%` Encouragement. With `PB`, swap half of the Encouragement draws for `PB` lines during the first `10 s`.
 - Colored-comment share (cosmetic only after death -- no superchat roll, no sound, no payout): `18%` normally, `50%` for `PB` lines (gold-heavy), `35%` for `High`.
 
-#### 7.3.5 After-Death Pools (Pure ASCII, All <= 28 Chars)
+#### 7.3.5 After-Death Pools (ASCII or Kaomoji, All <= 28 Chars)
 
 **Lament (16)**:
 `NOOO` | `NOOOOOO` | `pain` | `chat we lost our oshi` | `F` | `F in chat` | `its so over` | `rip the run` | `not like this` | `gravity diff` | `so close tho` | `noooo the pb pace` | `50/50 lost to the floor` | `that hurt to watch` | `sadge` | `my heart...`
@@ -724,7 +728,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 **Waiting / Lurker (12)**:
 `retry button is right there` | `still here lurking` | `chat waits patiently` | `stream tax: 1 more run` | `is the stream frozen` | `brb getting snacks` | `hello? oshi?` | `run it back pls` | `lurker checking in` | `ad break??` | `we wait` | `ill wait 8888`
 
-#### 7.3.6 In-Run Comment Pools (Pure ASCII, All <= 28 Chars)
+#### 7.3.6 In-Run Comment Pools (ASCII or Kaomoji, All <= 28 Chars)
 
 **Ambient Pool (26 lines)**:
 `www` | `kusa` | `888888` | `W` | `lets gooo` | `hi youtube` | `oshi diff` | `comfy stream` | `first time chatter hi` | `LMAO` | `clean jump` | `no scuff today?!` | `banger bgm` | `50/50 lost again` | `saving for next banner` | `flat DEF energy` | `wan wan!` | `pebble tax paid` | `build more Guts` | `copium levels rising` | `wait this is peak` | `chat is this real` | `stream lag or skill?` | `locked in` | `blue envelope ptsd` | `0-cycle climb`
@@ -786,7 +790,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - **Duplicate Converted**: `"Duplicate! Converted into Spark Tokens."`
 
 ### 7.5 Franchise-Name Renames (UI strings only; ids never change)
-Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/midi/tracks.json` stay verbatim.
+Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/midi/*.ini` stay verbatim.
 
 | Where | id / location | Old (UI) | New (UI) | `// nod:` comment |
 |---|---|---|---|---|
@@ -841,7 +845,7 @@ Clear first, tone second. Copy lives in `copy.rs`; icons from §15.
 **Spark Exchange Shop preview panel** (stage above the list, `444 x 188 px`, same card style as the Wardrobe stage):
 - Top-left tag: `PREVIEW` (10 px Bold, `#FFFFFF` on `#F472B6`). Top-right: category word, 10 px Bold `#64748B`: `CHARACTER` / `HAT` / `TRAIL` / `PLATFORM SKIN` / `BACKGROUND` / `BGM`.
 - Name line: item name 16 px Bold + (icon: rank badge, 18 px) after it.
-- Character: animated chibi at full opacity; `Perk: <perk name>` 12 px Bold; perk description 11 px Regular `#64748B`.
+- Character: animated chibi at full opacity; item blurb 13 px Regular `#64748B` (perks removed pending a rework, owner 2026-12-16).
 - Hat / Trail / Platform skin: equipped character wearing or using it; caption `on <equipped character name>` 11 px `#64748B`.
 - Background: background rendered in the panel; mood line 11 px `#64748B`.
 - BGM: (icon: equalizer, 8 bars, 40 px) animating while it plays; title; mood (or `by <credit>` for MIDI tracks); hint `tap again to stop` while playing, `tap to listen` when stopped (desktop with keyboard: `SPACE to listen` / `SPACE to stop`).
@@ -898,7 +902,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 ---
 
 ## 10. "Do Not" List (Feel Protectors)
-1. **Do NOT use non-ASCII glyphs or emoji** in any rendered string (keep every label clean in Liberation Sans).
+1. **Do NOT use non-ASCII glyphs or emoji** in any rendered string (keep every label clean in Liberation Sans). The only exception is danmaku chat lines, whose non-ASCII chars must be Latin-1 or in `assets/fonts/kaomoji-glyphs.txt`; those lines draw with the embedded Noto Sans JP subset (DESIGN §7.3).
 2. **Do NOT allow impossible platform gaps** -- never spawn a step where the vertical gap to the next non-breakable pad exceeds `138 px`.
 3. **Do NOT let breakable Copium Glass replace a guaranteed-path platform** -- breakables are strictly optional decoys.
 4. **Do NOT freeze or lock input during menus** -- menu transitions must be snappy (`<= 0.15 s` or instant) and gacha pull animations must always be skippable with `Space/Enter` or a tap anywhere.
@@ -983,7 +987,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 - **Screen-by-Screen Tap Behavior**:
   - **Title Screen**: Tap anywhere to go live -> Main Menu.
   - **Main Menu**: Single tap on `PLAY` (`360 x 58`), any of the `2 x 3` grid tiles (`212 x 56`), or `QUIT` (`212 x 48`) opens that screen directly.
-  - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character + perk, plays `ui_denied`, shows `LOCKED` + lock source.
+  - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character, plays `ui_denied`, shows `LOCKED` + lock source.
   - **Gacha Banner**: Tap `STANDARD BANNER` / `SPARK SHOP` tabs (`226 x 48`); tap the chevron icon buttons (`52 x 52`) to cycle Target S-Rank Oshi; tap the target chibi to preview it (§7.7); tap `1x PULL: 50` or `10x PULL: 450` (`212 x 58`).
   - **Gacha Pull Animation Overlay**: Tap **anywhere** during meteor streak to skip directly to the flash/reveal; once cards finish flipping, tap **anywhere** (or the bottom `CONTINUE` `220 x 50` button) to close.
   - **Spark Shop**: Preview panel above a drag-scrollable list of `444 x 60` rows (§7.7). Tapping a row body focuses and previews the item (tapping the same BGM row again stops it); unowned rows display explicit right-side currency pills (`30 SPK` and, for B/A-Rank, `120 SHD` / `320 SHD`, each `84 x 48 px`) so tapping a pill directly buys with that currency -- zero extra confirmation popup needed (insufficient funds flashes red + plays `ui_denied`). Drags never preview or buy.
@@ -1008,17 +1012,18 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 
 ## 14. MIDI Tracks (Bundled + Custom) -- Taste/UX Only
 
-Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only MIDI the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`) and three new tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`), 10 BGMs total. Credit always goes to the arranger/composer the manifest, file or sidecar names.
+Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only MIDI the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`) and three new tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`), 10 BGMs total. Credit always goes to the arranger/composer the `.ini` sidecar or file names.
 
 ### 14.1 Credit Text (all sources)
 - Built-in 7 BGMs: credit line is `OSHI HOP Studio` (shown identically on deck card, toast and rows below; no special-casing needed).
-- Credit resolution order: manifest/sidecar `credit` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
-- Title resolution order: manifest/sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
+- Credit resolution order: sidecar `credits` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
+- Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
 - Credit display format everywhere: `by <credit>` (e.g. `by Unknown arranger`). Truncate with `...` to fit; never wrap.
-- Sidecar proposal (custom tracks): same-name `.json`, e.g. `my_song.json` with `{"title": "...", "credit": "..."}`; extra keys ignored, bad JSON ignored silently (fallbacks apply).
+- Sidecar: same-name `<stem>.ini` next to the `.mid` (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `id`, `unlock`, `order`, `bpm_scale`, `channel.<n>`, `loop_start`, `loop_end`, `start_bar`. Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Icon: `icon = music_note|heart|shield|sparkle|check` (drawn from `src/render/icons.rs`). Absent or unknown -> `music_note`; built-in BGMs always show `music_note`.
 
 ### 14.2 Jukebox
-- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (alphabetical by title) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
+- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (sidecar `order`, then file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
 - **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Bundled B/A/S tracks also show the normal rarity border/pip like built-ins.
 - **Row sub-line** (11 px Regular, `#64748B`): built-in = existing mood text; bundled/custom = source pill, then `by <credit>  |  <bpm> BPM`. Locked bundled: (icon: padlock 10 px) `LOCKED - GACHA` or `LOCKED - <achievement name>` (same style as other locked rows), followed by `by <credit>`; the credit is attribution and is never hidden.
 - **Section dividers**: thin non-tappable `24 px` header rows with the words `BUNDLED` and `YOUR MIDI FILES` (10 px Bold, `#64748B`, centered) between two drawn `1 px` `#CBD5E1` lines (`40 px` long, `8 px` from the word), only when that group has at least one track. No dash characters.
@@ -1049,7 +1054,7 @@ Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a qui
 - Max 64 custom tracks listed; extras ignored with footer `Showing first 64 files`.
 
 ### 14.7 Do Not (MIDI)
-- Do NOT put any song titles, example artists or copyrighted names in copy or the empty state. The only exception is the owner's own manifest entries (titles and attribution credits for the MIDI files the owner supplied), copied verbatim.
+- Do NOT put any song titles, example artists or copyrighted names in copy or the empty state. The only exception is the owner's own sidecar entries (titles and attribution credits for the MIDI files the owner supplied), copied verbatim.
 - Do NOT add MIDI entries to the Main Menu, Gacha banner art or Title; the Jukebox is the only home.
 - Do NOT hide credits for MIDI tracks; if unknown, show `by Unknown arranger`.
 - Do NOT block gameplay start on MIDI loading beyond the existing loading screen.

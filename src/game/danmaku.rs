@@ -96,7 +96,7 @@ const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
 const SUPERCHAT_BG_ALPHA: f32 = 0.30;
 const SUPERCHAT_ALPHA: f32 = 0.90;
 /// Superchat roll: `clamp(0.06 + viewers * 0.00002, 0.06, 0.40)`, milestone/PB
-/// multipliers and the Busy Bee boost on top, capped at 0.70 (DESIGN §7.3.1).
+/// multipliers on top, capped at 0.70 (DESIGN §7.3.1).
 const SUPERCHAT_BASE: f32 = 0.06;
 const SUPERCHAT_PER_VIEWER: f32 = 0.00002;
 const SUPERCHAT_CAP: f32 = 0.40;
@@ -373,6 +373,8 @@ pub struct Comment {
     pub speed: f32,
     pub size: f32,
     pub tint: Tint,
+    /// Draw with `Fonts::kaomoji` instead of `Fonts::bold`; decided once at spawn.
+    pub kaomoji: bool,
 }
 
 impl Comment {
@@ -438,8 +440,6 @@ pub struct Danmaku {
     next_near: usize,
     /// The milestone whose anticipation window the run is inside, if any.
     near_window: Option<u32>,
-    /// Busy Bee: +50% superchat chance.
-    superchat_boost: f32,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
     /// Comments shown in-run, superchats included (result screen stat).
@@ -499,7 +499,6 @@ impl Danmaku {
             combo_hot_step: None,
             next_near: 0,
             near_window: None,
-            superchat_boost: 1.0,
             superchat_spawns: Vec::new(),
             messages: 0,
             death: None,
@@ -584,11 +583,6 @@ impl Danmaku {
     /// staying in place, i.e. height not going up).
     fn climbing(&self) -> bool {
         self.time - self.last_rise_t <= CLIMB_WINDOW_S
-    }
-
-    /// Perk multiplier on the superchat roll (Busy Bee: 1.5).
-    pub fn set_superchat_boost(&mut self, boost: f32) {
-        self.superchat_boost = boost;
     }
 
     /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
@@ -1133,11 +1127,11 @@ impl Danmaku {
     }
 
     /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count, times the
-    /// burst multiplier (`mult`) and the perk boost, capped at `SUPERCHAT_ROLL_CAP`.
+    /// burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
     fn superchat_roll(&self, mult: f32) -> f32 {
         let base = (SUPERCHAT_BASE + self.viewers as f32 * SUPERCHAT_PER_VIEWER)
             .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
-        (base * mult * self.superchat_boost).min(SUPERCHAT_ROLL_CAP)
+        (base * mult).min(SUPERCHAT_ROLL_CAP)
     }
 
     fn try_spawn(
@@ -1207,6 +1201,7 @@ impl Danmaku {
             speed,
             size,
             tint,
+            kaomoji: needs_kaomoji_font(text),
         });
         // After-death comments are cosmetic and don't count toward the run stat.
         if self.death.is_none() {
@@ -1474,14 +1469,35 @@ pub fn death_pacing(height_m: u32, rng: &mut Rng) -> DeathPacing {
     out
 }
 
-/// Advance width of `s` in Liberation Sans Bold (Arial Bold metrics, 1/1000 em), so
-/// lanes can be planned without a font handle.
+/// True when the line must be drawn with `Fonts::kaomoji`: it contains a char that
+/// Liberation Sans lacks (anything beyond ASCII and Latin-1).
+pub fn needs_kaomoji_font(s: &str) -> bool {
+    s.chars().any(|c| c as u32 > 0xFF)
+}
+
+/// Advance width of `s` in Liberation Sans Bold (Arial Bold metrics, 1/1000 em) plus
+/// estimates for the Noto Sans JP subset glyphs, so lanes can be planned without a
+/// font handle.
 pub fn text_width(s: &str, size: f32) -> f32 {
     let units: u32 = s.chars().map(glyph_units).sum();
     units as f32 / 1000.0 * size
 }
 
 fn glyph_units(c: char) -> u32 {
+    match c as u32 {
+        // CJK, kana and fullwidth forms.
+        0x3000..=0x30FF | 0x4E00..=0x9FFF | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 => 1000,
+        // Halfwidth katakana.
+        0xFF61..=0xFF9F => 500,
+        0x2500..=0x257F => 1000,
+        0x0370..=0x04FF => 600,
+        u if u > 0xFF => 800,
+        _ => glyph_units_latin(c),
+    }
+}
+
+/// Liberation Sans Bold advance widths (1/1000 em).
+fn glyph_units_latin(c: char) -> u32 {
     match c {
         ' ' | '.' | ',' | '/' | 'I' | 'i' | 'j' | 'l' => 278,
         '\'' => 238,
@@ -1502,12 +1518,17 @@ fn glyph_units(c: char) -> u32 {
 /// Draw the stream over the background (callers keep it below gameplay entities).
 pub fn draw(d: &Danmaku, fonts: &Fonts) {
     for c in &d.comments {
+        let font = if c.kaomoji {
+            &fonts.kaomoji
+        } else {
+            &fonts.bold
+        };
         match c.tint {
             Tint::Regular => {
                 let fill = pal::with_alpha(pal::WHITE, REGULAR_ALPHA);
                 let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(REGULAR_OUTLINE_ALPHA));
                 render::draw_text(
-                    &fonts.bold,
+                    font,
                     c.text,
                     c.size,
                     v2(c.x, c.y),
@@ -1520,7 +1541,7 @@ pub fn draw(d: &Danmaku, fonts: &Fonts) {
                 let fill = pal::with_alpha(col, COLORED_ALPHA);
                 let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(PREMIUM_OUTLINE_ALPHA));
                 render::draw_text(
-                    &fonts.bold,
+                    font,
                     c.text,
                     c.size,
                     v2(c.x, c.y),
@@ -1541,7 +1562,7 @@ pub fn draw(d: &Danmaku, fonts: &Fonts) {
                 let fill = pal::with_alpha(color, SUPERCHAT_ALPHA);
                 let outline = pal::with_alpha(OUTLINE_INK, stamp_alpha(PREMIUM_OUTLINE_ALPHA));
                 render::draw_text(
-                    &fonts.bold,
+                    font,
                     c.text,
                     c.size,
                     v2(c.x, c.y),
@@ -1549,6 +1570,7 @@ pub fn draw(d: &Danmaku, fonts: &Fonts) {
                     Align::Left,
                     Some((outline, OUTLINE)),
                 );
+                // The amount suffix is ASCII digits, so it keeps the bold font.
                 render::draw_text(
                     &fonts.bold,
                     &format!(" +{amount}"),
@@ -1623,6 +1645,7 @@ mod tests {
             speed: 120.0,
             size: 17.0,
             tint: Tint::Regular,
+            kaomoji: false,
         });
         assert!(d.lane_free(0, 100.0));
         // A much faster comment would catch the slow one before it leaves.
@@ -2001,7 +2024,10 @@ mod tests {
         }
         for &(at, _) in &NEAR_MILESTONES {
             for (i, line) in near_lines_for(at).iter().enumerate() {
-                assert!(line.is_ascii() && !line.contains("{k}"), "{line}");
+                assert!(
+                    copy::chat_line_is_displayable(line) && !line.contains("{k}"),
+                    "{line}"
+                );
                 let _ = i;
             }
         }
@@ -2487,11 +2513,10 @@ mod tests {
     }
 
     #[test]
-    fn superchat_chance_scales_with_viewers_and_boost() {
-        let count = |viewers: u32, boost: f32| {
+    fn superchat_chance_scales_with_viewers() {
+        let count = |viewers: u32| {
             let mut d = Danmaku::new(3);
             d.set_viewers(viewers);
-            d.set_superchat_boost(boost);
             let mut n = 0;
             for _ in 0..3000 {
                 if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
@@ -2503,12 +2528,10 @@ mod tests {
             }
             n
         };
-        let base = count(12, 1.0);
-        let mid = count(5000, 1.0);
-        let high = count(20000, 1.0);
-        let boosted = count(20000, 1.5);
+        let base = count(12);
+        let mid = count(5000);
+        let high = count(20000);
         assert!(base < mid && mid < high, "{base} {mid} {high}");
-        assert!(boosted > high, "boost {boosted} vs {high}");
     }
 
     #[test]
@@ -2621,5 +2644,29 @@ mod tests {
     fn text_width_matches_metrics() {
         assert!((text_width("www", 17.0) - 3.0 * 0.778 * 17.0).abs() < 1e-3);
         assert!(text_width("1000M VERIFIED!!", 20.0) < 480.0 - GAP);
+    }
+
+    #[test]
+    fn text_width_estimates_non_latin_glyphs() {
+        let em = 100.0;
+        let w = |c: char| text_width(&c.to_string(), em);
+        assert_eq!(w('・'), em, "kana middle dot");
+        assert_eq!(w('漢'), em, "CJK ideograph");
+        assert_eq!(w('ー'), em, "katakana prolonged sound mark");
+        assert_eq!(w('｀'), em, "fullwidth grave accent");
+        assert_eq!(w('ﾟ'), em / 2.0, "halfwidth katakana ring");
+        assert_eq!(w('┻'), em, "box drawing");
+        assert_eq!(w('ω'), 0.6 * em, "Greek small omega");
+        assert_eq!(w('Σ'), 0.6 * em, "Greek capital sigma");
+        assert_eq!(w('⊙'), 0.8 * em, "circled dot");
+        assert!(text_width("(´・ω・`)", 20.0) > text_width("(´ω`)", 20.0) + 20.0);
+    }
+
+    #[test]
+    fn kaomoji_font_only_for_lines_beyond_latin_1() {
+        assert!(!needs_kaomoji_font("no scuff today?!"));
+        assert!(!needs_kaomoji_font("café résumé"));
+        assert!(needs_kaomoji_font("(・∀・)"));
+        assert!(needs_kaomoji_font("┻━┻ ︵ヽ(`Д´)ﾉ︵ ┻━┻"));
     }
 }

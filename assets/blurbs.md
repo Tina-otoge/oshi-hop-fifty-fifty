@@ -4,7 +4,7 @@
 
 ## Characters
 
-mochi_tan: Pastel cat-hoodie PNGtuber. Here for chat and snacks.
+mochi_tan: The original OSHI HOP mascot. Cat-hoodie PNGtuber, here for chat and snacks.
 twin_wan: Split-color twin hound. Barks twice, lands once.
 <!-- nod: Zenless Zone Zero -->
 gnomie_roo: Shark-tailed maid agent with a very chunky tail.

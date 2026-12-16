@@ -3,6 +3,7 @@
 
 pub mod backgrounds;
 pub mod copy;
+pub mod ini;
 pub mod tracks;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +61,6 @@ pub fn blurb(id: &str) -> &'static str {
 pub const MAX_CHARACTER_LEVEL: u32 = 5;
 /// Level that unlocks the first alternative outfit.
 pub const OUTFIT_LEVEL: u32 = 2;
-/// Level that unlocks the character's skill (a boost to its perk numbers).
-pub const SKILL_LEVEL: u32 = 3;
 /// Level that unlocks the second alternative outfit.
 pub const OUTFIT2_LEVEL: u32 = 5;
 
@@ -80,32 +79,9 @@ pub fn max_outfit(level: u32) -> u8 {
 pub fn unlock_at(level: u32) -> &'static str {
     match level {
         OUTFIT_LEVEL => "ALT OUTFIT",
-        SKILL_LEVEL => "SKILL",
         OUTFIT2_LEVEL => "ALT OUTFIT 2",
         _ => "",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Perk {
-    ComfyVibes,
-    TrashcanDiver,
-    PebbleTax,
-    BlueEnvelopeDodge,
-    DoubleBark,
-    FlashFreezeDash,
-    FinalSpurt,
-    EchoResonance,
-    Binky,
-    CompostCredit,
-    BusyBee,
-    CostumeParty,
-    ClockedIn,
-    SafeMode,
-    BigStomp,
-    Regenerate,
-    DeepPockets,
-    GlassCharm,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -113,9 +89,6 @@ pub struct CharacterDef {
     pub id: &'static str,
     pub name: &'static str,
     pub archetype: &'static str,
-    pub perk: Perk,
-    pub perk_name: &'static str,
-    pub perk_desc: &'static str,
     /// Line shown under the name on the big gacha reveal card ("" = none).
     pub reveal: &'static str,
 }
@@ -144,18 +117,12 @@ pub static CHARACTERS: &[CharacterDef] = &[
         id: "mochi_tan",
         name: "Mochi-tan",
         archetype: "Indie PNGtuber cat-hoodie",
-        perk: Perk::ComfyVibes,
-        perk_name: "Comfy Vibes",
-        perk_desc: "Just cozy vibes, no strings attached.",
         reveal: "",
     },
     CharacterDef {
         id: "twin_wan",
         name: "Twin-Wan",
         archetype: "Chaotic twin-hound VTuber",
-        perk: Perk::DoubleBark,
-        perk_name: "Double Bark",
-        perk_desc: "Springs & Ziplines launch +15% higher.",
         reveal: "",
     },
     CharacterDef {
@@ -163,9 +130,6 @@ pub static CHARACTERS: &[CharacterDef] = &[
         name: "Gnomie-Roo",
         // nod: Zenless Zone Zero
         archetype: "Shark-tailed maid agent",
-        perk: Perk::FlashFreezeDash,
-        perk_name: "Flash Freeze Dash",
-        perk_desc: "+12% max horizontal speed (425 px/s) and +15% air acceleration.",
         reveal: "",
     },
     CharacterDef {
@@ -173,9 +137,6 @@ pub static CHARACTERS: &[CharacterDef] = &[
         name: "Gold-Sprint",
         // nod: Umamusume
         archetype: "Chaotic turf-racing horse-girl",
-        perk: Perk::FinalSpurt,
-        perk_name: "Final Spurt",
-        perk_desc: "Final Spurt Shoes & Echo Halo last +25% longer (3.25 s / 2.0 s).",
         reveal: "",
     },
     CharacterDef {
@@ -183,27 +144,18 @@ pub static CHARACTERS: &[CharacterDef] = &[
         name: "Shore-Echo",
         // nod: Wuthering Waves
         archetype: "Ethereal tide-singer",
-        perk: Perk::EchoResonance,
-        perk_name: "Echo Resonance",
-        perk_desc: "Normal jump +6% higher and Ghost Ping pads survive 2 bounces.",
         reveal: "",
     },
     CharacterDef {
         id: "kuji_ra",
         name: "Kuji-Ra",
         archetype: "Narwhal-hood gacha whale",
-        perk: Perk::DeepPockets,
-        perk_name: "Deep Pockets",
-        perk_desc: "Whale Shields absorb 2 hits (the aura cracks after the first).",
         reveal: "Did someone say ten-pull? I brought my whole wallet!",
     },
     CharacterDef {
         id: "hazel_hex",
         name: "Hazel-Hex",
         archetype: "Copium-brewing hedge witch",
-        perk: Perk::GlassCharm,
-        perk_name: "Glass Charm",
-        perk_desc: "Copium Glass gives you one soft bounce (about 90 px) before it shatters.",
         reveal: "Hex-cellent timing! Your luck has been... adjusted. Slightly.",
     },
     CharacterDef {
@@ -211,18 +163,12 @@ pub static CHARACTERS: &[CharacterDef] = &[
         name: "Racco",
         // nod: Honkai: Star Rail
         archetype: "Space-faring trashcan diver",
-        perk: Perk::TrashcanDiver,
-        perk_name: "Trashcan Diver",
-        perk_desc: "Superchats pay +2 bonus Money on top of their amount.",
         reveal: "",
     },
     CharacterDef {
         id: "pebbo",
         name: "Pebbo",
         archetype: "Crystal rock gremlin VTuber",
-        perk: Perk::PebbleTax,
-        perk_name: "Pebble Tax",
-        perk_desc: "Pebble Tax: on permanent vacation.",
         reveal: "",
     },
     CharacterDef {
@@ -230,81 +176,54 @@ pub static CHARACTERS: &[CharacterDef] = &[
         name: "Sensei-Chan",
         // nod: Blue Archive
         archetype: "Halo-wearing academy student",
-        perk: Perk::BlueEnvelopeDodge,
-        perk_name: "Blue Envelope Dodge",
-        perk_desc: "Starts every run with a free Whale Shield.",
         reveal: "",
     },
     CharacterDef {
         id: "beep_ko",
         name: "Beep-Ko",
         archetype: "Hobby robot streamer",
-        perk: Perk::SafeMode,
-        perk_name: "Safe Mode",
-        perk_desc: "Once per run, your first fall off the bottom reboots you with a spring bounce.",
         reveal: "BOOT COMPLETE. OSHI MODE: ON. Hello, operator!",
     },
     CharacterDef {
         id: "oni_giri",
         name: "Oni-Giri",
         archetype: "Gentle oni with a rice ball",
-        perk: Perk::BigStomp,
-        perk_name: "Big Stomp",
-        perk_desc: "Stomping an enemy bounces you 25% higher.",
         reveal: "Oni-Giri, reporting! Want half? ...No take-backs.",
     },
     CharacterDef {
         id: "lotl_lulu",
         name: "Lotl-Lulu",
         archetype: "Always-smiling axolotl",
-        perk: Perk::Regenerate,
-        perk_name: "Regenerate",
-        perk_desc: "Once per run, a broken Whale Shield grows back after 20 s.",
         reveal: "Blub blub! I'm here! I'm small! I regenerate! Hi!",
     },
     CharacterDef {
         id: "momo_lop",
         name: "Momo-Lop",
         archetype: "Milk-tea lop bunny",
-        perk: Perk::Binky,
-        perk_name: "Binky",
-        perk_desc: "Cosmetic: every 5th Sketch Pad bounce in a row is a happy spin with hearts.",
         reveal: "Hi hi! I'll hop wherever you point. Mostly up.",
     },
     CharacterDef {
         id: "shroomi",
         name: "Shroomi",
         archetype: "Forest mushroom night owl",
-        perk: Perk::CompostCredit,
-        perk_name: "Compost Credit",
-        perk_desc: "Compost Credit: accepted in good faith.",
         reveal: "I grew here overnight! Please don't put me in soup.",
     },
     CharacterDef {
         id: "pump_kin",
         name: "Pump-Kin",
         archetype: "Spooky-season streamer",
-        perk: Perk::CostumeParty,
-        perk_name: "Costume Party",
-        perk_desc: "Cosmetic: enemies wear tiny pumpkin hats and pop into candy confetti.",
         reveal: "Trick or treat! I'm the treat. You're welcome.",
     },
     CharacterDef {
         id: "honey_bun",
         name: "Honey-Bun",
         archetype: "Busy bee idol",
-        perk: Perk::BusyBee,
-        perk_name: "Busy Bee",
-        perk_desc: "Superchats come in pairs: +50% superchat chance.",
         reveal: "Bzz bzz! I brought honey. And chaos. Mostly honey.",
     },
     CharacterDef {
         id: "overtime_oto",
         name: "Overtime-Oto",
         archetype: "Corporate streamer on coffee four",
-        perk: Perk::ClockedIn,
-        perk_name: "Clocked In",
-        perk_desc: "Clocked In: overtime no longer pays.",
         reveal: "Sorry, I was in a meeting. ...I am always in a meeting.",
     },
 ];
@@ -810,7 +729,7 @@ mod tests {
             out.extend([i.id, i.name, blurb(i.id)]);
         }
         for c in CHARACTERS {
-            out.extend([c.id, c.name, c.archetype, c.perk_name, c.perk_desc]);
+            out.extend([c.id, c.name, c.archetype]);
             if !c.reveal.is_empty() {
                 out.push(c.reveal);
             }
@@ -852,7 +771,7 @@ mod tests {
             out.extend([i.name, blurb(i.id)]);
         }
         for c in CHARACTERS {
-            out.extend([c.name, c.archetype, c.perk_name, c.perk_desc]);
+            out.extend([c.name, c.archetype]);
         }
         for b in BGMS {
             out.extend([b.title, b.mood]);
@@ -862,6 +781,23 @@ mod tests {
         }
         out.extend(copy::all());
         out
+    }
+
+    /// Case-insensitive substring search for a banned name. Short acronyms (`zzz`)
+    /// only count when spelled in one case, so the sleeping kaomoji `zzZ` is not read
+    /// as the franchise.
+    fn spells_banned(s: &str, name: &str) -> bool {
+        let hay = s.as_bytes();
+        let needle = name.as_bytes();
+        let acronym = needle.len() <= 4 && needle.iter().all(u8::is_ascii_alphabetic);
+        needle.len() <= hay.len()
+            && (0..=hay.len() - needle.len()).any(|i| {
+                let span = &hay[i..i + needle.len()];
+                span.eq_ignore_ascii_case(needle)
+                    && (!acronym
+                        || span.iter().all(u8::is_ascii_lowercase)
+                        || span.iter().all(u8::is_ascii_uppercase))
+            })
     }
 
     #[test]
@@ -884,10 +820,9 @@ mod tests {
             "hololive",
         ];
         for s in player_visible_strings() {
-            let lower = s.to_lowercase();
             for word in BANNED {
                 assert!(
-                    !lower.contains(word),
+                    !spells_banned(s, word),
                     "franchise name {word:?} in player-visible text: {s}"
                 );
             }
@@ -1030,15 +965,6 @@ mod tests {
     }
 
     #[test]
-    fn eighteen_characters_with_unique_perks() {
-        assert_eq!(CHARACTERS.len(), 18);
-        let mut perks: Vec<Perk> = CHARACTERS.iter().map(|c| c.perk).collect();
-        perks.sort_by_key(|p| *p as u8);
-        perks.dedup();
-        assert_eq!(perks.len(), CHARACTERS.len());
-    }
-
-    #[test]
     fn roster_order_starter_then_s_a_b() {
         let rank = |id: &str| {
             item(id).and_then(|i| match i.source {
@@ -1100,15 +1026,15 @@ mod tests {
     fn level_unlock_table() {
         assert_eq!(max_outfit(1), 0);
         assert_eq!(max_outfit(OUTFIT_LEVEL), 1);
-        assert_eq!(max_outfit(SKILL_LEVEL), 1);
+        assert_eq!(max_outfit(3), 1);
         assert_eq!(max_outfit(OUTFIT2_LEVEL), 2);
         assert_eq!(max_outfit(MAX_CHARACTER_LEVEL), 2);
         assert_eq!(unlock_at(1), "");
         assert_eq!(unlock_at(OUTFIT_LEVEL), "ALT OUTFIT");
-        assert_eq!(unlock_at(SKILL_LEVEL), "SKILL");
-        assert_eq!(unlock_at(OUTFIT2_LEVEL), "ALT OUTFIT 2");
+        assert_eq!(unlock_at(3), "");
         assert_eq!(unlock_at(4), "");
+        assert_eq!(unlock_at(OUTFIT2_LEVEL), "ALT OUTFIT 2");
         assert_eq!(OUTFIT2_LEVEL, MAX_CHARACTER_LEVEL);
-        const { assert!(OUTFIT_LEVEL < SKILL_LEVEL && SKILL_LEVEL < OUTFIT2_LEVEL) };
+        const { assert!(OUTFIT_LEVEL < OUTFIT2_LEVEL) };
     }
 }

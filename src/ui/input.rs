@@ -153,6 +153,8 @@ pub struct Input {
     pub keys: Keys,
     /// Mouse wheel in logical px (positive = wheel up = scroll toward the top).
     pub wheel: f32,
+    /// Also folded into `keys.back`; screens where BACK quits the game check it to opt out.
+    pub right_click: bool,
 }
 
 impl Input {
@@ -163,6 +165,8 @@ impl Input {
         let down = mq::is_mouse_button_down(MouseButton::Left);
         self.pointer.update(down, pos, now);
         self.keys = Keys::poll();
+        self.right_click = mq::is_mouse_button_pressed(MouseButton::Right);
+        self.keys.back |= self.right_click;
         let (_, wy) = mq::mouse_wheel();
         self.wheel = if wy == 0.0 {
             0.0

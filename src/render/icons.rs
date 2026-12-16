@@ -337,6 +337,42 @@ pub fn music_note(c: Vec2, s: f32, color: Color) {
     m.draw();
 }
 
+/// Built-in icon a MIDI track can pick with `icon = <name>` in its sidecar.
+/// Unknown or absent names draw [`music_note`]. Padlock is deliberately absent:
+/// it means locked, not a track style.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum TrackIcon {
+    #[default]
+    MusicNote,
+    Heart,
+    Shield,
+    Sparkle,
+    Check,
+}
+
+impl TrackIcon {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "music_note" => Some(Self::MusicNote),
+            "heart" => Some(Self::Heart),
+            "shield" => Some(Self::Shield),
+            "sparkle" => Some(Self::Sparkle),
+            "check" => Some(Self::Check),
+            _ => None,
+        }
+    }
+
+    pub fn draw(self, c: Vec2, s: f32, color: Color, t: f32) {
+        match self {
+            Self::MusicNote => music_note(c, s, color),
+            Self::Heart => heart(c, s, color),
+            Self::Shield => shield(c, s, color),
+            Self::Sparkle => sparkle(c, s, color, t),
+            Self::Check => check(c, s, color),
+        }
+    }
+}
+
 /// Muted state of `music_note`: greyed note with a diagonal strike in `color`.
 pub fn music_note_muted(c: Vec2, s: f32, color: Color) {
     music_note(c, s, pal::MUTED);
