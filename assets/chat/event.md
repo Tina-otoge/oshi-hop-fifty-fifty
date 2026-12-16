@@ -30,3 +30,7 @@ its {k} time chat
 {k} lets gooo
 chat its a {k}
 we got {k}!!
+hold up what's this
+something's cooking
+hold up HOLD UP
+the sky is on fire

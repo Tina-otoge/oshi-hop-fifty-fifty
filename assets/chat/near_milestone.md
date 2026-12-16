@@ -32,3 +32,8 @@ WE BELIEVE
 (-人-) praying
 (っ °Д °;)っ
 (｀・ω・´)ゞ
+let her cook
+LET HER COOK
+she's cooking dont talk
+dont burn it now
+nobody touch the oven

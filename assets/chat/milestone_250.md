@@ -52,3 +52,8 @@ eyes on the prize
 warmup mvp
 first of many
 chat popping off
+hold up
+hold up is she good
+oven preheating
+something's cooking
+the kitchen is warming up

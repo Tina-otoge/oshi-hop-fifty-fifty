@@ -18,3 +18,7 @@ pogo arc
 hop-boo highway
 {k}x spring combo
 she's flying now
+hold up {k}??
+she's cooking with springs
+springs on fire
+bunny chef

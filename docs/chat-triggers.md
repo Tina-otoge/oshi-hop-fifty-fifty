@@ -73,7 +73,9 @@ always shown at every level, including `NONE`, and superchat money is identical 
 five levels. Non-paying lines are kept with probability = the multiplier below `1`; above
 `1`, each whole step adds a non-paying line from the same pool (with a fractional chance
 for the remainder), forced to never pay. Extras take a lane only when no regular comment
-is scrolling in it, so the band never overflows. At `NONE` the band shows superchats only.
+is scrolling in it, so the band never overflows. A superchat ignores extras when it picks
+a lane, so extras can never delay its payout (the hype train level at spawn sets the
+amount); it may overlap an extra. At `NONE` the band shows superchats only.
 
 One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst
 sizes, and the fresh-pad combo feeds the same curve: the chat uses
@@ -144,7 +146,7 @@ treatment (off at levels 0-1, full at 9).
 | **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
 | **Combo hot** | Fresh-pad combo is 30 or more (see the rules below) | Ambient lines come from `Combo Hot` at `0.45 + 0.4 * (combo - 30) / 70`; each new combo step (30, then every +10) queues 2 lines (3 from 50) | live |
 | **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies | live |
-| **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, several `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
+| **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, at least two `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
 | **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
 | **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
 | Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |

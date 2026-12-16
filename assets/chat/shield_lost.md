@@ -29,3 +29,6 @@ the rescue is up
 permadeath armed
 (ﾟдﾟ;)
 Σ(°△°|||)
+hold up the shield??
+we might be cooked
+shield got cooked

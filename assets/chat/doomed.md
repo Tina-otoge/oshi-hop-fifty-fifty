@@ -30,3 +30,9 @@ the run is over
 o7
 no clutch this time
 so close too
+she's cooked
+we're cooked
+chat we're cooked
+its cooked
+fully cooked
+hold up no no no

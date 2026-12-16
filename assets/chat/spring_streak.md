@@ -16,3 +16,7 @@ double bounce
 the pads are alive
 trampoline king
 the floor is lava
+hold up WHAT
+now we're cooking
+on fire!!
+cooking with gas
