@@ -572,7 +572,7 @@ impl GameState {
         }
         let kind = EventKind::roll(&mut self.rng);
         self.generator.set_event(Some(kind));
-        self.chat.event_burst(3);
+        self.chat.event_burst(kind, 3);
         self.particles.popup(
             self.player.center() - Vec2::new(0.0, 60.0),
             kind.label(),

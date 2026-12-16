@@ -17,7 +17,7 @@ the sky changed
 look up chat
 the screen glows
 aura farming
-the event is rare
+this event is rare
 4 percent chance
 we hit the roll
 lucky run
@@ -25,3 +25,9 @@ rngesus blessed
 press x to doubt
 the raid incoming
 send it full send
+oooh the {k} event!
+{k} event is here!
+its {k} time chat
+{k} lets gooo
+chat its a {k}
+we got {k}!!

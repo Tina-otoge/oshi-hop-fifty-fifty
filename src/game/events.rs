@@ -63,6 +63,18 @@ impl EventKind {
         }
     }
 
+    /// Lowercase name substituted for `{k}` in special-event chat lines.
+    pub fn chat_name(self) -> &'static str {
+        match self {
+            EventKind::GlassGauntlet => "glass gauntlet",
+            EventKind::MovingGauntlet => "conveyor",
+            EventKind::LoopGauntlet => "wrap loop",
+            EventKind::MoneyRush => "money rush",
+            EventKind::EnemySwarm => "enemy swarm",
+            EventKind::PowerShower => "power shower",
+        }
+    }
+
     /// Screen-glow color while the event is active.
     pub fn glow(self) -> Color {
         match self {

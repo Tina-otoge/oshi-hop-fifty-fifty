@@ -14,6 +14,7 @@ use macroquad::color::Color;
 use macroquad::math::Rect;
 
 use super::DeathContext;
+use super::events::{EVENT_KINDS, EventKind};
 use crate::content::copy;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::{self, Align, Fonts, v2};
@@ -461,6 +462,8 @@ pub struct Danmaku {
     superchat_spawns: Vec<(u32, f32)>,
     /// The once-per-run `Doomed` burst has fired.
     doomed_fired: bool,
+    /// The special event under way, for `{k}` in event lines.
+    event: EventKind,
     /// Comments shown in-run, superchats included (result screen stat).
     messages: u32,
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
@@ -520,6 +523,7 @@ impl Danmaku {
             near_window: None,
             superchat_spawns: Vec::new(),
             doomed_fired: false,
+            event: EVENT_KINDS[0],
             messages: 0,
             death: None,
             bg_ambient: Vec::new(),
@@ -850,10 +854,12 @@ impl Danmaku {
                 } else {
                     p.superchat_mult()
                 };
-                let text = if *p == Pool::NearMilestone {
-                    near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
-                } else {
-                    p.lines()[i]
+                let text = match *p {
+                    Pool::NearMilestone => {
+                        near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
+                    }
+                    Pool::Event => event_line(self.event, i),
+                    _ => p.lines()[i],
                 };
                 picks.push((*p, text, roll));
             } else if queues.iter().all(|(_, ids)| ids.is_empty()) {
@@ -871,7 +877,8 @@ impl Danmaku {
     }
 
     /// Special event started (DESIGN §2.7): a small announcement burst.
-    pub fn event_burst(&mut self, n: usize) {
+    pub fn event_burst(&mut self, kind: EventKind, n: usize) {
+        self.event = kind;
         self.burst_mixed(Pool::Event, n, &[]);
     }
 
@@ -923,7 +930,7 @@ impl Danmaku {
         let mut picks = Vec::with_capacity(ids.len());
         for i in ids {
             self.memory.remember(Pool::Event, i);
-            picks.push((Pool::Event, Pool::Event.lines()[i], 1.0));
+            picks.push((Pool::Event, event_line(self.event, i), 1.0));
         }
         self.enqueue(picks, true);
     }
@@ -1355,6 +1362,29 @@ fn near_line(at: u32, i: usize) -> &'static str {
         .position(|&(_, milestone)| milestone == at)
         .unwrap_or(0);
     table[m][i]
+}
+
+/// `event()[i]` with `{k}` filled in for `kind`'s name, built once per event kind and
+/// leaked like `near_line`.
+fn event_line(kind: EventKind, i: usize) -> &'static str {
+    static TABLE: OnceLock<[Vec<&'static str>; EVENT_KINDS.len()]> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        std::array::from_fn(|e| {
+            let name = EVENT_KINDS[e].chat_name();
+            copy::event()
+                .iter()
+                .map(|line| {
+                    if line.contains("{k}") {
+                        Box::leak(line.replace("{k}", name).into_boxed_str())
+                    } else {
+                        *line
+                    }
+                })
+                .collect()
+        })
+    });
+    let e = EVENT_KINDS.iter().position(|&k| k == kind).unwrap_or(0);
+    table[e][i]
 }
 
 /// Combo (fresh-pad streak) feeds the same curve: each streak step adds this much
@@ -2089,6 +2119,27 @@ mod tests {
         d.set_combo(0);
         d.set_combo(30);
         assert_eq!(d.queue.len(), 2, "step fires again after the streak cracks");
+    }
+
+    #[test]
+    fn event_lines_name_the_running_event() {
+        let raw = copy::event();
+        let templated: Vec<usize> = (0..raw.len()).filter(|&i| raw[i].contains("{k}")).collect();
+        assert!(!templated.is_empty(), "event.md has no {{k}} lines");
+        for kind in EVENT_KINDS {
+            for &i in &templated {
+                let line = event_line(kind, i);
+                assert!(
+                    line.contains(kind.chat_name()) && !line.contains("{k}"),
+                    "{line}"
+                );
+                // The longest event name may run a little past the usual 28-char cap.
+                assert!(line.chars().count() <= 30, "too long: {line}");
+            }
+        }
+        let mut d = Danmaku::new(7);
+        d.event_burst(EventKind::MoneyRush, raw.len());
+        assert!(d.queue.iter().all(|c| !c.text.contains("{k}")));
     }
 
     fn near_lines_for(at: u32) -> Vec<String> {
