@@ -3,6 +3,7 @@
 
 mod roster_a;
 mod roster_b1;
+mod roster_rework1;
 mod roster_s;
 
 use macroquad::color::Color;
@@ -84,6 +85,8 @@ pub(crate) enum Eyes {
     Smug,
 }
 
+// Kept for recipes that share the generic boot colour; currently unclaimed after the rework.
+#[allow(dead_code)]
 pub(crate) const SHOE: Color = rgb(0x4B5563);
 
 /// Body trapezoid (y -18..-2), feet and arm nubs.
@@ -244,7 +247,7 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "racco" => roster_a::racco(&mut sk, &cx),
         "pebbo" => roster_a::pebbo(&mut sk, &mut extra, &cx),
         "sensei_chan" => roster_a::sensei_chan(&mut sk, &mut extra, &cx),
-        "twin_wan" => roster_s::twin_wan(&mut sk, &cx),
+        "twin_wan" => roster_rework1::fifty_fifi(&mut sk, &cx),
         "gnomie_roo" => roster_s::gnomie_roo(&mut sk, &cx),
         "gold_sprint" => roster_s::gold_sprint(&mut sk, &cx),
         "shore_echo" => roster_s::shore_echo(&mut sk, &cx),
@@ -254,11 +257,11 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "pump_kin" => roster_b1::pump_kin(&mut sk, &cx),
         "honey_bun" => roster_b1::honey_bun(&mut sk, &cx),
         "overtime_oto" => roster_b1::overtime_oto(&mut sk, &cx),
-        "beep_ko" => roster_b1::beep_ko(&mut sk, &cx),
-        "oni_giri" => roster_b1::oni_giri(&mut sk, &cx),
+        "beep_ko" => roster_rework1::glam_bot(&mut sk, &cx),
+        "oni_giri" => roster_rework1::oni_giri(&mut sk, &cx),
         "lotl_lulu" => roster_b1::lotl_lulu(&mut sk, &cx),
-        "kuji_ra" => roster_b1::kuji_ra(&mut sk, &cx),
-        "hazel_hex" => roster_b1::hazel_hex(&mut sk, &cx),
+        "kuji_ra" => roster_rework1::koko_nocrit(&mut sk, &mut extra, &cx),
+        "hazel_hex" => roster_rework1::kaboomin(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
     if let Some(tint) = outfit_tint(outfit) {
@@ -360,7 +363,7 @@ fn hat_anchor(char_id: &str) -> Vec2 {
         "oni_giri" | "beep_ko" => v2(0.0, -41.5),
         "shroomi" => v2(0.0, -47.5),
         "pump_kin" | "hazel_hex" => v2(0.0, -50.0),
-        "kuji_ra" => v2(0.0, -44.0),
+        "kuji_ra" => v2(0.0, -41.0),
         _ => v2(0.0, -40.5),
     }
 }
