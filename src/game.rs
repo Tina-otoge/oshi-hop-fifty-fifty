@@ -512,7 +512,7 @@ impl GameState {
         self.chat.clear();
     }
 
-    /// `--shot-screen play`: pin a row of superchats of different tiers so the capture
+    /// `--screen-shot play`: pin a row of superchats of different tiers so the capture
     /// shows the ticker.
     pub fn shot_superchats(&mut self) {
         for amount in [6, 11, 15, 19] {
@@ -1389,7 +1389,7 @@ impl GameState {
         }
     }
 
-    /// Start the after-death stream exactly once (also used by `--shot-screen`).
+    /// Start the after-death stream exactly once (also used by `--screen-shot`).
     pub fn end_chat(&mut self) {
         if self.death.is_some() {
             return;
@@ -1399,13 +1399,13 @@ impl GameState {
         self.chat.end_run(ctx);
     }
 
-    /// `--shot-screen play_doomed` helper: skip the confirmation delay so the short
+    /// `--screen-shot play_doomed` helper: skip the confirmation delay so the short
     /// capture window shows the doomed look.
     pub fn shot_skip_doomed_delay(&mut self) {
         self.doomed_confirm_s = 0.0;
     }
 
-    /// `--shot-screen` helper: pretend the run reached `m` meters.
+    /// `--screen-shot` helper: pretend the run reached `m` meters.
     pub fn shot_height(&mut self, m: u32) {
         self.max_climb = m as f32 * 10.0;
     }

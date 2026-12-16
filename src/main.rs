@@ -35,7 +35,7 @@ fn main() {
         return;
     }
     // Captures default to silent: agents take many of them and nobody wants the BGM blasting.
-    let capture = ["--shot-screen", "--gallery-shot", "--gallery", "--logo"]
+    let capture = ["--screen-shot", "--gallery-shot", "--gallery", "--logo"]
         .iter()
         .any(|flag| args.iter().any(|a| a == flag));
     match (arg_value(&args, "--volume"), capture) {
@@ -49,9 +49,9 @@ fn main() {
         println!("smoke ok ({samples} audio samples rendered, {envelope_bytes} spectrum bytes)");
         return;
     }
-    if let Some(i) = args.iter().position(|a| a == "--shot-screen") {
+    if let Some(i) = args.iter().position(|a| a == "--screen-shot") {
         let (Some(screen), Some(png)) = (args.get(i + 1), args.get(i + 2)) else {
-            eprintln!("usage: --shot-screen <screen> <file.png> [--skin <id>] [--background <id>]");
+            eprintln!("usage: --screen-shot <screen> <file.png> [--skin <id>] [--background <id>]");
             std::process::exit(2);
         };
         if !app::SHOT_SCREENS.contains(&screen.as_str()) {
@@ -128,7 +128,7 @@ headless (no window):
   --test-music-render            render and analyze the audio, then exit
 
 screenshot captures (silent unless --volume is given):
-  --shot-screen <screen> <png>   capture one UI screen, <screen> is one of:
+  --screen-shot <screen> <png>   capture one UI screen, <screen> is one of:
                                  {}
                                  options: --skin <id> --background <id> --height <m>
   --gallery-shot <png>            capture one gallery page

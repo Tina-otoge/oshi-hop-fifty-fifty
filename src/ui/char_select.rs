@@ -97,7 +97,7 @@ fn draw_lock_badge(cx: &Ctx, x: f32, y: f32) -> Rect {
 }
 
 impl CharSelect {
-    /// QA capture (`--shot-screen char_select_locked`): focus a character the save lacks.
+    /// QA capture (`--screen-shot char_select_locked`): focus a character the save lacks.
     pub fn focus_locked(&mut self, save: &SaveData) {
         self.init = true;
         if let Some(i) = characters().iter().position(|c| !can_equip(save, c.id)) {

@@ -1403,7 +1403,7 @@ mod tests {
     /// Writes `OSHI_HOP_MIDI_DIR_FIXTURE` (env) with one original `.mid` and one
     /// garbage `.mid`; used by the manual startup check, not by CI.
     #[test]
-    #[ignore = "writes a fixture folder for the manual --shot-screen startup check"]
+    #[ignore = "writes a fixture folder for the manual --screen-shot startup check"]
     fn write_startup_fixture() {
         let dir = std::env::var_os("OSHI_HOP_MIDI_DIR_FIXTURE")
             .expect("set OSHI_HOP_MIDI_DIR_FIXTURE to the target folder");

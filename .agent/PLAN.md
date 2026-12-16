@@ -26,7 +26,7 @@ Chat triggers and volume: `docs/chat-triggers.md`.
 - `--help` prints every supported flag (including the `SHOT_SCREENS` names) and exits.
 - Android: `make android-image && make android ANDROID_ARGS="--crate ."` → `android/dist/oshi-hop.apk`.
 - Screenshot QA (host binary, after `make build`):
-  - `--shot-screen <screen> <png>` with a screen from `app::SHOT_SCREENS`; optional `--skin <id>`,
+  - `--screen-shot <screen> <png>` with a screen from `app::SHOT_SCREENS`; optional `--skin <id>`,
     `--background <id>`, `--height <m>`.
   - `--gallery-shot <png>` with `--page n`, `--height h`, `--skin n`, `--shatter t`, `--flip`.
   - `--gallery` opens the gallery interactively. `--force-unlock` unlocks everything for the session only.

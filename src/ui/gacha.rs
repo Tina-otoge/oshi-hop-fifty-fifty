@@ -210,14 +210,14 @@ impl Gacha {
         self.page = page;
     }
 
-    /// QA capture (`--shot-screen gacha_stage`): the Stage banner without the
+    /// QA capture (`--screen-shot gacha_stage`): the Stage banner without the
     /// signature hats in its pool.
     pub fn show_stage(&mut self) {
         self.tab = 1;
         self.page = 0;
     }
 
-    /// QA capture (`--shot-screen gacha_preview` / `gacha_preview_5`): open the
+    /// QA capture (`--screen-shot gacha_preview` / `gacha_preview_5`): open the
     /// overlay on `id`, optionally on the 5-copies view.
     pub fn shot_preview(&mut self, cx: &mut Ctx, id: &str, signature: bool) {
         if let Some(def) = content::item(id) {

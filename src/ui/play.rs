@@ -121,7 +121,7 @@ impl Play {
         self.game.take_chat_memory()
     }
 
-    /// Debug capture (`--shot-screen play --skin <id>`): replace the generated field with a
+    /// Debug capture (`--screen-shot play --skin <id>`): replace the generated field with a
     /// fixed row of normal, glass decoy and Ghost Ping pads at one height, the camera pinned
     /// at the floor, so the looks can be compared at real in-game scale.
     pub fn shot_glass_row(&mut self) {
@@ -148,7 +148,7 @@ impl Play {
     }
 
     /// Debug capture: fill the danmaku band so screenshots show the chat.
-    /// Debug capture (`--shot-screen play_doomed`): empty the world under a player who
+    /// Debug capture (`--screen-shot play_doomed`): empty the world under a player who
     /// just bounced near the top, so the run is doomed for the whole capture window
     /// without hitting the fall line first.
     pub fn shot_doomed(&mut self) {
@@ -168,13 +168,13 @@ impl Play {
         }
     }
 
-    /// Debug capture (`--shot-screen play`): pin a row of tiered superchats so the
+    /// Debug capture (`--screen-shot play`): pin a row of tiered superchats so the
     /// capture shows the ticker chips.
     pub fn shot_superchats(&mut self) {
         self.game.shot_superchats();
     }
 
-    /// Debug capture (`--shot-screen game_over[_pb]`): end the run at `m` meters, with a
+    /// Debug capture (`--screen-shot game_over[_pb]`): end the run at `m` meters, with a
     /// new PB when asked, and let the death burst reach mid-scroll before the capture.
     pub fn shot_game_over(&mut self, cx: &mut Ctx, m: u32, pb: bool) {
         self.game.shot_height(m);
@@ -190,7 +190,7 @@ impl Play {
         self.finish(cx);
     }
 
-    /// Debug capture (`--shot-screen`): run `steps` input-free fixed steps, then
+    /// Debug capture (`--screen-shot`): run `steps` input-free fixed steps, then
     /// optionally end the run as if the player had died.
     pub fn simulate(&mut self, cx: &mut Ctx, steps: u32, end_run: bool) {
         for _ in 0..steps {

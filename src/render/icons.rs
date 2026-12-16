@@ -594,7 +594,7 @@ pub fn tap_zone(c: Vec2, s: f32, color: Color, side: ZoneSide, t: f32) {
 
 // --- QA gallery ---------------------------------------------------------------------
 
-/// `--shot-screen icons`: every icon on the sketchbook background at two sizes.
+/// `--screen-shot icons`: every icon on the sketchbook background at two sizes.
 pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     super::draw_background(t * 10.0, 0.0, t);
     draw_text(

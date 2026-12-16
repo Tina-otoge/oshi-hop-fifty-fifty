@@ -33,7 +33,7 @@ pub const MAX_STEPS: u32 = 5;
 /// A frame gap this long means the app was suspended / lost focus: auto-pause the run.
 const SUSPEND_GAP: f32 = 0.5;
 
-/// Screens `--shot-screen <name> <png>` can capture.
+/// Screens `--screen-shot <name> <png>` can capture.
 pub const SHOT_SCREENS: [&str; 20] = [
     "title",
     "main_menu",
@@ -102,7 +102,7 @@ struct App {
     /// The run in progress; kept while visiting Settings from the pause menu.
     play: Option<Play>,
     fixed: FixedStep,
-    /// `--shot-screen icons`: draw the icon QA sheet instead of a screen.
+    /// `--screen-shot icons`: draw the icon QA sheet instead of a screen.
     shot_icons: bool,
 }
 

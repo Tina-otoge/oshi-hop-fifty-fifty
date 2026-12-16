@@ -124,7 +124,7 @@ fn bg_base(id: &str, height: f32) -> macroquad::color::Color {
 }
 
 impl Wardrobe {
-    /// QA capture (`--shot-screen wardrobe_backgrounds`): open the BACKGROUNDS tab.
+    /// QA capture (`--screen-shot wardrobe_backgrounds`): open the BACKGROUNDS tab.
     pub fn focus_tab(&mut self, save: &crate::save::SaveData, tab: usize) {
         self.init = true;
         self.tab = tab.min(TABS.len() - 1);
