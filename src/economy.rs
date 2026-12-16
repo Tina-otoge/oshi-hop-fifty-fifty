@@ -859,7 +859,6 @@ mod tests {
             name: "Synthetic BGM",
             kind: content::ItemKind::Bgm,
             source: Source::Gacha(Rarity::S),
-            blurb: "",
         }));
         pool.push(bgm);
         let targets = s_targets(&pool);

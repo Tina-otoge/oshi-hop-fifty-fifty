@@ -497,7 +497,6 @@ fn leak_item(id: &'static str, title: &'static str, source: Source) -> &'static 
         name: title,
         kind: ItemKind::Bgm,
         source,
-        blurb: "",
     }))
 }
 

@@ -254,7 +254,7 @@ impl Play {
         // stack over its buttons.
         let reward = economy::finish_run(&mut cx.save, &stats);
         cx.persist();
-        let quip = *cx.rng.pick(copy::GAME_OVER_QUIPS);
+        let quip = *cx.rng.pick(&copy::game_over_quips().collect::<Vec<_>>());
         self.state = State::Over(Box::new(GameOver {
             reward,
             stats,

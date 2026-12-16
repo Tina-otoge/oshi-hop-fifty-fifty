@@ -343,7 +343,7 @@ impl Wardrobe {
             None,
         );
         let mut y = 108.0;
-        for line in render::wrap_text(&f.regular, sel.blurb, 13.0, 196.0)
+        for line in render::wrap_text(&f.regular, content::blurb(sel.id), 13.0, 196.0)
             .iter()
             .take(4)
         {

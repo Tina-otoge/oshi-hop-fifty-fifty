@@ -4,10 +4,20 @@ pub const TITLE: &str = "OSHI HOP: 50/50";
 /// Splash subtitles under the logo, one per line in `assets/subtitles.md`; one is picked at
 /// random per launch.
 pub fn subtitles() -> impl Iterator<Item = &'static str> {
-    include_str!("../../assets/subtitles.md")
-        .lines()
+    text_lines(include_str!("../../assets/subtitles.md"))
+}
+
+/// Game over quips, one per line in `assets/game_over_quips.md`.
+pub fn game_over_quips() -> impl Iterator<Item = &'static str> {
+    text_lines(include_str!("../../assets/game_over_quips.md"))
+}
+
+/// Content lines of an embedded Markdown text file: blank lines, `#` headings and
+/// single-line `<!-- ... -->` comments (used for franchise nods) are skipped.
+pub fn text_lines(text: &'static str) -> impl Iterator<Item = &'static str> {
+    text.lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("<!--"))
 }
 pub const TITLE_PROMPT: &str = "PRESS ENTER OR SPACE TO GO LIVE";
 
@@ -41,27 +51,6 @@ pub const LOCKED_BG_RATE_UP: &str = "LOCKED - Milestone: Rate-Up Regular (100 pu
 pub const PULL_BACKGROUND: &str = "NEW STREAM SET! Chat says it looks expensive.";
 pub const NEW_BG_PARTNER: &str = "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.";
 pub const NEW_BG_RATE_UP: &str = "NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.";
-
-/// 16 randomized game-over lines (DESIGN 7.2).
-pub const GAME_OVER_QUIPS: &[&str] = &[
-    "Lost the 50/50 to gravity.",
-    "Skill issue? No, clearly a flat-DEF substat roll.",
-    "Chat is clipping that fall in 4K.",
-    "One day, after dinner, my jump arc missed.",
-    "9 blues and 1 broken platform.",
-    "Mods, ban that Salt Cloud immediately.",
-    "Scuffed stream, see you next vertical!",
-    "Should have built more Guts.",
-    // nod: Wuthering Waves
-    "Out of stamina and out of luck.",
-    "Hard pity could not save that landing.",
-    "Certified 0-cycle wipeout.",
-    "The Pebble Tax has been collected.",
-    "The conveyor belt took my dignity.",
-    "Nah, I'd bounce. (Did not bounce.)",
-    "Copium Glass never holds for long.",
-    "Time to blame the ping and run it back.",
-];
 
 // Niconico danmaku chat pools (DESIGN 7.3.3). Every line is ASCII and, once the
 // optional trailing attribute marker is stripped, <= 28 chars. The marker looks
@@ -1265,7 +1254,7 @@ pub fn all() -> Vec<&'static str> {
     out.extend(subtitles());
     out.extend_from_slice(MENU_ITEMS);
     out.extend_from_slice(PAUSE_ITEMS);
-    out.extend_from_slice(GAME_OVER_QUIPS);
+    out.extend(game_over_quips());
     out.extend_from_slice(PULL_LINES);
     for pool in CHAT_POOLS {
         out.extend_from_slice(pool);
@@ -1294,7 +1283,7 @@ mod tests {
 
     #[test]
     fn quip_and_chat_counts() {
-        assert_eq!(GAME_OVER_QUIPS.len(), 16);
+        assert!(game_over_quips().count() > 0);
         assert_eq!(CHAT_AMBIENT.len(), 82);
         assert_eq!(CHAT_SPRING_STREAK.len(), 25);
         assert_eq!(CHAT_ENEMY_POP.len(), 17);

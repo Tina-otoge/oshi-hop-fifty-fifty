@@ -406,7 +406,7 @@ impl CharSelect {
         }
         if let Some(d) = def {
             let mut y = BLURB_Y;
-            for line in render::wrap_text(&f.regular, d.blurb, 13.0, 420.0) {
+            for line in render::wrap_text(&f.regular, content::blurb(d.id), 13.0, 420.0) {
                 super::caption(f, &line, 240.0, y);
                 y += 18.0;
             }

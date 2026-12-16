@@ -36,7 +36,23 @@ pub struct ItemDef {
     pub name: &'static str,
     pub kind: ItemKind,
     pub source: Source,
-    pub blurb: &'static str,
+}
+
+/// Flavor line for an item from `assets/blurbs.md` (`item_id: blurb` per line); "" when
+/// the item has none (registry MIDI tracks use their mood line instead).
+pub fn blurb(id: &str) -> &'static str {
+    static BLURBS: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
+        std::sync::OnceLock::new();
+    BLURBS
+        .get_or_init(|| {
+            copy::text_lines(include_str!("../assets/blurbs.md"))
+                .filter_map(|l| l.split_once(':'))
+                .map(|(id, text)| (id.trim(), text.trim()))
+                .collect()
+        })
+        .get(id)
+        .copied()
+        .unwrap_or("")
 }
 
 /// Character level (DESIGN §3.4): every owned character starts at level 1 and
@@ -349,42 +365,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Mochi-tan",
         kind: ItemKind::Character,
         source: Source::Default,
-        blurb: "Pastel cat-hoodie PNGtuber. Here for chat and snacks.",
     },
     ItemDef {
         id: "sketchbook_debut",
         name: "Sketchbook Debut",
         kind: ItemKind::Bgm,
         source: Source::Default,
-        blurb: "Bubbly just-chatting ukulele chiptune.",
     },
     ItemDef {
         id: "none",
         name: "None",
         kind: ItemKind::Hat,
         source: Source::Default,
-        blurb: "Nothing on your head. Bold choice.",
     },
     ItemDef {
         id: "ink_dust",
         name: "Ink Dust",
         kind: ItemKind::Trail,
         source: Source::Default,
-        blurb: "Soft graphite puffs left behind every bounce.",
     },
     ItemDef {
         id: "sketchbook_mint",
         name: "Sketchbook Mint",
         kind: ItemKind::PlatformSkin,
         source: Source::Default,
-        blurb: "Mint and sky-blue sketch pad platforms.",
     },
     ItemDef {
         id: "sketchbook_page",
         name: "Sketchbook Page",
         kind: ItemKind::Background,
         source: Source::Default,
-        blurb: "Where every debut starts: graph paper and big dreams.",
     },
     // S-Rank (4 characters).
     ItemDef {
@@ -392,43 +402,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Twin-Wan",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Split-color twin hound. Barks twice, lands once.",
     },
     ItemDef {
         id: "gnomie_roo",
         name: "Gnomie-Roo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        // nod: Zenless Zone Zero
-        blurb: "Shark-tailed maid agent with a very chunky tail.",
     },
     ItemDef {
         id: "gold_sprint",
         name: "Gold-Sprint",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Turf horse-girl. Cannot stop sprinting, will not stop.",
     },
     ItemDef {
         id: "shore_echo",
         name: "Shore-Echo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Wave resonator with butterflies in her hair.",
     },
     ItemDef {
         id: "kuji_ra",
         name: "Kuji-Ra",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "A true whale. Has never seen pity because she never stops pulling.",
     },
     ItemDef {
         id: "hazel_hex",
         name: "Hazel-Hex",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::S),
-        blurb: "Hedge witch who brews copium for a living. Business is booming.",
     },
     // A-Rank (10).
     ItemDef {
@@ -436,50 +439,42 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Racco",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        // nod: Honkai: Star Rail
-        blurb: "Space-faring trashcan diver. Finds treasure in bins.",
     },
     ItemDef {
         id: "pebbo",
         name: "Pebbo",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Crystal rock gremlin. Collects pebble tax.",
     },
     ItemDef {
         id: "sensei_chan",
         name: "Sensei-Chan",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Halo academy student with immaculate bangs.",
     },
     ItemDef {
         id: "beep_ko",
         name: "Beep-Ko",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Hobby robot who learned to stream from tutorials. Beeps when happy.",
     },
     ItemDef {
         id: "oni_giri",
         name: "Oni-Giri",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Gentle oni who traded her club for a rice ball. Still hits hard.",
     },
     ItemDef {
         id: "lotl_lulu",
         name: "Lotl-Lulu",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::A),
-        blurb: "Axolotl streamer who smiles through everything. Literally can't stop.",
     },
     ItemDef {
         id: "heartbreak_5050",
         name: "50/50 Heartbreak",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
-        blurb: "Upbeat pull anthem for losing the coin flip.",
     },
     ItemDef {
         id: "schale_coffee_break",
@@ -487,56 +482,48 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Club Room Coffee Break",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
-        blurb: "Sunny lobby chiptune for a quick coffee run.",
     },
     ItemDef {
         id: "hollow_cassette",
         name: "Hollow Cassette",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::A),
-        blurb: "Funky CRT groove from a worn-out tape.",
     },
     ItemDef {
         id: "red_superchat_badge",
         name: "Red Superchat Badge",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::A),
-        blurb: "A crimson $50 pill orbiting your head. Classy.",
     },
     ItemDef {
         id: "gacha_gold_sparks",
         name: "Gacha Gold Sparks",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::A),
-        blurb: "Four-point gold stars that spin as you rise.",
     },
     ItemDef {
         id: "rgb_gamer_trail",
         name: "RGB Gamer Trail",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::A),
-        blurb: "Crisp squares cycling the full gamer rainbow.",
     },
     ItemDef {
         id: "hollow_crt_neon",
         name: "Hollow CRT Neon",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::A),
-        blurb: "Charcoal platforms with thick glowing neon trim.",
     },
     ItemDef {
         id: "manga_final_chapter",
         name: "Final Chapter Panel",
         kind: ItemKind::Background,
         source: Source::Gacha(Rarity::A),
-        blurb: "Drawn in screentone and pure dramatic tension.",
     },
     ItemDef {
         id: "dome_tour_finale",
         name: "Dome Tour Finale",
         kind: ItemKind::Background,
         source: Source::Gacha(Rarity::A),
-        blurb: "Ten thousand penlights, one oshi, zero chill.",
     },
     // B-Rank (9).
     ItemDef {
@@ -544,42 +531,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Momo-Lop",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::B),
-        blurb: "Milk-tea bunny. One ear listens to chat, the other is on break.",
     },
     ItemDef {
         id: "shroomi",
         name: "Shroomi",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::B),
-        blurb: "Forest mushroom with a cozy cap. Thrives in the dark, streams at 4 AM.",
     },
     ItemDef {
         id: "pump_kin",
         name: "Pump-Kin",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::B),
-        blurb: "Spooky-season streamer. Every month is October if you believe.",
     },
     ItemDef {
         id: "honey_bun",
         name: "Honey-Bun",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::B),
-        blurb: "Busy bee idol. Pollinates the chat with good vibes.",
     },
     ItemDef {
         id: "overtime_oto",
         name: "Overtime-Oto",
         kind: ItemKind::Character,
         source: Source::Gacha(Rarity::B),
-        blurb: "Corporate streamer on her fourth coffee. The stream is technically a meeting.",
     },
     ItemDef {
         id: "turf_final_spurt",
         name: "Turf Final Spurt",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::B),
-        blurb: "Galloping race fanfare. For maximum sprint energy.",
     },
     ItemDef {
         id: "endfield_conveyor",
@@ -587,42 +568,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Outpost Conveyor",
         kind: ItemKind::Bgm,
         source: Source::Gacha(Rarity::B),
-        blurb: "Industrial synth arpeggios that never stop moving.",
     },
     ItemDef {
         id: "cardboard_crown",
         name: "Cardboard Crown",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::B),
-        blurb: "A kraft-brown three-point crown. Royalty on a budget.",
     },
     ItemDef {
         id: "stream_headphones",
         name: "Stream Headphones",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::B),
-        blurb: "Neon-pink band with cyan earcups. Ready to go live.",
     },
     ItemDef {
         id: "copium_tank",
         name: "Copium Tank",
         kind: ItemKind::Hat,
         source: Source::Gacha(Rarity::B),
-        blurb: "Emerald canister strapped to your back. Huff responsibly.",
     },
     ItemDef {
         id: "sakura_petals",
         name: "Sakura Petals",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::B),
-        blurb: "Pastel pink diamonds drifting softly behind you.",
     },
     ItemDef {
         id: "blue_envelope_tears",
         name: "Blue Envelope Tears",
         kind: ItemKind::Trail,
         source: Source::Gacha(Rarity::B),
-        blurb: "Fluttering blue envelopes. You know exactly why.",
     },
     ItemDef {
         id: "endfield_industrial",
@@ -630,28 +605,24 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Outpost Industrial",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::B),
-        blurb: "Steel-grey platforms with yellow corner brackets.",
     },
     ItemDef {
         id: "idol_stage_pastel",
         name: "Idol Stage Pastel",
         kind: ItemKind::PlatformSkin,
         source: Source::Gacha(Rarity::B),
-        blurb: "Strawberry and sky pastel platforms with a gold star.",
     },
     ItemDef {
         id: "shrine_stairs",
         name: "Thousand-Step Shrine",
         kind: ItemKind::Background,
         source: Source::Gacha(Rarity::B),
-        blurb: "Every step up is a prayer for a rate-up.",
     },
     ItemDef {
         id: "city_pop_rooftop",
         name: "City Pop Rooftop",
         kind: ItemKind::Background,
         source: Source::Gacha(Rarity::B),
-        blurb: "Lo-fi skyline, synths on, homework off.",
     },
     // Achievement-exclusive items.
     ItemDef {
@@ -659,42 +630,36 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Pulling At 3AM",
         kind: ItemKind::Bgm,
         source: Source::Achievement("front_page_trending"),
-        blurb: "Dreamy late-night lo-fi for the 3AM stream.",
     },
     ItemDef {
         id: "trashcan_lid_hat",
         name: "Trashcan Lid Hat",
         kind: ItemKind::Hat,
         source: Source::Achievement("zero_cycle"),
-        blurb: "A tilted silver lid with a little arch handle.",
     },
     ItemDef {
         id: "golden_whale_crown",
         name: "Golden Whale Crown",
         kind: ItemKind::Hat,
         source: Source::Achievement("whale_ascent_5000"),
-        blurb: "Gleaming gold crown with a crimson center diamond.",
     },
     ItemDef {
         id: "blue_envelope_stack",
         name: "Blue Envelope Stack",
         kind: ItemKind::PlatformSkin,
         source: Source::Achievement("gacha_addict"),
-        blurb: "Crisp white envelopes with blue flap lines and wax seals.",
     },
     ItemDef {
         id: "streamer_bedroom",
         name: "Just Chatting Corner",
         kind: ItemKind::Background,
         source: Source::Achievement("partner_verified"),
-        blurb: "A comfy room stream that becomes a 4 AM endurance stream.",
     },
     ItemDef {
         id: "server_farm",
         name: "Rate-Up Server Farm",
         kind: ItemKind::Background,
         source: Source::Achievement("rate_up_regular"),
-        blurb: "Where your pulls are decided. The fans hum in 50/50 time.",
     },
 ];
 
@@ -820,10 +785,29 @@ pub fn is_character(id: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn blurbs_file_matches_the_item_table() {
+        for i in ITEMS {
+            assert!(
+                !blurb(i.id).is_empty(),
+                "{} has no line in assets/blurbs.md",
+                i.id
+            );
+        }
+        for line in copy::text_lines(include_str!("../assets/blurbs.md")) {
+            let (id, text) = line.split_once(':').expect("`item_id: blurb`");
+            assert!(
+                ITEMS.iter().any(|i| i.id == id.trim()),
+                "unknown item id {id:?}"
+            );
+            assert!(text.trim().is_ascii(), "{id}");
+        }
+    }
+
     fn all_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.id, i.name, i.blurb]);
+            out.extend([i.id, i.name, blurb(i.id)]);
         }
         for c in CHARACTERS {
             out.extend([c.id, c.name, c.archetype, c.perk_name, c.perk_desc]);
@@ -865,7 +849,7 @@ mod tests {
     fn player_visible_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.name, i.blurb]);
+            out.extend([i.name, blurb(i.id)]);
         }
         for c in CHARACTERS {
             out.extend([c.name, c.archetype, c.perk_name, c.perk_desc]);
