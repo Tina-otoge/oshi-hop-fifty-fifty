@@ -66,7 +66,7 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 | Module | Contents |
 |---|---|
 | `app.rs` | Screen state machine, fixed 60 Hz timestep, input mapping, shot mode |
-| `content.rs`, `content/` | Static item/achievement tables; `characters.rs` (parses the per-oshi INIs), `copy.rs` (player-facing UI strings; danmaku chat lines live in `assets/chat/`), `tracks.rs` (BGM registry: built-in + bundled MIDI/recorded + custom MIDI), `backgrounds.rs`, `ini.rs` (the shared INI reader) |
+| `content.rs`, `content/` | Static item tables; `milestones.rs` (parses `assets/milestones.ini`, one `[[item]]` per milestone with its `condition`), `characters.rs` (parses the per-oshi INIs), `copy.rs` (player-facing UI strings; danmaku chat lines live in `assets/chat/`), `tracks.rs` (BGM registry: built-in + bundled MIDI/recorded + custom MIDI), `backgrounds.rs`, `ini.rs` (the shared INI reader) |
 | `economy.rs` | Banners, pulls, the oshi 10-pull 50/50 cycle, run payout, achievements (pure) |
 | `save.rs` | `SaveData` (serde, `#[serde(default)]`), atomic write, data/MIDI dirs |
 | `game.rs`, `game/` | Run simulation: player, platforms + generator, entities, events, danmaku chat, HUD, particles |

@@ -732,7 +732,6 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   | **Power-Up Pickup** | `4` | `6.0 s` cooldown | `Power-Up` |
   | **Enemy Stomp / Pop** | `2` | `1.5 s` cooldown, 85% chance, outside the quiet budget | `Enemy Pop` |
   | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Whale Shield absorb) | `Near-Death` |
-  | **Glass Break** | break count, capped at `5` | none: every shatter reacts (no chance roll); below `1,000 m` it is `1` line | `Glass Break` (breaks 1-2), `Glass Break Hot` (3-5), `Glass Break Frenzy` (6+) |
 - Whenever a milestone/event burst fires, push the ambient timer out to at least `2.0 s` after the burst ends.
 
 #### 7.3.3 Activity Curve (one function drives all chat volume)
@@ -808,7 +807,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 | `5,000 m+` | `0.7 .. 1.5 s` | `x1.04` | `3.5 s` |
 - **Death burst size** (owner request, 2026-12-16): by the run's peak Live Viewers, not height. Interpolated on `log10(viewers + 1)`: `5` lines at 0 viewers (the minimum at every height), `~20` at 100, `~50` at 1,000, `~70` at 10,000, capped at `80`.
 - The trickle never stops while the screen is up; it only slows to its ceiling. Below 1,000 m it is "lurkers": waiting and encouragement lines only.
-- **Burst order**: half the lines (rounded up) come from the cause, interleaved one-for-one with the rest: `PB` lines (2 if `PB`), then `Short` or `High` (1 line), then `Lament` / `Encouragement` alternating. A `PB` leads with a PB line, otherwise the cause goes first. A `Glass` death alternates `Glass` cause lines with the glass-break pools for the run's break count (calm for 1-2 breaks, adding hot from 3 and frenzy from 6); breaking glass never triggers chat by itself.
+- **Burst order**: half the lines (rounded up) come from the cause, interleaved one-for-one with the rest: `PB` lines (2 if `PB`), then `Short` or `High` (1 line), then `Lament` / `Encouragement` alternating. A `PB` leads with a PB line, otherwise the cause goes first. Breaking glass never triggers chat by itself; only a `Glass` death does, with `Glass` cause lines.
 - **Trickle mix**: waiting/lurker lines never appear in the first `10 s` on the screen (chat only asks "is the stream frozen" once the player has actually sat there). First `10 s`: `62.5%` Encouragement, the rest split evenly between Lament and the cause pool (the `20%` Waiting share is dropped and the rest renormalized); below `1,000 m` it is Encouragement only. After `10 s`: `55%` Waiting, `45%` Encouragement. With `PB`, swap half of the Encouragement draws for `PB` lines during the first `10 s`.
 - Colored-comment share (cosmetic only after death -- no superchat roll, no sound, no payout): `18%` normally, `50%` for `PB` lines (gold-heavy), `35%` for `High`.
 
@@ -884,15 +883,6 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 
 **Event -- Near-Death Save / Shield Clutch (10 lines)**:
 `WHOA!!` | `HEART ATTACK www` | `CLUTCH SAVE!!` | `monkaS` | `not even close kusa` | `MY HEART STOPPED` | `calculated (copium)` | `shield diff!!` | `50/50 SURVIVED` | `almost clipped!!`
-
-**Event -- Glass Break, calm (10 lines; breaks 1-2)**:
-`there it goes` | `glass again?` | `not the glass` | `o7 pad` | `it broke` | `shattered` | `another one bites` | `rip that pad` | `glass pad down` | `saw that coming`
-
-**Event -- Glass Break, hot (10 lines; breaks 3-5)**:
-`THE GLASS AGAIN` | `stop breaking them!!` | `why is it always glass` | `glass magnet oshi` | `ITS ALWAYS GLASS` | `she hates glass pads` | `glass collector` | `all those pads gone??` | `THE SHATTERING` | `glass on glass crime`
-
-**Event -- Glass Break, frenzy (10 lines; breaks 6+)**:
-`GLASS GLASS GLASS` | `SHE KEEPS DOING IT` | `GLASS KILLER` | `MONEY EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` | `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF MONEY` | `MY HEART EVERY TIME`
 
 ### 7.4 Gacha Pull Result Lines
 The pull result and toast lines live in `assets/gacha_lines.md` (one `key: text` per line, loaded once; keys checked by a test against the code). Copy is owner tone, pure ASCII:

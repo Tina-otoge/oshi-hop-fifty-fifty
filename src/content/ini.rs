@@ -5,7 +5,8 @@
 //! Grammar: `key = value` lines, `;`/`#` whole-line comments, trailing
 //! ` ; comment` after a value, optional `[section]` headers (ignored), keys
 //! case-insensitive. Later duplicate keys win. Anything unparseable is
-//! skipped silently; callers decide which keys matter.
+//! skipped silently; callers decide which keys matter. Files holding a list
+//! of records use [`parse_items`].
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Ini {
@@ -48,6 +49,22 @@ impl Ini {
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.entries.iter().map(|(k, _)| k.as_str())
     }
+}
+
+/// One `Ini` per `[[name]]` block, in file order. Lines before the first block
+/// header are ignored.
+pub fn parse_items(text: &str, name: &str) -> Vec<Ini> {
+    let header = format!("[[{name}]]");
+    let mut blocks: Vec<String> = Vec::new();
+    for line in text.lines() {
+        if line.trim() == header {
+            blocks.push(String::new());
+        } else if let Some(block) = blocks.last_mut() {
+            block.push_str(line);
+            block.push('\n');
+        }
+    }
+    blocks.iter().map(|b| Ini::parse(b)).collect()
 }
 
 /// A `;` starts a trailing comment only when whitespace precedes it, so
@@ -103,6 +120,17 @@ mod tests {
         let ini = Ini::parse("title = First\ntitle = Second");
         assert_eq!(ini.get("title"), Some("Second"));
         assert_eq!(ini.keys().count(), 1);
+    }
+
+    #[test]
+    fn splits_item_blocks_in_order() {
+        let text = "# header\nignored = 1\n[[item]]\nid = a\n\n[[item]]\nid = b\nk = v\n";
+        let items = parse_items(text, "item");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].get("id"), Some("a"));
+        assert_eq!(items[0].get("ignored"), None);
+        assert_eq!(items[1].get("id"), Some("b"));
+        assert_eq!(items[1].get("k"), Some("v"));
     }
 
     #[test]

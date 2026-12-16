@@ -596,7 +596,7 @@ impl Play {
         render::fill_rect(Rect::new(84.0, 440.0, 312.0, 2.0), pal::CARD_SHADOW);
         let mut y = 452.0;
         for a in go.reward.achievements.iter().take(3) {
-            let t = format!("MILESTONE: {} +${}", a.name, a.reward_money);
+            let t = format!("MILESTONE: {} +${}", a.title, a.reward_money);
             render::draw_text(
                 &f.bold,
                 &t,

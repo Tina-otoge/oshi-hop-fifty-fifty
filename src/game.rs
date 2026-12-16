@@ -1165,8 +1165,14 @@ impl GameState {
             if spring {
                 let vy = self.superstar_launch(self.tune.spring_vy);
                 self.player.bounce(vy);
-                if let Some(s) = &mut self.platforms[i].spring {
-                    s.anim = 0.0;
+                let pad = &mut self.platforms[i];
+                let sx = pad.spring_x().unwrap_or(pad.x);
+                match &mut pad.spring {
+                    Some(s) if s.endless => s.anim = 0.0,
+                    _ => {
+                        pad.spring = None;
+                        self.particles.heart_pop(Vec2::new(sx, top), seed);
+                    }
                 }
                 self.stats.springs_hit += 1;
                 if self.spring_chain >= 3 {
@@ -1249,11 +1255,9 @@ impl GameState {
         }
     }
 
-    /// Start the shatter animation. Chat only reacts to glass if the run dies on it; the
-    /// break count sets how frantic that death burst gets.
+    /// Start the shatter animation. Chat only reacts to glass if the run dies on it.
     fn shatter_glass(&mut self, i: usize) {
         self.platforms[i].shatter = Some(0.0);
-        self.chat.count_glass_break();
     }
 
     fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
@@ -1863,6 +1867,7 @@ impl GameState {
         pad.spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
+            endless: true,
         });
         self.platforms.push(pad);
         self.player.pos = Vec2::new(240.0, pad_y);
@@ -2067,6 +2072,7 @@ mod tests {
             p.spring = Some(platforms::BunnySpring {
                 offset: 0.0,
                 anim: 1.0,
+                endless: false,
             });
         }
         g.platforms.push(p);
@@ -2115,6 +2121,24 @@ mod tests {
         let h = apex_after_bounce(&mut g);
         assert!((h - 453.6).abs() < 6.0, "spring apex {h}");
         assert_eq!(g.stats().springs_hit, 1);
+    }
+
+    #[test]
+    fn a_spring_pops_after_one_bounce() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, true);
+        apex_after_bounce(&mut g);
+        assert!(g.platforms[0].spring.is_none(), "the used spring is gone");
+        let input = GameInput::default();
+        while g.player.vel.y >= 0.0 {
+            g.update(&input);
+        }
+        assert_eq!(
+            g.stats().springs_hit,
+            1,
+            "the second landing is a plain pad"
+        );
+        assert!((g.player.vel.y - g.tune.jump_vy).abs() < 1e-3);
     }
 
     #[test]
@@ -2177,7 +2201,7 @@ mod tests {
             !g.chat
                 .comments()
                 .iter()
-                .any(|c| crate::content::copy::glass_break().contains(&c.text)),
+                .any(|c| crate::content::copy::cause_glass().contains(&c.text)),
             "glass lines wait for a glass death"
         );
         assert!(g.baited, "the decoy is the last pad touched");
@@ -2492,6 +2516,7 @@ mod tests {
         low.spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
+            endless: false,
         });
         for _ in 0..30 {
             g.update(&GameInput::default());
@@ -4186,6 +4211,7 @@ mod tests {
         g.platforms[0].spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
+            endless: false,
         });
         for _ in 0..240 {
             let ev = g.update(&GameInput::default());

@@ -1,11 +1,14 @@
 //! Static content tables from DESIGN.md (characters, BGMs, cosmetics,
-//! achievements) plus all player-facing copy in `copy`.
+//! milestones) plus all player-facing copy in `copy`.
 
 pub mod backgrounds;
 pub mod characters;
 pub mod copy;
 pub mod ini;
+pub mod milestones;
 pub mod tracks;
+
+pub use milestones::AchievementDef;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
@@ -154,15 +157,6 @@ pub struct BgmDef {
     pub title: &'static str,
     pub mood: &'static str,
     pub bpm: u32,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct AchievementDef {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub desc: &'static str,
-    pub reward_money: u32,
-    pub reward_item: Option<&'static str>,
 }
 
 /// Roster in release order (the starter first), parsed from
@@ -625,72 +619,6 @@ pub static ITEMS: &[ItemDef] = &[
     },
 ];
 
-pub static ACHIEVEMENTS: &[AchievementDef] = &[
-    AchievementDef {
-        id: "debut_stream",
-        name: "Debut Stream",
-        desc: "Reach 250m in a single run.",
-        reward_money: 100,
-        reward_item: None,
-    },
-    AchievementDef {
-        id: "partner_verified",
-        name: "Partner Verified",
-        desc: "Reach 1,000m in a single run.",
-        reward_money: 200,
-        reward_item: Some("streamer_bedroom"),
-    },
-    AchievementDef {
-        id: "front_page_trending",
-        name: "Front Page Trending",
-        desc: "Reach 2,500m in a single run.",
-        reward_money: 350,
-        reward_item: Some("pulling_at_3am"),
-    },
-    AchievementDef {
-        id: "whale_ascent_5000",
-        name: "5000m Whale Ascent",
-        desc: "Reach 5,000m in a single run.",
-        reward_money: 600,
-        reward_item: Some("golden_whale_crown"),
-    },
-    AchievementDef {
-        id: "first_blood",
-        name: "First Blood",
-        desc: "Defeat 10 enemies total.",
-        reward_money: 120,
-        reward_item: None,
-    },
-    AchievementDef {
-        id: "bouncy_castle",
-        name: "Bouncy Castle",
-        desc: "Bounce on 25 Hop-Boo Springs total.",
-        reward_money: 150,
-        reward_item: None,
-    },
-    AchievementDef {
-        id: "zero_cycle",
-        name: "Zero Cycle",
-        desc: "Reach 1,000m in a run without stomping a single enemy.",
-        reward_money: 250,
-        reward_item: None,
-    },
-    AchievementDef {
-        id: "gacha_addict",
-        name: "Gacha Addict",
-        desc: "Perform 30 total pulls on the Banner.",
-        reward_money: 200,
-        reward_item: Some("blue_envelope_stack"),
-    },
-    AchievementDef {
-        id: "rate_up_regular",
-        name: "Rate-Up Regular",
-        desc: "Perform 100 total pulls on the Banner.",
-        reward_money: 300,
-        reward_item: Some("server_farm"),
-    },
-];
-
 pub fn item(id: &str) -> Option<&'static ItemDef> {
     ITEMS
         .iter()
@@ -708,8 +636,13 @@ pub fn bgm(id: &str) -> Option<&'static BgmDef> {
         .or_else(|| tracks::registry().and_then(|r| r.bgm(id)))
 }
 
+/// Milestones from `assets/milestones.ini`, in display order.
+pub fn achievements() -> &'static [AchievementDef] {
+    milestones::all()
+}
+
 pub fn achievement(id: &str) -> Option<&'static AchievementDef> {
-    ACHIEVEMENTS.iter().find(|a| a.id == id)
+    achievements().iter().find(|a| a.id == id)
 }
 
 pub fn items_of_kind(kind: ItemKind) -> impl Iterator<Item = &'static ItemDef> {
@@ -815,8 +748,8 @@ mod tests {
         for b in BGMS {
             out.extend([b.id, b.title, b.mood]);
         }
-        for a in ACHIEVEMENTS {
-            out.extend([a.id, a.name, a.desc]);
+        for a in achievements() {
+            out.extend([a.id, a.title, a.description]);
         }
         out.extend(copy::subtitles());
         out.extend_from_slice(&[
@@ -850,8 +783,8 @@ mod tests {
         for b in BGMS {
             out.extend([b.title, b.mood]);
         }
-        for a in ACHIEVEMENTS {
-            out.extend([a.name, a.desc]);
+        for a in achievements() {
+            out.extend([a.title, a.description]);
         }
         out.extend(copy::all());
         out
@@ -1040,7 +973,7 @@ mod tests {
 
     #[test]
     fn achievement_items_resolve() {
-        for a in ACHIEVEMENTS {
+        for a in achievements() {
             if let Some(id) = a.reward_item {
                 assert!(
                     item(id).is_some(),

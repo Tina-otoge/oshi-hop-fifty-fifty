@@ -47,7 +47,6 @@ background (DESIGN-BACKGROUNDS §6).
 | `PowerUp` | `power_up.md` | Power-up pickup |
 | `EnemyPop` | `enemy_pop.md` | Enemy pop |
 | `NearDeath` | `near_death.md` | Near-death save |
-| `GlassBreak` / `GlassBreakHot` / `GlassBreakFrenzy` | `glass_break.md`, `glass_break_hot.md`, `glass_break_frenzy.md` | Glass death burst, by the run's break count |
 | `SpringChain` | `spring_chain.md` | Spring chain (3+ springs in a row) |
 | `ComboBreak` | `combo_break.md` | Combo break (a combo above 10 resets) |
 | `ComboHot` | `combo_hot.md` | Combo hot ambient share and step bursts |
@@ -136,7 +135,7 @@ treatment (off at levels 0-1, full at 9).
 | Enemy pop | Stomp pop; 1.5 s cooldown, 85% chance, ignores the quiet budget | Up to 2 lines, `Enemy Pop` | live |
 | **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
 | Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
-| Glass break | A Copium Glass decoy shatters | No chat (owner rule: glass lines only on a glass death). The run counts the breaks; the count sets how frantic the glass death burst is | live |
+| Glass break | A Copium Glass decoy shatters | No chat (owner rule: glass lines only on a glass death, from `cause_glass.md`) | live |
 | Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
 | **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
 | Streak +10 (loud) | Streak reaches 30, 40, 50, ... | Superseded by the live **Combo hot** step bursts, which use `Combo Hot` instead of `Streak Frenzy` | merged into Combo hot |
@@ -277,7 +276,7 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 
 | Context | Condition | Pools |
 |---|---|---|
-| Cause: glass | The last pad touched before the fall was a glass decoy (it shattered) | `Glass`, mixed with `Glass Break` (breaks 1-2), plus `Glass Break Hot` (3-5) and `Glass Break Frenzy` (6+) |
+| Cause: glass | The last pad touched before the fall was a glass decoy (it shattered) | `Glass` |
 | Cause: enemy | The run ended on an enemy hit | `Enemy` |
 | Cause: fell | Otherwise | `Fell` |
 | New PB | New best this run, prior best at least 100 m | `PB In Death` |
@@ -378,18 +377,6 @@ doom): `the pad is GONE` | `she needed that pad` | `one-time pad betrayal` |
 `no save coming` | `she knows it too` | `we all saw it` | `doomed from here` |
 `watching in slow motion` | `the run is over` | `(；ω；)` | `o7` | `no clutch this time` |
 `so close too`
-
-**Glass Break** (breaks 1-2, calm): `there it goes` | `glass again?` | `not the glass` |
-`o7 pad` | `it broke` | `shattered` | `another one bites` | `rip that pad` |
-`glass pad down` | `saw that coming`
-
-**Glass Break Hot** (breaks 3-5, annoyed): `THE GLASS AGAIN` | `stop breaking them!!` |
-`why is it always glass` | `glass magnet oshi` | `ITS ALWAYS GLASS` | `she hates glass pads` |
-`glass collector` | `all those pads gone??` | `THE SHATTERING` | `glass on glass crime`
-
-**Glass Break Frenzy** (breaks 6+, loud): `GLASS GLASS GLASS` | `SHE KEEPS DOING IT` |
-`GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` |
-`GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
 
 **Superstar** (a shield picked up while one is already active): `SUPERSTAR!!` |
 `invincible arc` | `she is the star now` | `GOLDEN HOUR` | `star power!!` | `she's glowing` |
