@@ -1124,13 +1124,7 @@ impl Danmaku {
 
     /// Spawn one ambient line, applying the frequency multiplier: a superchat is always
     /// shown, a non-paying line is thinned below 1 and topped up above 1.
-    fn ambient_line(
-        &mut self,
-        line: &'static str,
-        attrs: copy::LineAttrs,
-        pool: Pool,
-        i: usize,
-    ) {
+    fn ambient_line(&mut self, line: &'static str, attrs: copy::LineAttrs, pool: Pool, i: usize) {
         let pay = self.decide_pay(attrs, 1.0, false);
         // Remembered at generation, not on spawn: which lines a run draws must not
         // depend on how many of them the CHAT frequency lets onto the screen.
@@ -1387,13 +1381,7 @@ impl Danmaku {
     /// Spawn one comment. `pay` was decided when the line was generated (before the
     /// frequency multiplier); `stream` picks the RNG for visuals and the lane, so the
     /// decision stream sees the same draws whatever the level.
-    fn spawn_resolved(
-        &mut self,
-        text: &'static str,
-        roll: f32,
-        pay: Pay,
-        stream: Stream,
-    ) -> bool {
+    fn spawn_resolved(&mut self, text: &'static str, roll: f32, pay: Pay, stream: Stream) -> bool {
         if self.comments.len() >= MAX_ACTIVE {
             return false;
         }

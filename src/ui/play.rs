@@ -14,11 +14,11 @@ use crate::audio::Sfx;
 use crate::content::{self, BgmDef, copy};
 use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
-use crate::save::ChatFrequency;
 use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, palette as pal, v2};
 use crate::rng::Rng;
+use crate::save::ChatFrequency;
 use touch::{FingerEvent, Phase, TouchControls};
 
 enum State {
