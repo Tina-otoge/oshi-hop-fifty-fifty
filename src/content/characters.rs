@@ -27,8 +27,6 @@ pub const ORDER: &[&str] = &[
     "lotl_lulu",
     "momo_lop",
     "shroomi",
-    "pump_kin",
-    "honey_bun",
     "overtime_oto",
     "vamp_pip",
     "peli_can",
