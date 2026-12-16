@@ -267,8 +267,8 @@ impl MainMenu {
         hit
     }
 
-    /// Speech bubble right of the oshi: rounded card with a tail pointing at the
-    /// chibi and the cached wrapped reveal line. Pops in, holds, fades out.
+    /// Speech bubble right of the oshi: rounded card with the cached wrapped
+    /// reveal line. Pops in, holds, fades out.
     fn draw_bubble(&self, cx: &Ctx) {
         let Some(b) = &self.bubble else {
             return;
@@ -289,26 +289,11 @@ impl MainMenu {
         let w = (text_w + BUBBLE_PAD * 2.0).clamp(90.0, BUBBLE_MAX_W);
         let h = b.lines.len() as f32 * BUBBLE_LINE_H + BUBBLE_PAD * 2.0;
         // Beside the chibi, not above it: the logo leaves no room overhead and the
-        // jump would carry the head into the card. Only the tail tip bobs.
+        // jump would carry the head into the card.
         let rest_head_y = CHIBI_BASE.y - 28.0 * CHIBI_SCALE - 4.0;
-        let phase = (cx.time % 0.9) / 0.9;
-        let lift = 4.0 * phase * (1.0 - phase) * 46.0 * CHIBI_SCALE;
-        let head_y = rest_head_y - lift;
         let y = (rest_head_y - h / 2.0).clamp(150.0, 336.0 - h);
         let x = (CHIBI_BASE.x + 26.0 * CHIBI_SCALE).min(render::LOGICAL_W - 12.0 - w);
         let rr = Rect::new(x, y, w, h);
-        // Tail points left at the head; it grows with the pop-in so the bubble blooms.
-        let tail = 6.0 + 7.0 * a;
-        let anchor_y = head_y.clamp(rr.y + 14.0, rr.y + rr.h - 14.0);
-        render::polygon(
-            &[
-                v2(rr.x + 1.0, anchor_y - tail),
-                v2(rr.x + 1.0, anchor_y + tail),
-                v2(CHIBI_BASE.x + 16.0 * CHIBI_SCALE, head_y),
-            ],
-            pal::with_alpha(pal::CARD, a),
-            Some((pal::with_alpha(pal::INK, a), 2.0)),
-        );
         render::rounded_rect(
             rr,
             12.0,
