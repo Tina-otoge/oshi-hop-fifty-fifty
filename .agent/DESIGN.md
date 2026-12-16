@@ -641,6 +641,31 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     **superchat ticker** (below). The amount is
     `N = rand(4..10) + floor(height_m / 500)` money. After death (§7.3.4) colored comments stay
     cosmetic: no roll, no sound, no payout.
+  - **Hype-train payout multiplier** (owner request, 2026-12-16): a superchat actually pays
+    `round(N * (1 + 0.03 * (level - 1)))` where `level` is the hype-train level *before* this
+    payout is counted (so the first chip pays base, and the train tops out at about `+24%` at
+    `HYPE x9`; levels 0 and 1 pay base). The multiplied amount is what pays into `MONEY`, what
+    the `+N` pill and ticker chip show, what the amount tier (chip colour/duration, coin show,
+    SFX tier) is read from, and what `TOP SUPERCHAT` tracks. The game applies it in
+    `game.rs` *after* `danmaku` has settled the base amount, so superchat money stays
+    independent of the CHAT frequency setting (docs/chat-triggers.md).
+  - **Coin throw** (owner request, 2026-12-16): every payout throws coins toward the HUD money
+    counter (`x 366, y 22`), launched from the screen sides and arcing under gravity
+    (`1100 px/s^2`) for `~0.53..0.70 s`, then fading over `0.20 s` at the counter. Each coin is
+    a 16-gon disc drawn with the ink outline and a squashing spin (`sqrt(sin)` across the face).
+    The show sizes with the same amount tiers as the SFX: `small` (below 10) 4 coins from the
+    left, `medium` (10..=15) 8 coins from both sides, `big` (16+) 14 coins from both sides in
+    gold/mint with a gold sparkle once past mid-flight. Up to `32` coins live (`COIN_CAP`,
+    a fixed array; past it the oldest slot is recycled), so the effect never allocates.
+  - **RGB hype treatment** (owner request, 2026-12-16): the hype train tints the screen frame,
+    starting subtly at level 2 and reaching full at 9. `intensity(level)` is exactly `0` for
+    levels 0-1 and `0.15 + 0.85 * (level - 2) / 7` after that. It draws only: a rainbow-cycling
+    border band (`1.5 + 4 * intensity` px, `0.22 + 0.5 * intensity` alpha, hue wheeling once
+    per `~6.7 s`), plus a red ghost down the left edge and a blue ghost down the right edge
+    (`3 + 7 * intensity` px wide, `0.10 + 0.22 * intensity`). Nothing crosses the central
+    playfield lanes, so pads, the player and the combo keep their contrast. It never draws in
+    screenshot captures, the banner or the gallery, and the `play_superchat` capture switches
+    it on explicitly at level 9.
   - **Superchat ticker** (owner request, 2026-12-16; replaces the single pinned banner): a
     horizontal row of chips pinned at `y = 62`, one chip per superchat, newest on the left and
     older chips pushed right. Each chip is `24 px` tall with a `5 px` gap, `7 px` corner radius,
@@ -925,7 +950,7 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `enemy_pop` | Enemy stomped/shot | Noise pop (`40 ms`) + happy square chirp `440 Hz -> 880 Hz` (`90 ms`). |
 | `shield_break` | Whale Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
 | `powerup_start` | Spurt / Echo Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
-| `superchat` | Superchat lands in chat | Small square fanfare: ascending major arpeggio `E6 -> G6 -> B6 -> E7` (`50 ms` steps, `60 ms` each) plus a short metallic coin ping (triangle `G6`, `80 ms`). |
+| `superchat` | Superchat lands in chat | Bright rising arpeggio + coin ka-ching shimmer + noise sparkle, in 3 tiers by paid amount (`small <10`, `medium 10..=15`, `big >=16`): small = `E6 G6 B6` then one triangle ping (`~0.33 s`), medium = 5 notes `E6..G7` then two pings (`~0.46 s`), big = 7 notes `C6..G7` then a `C7 E7 G7` square chord plus a `C8` ping (`~0.85 s`). Every tier transposes up `1.5` semitones per two hype-train levels (`0..4` steps); `big` stays under `1.2 s`. Peak-normalized like every other SFX. |
 | `game_over` | Run ended | Descending sad square notes `E4 -> Eb4 -> D4 -> C4` with slow slide, `520 ms`. |
 | `ui_move` | Menu cursor move | Tiny crisp square tick `720 Hz`, `22 ms`, low volume (`0.4`). |
 | `ui_confirm` | Menu select/equip | Clean two-step blip `520 Hz -> 780 Hz`, `70 ms`. |
