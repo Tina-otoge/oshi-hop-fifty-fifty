@@ -621,6 +621,30 @@ impl SaveData {
         self.unlock(hat).then_some(hat)
     }
 
+    /// Grant every track whose `Source::Owns` oshi set is now fully owned. Returns the
+    /// first newly unlocked id, for the pull toast.
+    pub fn grant_owned_set_unlocks(&mut self) -> Option<&'static str> {
+        self.grant_owned_sets_from(content::items_of_kind(content::ItemKind::Bgm))
+    }
+
+    /// [`Self::grant_owned_set_unlocks`] over an explicit item list (tests pass a local
+    /// registry, since they never install the global one).
+    pub fn grant_owned_sets_from(
+        &mut self,
+        items: impl IntoIterator<Item = &'static content::ItemDef>,
+    ) -> Option<&'static str> {
+        let mut first = None;
+        for def in items {
+            if let content::Source::Owns(ids) = def.source
+                && ids.iter().all(|id| self.is_unlocked(id))
+                && self.unlock_def(def)
+            {
+                first.get_or_insert(def.id);
+            }
+        }
+        first
+    }
+
     /// Highest outfit index this character's level unlocks (0 = default look).
     pub fn max_outfit(&self, id: &str) -> u8 {
         content::max_outfit(self.character_level(id))
@@ -649,16 +673,19 @@ impl SaveData {
     /// Unlock an item. Returns true only if it was not unlocked before; a no-op
     /// under `--force-unlock`, where everything already reads as unlocked.
     pub fn unlock(&mut self, id: &str) -> bool {
-        if self.force_unlock {
+        content::item(id).is_some_and(|def| self.unlock_def(def))
+    }
+
+    fn unlock_def(&mut self, def: &content::ItemDef) -> bool {
+        if self.force_unlock || def.source == content::Source::Default {
             return false;
         }
-        let Some(def) = content::item(id) else {
-            return false;
-        };
-        if def.source == content::Source::Default || self.is_unlocked(id) {
+        // Check the list directly, not `is_unlocked`: registry-local test items are
+        // unknown to `content::item`, and this must stay idempotent for them too.
+        if unlocked_list(self, def.kind).iter().any(|u| u == def.id) {
             return false;
         }
-        unlocked_list_mut(self, def.kind).push(id.to_string());
+        unlocked_list_mut(self, def.kind).push(def.id.to_string());
         true
     }
 
@@ -783,6 +810,7 @@ impl SaveData {
         for (_, oshi) in content::SIGNATURE_ITEMS {
             self.grant_signature_item(oshi);
         }
+        self.grant_owned_set_unlocks();
 
         self.master_volume = self.master_volume.clamp(0.0, 1.0);
         self.bgm_volume = self.bgm_volume.clamp(0.0, 1.0);
@@ -1144,6 +1172,23 @@ mod tests {
         s.character_outfits.insert("mochi_tan".into(), 2);
         s.sanitize();
         assert_eq!(s.character_outfit("mochi_tan"), 1); // lv2 clamps outfit to 1
+    }
+
+    #[test]
+    fn an_owned_set_track_unlocks_once_every_oshi_is_owned() {
+        let mut reg = content::tracks::Registry::default();
+        let id = reg.push_test_bundled(
+            "set_bop",
+            content::Source::Owns(&["peli_can", "chen_ching"]),
+        );
+        let items = || reg.items_of_kind(content::ItemKind::Bgm);
+        let mut s = SaveData::default();
+        s.unlock("peli_can");
+        assert_eq!(s.grant_owned_sets_from(items()), None);
+        s.unlock("chen_ching");
+        assert_eq!(s.grant_owned_sets_from(items()), Some(id));
+        assert!(s.unlocked_bgms.iter().any(|u| u == id));
+        assert_eq!(s.grant_owned_sets_from(items()), None, "only once");
     }
 
     #[test]

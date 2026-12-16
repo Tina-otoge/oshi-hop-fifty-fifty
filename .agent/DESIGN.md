@@ -136,13 +136,13 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
    - Target pacing: average 2-minute run yields `200 - 450 money` via superchats (the superchat roll roughly doubled on top of the higher chat volume; 1-2 single pulls per run, 10-pull every ~2 runs).
 
 ### 3.2 Gacha Banners
-- **Prices** (owner, 2026-12-16): the **Oshi Banner** offers `1x PULL = 100` and a discounted `10x PULL = 900`. The **Merch** and **BGM** banners offer `1x = 100`, `5x = 500` and `10x = 1,000`: flat rate, no discount (`economy::pull_counts` / `pull_price`).
+- **Prices** (owner, 2026-12-16): the **Oshi Banner** offers `1x PULL = 100` and a discounted `10x PULL = 900`. The **Merch** and **BGM** banners offer `1x = 1,000`, `5x = 5,000` and `10x = 10,000`: a flat 1K per pull, no discount (`economy::pull_counts` / `pull_price`).
 - **No rarity.** Every banner item has equal odds and there are no tiers, rates or rarity colors. Owned items stay in the pool on purpose, so a full collection takes longer. Duplicates: characters level up (§3.3), every other duplicate is just a duplicate.
 - **Banners**:
   - **Oshi Banner** (characters only): the player picks any gacha oshi as the **pity target**. A counter advances on every oshi-banner pull, single or 10-pull. Pulls 1-9 of a cycle are uniform random over every gacha oshi, target included. The **10th pull of a cycle is a 50/50**: win -> the target; lose -> a uniform random other oshi, and the next cycle's 10th pull is guaranteed to be the target (hard pity). The counter resets after every 10th pull. With **no target set** every pull is plain random and the counter is frozen (it neither advances nor resets).
     - Counter rules: setting, switching or clearing the target never resets the count; clearing freezes it and it resumes from the same value when a target is set again. Clearing also drops any pending guarantee.
     - Default after a save migration: no target.
-  - **Merch Banner** (platform skins, backgrounds, props, trails) and **BGM Banner** (gacha BGMs): uniform random over the banner's items, no pity. The 14 signature hats (§3.5) are on no banner: they unlock at 5 copies of their oshi.
+  - **Merch Banner** (platform skins, backgrounds, props, trails) and **BGM Banner** (gacha BGMs): uniform random over the banner's items, no pity. The 14 signature hats (§3.5) are on no banner: they unlock at 5 copies of their oshi. The recorded track `30k` is on no banner either: it unlocks by owning both Peli-Can and Chen-Ching (§4.9).
   - Naming (owner, 2026-12-16): the item kind the code calls `Hat` is shown to players as **PROP** (wardrobe tab `PROPS`, card label `PROP`, unlock toast `NEW PROP: ...`), since it covers tails, instruments, halos and companions too. Internal ids and `ItemKind::Hat` are unchanged.
 - **Banner screen**: each banner shows its pool as a paged `3 x 4` grid (12 cards per page) with PREV / NEXT chevrons and a `n / m` page counter. Unowned items sort first, owned items last (stable order inside each group); owned cards are greyed and carry an `OWNED` sticker. Tapping any card (or Enter on the focused card) opens the **item preview overlay** below. The header shows the target and `50/50 IN n PULLS`, or `GUARANTEED IN n PULLS` while the guarantee is up. No target -> `NO PITY TARGET - PULLS ARE RANDOM`. The target's card carries a `TARGET` sticker.
 - **Preview overlay** (any banner, any item kind, owned or not): a `424 x 592` card centered at `(28, 104)` over a `55%` dim, with the item's origin accent as a 3 px inner border plus the panel border. It shows a large preview (`384 x 228`), the name (`22 px` Bold), the blurb cached when it opens (`13 px`, `content::blurb`, registry tracks fall back to their mood line), and the hint `TAP OUTSIDE, BACK OR ESC TO CLOSE`. Per kind: characters bounce (idle, `2x`); hats are worn by the equipped oshi with its trail and platform; trails show on the equipped oshi; platform skins draw SketchPad / Conveyor / Copium Glass samples; backgrounds show the framed stage background cycling its bands; BGMs play the track (reusing the Jukebox preview) with the 12-bar equalizer and resume the previously playing BGM on close. The oshi banner adds the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle with the same behavior as before (the grid no longer has a separate target button). Tapping an oshi that has a signature item shows left/right chevron arrows flanking the art with a `1 COPY` subtitle (the oshi with no hat); the right arrow switches to the oshi WEARING her signature item with `5 COPIES`. Left goes back; an arrow is drawn only when it leads somewhere, and keyboard Left/Right do the same. Oshis without a signature item show the plain preview, no arrows and no copy subtitle. BACK, right click, Escape or a tap outside the panel closes it.
@@ -385,7 +385,7 @@ A recorded song, not a MIDI arrangement: the owner supplies the audio file and `
 |---|---|---|---|---|---|---|
 | 11 | `30k` | `assets/bgm/30k.webm` | `30K` | `Chat begging loop for the 30K gacha bit: can I have 30K?` | `Simi and Chapchap (Remixed by Efra_EMX) - Can You Send Me 30K? https://www.youtube.com/watch?v=SLCK4tWldNw` | Whole song loops (`loop_start`/`loop_end` in seconds when set) |
 
-- Icon `coin`; unlock `gacha`. The title is the song's own name and the credit is attribution, not a nod.
+- Icon `coin`; unlock `own peli_can chen_ching` (sidecar), so the track is off the BGM banner and unlocks the moment the player owns both Peli-Can and Chen-Ching (`Source::Owns`; jukebox hint `LOCKED - OWN PELI-CAN & CHEN-CHING`). The title is the song's own name and the credit is attribution, not a nod.
 - The file's `2` stereo channels are downmixed to mono at build time, like every synth-rendered BGM.
 
 ---
@@ -756,8 +756,8 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 
 #### 7.3.5 After-Death Pools (ASCII or Kaomoji, All <= 28 Chars)
 
-**Lament (16)**:
-`NOOO` | `NOOOOOO` | `pain` | `chat we lost our oshi` | `F` | `F in chat` | `its so over` | `rip the run` | `not like this` | `gravity diff` | `so close tho` | `noooo the pb pace` | `50/50 lost to the floor` | `that hurt to watch` | `sadge` | `my heart...`
+**Lament (15)**:
+`NOOO` | `NOOOOOO` | `pain` | `chat we lost our oshi` | `F` | `F in chat` | `its so over` | `rip the run` | `not like this` | `gravity diff` | `so close tho` | `noooo the pb pace` | `that hurt to watch` | `sadge` | `my heart...`
 
 **Encouragement / Oshi Support (16)**:
 `you got this` | `one more run!!` | `oshi pls rest` | `clipping it for highlights` | `we believe` | `run it back!!` | `still my number one oshi` | `hydrate then retry` | `next one is the one` | `chat stays til the end` | `dont tilt` | `warm up run, right?` | `lock in for the next one` | `proud of you oshi` | `that was a good run tho` | `pity builds character`
@@ -785,8 +785,8 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 
 #### 7.3.6 In-Run Comment Pools (ASCII or Kaomoji, All <= 28 Chars)
 
-**Ambient Pool (26 lines)**:
-`www` | `kusa` | `888888` | `W` | `lets gooo` | `hi youtube` | `oshi diff` | `comfy stream` | `first time chatter hi` | `LMAO` | `clean jump` | `no scuff today?!` | `banger bgm` | `50/50 lost again` | `saving for next banner` | `flat DEF energy` | `wan wan!` | `pebble tax paid` | `build more Guts` | `copium levels rising` | `wait this is peak` | `chat is this real` | `stream lag or skill?` | `locked in` | `blue envelope ptsd` | `0-cycle climb`
+**Ambient Pool (21 lines)**:
+`www` | `kusa` | `888888` | `W` | `lets gooo` | `hi youtube` | `oshi diff` | `comfy stream` | `first time chatter hi` | `LMAO` | `clean jump` | `no scuff today?!` | `banger bgm` | `saving for next banner` | `wan wan!` | `pebble tax paid` | `copium levels rising` | `wait this is peak` | `chat is this real` | `stream lag or skill?` | `locked in`
 
 **Milestone `250m` (10 lines)**:
 `250m!!` | `wait theyre cooking?!` | `warm up complete` | `8888` | `no scuff yet www` | `debut numbers!` | `smooth hops` | `actually playable` | `keep climbing!` | `kusa already 250m`
@@ -818,11 +818,11 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 **Event -- Spring / Zipline Streak (9 lines)**:
 `BOING BOING www` | `to the moon!!` | `hop-boo carried` | `zipline express!` | `NYOOM` | `free elevator kusa` | `W physics` | `speedrun strat?!` | `wheeeee`
 
-**Event -- Power-Up Pickup (10 lines)**:
-`FINAL SPURT!!` | `free height www` | `PAY TO WIN kusa` | `whale diff` | `NYOOOOM` | `echo buff active` | `gold luck!!` | `zoomies activated` | `skipping floors!!` | `W item`
+**Event -- Power-Up Pickup (8 lines)**:
+`free height www` | `PAY TO WIN kusa` | `whale diff` | `NYOOOOM` | `echo buff active` | `gold luck!!` | `skipping floors!!` | `W item`
 
-**Event -- Enemy Stomp / Pop (9 lines)**:
-`BONK` | `kusa get popped` | `banned by mods` | `clean stomp` | `flat DEF deleted` | `no salt allowed` | `nice shot!` | `skill check passed` | `rip bozo www`
+**Event -- Enemy Stomp / Pop (6 lines)**:
+`BONK` | `kusa get popped` | `clean stomp` | `nice shot!` | `skill check passed` | `rip bozo www`
 
 **Event -- Near-Death Save / Shield Clutch (10 lines)**:
 `WHOA!!` | `HEART ATTACK www` | `CLUTCH SAVE!!` | `monkaS` | `not even close kusa` | `MY HEART STOPPED` | `calculated (copium)` | `shield diff!!` | `50/50 SURVIVED` | `almost clipped!!`

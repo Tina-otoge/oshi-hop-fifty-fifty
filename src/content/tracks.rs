@@ -588,6 +588,7 @@ fn source_for(sidecar: &Sidecar, file: &str) -> Source {
     match sidecar.unlock.as_deref() {
         None | Some("gacha") => Source::Gacha,
         Some("default") => Source::Default,
+        Some(rule) if rule.starts_with("own ") => owns_source(rule, file),
         Some(id) => match content::achievement(id) {
             Some(a) => Source::Achievement(a.id),
             None => {
@@ -596,6 +597,26 @@ fn source_for(sidecar: &Sidecar, file: &str) -> Source {
             }
         },
     }
+}
+
+/// `unlock = own peli_can chen_ching`: every listed oshi must be owned. Unknown ids
+/// warn and are dropped; with none left the track falls back to the gacha.
+fn owns_source(rule: &str, file: &str) -> Source {
+    let ids: Vec<&'static str> = rule["own ".len()..]
+        .split([' ', ','])
+        .filter(|id| !id.is_empty())
+        .filter_map(|id| match content::character(id) {
+            Some(c) => Some(c.id),
+            None => {
+                eprintln!("midi: {file}: unknown oshi {id:?} in unlock");
+                None
+            }
+        })
+        .collect();
+    if ids.is_empty() {
+        return Source::Gacha;
+    }
+    Source::Owns(Box::leak(ids.into_boxed_slice()))
 }
 
 /// The MIDI's own track name is ignored: exporters fill it with an instrument
@@ -885,7 +906,9 @@ mod tests {
                 .any(|source| source.file.eq_ignore_ascii_case(file));
             let track = reg.track(id);
             assert_eq!(track.is_some(), present, "{id}");
-            if let Some(track) = track {
+            if let Some(track) = track
+                && id != "30k"
+            {
                 assert_eq!(track.item.source, Source::Gacha);
             }
         }
@@ -907,13 +930,28 @@ mod tests {
             return;
         };
         assert!(!track.def.title.is_empty());
-        assert!(track.item.source == Source::Gacha);
+        assert!(track.item.source == Source::Owns(&["peli_can", "chen_ching"]));
         assert!(track.recorded.is_some() && track.song.is_none());
         let all = reg.all_bgms();
         assert!(all.iter().any(|b| b.id == "30k"));
         assert!(
             reg.credit("30k")
                 .is_some_and(|credit| credit.starts_with("Simi and Chapchap"))
+        );
+    }
+
+    #[test]
+    fn own_unlock_rule_lists_the_oshis() {
+        let sidecar = parse_sidecar(Some("unlock = own peli_can chen_ching"), "30k.webm");
+        assert_eq!(
+            source_for(&sidecar, "30k.webm"),
+            Source::Owns(&["peli_can", "chen_ching"])
+        );
+        let bad = parse_sidecar(Some("unlock = own nobody"), "x.mid");
+        assert_eq!(
+            source_for(&bad, "x.mid"),
+            Source::Gacha,
+            "no valid oshi left"
         );
     }
 

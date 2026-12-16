@@ -582,6 +582,11 @@ impl Gacha {
                     cx.toasts
                         .push(super::signature_unlock_text(hat), pal::ORIGIN_SIGNATURE);
                 }
+                for id in results.iter().filter_map(|r| r.set_unlocked) {
+                    let name = content::item(id).map_or(id, content::item_name);
+                    cx.toasts
+                        .push(format!("NEW BGM: {}", name.to_uppercase()), pal::MONEY);
+                }
                 self.anim = Some(pull::PullAnim::new(results));
                 cx.input.pointer.consume();
             }
@@ -676,6 +681,7 @@ mod tests {
             is_new,
             level_up: None,
             signature_unlocked: None,
+            set_unlocked: None,
             fifty_fifty: ff,
             guaranteed,
         }

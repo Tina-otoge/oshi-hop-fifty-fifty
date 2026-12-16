@@ -112,7 +112,8 @@ UX in DESIGN §14.
   `src/save.rs`), and bundled tracks are listed by file name.
 - Sidecar keys (all optional, `src/content/ini.rs` parses them): `title` (default: the file name with
   `_` as spaces, title-cased), `description` (Jukebox mood line), `credits`, `icon`
-  (`music_note|heart|shield|sparkle|check|coin`), `unlock` (`gacha|default|<achievement id>`).
+  (`music_note|heart|shield|sparkle|check|coin`), `unlock` (`gacha|default|<achievement id>|own <oshi id> ...`;
+  `own` lists oshi ids and the track unlocks once every one of them is owned — such tracks are off the gacha banners).
   - MIDI-only: `bpm_scale`, `channel.<0-15> = <preset>`, `start_bar`, and `loop_start`/`loop_end` (MIDI
     ticks).
   - Audio-only: `loop_start`/`loop_end` in **seconds** (default: the whole file loops), `volume`

@@ -12,6 +12,8 @@ use crate::save::SaveData;
 pub const SINGLE_PULL_PRICE: u32 = 100;
 /// The oshi banner's discounted 10-pull. The other banners have no discount.
 pub const TEN_PULL_PRICE: u32 = 900;
+/// One pull on the merch or BGM banner (owner rule: flat rate, no 10x discount).
+pub const MERCH_PULL_PRICE: u32 = 1000;
 
 /// Pulls per oshi-banner cycle: the 10th of each cycle is the 50/50.
 pub const OSHI_CYCLE: u32 = 10;
@@ -105,6 +107,8 @@ pub struct PullResult {
     /// Hat id unlocked by this pull because its oshi reached
     /// `content::SIGNATURE_COPIES` copies.
     pub signature_unlocked: Option<&'static str>,
+    /// Track unlocked by this pull completing its `Source::Owns` oshi set.
+    pub set_unlocked: Option<&'static str>,
     /// `Some(won)` only on the oshi banner's 10th pull of a cycle.
     pub fifty_fifty: Option<bool>,
     /// Target delivered by the post-loss guarantee rather than a won 50/50.
@@ -203,6 +207,9 @@ fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut Pull
     } else {
         None
     };
+    if is_new && def.kind == content::ItemKind::Character {
+        result.set_unlocked = save.grant_owned_set_unlocks();
+    }
 }
 
 /// Pull sizes offered on a banner: the oshi banner has 1x and a discounted 10x, the
@@ -221,7 +228,8 @@ pub fn pull_price(banner: Banner, count: u32) -> Option<u32> {
     }
     Some(match (banner, count) {
         (Banner::Oshi, 10) => TEN_PULL_PRICE,
-        _ => SINGLE_PULL_PRICE * count,
+        (Banner::Oshi, _) => SINGLE_PULL_PRICE * count,
+        _ => MERCH_PULL_PRICE * count,
     })
 }
 
@@ -246,6 +254,7 @@ pub fn pull(
             is_new: false,
             level_up: None,
             signature_unlocked: None,
+            set_unlocked: None,
             fifty_fifty: None,
             guaranteed: false,
         };
@@ -434,11 +443,11 @@ mod tests {
         assert_eq!(pull_price(Banner::Oshi, 5), None);
         for banner in [Banner::Stage, Banner::Bgm] {
             assert_eq!(pull_counts(banner), &[1, 5, 10]);
-            assert_eq!(pull_price(banner, 1), Some(100));
-            assert_eq!(pull_price(banner, 5), Some(500));
-            assert_eq!(pull_price(banner, 10), Some(1000));
+            assert_eq!(pull_price(banner, 1), Some(1000));
+            assert_eq!(pull_price(banner, 5), Some(5000));
+            assert_eq!(pull_price(banner, 10), Some(10_000));
         }
-        let mut save = rich_save(500);
+        let mut save = rich_save(5000);
         let mut rng = Rng::new(1);
         assert_eq!(
             pull(&mut save, &mut rng, Banner::Stage, 5).unwrap().len(),
@@ -674,7 +683,7 @@ mod tests {
     fn stage_and_bgm_banners_roll_uniformly_and_keep_owned_items() {
         for banner in [Banner::Stage, Banner::Bgm] {
             let pool = banner.pool();
-            let mut save = rich_save(SINGLE_PULL_PRICE * 12_000);
+            let mut save = rich_save(MERCH_PULL_PRICE * 12_000);
             for d in &pool {
                 save.unlock(d.id);
             }

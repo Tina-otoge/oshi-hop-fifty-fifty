@@ -272,6 +272,19 @@ pub fn signature_lock_text(oshi_id: &str) -> String {
     )
 }
 
+/// `LOCKED - OWN PELI-CAN & CHEN-CHING` for a track unlocked by an oshi set.
+pub fn owned_set_lock_text(ids: &[&'static str]) -> String {
+    let names: Vec<String> = ids
+        .iter()
+        .map(|id| {
+            content::item(id)
+                .map_or(*id, content::item_name)
+                .to_uppercase()
+        })
+        .collect();
+    format!("LOCKED - OWN {}", names.join(" & "))
+}
+
 /// Lock hint for an item the player does not own (DESIGN §7.1, DESIGN-BACKGROUNDS §6).
 pub fn lock_text(def: &ItemDef) -> String {
     use content::copy;
@@ -284,6 +297,7 @@ pub fn lock_text(def: &ItemDef) -> String {
     }
     match (def.kind, def.source) {
         (_, Source::Signature(oshi)) => signature_lock_text(oshi),
+        (_, Source::Owns(ids)) => owned_set_lock_text(ids),
         (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE.to_string(),
         (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi").to_string(),
         _ => copy::gacha_line("locked_cosmetic").to_string(),

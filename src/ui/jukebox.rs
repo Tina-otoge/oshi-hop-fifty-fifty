@@ -258,6 +258,8 @@ impl Jukebox {
         );
         let sub = if unlocked {
             format!("{} BPM", b.bpm)
+        } else if let Some(content::Source::Owns(ids)) = def.map(|d| d.source) {
+            super::owned_set_lock_text(ids)
         } else if matches!(def.map(|d| d.source), Some(content::Source::Achievement(_))) {
             "LOCKED - MILESTONE".to_string()
         } else {

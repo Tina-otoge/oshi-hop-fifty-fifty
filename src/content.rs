@@ -36,6 +36,8 @@ pub enum Source {
     Achievement(&'static str),
     /// Unlocked by owning [`SIGNATURE_COPIES`] copies of an oshi; holds its id.
     Signature(&'static str),
+    /// Unlocked once every listed oshi is owned (bundled tracks, `unlock = own a b`).
+    Owns(&'static [&'static str]),
 }
 
 #[derive(Debug, Clone, Copy)]

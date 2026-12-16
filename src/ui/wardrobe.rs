@@ -265,6 +265,7 @@ impl Wardrobe {
             Source::Gacha => "GACHA",
             Source::Achievement(_) => "MILESTONE",
             Source::Signature(_) => "5 COPIES",
+            Source::Owns(_) => "OSHI SET",
         };
         render::draw_text(
             &cx.fonts.bold,
