@@ -19,7 +19,7 @@ const GRID_COLS: usize = 3;
 const GRID_ROWS: usize = 4;
 pub const PAGE_SIZE: usize = GRID_COLS * GRID_ROWS;
 const GRID_X: f32 = 20.0;
-const GRID_Y: f32 = 158.0;
+const GRID_Y: f32 = 162.0;
 const CARD_W: f32 = 140.0;
 const CARD_H: f32 = 74.0;
 const GAP_X: f32 = 10.0;
@@ -255,7 +255,7 @@ impl Gacha {
             &f.bold,
             banner.title(),
             20.0,
-            v2(240.0, 130.0),
+            v2(240.0, 118.0),
             pal::INK,
             Align::Center,
             None,
@@ -271,7 +271,7 @@ impl Gacha {
         } else {
             format!("UNIFORM ODDS - {} / {} OWNED", owned, pool.len())
         };
-        super::caption(&f, &summary, 240.0, 150.0);
+        super::caption(&f, &summary, 240.0, 144.0);
 
         let mut tapped = None;
         for (i, def) in page_items.iter().enumerate() {
