@@ -81,17 +81,14 @@ obeys 1.3 is no worse than today. If QA finds a failure, see open question 4 (ri
 | 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | Gacha (Merch Banner) |
 | 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | Gacha (Merch Banner) |
 | 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | Gacha (Merch Banner) |
-| 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (reach 1,000m) |
-| 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Rate-Up Regular** (100 total pulls) |
+| 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (2,000 live viewers) |
+| 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Gacha Addict** (50 total pulls) |
 
 Gacha: backgrounds join the Merch Banner's uniform pool (§3.2 of DESIGN). A duplicate background is just a duplicate. Wardrobe list order = the table order.
 
-Milestone changes:
-- **Partner Verified**: reward becomes `+200 money` + Background **Just Chatting Corner**. Saves that already
-  completed it receive the background on load (no money re-paid).
-- **Rate-Up Regular** (new achievement, id `rate_up_regular`): `Perform 100 total pulls on the Banner.`,
-  reward `+300 money` + Background **Rate-Up Server Farm**. Uses the same pull counter as Gacha Addict;
-  saves already at >= 100 pulls complete it on the next achievement check.
+Milestone rewards (2026-12-17 rework, see `assets/milestones.ini`): **Partner Verified** (2,000 live viewers)
+grants Just Chatting Corner, **Gacha Addict** (50 pulls) grants Rate-Up Server Farm. Saves that already
+completed a milestone receive its item on load (no money re-paid).
 
 ---
 
@@ -242,7 +239,7 @@ a pad or pickup. Window shafts are white at 0.10 and tilted, never horizontal. S
 lime, distinct from the cosmic 4-point gold stars and from money.
 `// nod: generic indie streamer bedroom setup`
 
-### 6. `server_farm` -- Rate-Up Server Farm (Milestone: Rate-Up Regular)
+### 6. `server_farm` -- Rate-Up Server Farm (Milestone: Gacha Addict)
 | Band | Name | base | pattern (racks) | accent (LEDs) |
 |---|---|---|---|---|
 | 0 | `IDLE HUM` | `#10161D` | `#18212B` | `#86EFAC` / `#FCD34D` |
@@ -295,16 +292,13 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center
 ## 6. Copy (ASCII)
 - Tab label: `BACKGROUNDS`
 - Row lock text (gacha items): `LOCKED - Pull on the Stage or BGM Banner`
-- Row lock text (milestones): `LOCKED - Milestone: Partner Verified (1,000m)` /
-  `LOCKED - Milestone: Rate-Up Regular (100 pulls)`
+- Row lock text (milestones): `LOCKED - Milestone: <milestone title>`, read from `assets/milestones.ini`
 - Stage lock pill: `LOCKED`
 - Gacha card kind tag: `BACKGROUND`; card line under the name: `NEW STREAM SET! Chat says it looks expensive.`
   (duplicates keep the existing `Duplicate. Already in the collection.`)
 - Milestone toast (pushed right after the existing `MILESTONE: ... +N MONEY` toast, mint color):
-  `NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.` /
-  `NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.`
-- Milestones screen reward text: `+200 money + Background: Just Chatting Corner`,
-  `+300 money + Background: Rate-Up Server Farm`
+  `NEW BACKGROUND: <name>! Equip it in WARDROBE.` (any milestone reward item gets a matching line)
+- Milestones screen reward text: `+$200 + Background: Just Chatting Corner`
 - Counts: wherever cosmetics are counted, add `6 unlockable backgrounds` (7 including the default).
 - Optional (cut first if short on time): 2 extra ambient danmaku lines per equipped background, added to
   the ambient pool only while it is equipped:

@@ -9,6 +9,7 @@
 use std::sync::OnceLock;
 
 use super::ini::{self, Ini};
+use crate::game::events::EventKind;
 
 const TEXT: &str = include_str!("../../assets/milestones.ini");
 
@@ -23,6 +24,12 @@ pub enum Stat {
     BestCombo,
     /// `best_viewers`: the peak live viewer count ever, this run included.
     BestViewers,
+    /// `best_hype_train`: the biggest hype-train level ever, this run included.
+    BestHypeTrain,
+    /// `best_superchat`: the biggest single superchat payout ever, this run included.
+    BestSuperchat,
+    /// `best_run_seconds`: the longest run ever (s), this run included.
+    BestRunSeconds,
     /// `total_runs`: runs finished.
     TotalRuns,
     /// `total_enemies`: enemies defeated across every run.
@@ -45,6 +52,14 @@ pub enum Stat {
     TotalStudentHalos,
     /// `total_last_spurts`: Final Spurt pickups.
     TotalLastSpurts,
+    /// `total_superchat_money`: money superchats paid across every run.
+    TotalSuperchatMoney,
+    /// `total_chat_messages`: chat comments shown across every run.
+    TotalChatMessages,
+    /// `seen_<event id>`: times that special event started.
+    EventSeen(EventKind),
+    /// `cleared_<event id>`: times that special event was climbed to the end.
+    EventCleared(EventKind),
     /// `run_height`: height reached this run.
     RunHeight,
     /// `run_stomps`: enemies stomped this run.
@@ -60,10 +75,13 @@ pub enum Stat {
 }
 
 impl Stat {
-    const NAMES: [(&'static str, Stat); 20] = [
+    const NAMES: [(&'static str, Stat); 25] = [
         ("best_height", Self::BestHeight),
         ("best_combo", Self::BestCombo),
         ("best_viewers", Self::BestViewers),
+        ("best_hype_train", Self::BestHypeTrain),
+        ("best_superchat", Self::BestSuperchat),
+        ("best_run_seconds", Self::BestRunSeconds),
         ("total_runs", Self::TotalRuns),
         ("total_enemies", Self::TotalEnemies),
         ("total_slimes", Self::TotalSlimes),
@@ -75,6 +93,8 @@ impl Stat {
         ("total_superstars", Self::TotalSuperstars),
         ("total_student_halos", Self::TotalStudentHalos),
         ("total_last_spurts", Self::TotalLastSpurts),
+        ("total_superchat_money", Self::TotalSuperchatMoney),
+        ("total_chat_messages", Self::TotalChatMessages),
         ("run_height", Self::RunHeight),
         ("run_stomps", Self::RunStomps),
         ("run_kills", Self::RunKills),
@@ -84,6 +104,12 @@ impl Stat {
     ];
 
     fn parse(name: &str) -> Option<Self> {
+        if let Some(id) = name.strip_prefix("seen_") {
+            return EventKind::from_id(id).map(Self::EventSeen);
+        }
+        if let Some(id) = name.strip_prefix("cleared_") {
+            return EventKind::from_id(id).map(Self::EventCleared);
+        }
         Self::NAMES
             .iter()
             .find(|(n, _)| *n == name)
@@ -268,6 +294,15 @@ mod tests {
         assert!(parse_condition("best_height 10").is_err());
         assert!(parse_condition("best_height >= ten").is_err());
         assert!(parse_condition("best_height >= 10 and").is_err());
+        assert!(parse_condition("cleared_bogus_event >= 1").is_err());
+    }
+
+    #[test]
+    fn parses_event_stats() {
+        let c = parse_clause("cleared_glass_gauntlet >= 1").unwrap();
+        assert_eq!(c.stat, Stat::EventCleared(EventKind::GlassGauntlet));
+        let c = parse_clause("seen_money_rush >= 1").unwrap();
+        assert_eq!(c.stat, Stat::EventSeen(EventKind::MoneyRush));
     }
 
     #[test]

@@ -997,6 +997,7 @@ impl GameState {
         if let Some(active) = self.event {
             if active.finished(h) {
                 self.event = None;
+                self.stats.events_cleared[active.kind.index()] += 1;
                 self.generator.set_event(None);
                 self.event_cooldown_until_m = h + EVENT_COOLDOWN_M;
                 self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
@@ -1027,6 +1028,7 @@ impl GameState {
             return;
         }
         let kind = EventKind::roll(&mut self.rng);
+        self.stats.events_seen[kind.index()] += 1;
         self.generator.set_event(Some(kind));
         self.chat.event_burst(kind, 3);
         self.particles.popup(
@@ -4393,6 +4395,8 @@ mod tests {
         }
         let (kind, start_m) = started.expect("an event must roll eventually above 1,000 m");
         assert!(start_m >= 1000);
+        assert_eq!(g.stats().events_seen[kind.index()], 1);
+        assert_eq!(g.stats().events_cleared[kind.index()], 0);
         // The generator is themed while the event runs.
         let duration_m = g.event.unwrap().duration_m;
         assert!((2 * events::SCREEN_M..=5 * events::SCREEN_M).contains(&duration_m));
@@ -4401,6 +4405,7 @@ mod tests {
         let mut ev = Vec::new();
         g.update_event(&mut ev);
         assert!(g.active_event().is_none(), "event completed");
+        assert_eq!(g.stats().events_cleared[kind.index()], 1);
         assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
         assert_eq!(
             g.event_cooldown_until_m,

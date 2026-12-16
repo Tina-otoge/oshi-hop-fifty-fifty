@@ -175,13 +175,8 @@ impl Ctx {
             if let Some(a) = content::achievement(&id) {
                 let text = format!("MILESTONE: {} +${}", a.title, a.reward_money);
                 self.toasts.push(text, pal::GOLD);
-                let bg = match a.reward_item {
-                    Some("streamer_bedroom") => Some(content::copy::NEW_BG_PARTNER),
-                    Some("server_farm") => Some(content::copy::NEW_BG_RATE_UP),
-                    _ => None,
-                };
-                if let Some(bg) = bg {
-                    self.toasts.push(bg, pal::MINT);
+                if let Some(item) = a.reward_item.and_then(content::item) {
+                    self.toasts.push(reward_item_text(item), pal::MINT);
                 }
             }
         }
@@ -285,20 +280,26 @@ pub fn owned_set_lock_text(ids: &[&'static str]) -> String {
     format!("LOCKED - OWN {}", names.join(" & "))
 }
 
+/// Toast line for an item a milestone just unlocked, naming where to use it.
+fn reward_item_text(item: &ItemDef) -> String {
+    let name = content::item_name(item);
+    match item.kind {
+        content::ItemKind::Background => format!("NEW BACKGROUND: {name}! Equip it in WARDROBE."),
+        content::ItemKind::Bgm => format!("NEW BGM: {name}! Play it in JUKEBOX."),
+        _ => format!("NEW ITEM: {name}! Equip it in WARDROBE."),
+    }
+}
+
 /// Lock hint for an item the player does not own (DESIGN §7.1, DESIGN-BACKGROUNDS §6).
 pub fn lock_text(def: &ItemDef) -> String {
     use content::copy;
-    if def.kind == content::ItemKind::Background {
-        return match def.source {
-            Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER.to_string(),
-            Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP.to_string(),
-            _ => copy::gacha_line("locked_cosmetic").to_string(),
-        };
-    }
     match (def.kind, def.source) {
         (_, Source::Signature(oshi)) => signature_lock_text(oshi),
         (_, Source::Owns(ids)) => owned_set_lock_text(ids),
-        (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE.to_string(),
+        (_, Source::Achievement(id)) => content::achievement(id).map_or_else(
+            || copy::LOCKED_MILESTONE.to_string(),
+            |a| format!("LOCKED - Milestone: {}", a.title),
+        ),
         (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi").to_string(),
         _ => copy::gacha_line("locked_cosmetic").to_string(),
     }
@@ -490,12 +491,16 @@ mod tests {
     }
 
     #[test]
-    fn background_lock_text_names_the_milestone() {
+    fn milestone_items_name_their_milestone() {
         use content::copy;
         let s = content::item("streamer_bedroom").unwrap();
-        assert_eq!(lock_text(s), copy::LOCKED_BG_PARTNER);
-        let f = content::item("server_farm").unwrap();
-        assert_eq!(lock_text(f), copy::LOCKED_BG_RATE_UP);
+        assert_eq!(lock_text(s), "LOCKED - Milestone: Partner Verified");
+        let f = content::item("golden_whale_crown").unwrap();
+        assert_eq!(lock_text(f), "LOCKED - Milestone: Whale");
+        assert_eq!(
+            reward_item_text(s),
+            "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE."
+        );
         let g = content::item("shrine_stairs").unwrap();
         assert_eq!(lock_text(g), copy::gacha_line("locked_cosmetic"));
     }
@@ -507,8 +512,6 @@ mod tests {
         assert_eq!(lock_text(s), copy::gacha_line("locked_oshi"));
         let a = content::item("racco").unwrap();
         assert_eq!(lock_text(a), copy::gacha_line("locked_oshi"));
-        let m = content::item("golden_whale_crown").unwrap();
-        assert_eq!(lock_text(m), copy::LOCKED_MILESTONE);
         let b = content::item("sakura_petals").unwrap();
         assert_eq!(lock_text(b), copy::gacha_line("locked_cosmetic"));
     }

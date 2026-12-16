@@ -104,7 +104,10 @@ impl Achievements {
         }
         widgets::mask_outside(VIEW);
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
-        let done = cx.save.unlocked_achievements.len();
+        let done = content::achievements()
+            .iter()
+            .filter(|a| is_done(a, &cx.save))
+            .count();
         widgets::header(cx, "MILESTONES", 22.0);
         let sub = format!("{done}/{} UNLOCKED", content::achievements().len());
         render::draw_text(
@@ -209,10 +212,10 @@ mod tests {
         assert_eq!(get("height_500", &s), (400, 500));
         s.best_height_m = 900;
         assert_eq!(get("height_500", &s), (500, 500));
-        assert_eq!(get("gacha_addict", &s), (12, 50));
-        assert_eq!(get("zero_cycle", &s), (0, 1));
-        s.unlocked_achievements.push("zero_cycle".into());
-        assert_eq!(get("zero_cycle", &s), (1, 1));
+        assert_eq!(get("pulls_50", &s), (12, 50));
+        assert_eq!(get("pacifist_run", &s), (0, 1));
+        s.unlocked_achievements.push("pacifist_run".into());
+        assert_eq!(get("pacifist_run", &s), (1, 1));
     }
 
     #[test]
@@ -229,12 +232,12 @@ mod tests {
     }
 
     #[test]
-    fn rate_up_regular_tracks_pulls() {
+    fn whale_tracks_pulls() {
         let s = SaveData {
             total_pulls: 64,
             ..SaveData::default()
         };
-        let a = content::achievement("rate_up_regular").unwrap();
+        let a = content::achievement("pulls_100").unwrap();
         assert_eq!(progress(a, &s), (64, 100));
         let done = SaveData {
             total_pulls: 120,

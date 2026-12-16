@@ -122,6 +122,16 @@ pub struct SaveData {
     pub total_superstars: u32,
     pub total_student_halos: u32,
     pub total_last_spurts: u32,
+    pub total_superchat_money: u32,
+    pub total_chat_messages: u32,
+    /// Biggest single superchat payout over all runs.
+    pub best_superchat: u32,
+    /// Longest run over all runs, in whole seconds.
+    pub best_run_seconds: u32,
+    /// Times each special event started, by `EventKind::id`.
+    pub events_seen: std::collections::BTreeMap<String, u32>,
+    /// Times each special event was climbed to the end, by `EventKind::id`.
+    pub events_cleared: std::collections::BTreeMap<String, u32>,
 
     /// Oshi-banner pulls since the last 10th-pull 50/50 (0..9). Frozen while
     /// no target is set.
@@ -210,6 +220,12 @@ impl Default for SaveData {
             total_superstars: 0,
             total_student_halos: 0,
             total_last_spurts: 0,
+            total_superchat_money: 0,
+            total_chat_messages: 0,
+            best_superchat: 0,
+            best_run_seconds: 0,
+            events_seen: std::collections::BTreeMap::new(),
+            events_cleared: std::collections::BTreeMap::new(),
             oshi_pity: 0,
             guaranteed_target: false,
             target_oshi: NO_TARGET_OSHI.to_string(),
@@ -924,7 +940,7 @@ mod tests {
             &path,
             br#"{"money": 500, "unlocked_platforms": ["sketchbook_mint", "idol_stage_pastel"],
                  "equipped_platform": "idol_stage_pastel", "best_height_m": 1200,
-                 "unlocked_achievements": ["partner_verified"]}"#,
+                 "unlocked_achievements": ["viewers_2000"]}"#,
         )
         .unwrap();
         let s = SaveData::load(&path);

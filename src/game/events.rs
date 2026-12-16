@@ -52,6 +52,27 @@ impl EventKind {
         *rng.pick(&EVENT_KINDS)
     }
 
+    /// Stable name in milestone conditions (`cleared_<id>`, `seen_<id>`) and the save.
+    pub fn id(self) -> &'static str {
+        match self {
+            EventKind::GlassGauntlet => "glass_gauntlet",
+            EventKind::MovingGauntlet => "conveyor_gauntlet",
+            EventKind::LoopGauntlet => "wrap_loop",
+            EventKind::MoneyRush => "money_rush",
+            EventKind::EnemySwarm => "enemy_swarm",
+            EventKind::PowerShower => "power_shower",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        EVENT_KINDS.into_iter().find(|k| k.id() == id)
+    }
+
+    /// Position in [`EVENT_KINDS`], for per-kind run counters.
+    pub fn index(self) -> usize {
+        EVENT_KINDS.iter().position(|&k| k == self).unwrap_or(0)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             EventKind::GlassGauntlet => "GLASS GAUNTLET",

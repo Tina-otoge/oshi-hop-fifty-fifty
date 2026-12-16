@@ -51,10 +51,6 @@ pub const LOCKED_MILESTONE: &str = "LOCKED - Complete Milestone";
 // Unlockable backgrounds (DESIGN-BACKGROUNDS §6).
 pub const BACKGROUND_TAB: &str = "BACKGROUNDS";
 pub const STAGE_LOCKED: &str = "LOCKED";
-pub const LOCKED_BG_PARTNER: &str = "LOCKED - Milestone: Partner Verified (1,000m)";
-pub const LOCKED_BG_RATE_UP: &str = "LOCKED - Milestone: Rate-Up Regular (100 pulls)";
-pub const NEW_BG_PARTNER: &str = "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.";
-pub const NEW_BG_RATE_UP: &str = "NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.";
 
 /// Gacha result and toast lines from `assets/gacha_lines.md` (`key: text`),
 /// loaded once.
@@ -290,10 +286,6 @@ pub fn all() -> Vec<&'static str> {
         LOCKED_MILESTONE,
         BACKGROUND_TAB,
         STAGE_LOCKED,
-        LOCKED_BG_PARTNER,
-        LOCKED_BG_RATE_UP,
-        NEW_BG_PARTNER,
-        NEW_BG_RATE_UP,
     ];
     out.extend(subtitles());
     out.extend_from_slice(MENU_ITEMS);

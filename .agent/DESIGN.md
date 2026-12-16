@@ -262,22 +262,13 @@ Re-skins Sketch Pad / Conveyor Slider / Ghost Ping / Copium Glass colors & trim 
 1. **Outpost Industrial** *(id `endfield_industrial`, `// nod: Arknights: Endfield`)*: Steel grey `#64748B` normal with `#FACC15` corner brackets; dark steel `#334155` moving with `#38BDF8` LED bar; holographic `#818CF8` ghost; rusted `#B45309` breakable.
 2. **Idol Stage Pastel**: Strawberry `#FBCFE8` normal with gold center star; sky `#BAE6FD` moving; buttercream `#FDE68A` ghost; cocoa `#D6B4A1` breakable.
 3. **Hollow CRT Neon**: Charcoal `#1E293B` bodies with thick glowing borders: `#A3E635` lime normal, `#22D3EE` cyan moving, `#EC4899` hot-pink ghost, `#FB923C` orange cracked breakable.
-4. **Blue Envelope Stack** *(Achievement: Gacha Addict -- 50 Pulls)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
+4. **Blue Envelope Stack** *(Milestone: Economy Basics -- buy an oshi 10x pull)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
 
 ### 3.6 Milestones (Achievements)
-Tracked in `save.json` (cumulative `total_*` counters and `best_*` records). Every milestone, its
-condition and its reward lives in `assets/milestones.ini`; the file header lists the stats a
-condition can use. Rewards are money plus an optional item; the game over panel lists what unlocked.
-
----|---|---|
-| **Debut Stream** | Reach `250m` in a single run | `+100 money` |
-| **Partner Verified** | Reach `1,000m` in a single run | `+200 money` |
-| **Front Page Trending** | Reach `2,500m` in a single run | `+350 money` + BGM **Pulling At 3AM** |
-| **5000m Whale Ascent** | Reach `5,000m` in a single run | `+600 money` + Hat **Golden Whale Crown** |
-| **First Blood** | Defeat `10` enemies total | `+120 money` |
-| **Bouncy Castle** | Bounce on `25` Hop-Boo Springs total | `+150 money` |
-| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 money` |
-| **Gacha Addict** | Perform `30` total pulls on the Banner | `+200 money` + Platform Skin **Blue Envelope Stack** |
+Tracked in `save.json` (cumulative `total_*` counters, `best_*` records, event tallies); unknown
+milestone ids in a save are ignored. Every milestone, its condition and its reward lives in
+`assets/milestones.ini`; the file header lists the stats a condition can use. Rewards are money plus an optional item. The game over panel lists what a run
+unlocked; milestones unlocked outside a run (gacha) show a toast, plus one for the reward item.
 
 ---
 
