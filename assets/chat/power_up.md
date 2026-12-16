@@ -18,3 +18,8 @@ invincibility frames
 i-frames on
 best in slot
 power spike
+now we're cooking
+secret ingredient
+the spice
+hold up what's that
+cooking with gas

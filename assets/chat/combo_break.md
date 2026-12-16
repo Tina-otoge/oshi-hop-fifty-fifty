@@ -22,3 +22,9 @@ combo had a family
 back to zero
 she got greedy
 the streak is dead
+she was cooking...
+burnt the food
+the fire went out
+hold up what happened
+overcooked it
+kitchen's closed

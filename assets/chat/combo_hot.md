@@ -47,3 +47,19 @@ W combo
 (⊙_⊙)
 o(`ω´ )o
 (ﾟдﾟ) cooking
+she's ON FIRE
+on fire rn
+ON FIRE ON FIRE
+the kitchen is open
+chef's kiss
+nah she's HIM
+she's on a heater
+heat check
+too hot to handle
+hold up she's good??
+hold up hold up
+she's not even trying
+built different
+5 star chef
+michelin star combo
+dont touch the stove

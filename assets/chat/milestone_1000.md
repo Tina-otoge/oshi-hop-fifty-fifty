@@ -32,3 +32,9 @@ emote spam
 money printer
 fyp material
 the feed knows
+SHE'S ON FIRE
+THE KITCHEN IS ON FIRE
+hold up HOLD UP
+she cooked
+1k fully cooked
+chef has entered

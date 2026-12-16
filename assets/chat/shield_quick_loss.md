@@ -30,3 +30,6 @@ checkmate in 10s
 the ping spiked
 the one tap is 10s
 gg go next shield
+hold up already??
+cooked in 10 seconds
+shield was undercooked

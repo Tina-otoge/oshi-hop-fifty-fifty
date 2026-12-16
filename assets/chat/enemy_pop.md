@@ -16,3 +16,8 @@ bonking on main
 saved the run
 free real estate
 go go go
+cooked him
+he got cooked
+hold up BONK
+served
+order up

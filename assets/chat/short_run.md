@@ -28,3 +28,8 @@ ctrl alt delete
 keyboard unharmed
 pancake run
 the tutorial lied
+hold up thats it?
+she didnt even cook
+undercooked run
+the oven wasnt even on
+cooked on arrival
