@@ -467,6 +467,8 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |      |  TOP SUPERCHAT:      +12   |      |
 |      |  SUPERCHATS:            5   |      |
 |      |  CHAT MESSAGES:         38   |      |  (superchats included)
+|      |  MAX COMBO:              12   |      |
+|      |  MAX HYPE TRAIN:          4   |      |  (" (PB!)" appended on a run best)
 |      |  ------------------------  |      |
 |      |                            |      |
 |      |  "One day, after dinner,   |      |  (Wrapped 13px muted
@@ -629,13 +631,30 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
     amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` fanfare SFX, the `+N`
-    flies into the HUD money counter (`x = 305..416`, §13.4), and the amount is pinned at the
-    top of the screen in a banner just under the HUD bar with a `40 s` countdown timer
-    (bar + seconds label, fading out over the last `0.5 s`); consecutive superchats inside
-    the window refresh the timer and build a hype train on the banner (`HYPE xN`, capped
-    `x9`). The amount is
+    flies into the HUD money counter (`x = 305..416`, §13.4), and it pins a chip on the
+    **superchat ticker** (below). The amount is
     `N = rand(4..10) + floor(height_m / 500)` money. After death (§7.3.4) colored comments stay
     cosmetic: no roll, no sound, no payout.
+  - **Superchat ticker** (owner request, 2026-12-16; replaces the single pinned banner): a
+    horizontal row of chips pinned at `y = 62`, one chip per superchat, newest on the left and
+    older chips pushed right. Each chip is `24 px` tall with a `5 px` gap, `7 px` corner radius,
+    a `1.2 px` ink outline and the tier color as fill; it carries the money icon plus its cached
+    `+N` label in white `13 px` Bold with an ink outline. Colours tier by amount (YouTube-like,
+    smallest to biggest): Blue `#3B82F6` (tiers below), Cyan `#06B6D4` (`>=8`), Green `#22C55E`
+    (`>=10`), Yellow `#FACC15` (`>=12`), Orange `#F97316` (`>=14`), Magenta `#D946EF` (`>=16`),
+    Red `#EF4444` (`>=18`). Each chip has its **own** countdown, drawn as an ink `30%` overlay
+    draining from the right edge (the fill shrinks left to right as time runs out, like
+    YouTube's ticker) and fades out over its last `0.3 s`. Duration grows with the tier:
+    `6 / 8.5 / 11 / 13.5 / 16 / 18 / 20 s` (smallest to biggest). A chip disappears when its
+    timer runs out; up to `6` chips coexist, and a seventh payout drops the oldest. New chips
+    slide in from `14 px` left over `0.22 s`. Chips are laid out left to right and clip at the
+    right screen edge; widths are measured per frame and every label is formatted once when the
+    chip is created (no per-frame heap allocation).
+  - **Hype train**: consecutive superchats still share a run-level train (`HYPE xN`, capped
+    `x9`); the train resets when the ticker empties. While two or more chips are on screen a
+    small gold pill (`11 px` Bold ink text) `HYPE xN` sits at the left of the row, before the
+    chips. The run records the biggest level as `MAX HYPE TRAIN` on the result screen (§5.2 game
+    over), with a `(PB!)` when it beats `save.best_hype_train`.
 
 #### 7.3.2 Bursts, Ambient Trickle & Anti-Repetition
 - **Recently-Used Anti-Repetition Rule**:

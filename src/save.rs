@@ -37,6 +37,9 @@ pub struct SaveData {
     /// Longest fresh-pad combo over all runs.
     #[serde(default)]
     pub best_combo: u32,
+    /// Biggest hype-train level over all runs.
+    #[serde(default)]
+    pub best_hype_train: u32,
     pub total_enemies_defeated: u32,
     pub total_springs_hit: u32,
     pub total_pulls: u32,
@@ -107,6 +110,7 @@ impl Default for SaveData {
             money: 0,
             best_height_m: 0,
             best_combo: 0,
+            best_hype_train: 0,
             total_enemies_defeated: 0,
             total_springs_hit: 0,
             total_pulls: 0,
