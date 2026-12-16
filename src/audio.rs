@@ -3,6 +3,7 @@
 //! failure is logged once and the system goes silent instead of panicking.
 
 pub mod midi;
+pub mod recorded;
 pub mod sfx;
 pub mod songs;
 pub mod spectrum;
@@ -108,26 +109,36 @@ impl AudioSystem {
             .iter()
             .map(|b| b.id)
             .collect();
-        // DESIGN §14.6 counts MIDI tracks only; built-in synth songs are not
-        // part of the "Rendering MIDI tracks... n/total" line.
-        let total = ids.iter().filter(|id| tracks::song(id).is_some()).count();
+        // DESIGN §14.6 counts the bundled/recorded tracks; built-in synth songs
+        // are not part of the "Rendering BGM tracks... n/total" line.
+        let total = ids
+            .iter()
+            .filter(|id| tracks::song(id).is_some() || tracks::recorded(id).is_some())
+            .count();
         let mut done = 0usize;
         if total > 0 {
             on_progress(LoadProgress { done, total });
             macroquad::window::next_frame().await;
         }
         for id in ids {
-            let is_midi = tracks::song(id).is_some();
-            let song = tracks::song(id)
-                .cloned()
-                .or_else(|| songs::song(id))
-                .unwrap_or_else(empty_song);
-            let bgm = match sys.upload_song(&song).await {
-                Some(bgm) => bgm,
-                None => return sys,
+            let is_bundled = tracks::song(id).is_some() || tracks::recorded(id).is_some();
+            let bgm = if let Some(recorded) = tracks::recorded(id) {
+                match sys.upload_recorded(recorded).await {
+                    Some(bgm) => bgm,
+                    None => return sys,
+                }
+            } else {
+                let song = tracks::song(id)
+                    .cloned()
+                    .or_else(|| songs::song(id))
+                    .unwrap_or_else(empty_song);
+                match sys.upload_song(&song).await {
+                    Some(bgm) => bgm,
+                    None => return sys,
+                }
             };
             sys.bgms.insert(id.to_owned(), bgm);
-            if is_midi {
+            if is_bundled {
                 done += 1;
                 on_progress(LoadProgress { done, total });
                 macroquad::window::next_frame().await;
@@ -196,6 +207,30 @@ impl AudioSystem {
             spectrum: BgmSpectrum {
                 intro: Some(spectrum::analyze(&intro_pcm, synth::SAMPLE_RATE)),
                 body: Some(spectrum::analyze(&body_pcm, synth::SAMPLE_RATE)),
+            },
+        })
+    }
+
+    /// Uploads a decoded recorded track, splitting it at its loop point the
+    /// same way [`AudioSystem::upload_song`] splits a marked synth song.
+    async fn upload_recorded(&mut self, recorded: &recorded::Recorded) -> Option<Bgm> {
+        let intro_pcm = recorded.intro();
+        let body_pcm = recorded.body();
+        let envelope = |pcm: &[i16]| spectrum::analyze(pcm, synth::SAMPLE_RATE);
+        let intro_spectrum = envelope(&intro_pcm);
+        let body_spectrum = body_pcm.as_deref().map(envelope);
+        let intro = self.upload(&intro_pcm).await?;
+        let body = match &body_pcm {
+            Some(pcm) => Some(self.upload(pcm).await?),
+            None => None,
+        };
+        Some(Bgm {
+            intro,
+            body,
+            intro_len: samples_duration(intro_pcm.len()),
+            spectrum: BgmSpectrum {
+                intro: Some(intro_spectrum),
+                body: body_spectrum,
             },
         })
     }
@@ -456,6 +491,20 @@ pub fn render_and_analyze_for_smoke() -> (usize, usize) {
         {
             if let Some(song) = tracks::song(b.id) {
                 take(song);
+            }
+        }
+    }
+    if let Some(reg) = tracks::registry() {
+        for b in reg.all_bgms() {
+            let Some(recorded) = tracks::recorded(b.id) else {
+                continue;
+            };
+            let intro = recorded.intro();
+            let body = recorded.body();
+            music += intro.len() + body.as_ref().map_or(0, Vec::len);
+            analyzed += spectrum::analyze(&intro, synth::SAMPLE_RATE).bytes();
+            if let Some(body) = &body {
+                analyzed += spectrum::analyze(body, synth::SAMPLE_RATE).bytes();
             }
         }
     }

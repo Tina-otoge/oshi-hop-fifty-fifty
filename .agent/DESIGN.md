@@ -19,7 +19,7 @@
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
 - **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy outside danmaku chat is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji). Chat lines may use kaomoji from the embedded **Noto Sans JP** subset (`assets/fonts/kaomoji-glyphs.txt`; see §7.3).
-- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
+- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 11 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements + 1 recorded), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
 
@@ -225,7 +225,7 @@ Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast bann
 
 ---
 
-## 4. BGMs (10 Tracks: 7 Original Chiptune + 3 Owner-Supplied MIDI)
+## 4. BGMs (11 Tracks: 7 Original Chiptune + 3 Owner-Supplied MIDI + 1 Recorded)
 
 Tracks 1-7 below are synthesized from the note tables. Tracks 3 and 5 are also slots that owner-supplied MIDI arrangements replace when present (§14); their fallback titles and moods below show only when the MIDI file is missing. Tracks 8-10 are bundled owner MIDI files (§4.8). In the "Mood" lines, the text before any parenthesis is UI copy; franchise nods are `// nod: X` code comments only.
 
@@ -353,6 +353,16 @@ Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner s
 - `Kunai Commute` is an original title (same "place/thing + mundane activity" pattern as `Turf Final Spurt`); the id stays `ninja` and the file stays `ninja.mid`.
 - If a file is missing or broken, its entry is hidden from the Jukebox, gacha and shop (logged), never shown as a broken row (§14.6).
 
+### 4.9 Track 11: Owner-Supplied Recorded (`30k`)
+A recorded song, not a MIDI arrangement: the owner supplies the audio file and `build.rs` transcodes it to Ogg Vorbis (§14.1). No note tables.
+
+| # | id | File | Title (UI) | Mood (UI, 1 line) | Credit (sidecar, verbatim) | Loop |
+|---|---|---|---|---|---|---|
+| 11 | `can_you_send_me_30k` | `assets/bgm/30k.webm` | `Can You Send Me 30K?` | `Chat begging loop for the 30K gacha bit: can I have 30K?` | `Simi and Chapchap (Remixed by Efra_EMX) - Can You Send Me 30K? https://www.youtube.com/watch?v=SLCK4tWldNw` | Whole song loops (`loop_start`/`loop_end` in seconds when set) |
+
+- Icon `heart`; unlock `gacha`; Jukebox `order` after the MIDI tracks. The title is the song's own name and the credit is attribution, not a nod.
+- The file's `2` stereo channels are downmixed to mono at build time, like every synth-rendered BGM.
+
 ---
 
 ## 5. Screens, UX Flows & Text Layouts
@@ -472,7 +482,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arrow `18 px` at left + word `BACK` 16 px Bold) at top-left `(10, 8)`.
 - **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + archetype line) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin, over the highlighted Background). Middle tab row of 4 tabs `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` (`105 x 48 px` each, `8 px` gaps, labels 13 px Bold, `Q/E` or tap; details in `.agent/DESIGN-BACKGROUNDS.md`). Bottom drag-scrollable list of `444 x 56 px` rows whose right side shows a word tag in a drawn rounded pill: `EQUIPPED` (mint `#34D399` pill, icon: check 12 px before the word), `OWNED` (white pill), or (icon: padlock 12 px) + `LOCKED - GACHA` / `LOCKED - MILESTONE` (slate `#E2E8F0` pill). No bracket characters.
-- **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 10 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
+- **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 11 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
 - **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
 
 ---
@@ -790,7 +800,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - **Duplicate Converted**: `"Duplicate! Converted into Spark Tokens."`
 
 ### 7.5 Franchise-Name Renames (UI strings only; ids never change)
-Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/midi/*.ini` stay verbatim.
+Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/bgm/*.ini` stay verbatim.
 
 | Where | id / location | Old (UI) | New (UI) | `// nod:` comment |
 |---|---|---|---|---|
@@ -930,7 +940,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 ### Resolved
 1. **Window Scaling**: Resizable aspect-locked letterboxed `480 x 800` SFML `View` (all rendering and pointer coordinates map cleanly into `0..480 x 0..800`).
 2. **Typography**: Embedded **Liberation Sans Regular & Bold** TTFs (no OS font search paths required).
-3. **BGM Audio**: Pre-rendered looping buffers at `44100 Hz` mono for all 10 tracks (7 chiptune note tables + 3 owner MIDI via the MIDI pipeline; `unpaid_overtime` plays its intro once, then loops).
+3. **BGM Audio**: Pre-rendered looping buffers at `44100 Hz` mono for all 11 tracks (7 chiptune note tables + 3 owner MIDI via the MIDI pipeline + 1 owner-supplied recording; tracks with loop markers play their intro once, then loop).
 
 ### Open Questions
 1. **Android Accelerometer Sensor**: Confirm whether `sf::Sensor::is_available(Accelerometer)` works reliably on the target Android build/NDK setup. The design treats touch (`ZONES` / `DRAG`) as primary and hides/greys out `TILT` automatically if the sensor reports unavailable.
@@ -1010,16 +1020,17 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 
 ---
 
-## 14. MIDI Tracks (Bundled + Custom) -- Taste/UX Only
+## 14. BGM Tracks (Bundled + Custom) -- Taste/UX Only
 
-Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only MIDI the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`) and three new tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`), 10 BGMs total. Credit always goes to the arranger/composer the `.ini` sidecar or file names.
+Principle: the 7 built-in BGMs stay the heart of the game; bundled tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only sources the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`), three new MIDI tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`) and one recorded track (§4.9: `Can You Send Me 30K?`), 11 BGMs total. Credit always goes to the arranger/composer the `.ini` sidecar or file names.
 
 ### 14.1 Credit Text (all sources)
 - Built-in 7 BGMs: credit line is `OSHI HOP Studio` (shown identically on deck card, toast and rows below; no special-casing needed).
 - Credit resolution order: sidecar `credits` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
-- Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
+- Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without its extension, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
 - Credit display format everywhere: `by <credit>` (e.g. `by Unknown arranger`). Truncate with `...` to fit; never wrap.
-- Sidecar: same-name `<stem>.ini` next to the `.mid` (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `id`, `unlock`, `order`, `bpm_scale`, `channel.<n>`, `loop_start`, `loop_end`, `start_bar`. Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Sidecar: same-name `<stem>.ini` next to the source (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `id`, `unlock`, `order`. MIDI-only keys: `bpm_scale`, `channel.<n>`, `start_bar`, `loop_start`/`loop_end` in MIDI ticks. Audio-only keys on recorded sources: `loop_start`/`loop_end` in seconds (default: the whole file loops) and `volume` (gain `0..=2`, default `1`). Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Recorded sources (`*.webm`, `*.mp3`, `*.opus`, `*.ogg`) are transcoded to mono 44.1 kHz Ogg Vorbis at build time, so playback, looping, the visualizers and the Jukebox treat them exactly like MIDI tracks.
 - Icon: `icon = music_note|heart|shield|sparkle|check` (drawn from `src/render/icons.rs`). Absent or unknown -> `music_note`; built-in BGMs always show `music_note`.
 
 ### 14.2 Jukebox

@@ -11,7 +11,7 @@ Status: **live** = in the game, **planned** = specified here, not implemented ye
 Each trigger is one Markdown file in `assets/comments/`, named after the trigger
 (`default.md`, `almost_game_over.md`, `enemy_kill.md`, `fresh_streak.md`, ...). The game reads
 them; editing a file changes the chat without touching code. They are embedded at build time
-(like `assets/midi/`), so a rebuild picks up changes and Android/web need no file access.
+(like `assets/bgm/`), so a rebuild picks up changes and Android/web need no file access.
 A test loads every file and fails on an unknown key, a missing field, a bad value or a line
 over 28 characters.
 
