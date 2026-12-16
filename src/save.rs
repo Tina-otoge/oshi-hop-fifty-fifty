@@ -169,8 +169,9 @@ pub fn midi_dir() -> PathBuf {
 }
 
 /// Every `*.mid` in [`midi_dir`], sorted by name, with its optional same-stem
-/// `.json` sidecar (`{"title", "credit"}`). Missing folders are not an error;
-/// on desktop the folder is created so users can find where to drop files.
+/// `.ini` sidecar (`title`, `description`, `credits`, `icon`). Missing folders
+/// are not an error; on desktop the folder is created so users can find where
+/// to drop files.
 pub fn load_custom_midis() -> Vec<crate::content::tracks::CustomFile> {
     load_custom_midis_from(&midi_dir())
 }
@@ -207,29 +208,36 @@ pub fn load_custom_midis_from(dir: &Path) -> Vec<crate::content::tracks::CustomF
         .filter_map(|path| {
             let file_name = path.file_name()?.to_string_lossy().into_owned();
             let bytes = fs::read(&path).ok()?;
-            let sidecar = path.with_extension("json");
-            let (title, credit) = match fs::read_to_string(&sidecar) {
-                Ok(raw) => match serde_json::from_str::<Sidecar>(&raw) {
-                    Ok(s) => (s.title, s.credit),
-                    Err(_) => (None, None),
-                },
-                Err(_) => (None, None),
+            let sidecar = path.with_extension("ini");
+            let sidecar = fs::read_to_string(&sidecar).unwrap_or_default();
+            let sidecar = crate::content::ini::Ini::parse(&sidecar);
+            let field = |key: &str| {
+                sidecar
+                    .get(key)
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+            };
+            let icon = match sidecar.get("icon").map(str::trim) {
+                Some(name) if !name.is_empty() => crate::render::icons::TrackIcon::from_name(name)
+                    .unwrap_or_else(|| {
+                        eprintln!(
+                            "midi: sidecar of {file_name}: unknown icon {name:?}; using music_note"
+                        );
+                        crate::render::icons::TrackIcon::MusicNote
+                    }),
+                _ => crate::render::icons::TrackIcon::MusicNote,
             };
             Some(crate::content::tracks::CustomFile {
                 file_name,
                 bytes,
-                title: title.filter(|t| !t.trim().is_empty()),
-                credit: credit.filter(|c| !c.trim().is_empty()),
+                title: field("title"),
+                description: field("description"),
+                credit: field("credits").or_else(|| field("credit")),
+                icon,
             })
         })
         .collect()
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Sidecar {
-    title: Option<String>,
-    credit: Option<String>,
 }
 
 /// Per-user data directory: `$XDG_DATA_HOME/oshi-hop`, else `~/.local/share/oshi-hop`,
@@ -879,17 +887,20 @@ mod tests {
         fs::write(dir.join("a_song.mid"), b"bytes").unwrap();
         fs::write(dir.join("notes.txt"), b"ignore me").unwrap();
         fs::write(
-            dir.join("a_song.json"),
-            br#"{"title":"Side","credit":"Me","x":1}"#,
+            dir.join("a_song.ini"),
+            "; custom\n[meta]\ntitle = Side\ndescription = Night drive\ncredits = Me\nicon = sparkle\nunknown = 1\n",
         )
         .unwrap();
-        fs::write(dir.join("b_song.json"), b"{ bad json").unwrap();
+        fs::write(dir.join("b_song.ini"), b"= broken\ntitle\n").unwrap();
         let files = load_custom_midis_from(&dir);
         let names: Vec<&str> = files.iter().map(|f| f.file_name.as_str()).collect();
         assert_eq!(names, vec!["a_song.mid", "b_song.MID"]);
         assert_eq!(files[0].title.as_deref(), Some("Side"));
+        assert_eq!(files[0].description.as_deref(), Some("Night drive"));
         assert_eq!(files[0].credit.as_deref(), Some("Me"));
+        assert_eq!(files[0].icon, crate::render::icons::TrackIcon::Sparkle);
         assert_eq!(files[1].title, None);
+        assert_eq!(files[1].icon, crate::render::icons::TrackIcon::MusicNote);
         let _ = fs::remove_dir_all(&dir);
     }
 

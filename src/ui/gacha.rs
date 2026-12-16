@@ -114,7 +114,7 @@ pub fn item_icon(def: &ItemDef, c: Vec2, s: f32, time: f32) {
                 Some((pal::INK, 1.5)),
             );
         }
-        ItemKind::Bgm => render::icons::music_note(c, 34.0 * s, pal::INK),
+        ItemKind::Bgm => content::tracks::icon(def.id).draw(c, 34.0 * s, pal::INK, time),
     }
 }
 

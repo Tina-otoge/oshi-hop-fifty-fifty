@@ -14,7 +14,7 @@
   or similar characters as icons or markers. Draw them with `src/render/icons.rs`. Real words (`LOCKED`,
   `BACK`, `USE`) are fine.
 - **No franchise names in player-visible text.** Keep the nod as a `// nod: X` code comment. Internal ids
-  never change. Credits for owner-supplied MIDI in `assets/midi/tracks.json` are attribution, not nods.
+  never change. Credits for owner-supplied MIDI in the `assets/midi/*.ini` sidecars are attribution, not nods.
 - All content is original: broad archetypes, no lookalikes of specific characters, no real people.
   Agents never transcribe, compose from memory or download copyrighted songs.
 

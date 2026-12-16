@@ -262,7 +262,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
 - **Perc (per bar)**: `K H H - S H K - K H H K S - H S`
 
 ### Track 3: `Club Room Coffee Break` *(B-Rank -- Gacha/Shop; id `schale_coffee_break`, `// nod: Blue Archive`)*
-- Fallback title only: with the owner's MIDI present, the slot displays the manifest title (`RE Aoharu`) and its attribution credit.
+- Fallback title only: with the owner's MIDI present, the slot displays the sidecar title (`RE Aoharu`) and its attribution credit.
 - **Mood**: Breezy sunny club-room future-chiptune.
 - **Tempo / Key**: `126 BPM`, F Major, 4-bar loop.
 - **Lead (Square 25%)**:
@@ -338,9 +338,9 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
 - **Perc (gentle lo-fi per bar)**: `K - - - S - - H - - K - S - H -`
 
 ### 4.8 Tracks 8-10: Owner-Supplied MIDI (Bundled)
-Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner supplies the files, agents never transcribe or compose them. All three: **A-Rank, gacha pool + Spark Shop** (one easy-to-change rank line in the manifest), Jukebox group `BUNDLED`, credit shown as `by <credit>`.
+Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner supplies the files, agents never transcribe or compose them. All three: **gacha pool**, Jukebox group `BUNDLED`, credit shown as `by <credit>`.
 
-| # | id | Title (UI) | Mood (UI, 1 line) | Credit (manifest, verbatim) | Loop |
+| # | id | Title (UI) | Mood (UI, 1 line) | Credit (sidecar, verbatim) | Loop |
 |---|---|---|---|---|---|
 | 8 | `hologram_tubers` | `Hologram Tubers` | `Glittery idol-stage synthpop for a hologram debut` | `MIDI arrangement supplied by owner` | Whole song loops |
 | 9 | `unpaid_overtime` | `Unpaid Overtime` | `Tired-but-wired late-shift groove that never clocks out` | `Arrangement supplied by owner` | Intro plays once, then `[loopStart, loopEnd)` repeats |
@@ -786,7 +786,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - **Duplicate Converted**: `"Duplicate! Converted into Spark Tokens."`
 
 ### 7.5 Franchise-Name Renames (UI strings only; ids never change)
-Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/midi/tracks.json` stay verbatim.
+Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/midi/*.ini` stay verbatim.
 
 | Where | id / location | Old (UI) | New (UI) | `// nod:` comment |
 |---|---|---|---|---|
@@ -1008,17 +1008,18 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 
 ## 14. MIDI Tracks (Bundled + Custom) -- Taste/UX Only
 
-Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only MIDI the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`) and three new tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`), 10 BGMs total. Credit always goes to the arranger/composer the manifest, file or sidecar names.
+Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only MIDI the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`) and three new tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`), 10 BGMs total. Credit always goes to the arranger/composer the `.ini` sidecar or file names.
 
 ### 14.1 Credit Text (all sources)
 - Built-in 7 BGMs: credit line is `OSHI HOP Studio` (shown identically on deck card, toast and rows below; no special-casing needed).
-- Credit resolution order: manifest/sidecar `credit` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
-- Title resolution order: manifest/sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
+- Credit resolution order: sidecar `credits` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
+- Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
 - Credit display format everywhere: `by <credit>` (e.g. `by Unknown arranger`). Truncate with `...` to fit; never wrap.
-- Sidecar proposal (custom tracks): same-name `.json`, e.g. `my_song.json` with `{"title": "...", "credit": "..."}`; extra keys ignored, bad JSON ignored silently (fallbacks apply).
+- Sidecar: same-name `<stem>.ini` next to the `.mid` (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `id`, `unlock`, `order`, `bpm_scale`, `channel.<n>`, `loop_start`, `loop_end`, `start_bar`. Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Icon: `icon = music_note|heart|shield|sparkle|check` (drawn from `src/render/icons.rs`). Absent or unknown -> `music_note`; built-in BGMs always show `music_note`.
 
 ### 14.2 Jukebox
-- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (alphabetical by title) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
+- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (sidecar `order`, then file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
 - **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Bundled B/A/S tracks also show the normal rarity border/pip like built-ins.
 - **Row sub-line** (11 px Regular, `#64748B`): built-in = existing mood text; bundled/custom = source pill, then `by <credit>  |  <bpm> BPM`. Locked bundled: (icon: padlock 10 px) `LOCKED - GACHA` or `LOCKED - <achievement name>` (same style as other locked rows), followed by `by <credit>`; the credit is attribution and is never hidden.
 - **Section dividers**: thin non-tappable `24 px` header rows with the words `BUNDLED` and `YOUR MIDI FILES` (10 px Bold, `#64748B`, centered) between two drawn `1 px` `#CBD5E1` lines (`40 px` long, `8 px` from the word), only when that group has at least one track. No dash characters.
@@ -1049,7 +1050,7 @@ Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a qui
 - Max 64 custom tracks listed; extras ignored with footer `Showing first 64 files`.
 
 ### 14.7 Do Not (MIDI)
-- Do NOT put any song titles, example artists or copyrighted names in copy or the empty state. The only exception is the owner's own manifest entries (titles and attribution credits for the MIDI files the owner supplied), copied verbatim.
+- Do NOT put any song titles, example artists or copyrighted names in copy or the empty state. The only exception is the owner's own sidecar entries (titles and attribution credits for the MIDI files the owner supplied), copied verbatim.
 - Do NOT add MIDI entries to the Main Menu, Gacha banner art or Title; the Jukebox is the only home.
 - Do NOT hide credits for MIDI tracks; if unknown, show `by Unknown arranger`.
 - Do NOT block gameplay start on MIDI loading beyond the existing loading screen.
