@@ -151,6 +151,7 @@ impl Play {
         g.enemies.clear();
         g.player.pos = Vec2::new(240.0, g.cam_top + 120.0);
         g.player.vel = Vec2::new(0.0, -400.0);
+        g.shot_skip_doomed_delay();
     }
 
     pub fn shot_chat(&mut self) {

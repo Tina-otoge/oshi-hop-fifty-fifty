@@ -85,6 +85,10 @@ const SOFT_LOCK_CHECK_STEPS: u32 = 6;
 /// Seconds a soft-lock must hold before the camera starts rising, so the dim and the
 /// `Doomed` chat land first.
 const SOFT_LOCK_GRACE_S: f32 = 1.0;
+/// Seconds the doomed verdict must hold without a break before the run counts as doomed
+/// (dim, UNRECOVERABLE label, chat, soft-lock rise). Filters out the last instants of an
+/// ordinary fall and brief misreads (owner decision).
+pub const DOOMED_CONFIRM_S: f32 = 2.0;
 /// Px/s the camera rises (cam_top drops) while a run is soft-locked. A looping player is
 /// usually a few hundred px short of the fall line, so the grace plus the rise ends the
 /// run about 4-7 s after the soft-lock starts.
@@ -287,6 +291,10 @@ pub struct GameState {
     /// tracks the current condition with a fade (see `doomed_alpha`).
     doomed: bool,
     doomed_t: f32,
+    /// How long the raw doomed verdict has held without a break.
+    doomed_believed_t: f32,
+    /// [`DOOMED_CONFIRM_S`]; tests that check the verdict itself set it to 0.
+    doomed_confirm_s: f32,
     /// The current doomed verdict was a soft-lock (reachable set closed below the
     /// frontier) rather than an unreachable fall; only this case raises the camera. Held
     /// between slow BFS checks.
@@ -340,6 +348,8 @@ impl GameState {
             hype: None,
             doomed: false,
             doomed_t: 0.0,
+            doomed_believed_t: 0.0,
+            doomed_confirm_s: DOOMED_CONFIRM_S,
             soft_locked: false,
             soft_lock_steps: 0,
             rise_t: 0.0,
@@ -950,7 +960,13 @@ impl GameState {
     /// fade so the screen darkening lifts again if a rescue comes into reach (e.g. a
     /// moving pad swinging over).
     fn update_doomed(&mut self) {
-        let (now, soft_lock) = self.doomed_now();
+        let (believed, soft_lock) = self.doomed_now();
+        self.doomed_believed_t = if believed {
+            self.doomed_believed_t + DT
+        } else {
+            0.0
+        };
+        let now = believed && self.doomed_believed_t >= self.doomed_confirm_s;
         if now && !self.doomed {
             self.doomed = true;
             let vanished = self
@@ -1274,6 +1290,12 @@ impl GameState {
         self.chat.end_run(ctx);
     }
 
+    /// `--shot-screen play_doomed` helper: skip the confirmation delay so the short
+    /// capture window shows the doomed look.
+    pub fn shot_skip_doomed_delay(&mut self) {
+        self.doomed_confirm_s = 0.0;
+    }
+
     /// `--shot-screen` helper: pretend the run reached `m` meters.
     pub fn shot_height(&mut self, m: u32) {
         self.max_climb = m as f32 * 10.0;
@@ -1352,18 +1374,55 @@ mod tests {
         outfit: 0,
     };
 
+    /// Doomed tests check the verdict itself, so the confirmation delay is off here;
+    /// `doomed_waits_for_the_confirmation_delay` covers the delay.
     fn with_char(character: &'static str) -> GameState {
-        GameState::new(
+        let mut g = GameState::new(
             Loadout {
                 character,
                 ..LOADOUT
             },
             3,
-        )
+        );
+        g.doomed_confirm_s = 0.0;
+        g
     }
 
     fn with_char_at_seed(seed: u64) -> GameState {
-        GameState::new(LOADOUT, seed)
+        let mut g = GameState::new(LOADOUT, seed);
+        g.doomed_confirm_s = 0.0;
+        g
+    }
+
+    #[test]
+    fn doomed_waits_for_the_confirmation_delay() {
+        let mut g = with_char("mochi_tan");
+        g.doomed_confirm_s = DOOMED_CONFIRM_S;
+        // Hold the player mid-fall with nothing below, so the verdict holds every step.
+        let hold = |g: &mut GameState| empty_fall(g, 240.0, 700.0, 100.0);
+        let steps = (DOOMED_CONFIRM_S / DT).round() as usize;
+        for _ in 0..steps - 2 {
+            hold(&mut g);
+            g.update(&GameInput::default());
+        }
+        assert!(!g.doomed(), "not doomed before the delay");
+        assert_eq!(g.doomed_alpha(), 0.0, "no dim before the delay");
+        for _ in 0..4 {
+            hold(&mut g);
+            g.update(&GameInput::default());
+        }
+        assert!(g.doomed(), "doomed once the verdict held for the delay");
+    }
+
+    #[test]
+    fn a_break_in_the_verdict_restarts_the_delay() {
+        let mut g = with_char("mochi_tan");
+        g.doomed_confirm_s = DOOMED_CONFIRM_S;
+        g.doomed_believed_t = DOOMED_CONFIRM_S - 0.1;
+        // The normal start: pads under the player, so the verdict is false this step.
+        g.update(&GameInput::default());
+        assert_eq!(g.doomed_believed_t, 0.0);
+        assert!(!g.doomed());
     }
 
     #[test]

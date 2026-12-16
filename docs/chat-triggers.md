@@ -175,6 +175,10 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 
 ### Doomed rules
 
+The verdict below must hold without a break for 2 s (`DOOMED_CONFIRM_S`) before the run counts
+as doomed: only then does the screen dim, the UNRECOVERABLE label show, the `Doomed` burst fire and
+a soft-lock start raising the camera. An ordinary fall usually ends the run before that.
+
 Checked every step while the player is falling (`vy > 0`) and no flight power-up is active:
 - Rescues: every solid pad (glass decoys don't count, ghost pads with bounces left do),
   every spring and every stompable enemy between the player's feet and the fall line.
