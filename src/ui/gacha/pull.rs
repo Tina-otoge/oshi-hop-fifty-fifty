@@ -203,7 +203,7 @@ impl PullAnim {
         let ny = if big { r.y + 200.0 } else { r.y + 80.0 };
         let max_w = r.w - 10.0;
         let mut y = ny;
-        for line in render::wrap_text(&f.bold, def.name, name_size, max_w)
+        for line in render::wrap_text(&f.bold, content::item_name(def), name_size, max_w)
             .iter()
             .take(2)
         {

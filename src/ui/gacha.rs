@@ -70,7 +70,7 @@ pub fn pity_status(save: &SaveData) -> String {
 pub fn target_text(save: &SaveData) -> String {
     match content::item(&save.target_oshi) {
         Some(def) if !save.target_oshi.is_empty() => {
-            format!("TARGET: {}", def.name.to_uppercase())
+            format!("TARGET: {}", content::item_name(def).to_uppercase())
         }
         _ => "TARGET: NONE".to_string(),
     }
@@ -571,7 +571,7 @@ impl Gacha {
         item_icon(def, v2(rr.x + 30.0, rr.y + 42.0), 0.6, cx.time);
         let name_color = if owned { pal::MUTED } else { pal::INK };
         let mut y = rr.y + 14.0;
-        for line in render::wrap_text(&cx.fonts.bold, def.name, 10.0, 76.0)
+        for line in render::wrap_text(&cx.fonts.bold, content::item_name(def), 10.0, 76.0)
             .iter()
             .take(2)
         {
@@ -671,7 +671,7 @@ mod tests {
         assert_eq!(target_text(&s), "TARGET: NONE");
         s.target_oshi = "twin_wan".into();
         assert_eq!(pity_status(&s), "50/50 IN 10 PULLS");
-        assert_eq!(target_text(&s), "TARGET: TWIN-WAN");
+        assert_eq!(target_text(&s), "TARGET: FIFTY-FIFI");
         s.oshi_pity = 7;
         assert_eq!(pity_status(&s), "50/50 IN 3 PULLS");
         s.guaranteed_target = true;

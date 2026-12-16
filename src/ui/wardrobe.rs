@@ -253,7 +253,7 @@ impl Wardrobe {
         let tc = if unlocked { pal::INK } else { pal::MUTED };
         render::draw_text(
             &cx.fonts.bold,
-            def.name,
+            content::item_name(def),
             16.0,
             v2(text_x, rr.y + 12.0),
             tc,
@@ -335,7 +335,7 @@ impl Wardrobe {
         let f = &cx.fonts;
         render::draw_text(
             &f.bold,
-            sel.name,
+            content::item_name(sel),
             16.0,
             v2(262.0, 84.0),
             pal::INK,

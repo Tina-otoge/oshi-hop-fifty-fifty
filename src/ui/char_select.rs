@@ -7,7 +7,7 @@ use super::nav::grid_nav;
 use super::widgets;
 use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, origin_label};
 use crate::audio::Sfx;
-use crate::content::{self, CHARACTERS};
+use crate::content::{self, characters};
 use crate::render::{self, Align, Pose, palette as pal, v2};
 use crate::save::SaveData;
 
@@ -95,7 +95,7 @@ impl CharSelect {
     /// QA capture (`--shot-screen char_select_locked`): focus a character the save lacks.
     pub fn focus_locked(&mut self, save: &SaveData) {
         self.init = true;
-        if let Some(i) = CHARACTERS.iter().position(|c| !can_equip(save, c.id)) {
+        if let Some(i) = characters().iter().position(|c| !can_equip(save, c.id)) {
             self.focus = i;
         }
         self.scroll
@@ -105,7 +105,7 @@ impl CharSelect {
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         if !self.init {
             self.init = true;
-            self.focus = CHARACTERS
+            self.focus = characters()
                 .iter()
                 .position(|c| c.id == cx.save.equipped_character)
                 .unwrap_or(0);
@@ -116,7 +116,7 @@ impl CharSelect {
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
-        let grid = rows(CHARACTERS.len());
+        let grid = rows(characters().len());
         if let Some(d) = keys.dir() {
             let f = grid_nav(&grid, self.focus, d);
             if f != self.focus {
@@ -127,12 +127,12 @@ impl CharSelect {
             }
         }
         let mut activate = keys.confirm();
-        let content_h = grid_content_h(CHARACTERS.len());
+        let content_h = grid_content_h(characters().len());
         let (input, dt) = (cx.input, cx.dt);
         self.scroll.update(&input, VIEW, content_h, dt);
 
         widgets::screen_bg(cx);
-        for i in 0..CHARACTERS.len() {
+        for i in 0..characters().len() {
             let r = card_rect(i);
             let y = r.y - self.scroll.offset;
             if y + CARD < VIEW.y || y > VIEW.y + VIEW.h {
@@ -147,14 +147,14 @@ impl CharSelect {
         widgets::mask_outside(VIEW);
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
         if activate {
-            let id = CHARACTERS[self.focus].id;
+            let id = characters()[self.focus].id;
             if can_equip(&cx.save, id) {
                 cx.try_equip(id);
             } else {
                 cx.sfx(Sfx::UiDenied);
             }
         }
-        let focus_id = CHARACTERS[self.focus].id;
+        let focus_id = characters()[self.focus].id;
         if can_equip(&cx.save, focus_id)
             && cx.save.max_outfit(focus_id) > 0
             && cx.input.pointer.tapped(OUTFIT_BTN)
@@ -174,7 +174,7 @@ impl CharSelect {
 
     /// Draws one portrait card at view-space `top`; returns true when tapped.
     fn draw_card(&self, cx: &Ctx, i: usize, top: f32) -> bool {
-        let c = &CHARACTERS[i];
+        let c = &characters()[i];
         let r = Rect::new(card_rect(i).x, top, CARD, CARD);
         let p = &cx.input.pointer;
         let held = p.held_still(r);
@@ -229,7 +229,7 @@ impl CharSelect {
     }
 
     fn draw_stage(&self, cx: &Ctx) {
-        let c = &CHARACTERS[self.focus];
+        let c = &characters()[self.focus];
         let unlocked = cx.save.is_unlocked(c.id);
         let stage = Rect::new(12.0, 64.0, 456.0, 180.0);
         render::panel(stage);
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn last_row_scrolls_fully_into_view() {
-        let n = CHARACTERS.len();
+        let n = characters().len();
         let content_h = grid_content_h(n);
         let last = n - 1;
         let mut scroll = Scroll::default();
