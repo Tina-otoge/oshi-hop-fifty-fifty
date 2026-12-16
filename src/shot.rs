@@ -25,18 +25,36 @@ pub struct ShotRequest {
     pub kind: ShotKind,
 }
 
-/// Capture the current framebuffer as top-down RGBA pixels. `get_screen_data` rows are
-/// bottom-up (see `Image::export_png`, which flips the same way), so flip them here.
+/// Pixel crop `(x, y, w, h)` of the letterboxed game view inside a `win_w x win_h`
+/// framebuffer (top-down rows), so bars around the game are not captured.
+fn game_crop(win_w: usize, win_h: usize) -> (usize, usize, usize, usize) {
+    let vp =
+        crate::render::letterbox_viewport(macroquad::math::Vec2::new(win_w as f32, win_h as f32));
+    let x = (vp.x.round() as usize).min(win_w);
+    let y = (vp.y.round() as usize).min(win_h);
+    (
+        x,
+        y,
+        (vp.w.round() as usize).min(win_w - x),
+        (vp.h.round() as usize).min(win_h - y),
+    )
+}
+
+/// Capture the game view of the framebuffer as top-down RGBA pixels. `get_screen_data`
+/// rows are bottom-up (see `Image::export_png`, which flips the same way), so flip them.
 pub fn capture_rgba() -> Option<(u16, u16, Vec<u8>)> {
     let img = get_screen_data();
-    let w = img.width as usize;
-    let h = img.height as usize;
-    let row = w * 4;
-    let mut rgba = vec![0u8; row * h];
-    for y in 0..h {
-        rgba[y * row..(y + 1) * row].copy_from_slice(&img.bytes[(h - y - 1) * row..(h - y) * row]);
+    let (fw, fh) = (img.width as usize, img.height as usize);
+    let (cx, cy, cw, ch) = game_crop(fw, fh);
+    if cw == 0 || ch == 0 {
+        return None;
     }
-    Some((img.width, img.height, rgba))
+    let mut rgba = vec![0u8; cw * ch * 4];
+    for y in 0..ch {
+        let src = (fh - 1 - (cy + y)) * fw * 4 + cx * 4;
+        rgba[y * cw * 4..(y + 1) * cw * 4].copy_from_slice(&img.bytes[src..src + cw * 4]);
+    }
+    Some((cw as u16, ch as u16, rgba))
 }
 
 /// Encode the captured frame as JPEG bytes.
@@ -171,6 +189,17 @@ fn copy_image(_w: u16, _h: u16, _rgba: &[u8], _name: &str) -> Result<String, Str
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn game_crop_drops_the_letterbox_bars() {
+        // Wide window: bars left and right of the 480x800 view.
+        assert_eq!(game_crop(1600, 800), (560, 0, 480, 800));
+        // Exact fit and a 2x window.
+        assert_eq!(game_crop(480, 800), (0, 0, 480, 800));
+        assert_eq!(game_crop(960, 1600), (0, 0, 960, 1600));
+        // Tall window: bars above and below.
+        assert_eq!(game_crop(480, 1000), (0, 100, 480, 800));
+    }
+
     use super::*;
 
     #[test]

@@ -499,11 +499,15 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
 
         render::begin_logical(cx.shake.offset());
         let nav = app.frame(&mut cx);
-        cx.toasts.draw(&cx.fonts);
+        // A pending screenshot hides toasts and the chip so only the game is captured.
+        let capturing = app.play.as_ref().is_some_and(|p| p.hides_overlays());
+        if !capturing {
+            cx.toasts.draw(&cx.fonts);
+        }
         // Owner request: the now-playing chip floats above every other element
         // (result screen included) on the main menu and during a run, and its tap
         // toggles the master mute.
-        if app.now_playing_visible() && widgets::now_playing_chip(&cx) {
+        if !capturing && app.now_playing_visible() && widgets::now_playing_chip(&cx) {
             cx.toggle_mute();
             cx.input.pointer.consume();
         }

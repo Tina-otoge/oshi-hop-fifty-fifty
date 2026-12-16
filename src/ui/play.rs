@@ -45,6 +45,9 @@ pub struct Play {
     /// Set by the result screen's screenshot buttons; the app captures the frame once
     /// the whole frame (toasts, now-playing chip included) is drawn.
     shot_requested: Option<crate::shot::ShotRequest>,
+    /// Frames to wait before capturing: the button press frame still drew the chat, so the
+    /// capture waits for a frame drawn without it.
+    shot_delay: u8,
 }
 
 /// Pick the run BGM: a random track from the shuffle pool when shuffle is on, else the
@@ -98,12 +101,23 @@ impl Play {
             drag_x: None,
             mouse_was_down: false,
             shot_requested: None,
+            shot_delay: 0,
         }
     }
 
-    /// Take the pending result-screen screenshot request, if any.
+    /// Take the pending result-screen screenshot request once a clean frame is on screen.
     pub fn take_shot_request(&mut self) -> Option<crate::shot::ShotRequest> {
+        if self.shot_delay > 0 {
+            self.shot_delay -= 1;
+            return None;
+        }
         self.shot_requested.take()
+    }
+
+    /// A screenshot is pending: the app and result screen leave out the chat comments,
+    /// toasts and now-playing chip so the capture shows only the game.
+    pub fn hides_overlays(&self) -> bool {
+        self.shot_requested.is_some()
     }
 
     /// A Settings change from the pause menu applies to the run as soon as it resumes.
@@ -596,16 +610,19 @@ impl Play {
         );
         labels.push(("MAIN MENU".to_string(), Style::Normal));
         let height_m = go.stats.height_m;
-        // Buttons under the milestone list, inside the card (bottom 740): five 40 px
-        // rows on PC/web, four 48 px rows on Android.
-        let (top, step, bh) = if labels.len() > 4 {
-            (524.0, 43.0, 40.0)
-        } else {
-            (528.0, 54.0, 48.0)
-        };
+        // Buttons under the milestone list, inside the card (bottom 740): four 48 px
+        // rows; the screenshot buttons share one row, side by side.
+        let (top, step, bh) = (528.0, 54.0, 48.0);
         for (i, (label, style)) in labels.iter().enumerate() {
-            let r = Rect::new(110.0, top + i as f32 * step, 260.0, bh);
-            let tapped = if (2..2 + N_SHOT_BUTTONS).contains(&i) {
+            let shot = (2..2 + N_SHOT_BUTTONS).contains(&i);
+            let r = if shot {
+                let w = (260.0 - 10.0 * (N_SHOT_BUTTONS as f32 - 1.0)) / N_SHOT_BUTTONS as f32;
+                Rect::new(110.0 + (i - 2) as f32 * (w + 10.0), top + 2.0 * step, w, bh)
+            } else {
+                let row = if i < 2 { i } else { i + 1 - N_SHOT_BUTTONS };
+                Rect::new(110.0, top + row as f32 * step, 260.0, bh)
+            };
+            let tapped = if shot {
                 widgets::icon_button(
                     cx,
                     r,
@@ -624,7 +641,9 @@ impl Play {
         }
         // Owner request: after-death chat scrolls over the result panel. It takes no
         // input, so the buttons underneath stay tappable.
-        self.game.draw_chat(&cx.fonts);
+        if !self.hides_overlays() {
+            self.game.draw_chat(&cx.fonts);
+        }
         let Some(c) = choice else {
             return Nav::Stay;
         };
@@ -645,6 +664,7 @@ impl Play {
                     crate::shot::ShotKind::Copy
                 };
                 self.shot_requested = Some(crate::shot::ShotRequest { height_m, kind });
+                self.shot_delay = 1;
                 Nav::Stay
             }
             _ => Nav::To(Dest::MainMenu),
