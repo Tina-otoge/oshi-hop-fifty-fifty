@@ -77,7 +77,7 @@ roster/char-select order). Edit the INI to change a character's copy, no code ch
 - Keys (all required): `name`, `archetype`, `blurb`, `reveal`. Extra reveal lines are `reveal2`,
   `reveal3`, ... Each is a main-menu/gacha line; the menu bubble picks one at random, never repeating
   the previous line back to back.
-- `#` lines are comments. The franchise nod goes in one: `# nod: Re:Zero (Rem)` (franchise + character).
+- `#` lines are comments. The franchise nod goes in one: `credits = Re:Zero (Rem)` (franchise + character).
   Comments are never shown.
 - Values are ASCII only. Character names and blurbs do **not** live in `src/content.rs` or
   `assets/blurbs.md`; the `ItemDef` rows for characters carry `name: ""` and read the INI through

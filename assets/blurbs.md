@@ -36,6 +36,7 @@ echo_butterflies: Two little butterflies that echo the tide back at you.
 pet_jellyfish: A jellyfish that bobs along and judges your crit rate.
 <!-- nod: KonoSuba (Megumin) -->
 boom_staff: One spell per stream, and this staff carries it.
+<!-- nod: Hololive (Koseki Bijou) -->
 lucky_gems: Three floating gems. Pebble tax accepted, crystals are not.
 <!-- nod: Blue Archive (Sensei) -->
 student_halo: Two glowing cyan rings. Class is in session.
