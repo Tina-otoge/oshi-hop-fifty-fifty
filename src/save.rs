@@ -108,9 +108,42 @@ pub struct SaveData {
     /// Biggest hype-train level over all runs.
     #[serde(default)]
     pub best_hype_train: u32,
+    /// Longest opening combo (first jump until the first break) over all runs.
+    #[serde(default)]
+    pub best_opening_combo: u32,
+    /// Most bunny springs bounced in a row over all runs.
+    #[serde(default)]
+    pub best_spring_chain: u32,
+    /// Most meters reached in a run before the first kill (full height if none).
+    #[serde(default)]
+    pub best_height_before_kill: u32,
+    /// Most meters reached in a run before the first enemy escape (full height if none).
+    #[serde(default)]
+    pub best_height_before_miss: u32,
+    /// Peak live viewers over all runs.
+    pub best_viewers: u32,
+    pub total_runs: u32,
     pub total_enemies_defeated: u32,
+    pub total_slimes_defeated: u32,
+    pub total_clouds_defeated: u32,
     pub total_springs_hit: u32,
     pub total_pulls: u32,
+    pub total_oshi_ten_pulls: u32,
+    /// Shield orbs picked up, the ones that started Superstar included.
+    pub total_shields: u32,
+    pub total_superstars: u32,
+    pub total_student_halos: u32,
+    pub total_last_spurts: u32,
+    pub total_superchat_money: u32,
+    pub total_chat_messages: u32,
+    /// Biggest single superchat payout over all runs.
+    pub best_superchat: u32,
+    /// Longest run over all runs, in whole seconds.
+    pub best_run_seconds: u32,
+    /// Times each special event started, by `EventKind::id`.
+    pub events_seen: std::collections::BTreeMap<String, u32>,
+    /// Times each special event was climbed to the end, by `EventKind::id`.
+    pub events_cleared: std::collections::BTreeMap<String, u32>,
 
     /// Oshi-banner pulls since the last 10th-pull 50/50 (0..9). Frozen while
     /// no target is set.
@@ -187,9 +220,28 @@ impl Default for SaveData {
             best_height_m: 0,
             best_combo: 0,
             best_hype_train: 0,
+            best_opening_combo: 0,
+            best_spring_chain: 0,
+            best_height_before_kill: 0,
+            best_height_before_miss: 0,
+            best_viewers: 0,
+            total_runs: 0,
             total_enemies_defeated: 0,
+            total_slimes_defeated: 0,
+            total_clouds_defeated: 0,
             total_springs_hit: 0,
             total_pulls: 0,
+            total_oshi_ten_pulls: 0,
+            total_shields: 0,
+            total_superstars: 0,
+            total_student_halos: 0,
+            total_last_spurts: 0,
+            total_superchat_money: 0,
+            total_chat_messages: 0,
+            best_superchat: 0,
+            best_run_seconds: 0,
+            events_seen: std::collections::BTreeMap::new(),
+            events_cleared: std::collections::BTreeMap::new(),
             oshi_pity: 0,
             guaranteed_target: false,
             target_oshi: NO_TARGET_OSHI.to_string(),
@@ -920,7 +972,7 @@ mod tests {
             &path,
             br#"{"money": 500, "unlocked_platforms": ["sketchbook_mint", "idol_stage_pastel"],
                  "equipped_platform": "idol_stage_pastel", "best_height_m": 1200,
-                 "unlocked_achievements": ["partner_verified"]}"#,
+                 "unlocked_achievements": ["viewers_2000"]}"#,
         )
         .unwrap();
         let s = SaveData::load(&path);

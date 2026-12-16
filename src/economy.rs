@@ -7,6 +7,7 @@
 
 use crate::content::milestones::Stat;
 use crate::content::{self, AchievementDef, ItemDef};
+use crate::game::events::{EVENT_KINDS, EventKind};
 use crate::rng::Rng;
 use crate::save::SaveData;
 
@@ -90,10 +91,33 @@ pub struct RunStats {
     /// Chat comments shown this run, superchats included.
     pub chat_messages: u32,
     pub enemies_defeated: u32,
-    /// Enemies popped by landing on them; Zero Cycle needs this to stay at 0.
+    pub slimes_defeated: u32,
+    pub clouds_defeated: u32,
+    /// Enemies popped by landing on them.
     pub enemies_stomped: u32,
+    /// Enemies that scrolled off the bottom alive (not knocked away by a shield).
+    pub enemies_missed: u32,
     pub springs_hit: u32,
-    /// Whole seconds the run lasted (Clocked In).
+    /// Most bunny springs bounced in a row.
+    pub max_spring_chain: u32,
+    /// The combo built from the first jump, up to its first break.
+    pub opening_combo: u32,
+    /// Height (m) reached before the first enemy was defeated; the full run
+    /// height when no enemy was defeated.
+    pub height_before_first_kill: u32,
+    /// Height (m) reached before the first enemy scrolled off alive; the full
+    /// run height when none escaped.
+    pub height_before_first_miss: u32,
+    pub peak_viewers: u32,
+    pub shields: u32,
+    pub superstars: u32,
+    pub student_halos: u32,
+    pub last_spurts: u32,
+    /// Special events started, indexed by `EventKind::index`.
+    pub events_seen: [u32; EVENT_KINDS.len()],
+    /// Special events climbed to the end, indexed by `EventKind::index`.
+    pub events_cleared: [u32; EVENT_KINDS.len()],
+    /// Whole seconds the run lasted.
     pub run_seconds: u32,
     /// Longest fresh-pad combo reached this run.
     pub max_combo: u32,
@@ -266,6 +290,9 @@ pub fn pull(
     if !save.spend(cost) {
         return Err(ShopError::CantAfford);
     }
+    if banner == Banner::Oshi && count == 10 {
+        save.total_oshi_ten_pulls += 1;
+    }
     let mut out = Vec::with_capacity(count as usize);
     for _ in 0..count {
         let mut r = PullResult {
@@ -358,8 +385,39 @@ pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
 pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     let money = run_payout(stats);
     save.earn(money);
+    save.total_runs += 1;
     save.total_enemies_defeated += stats.enemies_defeated;
+    save.total_slimes_defeated += stats.slimes_defeated;
+    save.total_clouds_defeated += stats.clouds_defeated;
     save.total_springs_hit += stats.springs_hit;
+    save.total_shields += stats.shields;
+    save.total_superstars += stats.superstars;
+    save.total_student_halos += stats.student_halos;
+    save.total_last_spurts += stats.last_spurts;
+    save.total_superchat_money += stats.superchat_money;
+    save.total_chat_messages += stats.chat_messages;
+    save.best_viewers = save.best_viewers.max(stats.peak_viewers);
+    save.best_superchat = save.best_superchat.max(stats.top_superchat);
+    save.best_run_seconds = save.best_run_seconds.max(stats.run_seconds);
+    save.best_opening_combo = save.best_opening_combo.max(stats.opening_combo);
+    save.best_spring_chain = save.best_spring_chain.max(stats.max_spring_chain);
+    save.best_height_before_kill = save
+        .best_height_before_kill
+        .max(stats.height_before_first_kill);
+    save.best_height_before_miss = save
+        .best_height_before_miss
+        .max(stats.height_before_first_miss);
+    for kind in EVENT_KINDS {
+        let i = kind.index();
+        for (tally, n) in [
+            (&mut save.events_seen, stats.events_seen[i]),
+            (&mut save.events_cleared, stats.events_cleared[i]),
+        ] {
+            if n > 0 {
+                *tally.entry(kind.id().to_owned()).or_default() += n;
+            }
+        }
+    }
     let new_best = stats.height_m > save.best_height_m;
     if new_best {
         save.best_height_m = stats.height_m;
@@ -388,12 +446,43 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
 pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Option<u32> {
     Some(match stat {
         Stat::BestHeight => stats.map_or(0, |s| s.height_m).max(save.best_height_m),
+        Stat::BestCombo => stats.map_or(0, |s| s.max_combo).max(save.best_combo),
+        Stat::BestViewers => stats.map_or(0, |s| s.peak_viewers).max(save.best_viewers),
+        Stat::BestHypeTrain => stats
+            .map_or(0, |s| s.max_hype_train)
+            .max(save.best_hype_train),
+        Stat::BestSuperchat => stats
+            .map_or(0, |s| s.top_superchat)
+            .max(save.best_superchat),
+        Stat::BestRunSeconds => stats
+            .map_or(0, |s| s.run_seconds)
+            .max(save.best_run_seconds),
+        Stat::TotalRuns => save.total_runs,
         Stat::TotalEnemies => save.total_enemies_defeated,
+        Stat::TotalSlimes => save.total_slimes_defeated,
+        Stat::TotalClouds => save.total_clouds_defeated,
         Stat::TotalSprings => save.total_springs_hit,
         Stat::TotalPulls => save.total_pulls,
+        Stat::TotalOshiTenPulls => save.total_oshi_ten_pulls,
+        Stat::TotalShields => save.total_shields,
+        Stat::TotalSuperstars => save.total_superstars,
+        Stat::TotalStudentHalos => save.total_student_halos,
+        Stat::TotalLastSpurts => save.total_last_spurts,
+        Stat::TotalSuperchatMoney => save.total_superchat_money,
+        Stat::TotalChatMessages => save.total_chat_messages,
+        Stat::EventSeen(kind) => event_tally(&save.events_seen, kind),
+        Stat::EventCleared(kind) => event_tally(&save.events_cleared, kind),
         Stat::RunHeight => stats?.height_m,
         Stat::RunStomps => stats?.enemies_stomped,
+        Stat::RunKills => stats?.enemies_defeated,
+        Stat::RunMissed => stats?.enemies_missed,
+        Stat::RunSpringChain => stats?.max_spring_chain,
+        Stat::RunOpeningCombo => stats?.opening_combo,
     })
+}
+
+fn event_tally(tally: &std::collections::BTreeMap<String, u32>, kind: EventKind) -> u32 {
+    tally.get(kind.id()).copied().unwrap_or(0)
 }
 
 fn meets(a: &AchievementDef, save: &SaveData, stats: Option<&RunStats>) -> bool {
@@ -441,6 +530,18 @@ mod tests {
         }
     }
 
+    /// A save whose milestones are all done, so their payouts never blur a price check.
+    fn veteran_save(money: u32) -> SaveData {
+        SaveData {
+            money,
+            unlocked_achievements: content::achievements()
+                .iter()
+                .map(|a| a.id.to_owned())
+                .collect(),
+            ..SaveData::default()
+        }
+    }
+
     fn stats(height: u32) -> RunStats {
         RunStats {
             height_m: height,
@@ -467,7 +568,7 @@ mod tests {
             assert_eq!(pull_price(banner, 5), Some(5000));
             assert_eq!(pull_price(banner, 10), Some(10_000));
         }
-        let mut save = rich_save(5000);
+        let mut save = veteran_save(5000);
         let mut rng = Rng::new(1);
         assert_eq!(
             pull(&mut save, &mut rng, Banner::Stage, 5).unwrap().len(),
@@ -756,7 +857,7 @@ mod tests {
     #[test]
     fn pull_prices_and_poor_players() {
         assert_eq!((SINGLE_PULL_PRICE, TEN_PULL_PRICE), (100, 900));
-        let mut save = rich_save(99);
+        let mut save = veteran_save(99);
         let mut rng = Rng::new(1);
         assert_eq!(
             pull(&mut save, &mut rng, Banner::Oshi, 1),
@@ -1032,91 +1133,270 @@ mod tests {
         let mut save = SaveData::default();
         let s = stats(250);
         let first = finish_run(&mut save, &s);
-        assert!(first.achievements.iter().any(|a| a.id == "debut_stream"));
+        assert!(first.achievements.iter().any(|a| a.id == "runs_1"));
         let payout = run_payout(&s);
-        assert_eq!(save.money, payout + 100);
+        assert_eq!(save.money, payout + 50);
         // The same achievement is never granted twice.
         let second = finish_run(&mut save, &s);
         assert!(second.achievements.is_empty());
-        assert_eq!(save.money, payout * 2 + 100);
+        assert_eq!(save.money, payout * 2 + 50);
+        assert_eq!(save.total_runs, 2);
     }
 
     #[test]
     fn achievement_item_rewards_unlock() {
         let mut save = SaveData::default();
         let s = RunStats {
-            height_m: 2500,
-            enemies_stomped: 1,
-            ..RunStats::default()
+            peak_viewers: 10_000,
+            ..stats(100)
         };
         let r = finish_run(&mut save, &s);
         let ids: Vec<&str> = r.achievements.iter().map(|a| a.id).collect();
-        assert!(ids.contains(&"front_page_trending"));
+        assert!(ids.contains(&"viewers_2000"));
+        assert!(ids.contains(&"viewers_10000"));
+        assert!(save.is_unlocked("streamer_bedroom"));
         assert!(save.is_unlocked("pulling_at_3am"));
-        assert_eq!(save.money, run_payout(&s) + 100 + 200 + 350);
+        assert_eq!(save.best_viewers, 10_000);
+        assert_eq!(save.money, run_payout(&s) + 50 + 200 + 400);
 
-        let s = stats(5000);
-        let r = finish_run(&mut save, &s);
+        let r = finish_run(&mut save, &stats(5000));
         let ids: Vec<&str> = r.achievements.iter().map(|a| a.id).collect();
-        assert!(ids.contains(&"whale_ascent_5000"));
-        assert!(save.is_unlocked("golden_whale_crown"));
+        assert!(ids.contains(&"height_5000"));
     }
 
     #[test]
     fn cumulative_achievements() {
         let mut save = SaveData::default();
         let s = RunStats {
-            height_m: 100,
             enemies_defeated: 10,
+            slimes_defeated: 10,
             springs_hit: 25,
-            ..RunStats::default()
+            shields: 5,
+            superstars: 1,
+            ..stats(100)
         };
         let r = finish_run(&mut save, &s);
         let ids: Vec<&str> = r.achievements.iter().map(|a| a.id).collect();
-        assert!(ids.contains(&"first_blood"));
-        assert!(ids.contains(&"bouncy_castle"));
+        for id in [
+            "enemies_1",
+            "slimes_10",
+            "springs_10",
+            "springs_25",
+            "shields_5",
+            "superstar_1",
+        ] {
+            assert!(ids.contains(&id), "missing {id}");
+        }
+        assert!(!ids.contains(&"clouds_10"));
+        let s = RunStats {
+            clouds_defeated: 10,
+            student_halos: 25,
+            last_spurts: 24,
+            ..stats(100)
+        };
+        let ids: Vec<&str> = finish_run(&mut save, &s)
+            .achievements
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(ids, ["clouds_10", "student_halo_25"]);
+        assert_eq!(save.total_last_spurts, 24);
     }
 
     #[test]
-    fn zero_cycle_requires_no_stomps() {
+    fn stream_records_and_events_fold_into_the_save() {
         let mut save = SaveData::default();
-        let mut s = stats(1000);
+        let mut s = RunStats {
+            superchat_money: 600,
+            top_superchat: 20,
+            chat_messages: 700,
+            run_seconds: 320,
+            max_hype_train: 3,
+            ..stats(1500)
+        };
+        s.events_seen[EventKind::MoneyRush.index()] = 1;
+        s.events_seen[EventKind::GlassGauntlet.index()] = 1;
+        s.events_cleared[EventKind::GlassGauntlet.index()] = 1;
+        s.events_seen[EventKind::LoopGauntlet.index()] = 1;
+        let ids: Vec<&str> = finish_run(&mut save, &s)
+            .achievements
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        for id in [
+            "hype_train_3",
+            "superchat_top_20",
+            "event_glass_gauntlet",
+            "event_money_rush",
+        ] {
+            assert!(ids.contains(&id), "missing {id}");
+        }
+        for id in ["superchat_money_1000", "chat_1000", "event_wrap_loop"] {
+            assert!(!ids.contains(&id), "{id} unlocked too early");
+        }
+        assert_eq!(save.events_seen.get("glass_gauntlet"), Some(&1));
+        assert_eq!(save.events_cleared.get("money_rush"), None);
+
+        let s = RunStats {
+            superchat_money: 400,
+            chat_messages: 300,
+            ..stats(100)
+        };
+        let ids: Vec<&str> = finish_run(&mut save, &s)
+            .achievements
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(ids, ["superchat_money_1000", "chat_1000"]);
+        assert_eq!(save.best_run_seconds, 320);
+    }
+
+    #[test]
+    fn combo_milestones_read_the_best_and_the_opening_combo() {
+        let mut save = SaveData::default();
+        let s = RunStats {
+            max_combo: 600,
+            opening_combo: 572,
+            ..stats(100)
+        };
+        let ids: Vec<&str> = finish_run(&mut save, &s)
+            .achievements
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        for id in ["combo_50", "combo_100", "combo_200", "combo_67"] {
+            assert!(ids.contains(&id), "missing {id}");
+        }
+        assert!(!ids.contains(&"combo_full_573"));
+        let s = RunStats {
+            opening_combo: 573,
+            ..stats(100)
+        };
+        let got = check_achievements(&mut save, Some(&s));
+        assert!(got.iter().any(|a| a.id == "combo_full_573"));
+    }
+
+    #[test]
+    fn finish_run_folds_the_per_run_bests_into_the_save() {
+        let mut save = SaveData::default();
+        let s = RunStats {
+            opening_combo: 100,
+            max_spring_chain: 4,
+            height_before_first_kill: 800,
+            height_before_first_miss: 900,
+            ..stats(1000)
+        };
+        finish_run(&mut save, &s);
+        assert_eq!(save.best_opening_combo, 100);
+        assert_eq!(save.best_spring_chain, 4);
+        assert_eq!(save.best_height_before_kill, 800);
+        assert_eq!(save.best_height_before_miss, 900);
+
+        let s = RunStats {
+            opening_combo: 50,
+            max_spring_chain: 7,
+            height_before_first_kill: 1200,
+            height_before_first_miss: 300,
+            ..stats(1300)
+        };
+        finish_run(&mut save, &s);
+        assert_eq!(save.best_opening_combo, 100, "bests only go up");
+        assert_eq!(save.best_spring_chain, 7);
+        assert_eq!(save.best_height_before_kill, 1200);
+        assert_eq!(save.best_height_before_miss, 900);
+    }
+
+    #[test]
+    fn spring_chain_milestones_need_one_run() {
+        let mut save = SaveData::default();
+        let s = RunStats {
+            max_spring_chain: 5,
+            ..stats(100)
+        };
+        let ids: Vec<&str> = finish_run(&mut save, &s)
+            .achievements
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        assert!(ids.contains(&"spring_chain_3") && ids.contains(&"spring_chain_5"));
+        assert!(!ids.contains(&"spring_chain_8"));
+    }
+
+    #[test]
+    fn pacifist_run_requires_no_kills() {
+        let mut save = SaveData::default();
+        let mut s = stats(2500);
         assert!(
             check_achievements(&mut save, Some(&s))
                 .iter()
-                .any(|a| a.id == "zero_cycle")
+                .any(|a| a.id == "pacifist_run")
         );
 
         let mut save2 = SaveData::default();
-        s.enemies_stomped = 1;
+        s.enemies_defeated = 1;
         let got = check_achievements(&mut save2, Some(&s));
-        assert!(!got.iter().any(|a| a.id == "zero_cycle"));
+        assert!(!got.iter().any(|a| a.id == "pacifist_run"));
     }
 
     #[test]
-    fn pull_grants_gacha_addict() {
-        let mut save = rich_save(TEN_PULL_PRICE * 3);
+    fn genocide_run_requires_kills_and_no_escapes() {
+        let got = |s: RunStats| {
+            check_achievements(&mut SaveData::default(), Some(&s))
+                .iter()
+                .any(|a| a.id == "genocide_run")
+        };
+        assert!(!got(stats(2500)), "a run with no kills is not a genocide");
+        let clean = RunStats {
+            enemies_defeated: 12,
+            ..stats(2500)
+        };
+        assert!(got(clean));
+        assert!(!got(RunStats {
+            enemies_missed: 1,
+            ..clean
+        }));
+        assert!(!got(stats(2499)));
+    }
+
+    #[test]
+    fn pull_grants_gacha_milestones() {
+        let mut save = rich_save(TEN_PULL_PRICE * 5);
         let mut rng = Rng::new(9);
-        for _ in 0..3 {
+        pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
+        assert!(save.unlocked_achievements.iter().any(|id| id == "pulls_1"));
+        assert!(
+            !save
+                .unlocked_achievements
+                .iter()
+                .any(|id| id == "oshi_ten_pull")
+        );
+        for _ in 0..5 {
             pull(&mut save, &mut rng, Banner::Oshi, 10).unwrap();
         }
-        assert_eq!(save.total_pulls, 30);
-        assert!(
-            save.unlocked_achievements
-                .iter()
-                .any(|id| id == "gacha_addict")
-        );
+        assert_eq!(save.total_pulls, 51);
+        assert_eq!(save.total_oshi_ten_pulls, 5);
+        for id in ["oshi_ten_pull", "pulls_50"] {
+            assert!(save.unlocked_achievements.iter().any(|u| u == id), "{id}");
+        }
         assert!(save.is_unlocked("blue_envelope_stack"));
+        assert!(save.is_unlocked("server_farm"));
+    }
+
+    #[test]
+    fn merch_ten_pulls_are_not_oshi_ten_pulls() {
+        let mut save = rich_save(MERCH_PULL_PRICE * 10);
+        pull(&mut save, &mut Rng::new(3), Banner::Stage, 10).unwrap();
+        assert_eq!(save.total_oshi_ten_pulls, 0);
     }
 
     #[test]
     fn achievement_tracks_unlock_with_their_achievement() {
         let mut reg = content::tracks::Registry::default();
-        let id = reg.push_test_bundled("midi_achievement_bop", Source::Achievement("debut_stream"));
+        let id = reg.push_test_bundled("midi_achievement_bop", Source::Achievement("runs_1"));
         let mut save = SaveData::default();
         // finish_run consults the global registry, which tests do not install;
         // drive the pure helper with the local registry instead.
-        save.unlocked_achievements.push("debut_stream".to_owned());
+        save.unlocked_achievements.push("runs_1".to_owned());
         assert_eq!(grant_achievement_tracks(&mut save, &reg), 1);
         assert!(save.unlocked_bgms.iter().any(|u| u == id));
         assert_eq!(grant_achievement_tracks(&mut save, &reg), 0);
@@ -1128,7 +1408,7 @@ mod tests {
     }
 
     #[test]
-    fn rate_up_regular_grants_the_server_farm() {
+    fn whale_grants_the_crown_and_gacha_addict_the_server_farm() {
         let mut save = rich_save(TEN_PULL_PRICE * 10);
         let mut rng = Rng::new(11);
         for _ in 0..10 {
@@ -1138,8 +1418,9 @@ mod tests {
         assert!(
             save.unlocked_achievements
                 .iter()
-                .any(|id| id == "rate_up_regular")
+                .any(|id| id == "pulls_100")
         );
+        assert!(save.is_unlocked("golden_whale_crown"));
         assert!(save.is_unlocked("server_farm"));
         // It is not on any banner's gacha pool.
         assert!(
@@ -1151,10 +1432,14 @@ mod tests {
     }
 
     #[test]
-    fn partner_verified_grants_the_bedroom() {
+    fn viewers_2000_grants_the_bedroom() {
         let mut save = SaveData::default();
-        let r = finish_run(&mut save, &stats(1000));
-        assert!(r.achievements.iter().any(|a| a.id == "partner_verified"));
+        let s = RunStats {
+            peak_viewers: 2000,
+            ..stats(100)
+        };
+        let r = finish_run(&mut save, &s);
+        assert!(r.achievements.iter().any(|a| a.id == "viewers_2000"));
         assert!(save.is_unlocked("streamer_bedroom"));
     }
 
@@ -1162,14 +1447,15 @@ mod tests {
     fn load_pass_grants_missing_milestone_items_without_money() {
         // A save that completed both milestones before the backgrounds existed.
         let mut save = SaveData::default();
-        save.unlocked_achievements.push("partner_verified".into());
-        save.unlocked_achievements.push("rate_up_regular".into());
-        save.unlocked_achievements.push("gacha_addict".into());
+        save.unlocked_achievements.push("viewers_2000".into());
+        save.unlocked_achievements.push("pulls_100".into());
+        save.unlocked_achievements.push("pulls_50".into());
+        save.unlocked_achievements.push("retired_milestone".into());
         save.money = 42;
         assert_eq!(grant_missing_achievement_items(&mut save), 3);
         assert!(save.is_unlocked("streamer_bedroom"));
+        assert!(save.is_unlocked("golden_whale_crown"));
         assert!(save.is_unlocked("server_farm"));
-        assert!(save.is_unlocked("blue_envelope_stack"));
         assert_eq!(save.money, 42, "milestones must not re-pay money");
         // Idempotent.
         assert_eq!(grant_missing_achievement_items(&mut save), 0);

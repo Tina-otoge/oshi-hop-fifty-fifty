@@ -171,8 +171,8 @@ Fields per character:
   6. `hair_cap(#D4A373, 13)`, `bangs(#D4A373, -11, 11, -32.5, 4, 2.5)`. Cheek tufts:
      `ellipse((s*11.2,-27), 1.8, 3.6, s*-8, #D4A373)`.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Binky** (cosmetic). UI: `Cosmetic: every 5th Sketch Pad bounce in a row is a happy
-  spin with hearts.` Every 5th consecutive Sketch Pad bounce plays the existing Zipline
+- **Perk: Binky** (cosmetic). UI: `Cosmetic: every 5th Regular pad bounce in a row is a happy
+  spin with hearts.` Every 5th consecutive Regular pad bounce plays the existing Bumper
   360-degree flip (0.35 s) and bursts 6 drawn hearts. Each heart is two `#FB7185` circles of
   r 1.6 plus a triangle, fading over 0.5 s. Any other pad type resets the count. No gameplay
   effect. Hook: flip animation and the particle system.
@@ -204,7 +204,7 @@ Fields per character:
   8. `extra`: two sleep bubbles (no letters). `ring(oval(c, 2.2, 2.2, 0), 1.0, #A5B4FC)` and
      a smaller r 1.4 one. They rise from `(f*14,-44)` by 6 px over a 1.2 s loop, alpha 1 to 0.
 - **Hat anchor**: `(0, -43.5)`.
-- **Perk: Dream Drift**. UI: `Final Spurt Shoes and Echo Halo end in a gentle drift: exit speed
+- **Perk: Dream Drift**. UI: `Last Spurt boot and Student Halo end in a gentle drift: exit speed
   650 px/s (was 520).` `POWER_EXIT_VY` becomes `-650` for her, which is about +43 px of free
   climb after each flight power-up. Hook: `Tuning` (new field `power_exit_vy`).
 - **Blurb**: `Sleepy sheep ASMR streamer. Counts herself to sleep on stream.`
@@ -293,8 +293,8 @@ the starter. No replacement for now.
   5. Beret, with `sil_front`: `oval((f*-3,-40), 11, 4.2, f*-12)` `#1D4ED8`, stem
      `sil_circle((f*-4,-44.5), 1.4, #1D4ED8)`.
 - **Hat anchor**: `(0, -44)`.
-- **Perk: Doodle Mark** (cosmetic). UI: `Cosmetic: Sketch Pads you bounce on keep a little
-  doodle star.` On her first bounce on a Sketch Pad, the pad gets a hand-drawn 5-point star
+- **Perk: Doodle Mark** (cosmetic). UI: `Cosmetic: Regular pads you bounce on keep a little
+  doodle star.` On her first bounce on a Regular pad, the pad gets a hand-drawn 5-point star
   outline: a `line` polygon 6 px wide, width 1.2, `#1D4ED8`, at a random x offset of ±18 px.
   Hook: a per-platform flag plus the platform renderer.
 - **Blurb**: `Sketchbook artist. Every platform is a canvas, every fall is a draft.`
@@ -421,7 +421,7 @@ the starter. No replacement for now.
      (0,-5) when rising. Flan emblem: `detail` trapezoid `[(f*10,-13),(f*13,-13),(f*13.6,
      -10),(f*9.4,-10)]` `#92400E`.
 - **Hat anchor**: `(0, -43)`.
-- **Perk: Bulwark**. UI: `When a Whale Shield breaks you stay safe for 1.6 s (was 0.8), and a
+- **Perk: Bulwark**. UI: `When a Shield breaks you stay safe for 1.6 s (was 0.8), and a
   spare shield pays +25 money (was +15).` Hook: the shield break invulnerability and the
   second-pickup bonus.
 - **Blurb**: `Knight of the Custard Order. Wobbly, but never yields.`
@@ -498,8 +498,8 @@ the starter. No replacement for now.
   7. Bow, with `sil_front`: two triangles around (f*-9,-38) plus a center `circle` r 1.0,
      `#F472B6`.
 - **Hat anchor**: `(0, -43)`.
-- **Perk: Boo-Through**. UI: `Salt Clouds can't hurt you. You drift right through them
-  (stomps still work).` Side and bottom contact with a Salt Cloud is ignored; stomping from
+- **Perk: Boo-Through**. UI: `Clouds can't hurt you. You drift right through them
+  (stomps still work).` Side and bottom contact with a Cloud is ignored; stomping from
   above still pops it. Hook: the enemy collision filter by kind.
 - **Blurb**: `Shy ghost who haunts the chat. Says boo, means hi.`
 - **Reveal**: `B-boo! ...Did I scare you? Please say yes.`
@@ -525,7 +525,7 @@ the starter. No replacement for now.
      `#EF4444`. Then `bangs(#1F2937, -11, 11, -32.5, 3, 3.0)`.
 - **Hat anchor**: `(0, -41)`.
 - **Perk: Substitution**. UI: `25% chance to dodge an enemy hit: poof, a log takes it. 0.6 s
-  of safety.` Rolled before the Whale Shield is consumed. On success: a `#92400E` log
+  of safety.` Rolled before the Shield is consumed. On success: a `#92400E` log
   `sil_ellipse` of 8 x 4 falls from the hit spot, 8 white puff circles appear, and the player
   gets 0.6 s of invulnerability. Use the game's seeded RNG. Hook: the enemy-hit handler.
 - **Blurb**: `Part-time ninja, full-time lurker. Was in your chat the whole time.`
@@ -550,7 +550,7 @@ the starter. No replacement for now.
   7. Starfish, with `sil_front`: a 5-point star polygon centered at (f*-8,-37), outer r 3.2,
      inner r 1.4, `#F59E0B`.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Riptide**. UI: `Bounces off Conveyor Sliders go 15% higher.` Moving-pad bounce
+- **Perk: Riptide**. UI: `Bounces off Moving platforms go 15% higher.` Moving-pad bounce
   `vy = -782.8` (normal pads stay at -730). Hook: the per-platform-kind bounce velocity.
 - **Blurb**: `Mermaid streamer who swam up the wrong waterfall. Staying anyway.`
 - **Reveal**: `Splash! Sorry, I'm still a little wet. Is that okay on stream?`
@@ -627,8 +627,8 @@ the starter. No replacement for now.
   5. `hair_cap(#06B6D4, 13)`. Side swoop, with `sil_front`:
      `[(f*-11,-33),(f*12.5,-35),(f*13.5,-30),(f*9.5,-30.5)]` `#06B6D4` (lowest point -30).
 - **Hat anchor**: `(0, -44)`.
-- **Perk: Crowd Surf**. UI: `Hop-Boo Springs launch you 15% higher.` Spring `vy = -1351.2`
-  (Zipline unchanged). Hook: `Tuning.spring_vy`.
+- **Perk: Crowd Surf**. UI: `Bunny springs launch you 15% higher.` Spring `vy = -1351.2`
+  (Bumper unchanged). Hook: `Tuning.spring_vy`.
 - **Blurb**: `Garage-band guitarist with exactly one song. It slaps every time.`
 - **Reveal**: `One, two, one two three four! ...That's the whole song. Thank you!`
 
@@ -649,7 +649,7 @@ the starter. No replacement for now.
   5. `hair_cap(#FBCFE8, 13)`, `bangs(#FBCFE8, -11, 11, -32.5, 3, 3.0)`,
      `side_locks(#FBCFE8, 6.0)`.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Regenerate**. UI: `Once per run, a broken Whale Shield grows back after 20 s.` The
+- **Perk: Regenerate**. UI: `Once per run, a broken Shield grows back after 20 s.` The
   aura fades back in over 0.5 s with a pink shimmer. Hook: shield state plus a run timer.
 - **Blurb**: `Axolotl streamer who smiles through everything. Literally can't stop.`
 - **Reveal**: `Blub blub! I'm here! I'm small! I regenerate! Hi!`
@@ -677,7 +677,7 @@ the starter. No replacement for now.
      [(0,-41.5),(f*-10,-41),(f*-11,-35 + sin(t*4))]` width 1.0 `#FACC15`, end
      `sil_circle(r 1.1)`.
 - **Hat anchor**: `(0, -45)`.
-- **Perk: Early Bird**. UI: `Every run starts with a free 0.8 s Echo Halo lift.` A Halo power
+- **Perk: Early Bird**. UI: `Every run starts with a free 0.8 s Student Halo lift.` A Student Halo power
   with `total = 0.8` starts on spawn (about 57 to 60 m). Hook: the existing Halo flight.
 - **Blurb**: `Owl professor. Lectures at 3 AM, calls it an early start.`
 - **Reveal**: `Class is in session! Today's topic: you, pulling me. Excellent work.`
@@ -714,7 +714,7 @@ Twin-Wan's or Shore-Echo's.
   6. `extra` foxfire: two wisps, `sil_ellipse(r 2.0 x 3.0)` `#A5F3FC` with an inner
      `#FFFFFF` dot, at (b*17,-40) and (f*16,-46), bobbing ±1.5 with offset phases.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Foxfire**. UI: `Your foxfire pops a Slime or Salt Cloud you pass within 40 px,
+- **Perk: Foxfire**. UI: `Your foxfire pops a Slime or Cloud you pass within 40 px,
   once every 8 s.` Counts as a stomp pop (same money and chat event, no bounce). The two
   `extra` wisps dim while recharging. Hook: enemy update + a perk timer.
 - **Blurb**: `Shrine fox who answers every prayer with a stream schedule.`
@@ -863,8 +863,8 @@ Twin-Wan's or Shore-Echo's.
   6. Fringe: an `arc_pts((0,-27), 11, 10.4, 200, 340, 14)` `detail` `#FDE68A`, then
      `bangs(#FDE68A, -10.4, 10.4, -31.0, 4, 1.4)`.
 - **Hat anchor**: `(0, -44)` (the tusk pokes through the hat, which is intended).
-- **Perk: Deep Pockets**. UI: `Whale Shields absorb 2 hits (the aura cracks after the
-  first).` Picking up a Whale Shield while cracked refills it to 2; picking one up at 2 hits
+- **Perk: Deep Pockets**. UI: `Shields absorb 2 hits (the aura cracks after the
+  first).` Picking up a Shield while cracked refills it to 2; picking one up at 2 hits
   pays the normal +15 money. The cracked aura shows 3 short dark crack `line`s on the ring.
   Hook: a shield hit counter.
 - **Blurb**: `A true whale. Has never seen pity because she never stops pulling.`
@@ -931,7 +931,7 @@ signature item are Mochi-tan, Momo-Lop, Overtime-Oto, Peli-Can and Chen-Ching.
 
 | Perk | Rank | Axis | Hook (existing system) | Why it is not dominated / dominating |
 |---|---|---|---|---|
-| Binky | B | cosmetic | Zipline flip anim, particles | no gameplay |
+| Binky | B | cosmetic | Bumper flip anim, particles | no gameplay |
 | Dream Drift | B | power-up exit | `POWER_EXIT_VY` | Gold-Sprint extends duration, this extends the exit |
 | Compost Credit | B | economy (glass) | glass shatter event | the only glass-income perk |
 | Tongue Snack | B | economy (superchat bonus) | superchat spawn event | flat +2 per superchat, no roll |
@@ -946,12 +946,12 @@ signature item are Mochi-tan, Momo-Lop, Overtime-Oto, Peli-Can and Chen-Ching.
 | Bulwark | A | defense (after shield) | shield break, second pickup | needs a shield first |
 | Safe Mode | A | defense (one fall) | fall-death check | once per run, early falls only matter once |
 | Parasol Drift | A | movement (falling) | `TERMINAL_VY` | only on drops |
-| Boo-Through | A | defense (one enemy kind) | enemy collision filter | Salt Clouds only |
+| Boo-Through | A | defense (one enemy kind) | enemy collision filter | Clouds only |
 | Substitution | A | defense (chance) | enemy-hit handler | random vs Sensei's guaranteed shield |
-| Riptide | A | movement (one pad kind) | per-pad bounce vy | Conveyor Sliders only |
+| Riptide | A | movement (one pad kind) | per-pad bounce vy | Moving platforms only |
 | Big Stomp | A | movement (stomps) | `STOMP_VY` | Vela trades stomp height for Lag stomps |
 | Hotfix | A | defense (Lag Spikes) | Lag Spike spin + hit rect | Lag Spikes only; Vela can stomp them instead |
-| Crowd Surf | A | movement (springs) | `spring_vy` | Twin-Wan adds Ziplines and cooldown |
+| Crowd Surf | A | movement (springs) | `spring_vy` | Twin-Wan adds Bumpers and cooldown |
 | Regenerate | A | defense (late) | shield state + timer | needs a shield; once per run |
 | Early Bird | A | movement (start) | Halo flight | about 60 m once |
 | Foxfire | S | offense (auto pop) | enemy update + timer | 8 s recharge, Slimes/Clouds only |

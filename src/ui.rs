@@ -175,13 +175,8 @@ impl Ctx {
             if let Some(a) = content::achievement(&id) {
                 let text = format!("MILESTONE: {} +${}", a.title, a.reward_money);
                 self.toasts.push(text, pal::GOLD);
-                let bg = match a.reward_item {
-                    Some("streamer_bedroom") => Some(content::copy::NEW_BG_PARTNER),
-                    Some("server_farm") => Some(content::copy::NEW_BG_RATE_UP),
-                    _ => None,
-                };
-                if let Some(bg) = bg {
-                    self.toasts.push(bg, pal::MINT);
+                if let Some(item) = a.reward_item.and_then(content::item) {
+                    self.toasts.push(reward_item_text(item), pal::MINT);
                 }
             }
         }
@@ -247,6 +242,31 @@ pub fn fmt_thousands(n: u32) -> String {
     out
 }
 
+/// (owned, total) for an item kind, for the collection progress bars.
+pub fn owned_of_kind(save: &SaveData, kind: content::ItemKind) -> (u32, u32) {
+    let total = content::items_of_kind(kind).count() as u32;
+    let owned = content::items_of_kind(kind)
+        .filter(|d| save.is_unlocked(d.id))
+        .count() as u32;
+    (owned, total)
+}
+
+/// Character roster progress for the main-menu bars: ((own, total), (lv.max, total)).
+pub fn character_collection(save: &SaveData) -> ((u32, u32), (u32, u32)) {
+    let total = content::items_of_kind(content::ItemKind::Character).count() as u32;
+    let mut own = 0;
+    let mut lv_max = 0;
+    for d in content::items_of_kind(content::ItemKind::Character) {
+        if save.is_unlocked(d.id) {
+            own += 1;
+            if save.character_level(d.id) == content::MAX_CHARACTER_LEVEL {
+                lv_max += 1;
+            }
+        }
+    }
+    ((own, total), (lv_max, total))
+}
+
 /// Origin accent for card borders and overlay accents (display only, never text).
 pub fn origin_color(def: &ItemDef) -> Color {
     match content::origin(def) {
@@ -285,20 +305,26 @@ pub fn owned_set_lock_text(ids: &[&'static str]) -> String {
     format!("LOCKED - OWN {}", names.join(" & "))
 }
 
+/// Toast line for an item a milestone just unlocked, naming where to use it.
+fn reward_item_text(item: &ItemDef) -> String {
+    let name = content::item_name(item);
+    match item.kind {
+        content::ItemKind::Background => format!("NEW BACKGROUND: {name}! Equip it in WARDROBE."),
+        content::ItemKind::Bgm => format!("NEW BGM: {name}! Play it in JUKEBOX."),
+        _ => format!("NEW ITEM: {name}! Equip it in WARDROBE."),
+    }
+}
+
 /// Lock hint for an item the player does not own (DESIGN §7.1, DESIGN-BACKGROUNDS §6).
 pub fn lock_text(def: &ItemDef) -> String {
     use content::copy;
-    if def.kind == content::ItemKind::Background {
-        return match def.source {
-            Source::Achievement("partner_verified") => copy::LOCKED_BG_PARTNER.to_string(),
-            Source::Achievement("rate_up_regular") => copy::LOCKED_BG_RATE_UP.to_string(),
-            _ => copy::gacha_line("locked_cosmetic").to_string(),
-        };
-    }
     match (def.kind, def.source) {
         (_, Source::Signature(oshi)) => signature_lock_text(oshi),
         (_, Source::Owns(ids)) => owned_set_lock_text(ids),
-        (_, Source::Achievement(_)) => copy::LOCKED_MILESTONE.to_string(),
+        (_, Source::Achievement(id)) => content::achievement(id).map_or_else(
+            || copy::LOCKED_MILESTONE.to_string(),
+            |a| format!("LOCKED - Milestone: {}", a.title),
+        ),
         (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi").to_string(),
         _ => copy::gacha_line("locked_cosmetic").to_string(),
     }
@@ -468,6 +494,34 @@ mod tests {
     }
 
     #[test]
+    fn collection_counts_follow_the_save() {
+        let s = SaveData::default();
+        let total = content::items_of_kind(content::ItemKind::Character).count() as u32;
+        assert_eq!(character_collection(&s), ((1, total), (0, total)));
+        assert_eq!(
+            owned_of_kind(&s, content::ItemKind::Hat),
+            (
+                1,
+                content::items_of_kind(content::ItemKind::Hat).count() as u32
+            )
+        );
+
+        let mut s = SaveData::default();
+        s.unlock("twin_wan");
+        s.level_up_character("twin_wan");
+        assert_eq!(character_collection(&s).0, (2, total));
+        assert_eq!(character_collection(&s).1, (0, total));
+        for _ in 0..3 {
+            s.level_up_character("twin_wan");
+        }
+        assert_eq!(character_collection(&s).1, (1, total));
+        // Unowned characters never count as max level even with a stale level entry.
+        s.character_levels
+            .insert("racco".into(), content::MAX_CHARACTER_LEVEL);
+        assert_eq!(character_collection(&s).1, (1, total));
+    }
+
+    #[test]
     fn mute_zeroes_the_effective_master_but_keeps_the_slider() {
         let s = SaveData {
             master_volume: 0.8,
@@ -490,12 +544,16 @@ mod tests {
     }
 
     #[test]
-    fn background_lock_text_names_the_milestone() {
+    fn milestone_items_name_their_milestone() {
         use content::copy;
         let s = content::item("streamer_bedroom").unwrap();
-        assert_eq!(lock_text(s), copy::LOCKED_BG_PARTNER);
-        let f = content::item("server_farm").unwrap();
-        assert_eq!(lock_text(f), copy::LOCKED_BG_RATE_UP);
+        assert_eq!(lock_text(s), "LOCKED - Milestone: Partner Verified");
+        let f = content::item("golden_whale_crown").unwrap();
+        assert_eq!(lock_text(f), "LOCKED - Milestone: Whale");
+        assert_eq!(
+            reward_item_text(s),
+            "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE."
+        );
         let g = content::item("shrine_stairs").unwrap();
         assert_eq!(lock_text(g), copy::gacha_line("locked_cosmetic"));
     }
@@ -507,8 +565,6 @@ mod tests {
         assert_eq!(lock_text(s), copy::gacha_line("locked_oshi"));
         let a = content::item("racco").unwrap();
         assert_eq!(lock_text(a), copy::gacha_line("locked_oshi"));
-        let m = content::item("golden_whale_crown").unwrap();
-        assert_eq!(lock_text(m), copy::LOCKED_MILESTONE);
         let b = content::item("sakura_petals").unwrap();
         assert_eq!(lock_text(b), copy::gacha_line("locked_cosmetic"));
     }

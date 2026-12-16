@@ -1,6 +1,6 @@
 # Shield lost
 
-<!-- Whale Shield breaks on an enemy hit; 6 s cooldown. -->
+<!-- Shield breaks on an enemy hit; 6 s cooldown. -->
 
 shield down!!
 the shield broke
@@ -11,7 +11,7 @@ that shield had one job
 shield diff failed
 no more safety net
 shield shattered
-whale shield popped
+shield popped
 the bubble popped
 pop goes the shield
 true damage dealt

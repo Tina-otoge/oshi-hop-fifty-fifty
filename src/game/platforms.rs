@@ -232,7 +232,7 @@ pub struct Generator {
     recent: VecDeque<Vec2>,
     pub ghost_bounces: u8,
     /// Teaching pads still to place on the first screen (owner request): a one-time
-    /// Ghost Ping pad, then a glass decoy, each beside the guaranteed path.
+    /// Break-after-use pad, then a glass decoy, each beside the guaranteed path.
     intro: IntroPads,
     /// Active special event forcing the layout theme (DESIGN §2.7), set by the game.
     event: Option<EventKind>,

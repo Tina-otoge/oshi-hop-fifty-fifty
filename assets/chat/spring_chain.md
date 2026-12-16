@@ -15,7 +15,7 @@ boing boing boing
 is this a speedrun
 chained it www
 pogo arc
-hop-boo highway
+bunny spring highway
 {k}x spring combo
 she's flying now
 hold up {k}??

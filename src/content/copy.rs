@@ -51,10 +51,6 @@ pub const LOCKED_MILESTONE: &str = "LOCKED - Complete Milestone";
 // Unlockable backgrounds (DESIGN-BACKGROUNDS §6).
 pub const BACKGROUND_TAB: &str = "BACKGROUNDS";
 pub const STAGE_LOCKED: &str = "LOCKED";
-pub const LOCKED_BG_PARTNER: &str = "LOCKED - Milestone: Partner Verified (1,000m)";
-pub const LOCKED_BG_RATE_UP: &str = "LOCKED - Milestone: Rate-Up Regular (100 pulls)";
-pub const NEW_BG_PARTNER: &str = "NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.";
-pub const NEW_BG_RATE_UP: &str = "NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.";
 
 /// Gacha result and toast lines from `assets/gacha_lines.md` (`key: text`),
 /// loaded once.
@@ -191,13 +187,13 @@ chat_pools! {
     milestone_7500 => "assets/chat/milestone_7500.md",
     /// New personal best (prior best at least 100 m), once per run.
     new_pb => "assets/chat/new_pb.md",
-    /// Two spring or zipline boosts within 4 s.
+    /// Two bunny spring or bumper boosts within 4 s.
     spring_streak => "assets/chat/spring_streak.md",
     /// Any power-up pickup.
     power_up => "assets/chat/power_up.md",
     /// Stomp pop on an enemy.
     enemy_pop => "assets/chat/enemy_pop.md",
-    /// Pad caught near the screen bottom, or a Whale Shield absorbing a hit.
+    /// Pad caught near the screen bottom, or a Shield absorbing a hit.
     near_death => "assets/chat/near_death.md",
     /// After-death burst and trickle, the sad half of the mix.
     lament => "assets/chat/lament.md",
@@ -211,8 +207,12 @@ chat_pools! {
     high_run => "assets/chat/high_run.md",
     /// The run ended by falling, the default cause.
     cause_fell => "assets/chat/cause_fell.md",
-    /// The run ended on an enemy hit.
+    /// The run ended on an enemy hit; enemy-name lines live in the two files below.
     cause_enemy => "assets/chat/cause_enemy.md",
+    /// The run ended on a slime hit; mixed with `cause_enemy.md`.
+    cause_slime => "assets/chat/cause_slime.md",
+    /// The run ended on a cloud hit; mixed with `cause_enemy.md`.
+    cause_cloud => "assets/chat/cause_cloud.md",
     /// A glass decoy was the last pad touched before the fall.
     cause_glass => "assets/chat/cause_glass.md",
     /// Game over screen held for more than 20 s.
@@ -228,9 +228,9 @@ chat_pools! {
     /// Inside the anticipation window before 1,000 / 2,500 / 5,000 / 7,500 m;
     /// `{k}` becomes 1k, 2.5k, 5k or 7.5k.
     near_milestone => "assets/chat/near_milestone.md",
-    /// Whale Shield breaks on an enemy hit.
+    /// Shield breaks on an enemy hit.
     shield_lost => "assets/chat/shield_lost.md",
-    /// Whale Shield breaks under 10 s after being equipped.
+    /// Shield breaks under 10 s after being equipped.
     shield_quick_loss => "assets/chat/shield_quick_loss.md",
     /// First line of the doomed burst when a vanished one-time pad caused it.
     doomed_vanished => "assets/chat/doomed_vanished.md",
@@ -241,7 +241,7 @@ chat_pools! {
     spring_chain => "assets/chat/spring_chain.md",
     /// A fresh-pad combo above 10 resets; `{k}` becomes the lost combo.
     combo_break => "assets/chat/combo_break.md",
-    /// A Whale Shield picked up while one is already active (Superstar).
+    /// A Shield picked up while one is already active (Superstar).
     superstar => "assets/chat/superstar.md",
 
     // Extra ambient lines per equipped background (DESIGN-BACKGROUNDS §6).
@@ -292,10 +292,6 @@ pub fn all() -> Vec<&'static str> {
         LOCKED_MILESTONE,
         BACKGROUND_TAB,
         STAGE_LOCKED,
-        LOCKED_BG_PARTNER,
-        LOCKED_BG_RATE_UP,
-        NEW_BG_PARTNER,
-        NEW_BG_RATE_UP,
     ];
     out.extend(subtitles());
     out.extend_from_slice(MENU_ITEMS);
@@ -494,6 +490,8 @@ mod tests {
         assert!(!high_run().is_empty());
         assert!(!cause_fell().is_empty());
         assert!(!cause_enemy().is_empty());
+        assert!(!cause_slime().is_empty());
+        assert!(!cause_cloud().is_empty());
         assert!(!cause_glass().is_empty());
         assert!(!waiting().is_empty());
         assert!(!stuck().is_empty());

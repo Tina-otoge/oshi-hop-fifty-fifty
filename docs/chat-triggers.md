@@ -43,22 +43,23 @@ background (DESIGN-BACKGROUNDS §6).
 | `M250` / `M500` / `M1000` / `M1500` | `milestone_250.md`, `milestone_500.md`, `milestone_1000.md`, `milestone_1500.md` | Height milestones |
 | `M2500` / `M3000` / `M5000` / `M7500` | `milestone_2500.md`, `milestone_3000.md`, `milestone_5000.md`, `milestone_7500.md` | Height milestones |
 | `NewPb` | `new_pb.md` | New personal best |
-| `SpringStreak` | `spring_streak.md` | Spring / zipline streak |
+| `SpringStreak` | `spring_streak.md` | Bunny spring / bumper streak |
 | `PowerUp` | `power_up.md` | Power-up pickup |
 | `EnemyPop` | `enemy_pop.md` | Enemy pop |
 | `NearDeath` | `near_death.md` | Near-death save |
-| `SpringChain` | `spring_chain.md` | Spring chain (3+ springs in a row) |
+| `SpringChain` | `spring_chain.md` | Bunny spring chain (3+ bunny springs in a row) |
 | `ComboBreak` | `combo_break.md` | Combo break (a combo above 10 resets) |
 | `ComboHot` | `combo_hot.md` | Combo hot ambient share and step bursts |
 | `Combo67` | `combo_67.md` | Combo 67 surge |
 | `NearMilestone` | `near_milestone.md` | Nearing a big milestone |
 | `Event` | `event.md` | Special event start and clear |
-| `ShieldLost` / `ShieldQuickLoss` | `shield_lost.md`, `shield_quick_loss.md` | Whale Shield lost |
+| `ShieldLost` / `ShieldQuickLoss` | `shield_lost.md`, `shield_quick_loss.md` | Shield lost |
 | `Superstar` | `superstar.md` | Superstar started (a shield picked up while shielded) |
 | `Doomed` / `DoomedVanished` | `doomed.md`, `doomed_vanished.md` | Doomed burst |
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
 | `CauseFell` / `CauseEnemy` / `CauseGlass` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md` | Cause of death |
+| `CauseSlime` / `CauseCloud` | `cause_slime.md`, `cause_cloud.md` | Enemy death, mixed with `CauseEnemy` lines (burst and trickle) |
 | `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
 | `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
 | Per-background ambient | `background/<bg_id>.md` | Equipped background |
@@ -132,14 +133,14 @@ treatment (off at levels 0-1, full at 9).
 | Stuck | Height (best this run, above 15 m) has not gone up for 5 s; once per stall, re-armed when height rises | 1 line, `Stuck`; while still stuck, 60% of ambient draws come from `Stuck` | live |
 | Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
-| Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown. From the third spring in a row the spring chain below replaces it | Up to 3 lines, `Spring Streak` | live |
-| **Spring chain** | 3 or more bunny springs in a row without landing on anything else (a pad, a gauntlet glass pad or a stomp ends the chain); fires again on every further spring | 2 lines at 3-4 springs, 3 at 5-6, 4 from 7; `Spring Chain`, `{k}` = chain length (up to 99, then only the plain lines) | live |
+| Bunny spring / bumper streak | 2 boosts within 4 s; 8 s cooldown. From the third bunny spring in a row the bunny spring chain below replaces it | Up to 3 lines, `Spring Streak` | live |
+| **Bunny spring chain** | 3 or more bunny springs in a row without landing on anything else (a pad, a gauntlet glass pad or a stomp ends the chain); fires again on every further spring | 2 lines at 3-4 springs, 3 at 5-6, 4 from 7; `Spring Chain`, `{k}` = chain length (up to 99, then only the plain lines) | live |
 | **Combo break** | The fresh-pad combo was above 10 and resets to 0 on a used pad (never on death) | 1-2 lines at 11-19, 3 at 20-49, 5 at 50-99, 7 from 100; `Combo Break`, `{k}` = the lost combo (up to 999) | live |
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
 | Enemy pop | Stomp pop; 1.5 s cooldown, 85% chance, ignores the quiet budget | Up to 2 lines, `Enemy Pop` | live |
 | **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
-| Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
-| Glass break | A Copium Glass decoy shatters | No chat (owner rule: glass lines only on a glass death, from `cause_glass.md`) | live |
+| Near-death save | Pad caught near the screen bottom, or a Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
+| Glass break | A glass bait decoy shatters | No chat (owner rule: glass lines only on a glass death, from `cause_glass.md`) | live |
 | Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
 | **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
 | Streak +10 (loud) | Streak reaches 30, 40, 50, ... | Superseded by the live **Combo hot** step bursts, which use `Combo Hot` instead of `Streak Frenzy` | merged into Combo hot |
@@ -158,13 +159,13 @@ treatment (off at levels 0-1, full at 9).
 | **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | live |
 | **Special event start** (loud) | A special event (DESIGN §2.7) rolls above 1,000 m, one 4% roll per 80 m screen, 400 m cooldown after each | 3 lines, `Event` | live |
 | **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
-| **Superstar** (loud) | A Whale Shield is picked up while one is already active (DESIGN §2.4), starting or refreshing the 10 s Superstar | 3 lines, `Superstar`; ignores the quiet budget | live |
-| **Shield lost** (loud) | Whale Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
-| **Shield quick loss** (loud) | Whale Shield breaks less than 10 s after being equipped (start, pickup, or regen); 6 s cooldown; replaces Shield lost for that break | Up to 3 lines, `Shield Quick Loss` | live |
+| **Superstar** (loud) | A Shield is picked up while one is already active (DESIGN §2.4), starting or refreshing the 10 s Superstar | 3 lines, `Superstar`; ignores the quiet budget | live |
+| **Shield lost** (loud) | Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
+| **Shield quick loss** (loud) | Shield breaks less than 10 s after being equipped (start, pickup, or regen); 6 s cooldown; replaces Shield lost for that break | Up to 3 lines, `Shield Quick Loss` | live |
 
 ### Fresh-pad streak rules
 
-- A landing counts when the player auto-jumps off a platform (springs, conveyors, ghost pads
+- A landing counts when the player auto-jumps off a platform (bunny springs, moving pads, break-after-use pads
   and glass decoys included). Landing on a pad already landed on this run cracks the combo
   instead of resetting it while the combo is colored: pink (21-50) allows 1 crack, yellow
   (51-99) allows 3, rainbow (100) allows 5; one more consecutive reuse past the allowance
@@ -214,20 +215,20 @@ a soft-lock start raising the camera. An ordinary fall usually ends the run befo
 Checked every step while the player is falling (`vy > 0`) and no flight power-up is active:
 - Rescues: every solid pad (ordinary glass decoys don't count — they shatter on contact;
   Glass Gauntlet pads do count while solid because they bounce once before shattering;
-  ghost pads with bounces left do), every spring and every stompable enemy between the
+  break-after-use pads with bounces left do), every bunny spring and every stompable enemy between the
   player's feet and the fall line.
 - A rescue is reachable if the player can get under it in time: horizontal distance (with
   screen wrap) <= max speed x the time left to fall to that height (current `vy`, gravity,
   terminal speed), with a small margin.
-- Doomed when no rescue is reachable and nothing else can save the run (no Whale Shield
+- Doomed when no rescue is reachable and nothing else can save the run (no Shield
   effect applies to falls; perks are removed from the game, so nothing else saves a fall).
 - Soft-lock rule, also checked whenever the player is not falling (and after the fall
   check above finds a rescue). Walk a reachability graph over the landable surfaces in the
-  world: bouncing pads (Normal, Moving, Zipline, Ghost with bounces left, Glass Gauntlet
+  world: bouncing pads (Regular, Moving, Bumper, break-after-use with bounces left, Glass Gauntlet
   pads before they break), springs and stompable alive enemies. An edge exists when the
   next top is at most the launch apex above the current one (minus 4 px) and above the
   fall line, and within max speed x the flight time horizontally (screen wrap included;
-  moving pads and clouds cover their whole travel range). Ghost pads with bounces left
+  moving pads and clouds cover their whole travel range). Break-after-use pads with bounces left
   count like normal pads. The run is safe only when the reachable set lands on the highest
   generated pad itself (or a spring on it); a set that merely passes within one jump apex
   *below* that pad does not count, because the frontier can be horizontally out of reach
@@ -261,7 +262,7 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
 - Checked every step against every alive, collidable enemy: the gap between the player's
   rect and the enemy's hit rect (hitboxes are already 0.85x the art) reaches 12 px or less
   without the two overlapping.
-- Not a near-miss: stomps (overlap from above ends in a pop), Whale Shield absorbs,
+- Not a near-miss: stomps (overlap from above ends in a pop), Shield absorbs,
   invulnerability frames, knocked-away enemies, and anything during a flight power-up.
 - `Near-miss` is **loud**: it fires even in the quiet stream below 1,000 m and ignores the
   activity curve, with a 6 s cooldown between reactions.
@@ -372,7 +373,7 @@ it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7
 
 **Doomed Vanished** (first line of the burst when a vanished one-time pad caused the
 doom): `the pad is GONE` | `she needed that pad` | `one-time pad betrayal` |
-`used the stairs, ate them` | `no way back up` | `the ghost pad vanished` |
+`used the stairs, ate them` | `no way back up` | `the used pad vanished` |
 `it dissolved under her` | `shouldve saved that pad`
 
 **Doomed**: `its over` | `chat its over` | `no pads left` | `shes not making it` |
@@ -390,7 +391,7 @@ doom): `the pad is GONE` | `she needed that pad` | `one-time pad betrayal` |
 
 **Shield Lost** (shield breaks on an enemy hit): `shield down!!` | `the shield broke` |
 `o7 shield` | `rip the shield` | `shield gone www` | `that shield had one job` |
-`shield diff failed` | `no more safety net` | `shield shattered` | `whale shield popped`
+`shield diff failed` | `no more safety net` | `shield shattered` | `shield popped`
 
 **Shield Quick Loss** (shield breaks under 10 s after equipping): `10 SECONDS?!` |
 `instant shield break` | `that was fast www` | `shield speedrun` | `equip and break??` |

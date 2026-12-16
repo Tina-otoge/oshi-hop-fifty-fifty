@@ -1,6 +1,6 @@
 # Shield quick loss
 
-<!-- Whale Shield breaks under 10 s after being equipped; replaces Shield lost for that break. -->
+<!-- Shield breaks under 10 s after being equipped; replaces Shield lost for that break. -->
 
 10 SECONDS?!
 instant shield break

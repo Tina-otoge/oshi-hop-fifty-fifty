@@ -587,7 +587,7 @@ pub static ITEMS: &[ItemDef] = &[
         id: "pulling_at_3am",
         name: "Pulling At 3AM",
         kind: ItemKind::Bgm,
-        source: Source::Achievement("front_page_trending"),
+        source: Source::Achievement("viewers_10000"),
     },
     ItemDef {
         id: "trashcan_lid_hat",
@@ -599,25 +599,25 @@ pub static ITEMS: &[ItemDef] = &[
         id: "golden_whale_crown",
         name: "Golden Whale Crown",
         kind: ItemKind::Hat,
-        source: Source::Achievement("whale_ascent_5000"),
+        source: Source::Achievement("pulls_100"),
     },
     ItemDef {
         id: "blue_envelope_stack",
         name: "Blue Envelope Stack",
         kind: ItemKind::PlatformSkin,
-        source: Source::Achievement("gacha_addict"),
+        source: Source::Achievement("oshi_ten_pull"),
     },
     ItemDef {
         id: "streamer_bedroom",
         name: "Just Chatting Corner",
         kind: ItemKind::Background,
-        source: Source::Achievement("partner_verified"),
+        source: Source::Achievement("viewers_2000"),
     },
     ItemDef {
         id: "server_farm",
         name: "Rate-Up Server Farm",
         kind: ItemKind::Background,
-        source: Source::Achievement("rate_up_regular"),
+        source: Source::Achievement("pulls_50"),
     },
 ];
 
@@ -873,8 +873,8 @@ mod tests {
         assert_eq!(unlocked, 6);
         let by_source = |s: Source| all.iter().filter(|i| i.source == s).count();
         assert_eq!(by_source(Source::Gacha), 4);
-        assert_eq!(by_source(Source::Achievement("partner_verified")), 1);
-        assert_eq!(by_source(Source::Achievement("rate_up_regular")), 1);
+        assert_eq!(by_source(Source::Achievement("viewers_2000")), 1);
+        assert_eq!(by_source(Source::Achievement("pulls_50")), 1);
         for id in [
             "shrine_stairs",
             "city_pop_rooftop",
@@ -958,19 +958,6 @@ mod tests {
         ] {
             assert!(item(id).is_some(), "missing item {id}");
         }
-        for id in [
-            "debut_stream",
-            "partner_verified",
-            "front_page_trending",
-            "whale_ascent_5000",
-            "first_blood",
-            "bouncy_castle",
-            "zero_cycle",
-            "gacha_addict",
-            "rate_up_regular",
-        ] {
-            assert!(achievement(id).is_some(), "missing achievement {id}");
-        }
     }
 
     #[test]
@@ -986,9 +973,10 @@ mod tests {
         }
         for i in ITEMS {
             if let Source::Achievement(aid) = i.source {
-                assert!(
-                    achievement(aid).is_some(),
-                    "item {} -> missing achievement {aid}",
+                assert_eq!(
+                    achievement(aid).and_then(|a| a.reward_item),
+                    Some(i.id),
+                    "item {} -> milestone {aid} must exist and grant it",
                     i.id
                 );
             }

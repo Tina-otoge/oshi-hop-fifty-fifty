@@ -19,7 +19,7 @@
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
 - **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy outside danmaku chat is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji). Chat lines may use kaomoji from the embedded **Noto Sans JP** subset (`assets/fonts/kaomoji-glyphs.txt`; see §7.3).
-- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, and hard pity on your chosen target -- unlocking the oshi roster (`.agent/DESIGN-ROSTER.md`), BGMs (7 original chiptune tracks plus the owner-supplied MIDI and recorded tracks in `assets/bgm/`), 27 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
+- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Regular pads, Bumpers, and Bunny springs while dodging Clouds and Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, and hard pity on your chosen target -- unlocking the oshi roster (`.agent/DESIGN-ROSTER.md`), BGMs (7 original chiptune tracks plus the owner-supplied MIDI and recorded tracks in `assets/bgm/`), 27 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
 
@@ -67,7 +67,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 - **Run-End Conditions**:
   - **Fall**: Player top drops below `camera_top + 830.0`. Immediately transitions to Game Over.
   - **Enemy Hit** (when not invulnerable and not stomping from above):
-    - If **Whale Shield** is active: shield shatters (`shield_break` SFX, screen shake `4 px` for `0.15 s`), enemy is knocked away, player gains `0.8 s` invulnerability flashing.
+    - If **Shield** is active: shield shatters (`shield_break` SFX, screen shake `4 px` for `0.15 s`), enemy is knocked away, player gains `0.8 s` invulnerability flashing.
     - Otherwise: player enters a `0.45 s` tumble-out state (`vy = -260 px/s`, rotates `540 deg/s`, collisions disabled) until falling below bottom -> Game Over.
 
 ### 2.3 Platform Types
@@ -75,26 +75,26 @@ All platforms are `72 x 14 px` (unless noted) with a `2 px` `#24222E` ink outlin
 
 | Platform | Nod (code comment only) | Visual Recipe (Default Skin) | Behavior |
 |---|---|---|---|
-| **Sketch Pad** | Classic notebook | `#6EE7B7` body, `#34D399` 4px bottom lip | Solid unlimited bounces (`vy = -730`). |
-| **Conveyor Slider** | Arknights: Endfield | `#38BDF8` body, `#0284C7` lip, 3 tiny white drawn chevron strokes (not text) | Moves horizontally between `x = 16` and `x = 464 - 72` at `75..155 px/s`. |
-| **Copium Glass** | 50/50 copium | `#F59E0B` body, `#B45309` lip, 2 dark diagonal crack lines | **Does not bounce.** Shatters into 4 falling rect shards on touch (`break_pad` SFX). Spawned ONLY as extra decoys, never replacing the sole reachable path. |
-| **Ghost Ping** | Stream delay | `#C084FC` body, `#9333EA` lip, lighter dashed inner line | Gives 1 normal bounce (`2` bounces for Shore-Echo), then flashes white and vanishes in `0.20 s` (`ghost_pad` SFX). |
-| **Zipline Pylon** | Arknights: Endfield | `72 x 16 px`, `#FACC15` body with 3 diagonal `#1E1B2E` hazard stripes, tiny cyan anchor light on center | Mega-bounce: `vy = -1050 px/s` (~`315 px` climb) + player does a quick `360 deg` front flip over `0.35 s`. |
-| **Hop-Boo Spring** *(attachment)* | Zenless Zone Zero | `20 x 14 px` rounded charcoal pod (`#2D2A3E`) with 2 tall bunny-ear polygons and 2 glowing `#A3E635` dot eyes, perched on top of a Sketch Pad or Conveyor Slider | Super-bounce: `vy = -1260 px/s` (~`453 px` climb), Hop-Boo stretches vertically then rebounds, spawns 8 lime star particles (`spring` SFX). |
+| **Regular pad** | Classic notebook | `#6EE7B7` body, `#34D399` 4px bottom lip | Solid unlimited bounces (`vy = -730`). |
+| **Moving platform** | Arknights: Endfield | `#38BDF8` body, `#0284C7` lip, 3 tiny white drawn chevron strokes (not text) | Moves horizontally between `x = 16` and `x = 464 - 72` at `75..155 px/s`. |
+| **Glass bait** | 50/50 copium | `#F59E0B` body, `#B45309` lip, 2 dark diagonal crack lines | **Does not bounce.** Shatters into 4 falling rect shards on touch (`break_pad` SFX). Spawned ONLY as extra decoys, never replacing the sole reachable path. |
+| **Break after use** | Stream delay | `#C084FC` body, `#9333EA` lip, lighter dashed inner line | Gives 1 normal bounce (`2` bounces for Shore-Echo), then flashes white and vanishes in `0.20 s` (`ghost_pad` SFX). |
+| **Bumper** | Arknights: Endfield | `72 x 16 px`, `#FACC15` body with 3 diagonal `#1E1B2E` hazard stripes, tiny cyan anchor light on center | Mega-bounce: `vy = -1050 px/s` (~`315 px` climb) + player does a quick `360 deg` front flip over `0.35 s`. |
+| **Bunny spring** *(attachment)* | Zenless Zone Zero | `20 x 14 px` rounded charcoal pod (`#2D2A3E`) with 2 tall bunny-ear polygons and 2 glowing `#A3E635` dot eyes, perched on top of a Regular pad or Moving platform | Super-bounce: `vy = -1260 px/s` (~`453 px` climb), Bunny spring stretches vertically then rebounds, spawns 8 lime star particles (`spring` SFX). |
 
 ### 2.4 Power-Ups
-Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2.5 Hz`. Hitbox `28 x 28 px`. (There are no collectible sparkles/shards in the playfield anymore -- in-run money comes from Superchats in chat, §7.3.1.)
+Spawn floating `18 px` above normal Regular pads, gently bobbing `+/- 4 px` at `2.5 Hz`. Hitbox `28 x 28 px`. (There are no collectible sparkles/shards in the playfield anymore -- in-run money comes from Superchats in chat, §7.3.1.)
 
 | Item | Nod (code comment only) | Visual Recipe | Effect |
 |---|---|---|---|
-| **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
-| **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded starts **Superstar**, below. |
+| **Last Spurt boot** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
+| **Student Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
+| **Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded starts **Superstar**, below. |
 
 #### Superstar (owner request, 2026-12-16)
-Picking up a Whale Shield while one is already active consumes the extra shield and turns the
+Picking up a Shield while one is already active consumes the extra shield and turns the
 character into a star for **`10 s`** (`SUPERSTAR_S`). Another shield during Superstar refreshes
-the timer to full; it never stacks. Superstar and the Whale Shield coexist and the shield stays
+the timer to full; it never stacks. Superstar and the Shield coexist and the shield stays
 intact for the whole effect.
 
 - **Shine**: a pulsing golden halo behind the sprite (soft `#FACC15` / `#FEF08A` glow layers, a
@@ -104,7 +104,7 @@ intact for the whole effect.
 - **Timer**: the flight power bar above the head filled gold, with the remaining seconds; the
   last `2 s` (`SUPERSTAR_WARN_S`) flicker as a warning.
 - **Jumps**: every bounce (normal, moving, ghost, glass gauntlet, spring) uses the stronger of
-  the pad's own launch and the Zipline launch (`vy = -1050 px/s`), and sets the `0.35 s`
+  the pad's own launch and the Bumper launch (`vy = -1050 px/s`), and sets the `0.35 s`
   salto (`FLIP_TIME`). Bounces still count for the fresh-pad combo, and glass decoys still
   shatter instead of giving a free landing.
 - **Enemies**: touching any enemy from any direction pops it (`defeat`: stats, `EnemyPop` chat,
@@ -126,14 +126,14 @@ First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical ba
 
 | Enemy | Nod (code comment only) | Visual Recipe | Behavior & Defeat |
 |---|---|---|---|
-| **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops. |
-| **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`). |
+| **Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops. |
+| **Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`). |
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
 The generator maintains `highest_plat_y` and generates upward in steps until `highest_plat_y < camera_top - 250`.
-Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_gap..max_gap)`. Because `max_gap` never exceeds `136 px` (comfortably below the `152.3 px` normal jump apex) and horizontal wrap-around allows reaching any `x` across `480 px` within `0.63 s` (jump duration `0.83 s`), every sequence is guaranteed solvable. Optional Breakable decoys, Power-Ups, and Enemies are layered on top.
+Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_gap..max_gap)`. Because `max_gap` never exceeds `136 px` (comfortably below the `152.3 px` normal jump apex) and horizontal wrap-around allows reaching any `x` across `480 px` within `0.63 s` (jump duration `0.83 s`), every sequence is guaranteed solvable. Optional bait decoys, Power-Ups, and Enemies are layered on top.
 
-| Height Band | Gap (px) | Normal | Moving (Speed) | Ghost | Zipline | Breakable Decoy % | Spring % | Power-Up % | Enemy % (per 420px) |
+| Height Band | Gap (px) | Regular | Moving (Speed) | Break after use | Bumper | Bait decoy % | Bunny spring % | Power-Up % | Enemy % (per 420px) |
 |---|---|---|---|---|---|---|---|---|---|
 | `0 - 300m` | `46 - 84` | 90% | 10% (`75 px/s`) | 0% | 0% | 0% | 14% | 3% | 0% |
 | `300 - 800m` | `58 - 104` | 60% | 22% (`95 px/s`) | 12% | 6% | 10% | 11% | 4% | 28% (Slime) |
@@ -141,15 +141,15 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 | `1800 - 3500m` | `84 - 130` | 24% | 38% (`140 px/s`) | 28% | 10% | 20% | 8% | 3.5% | 55% (All) |
 | `3500m+` | `92 - 136` | 18% | 44% (`155 px/s`) | 30% | 8% | 22% | 7% | 3.5% | 65% (All) |
 
-*Note*: Starting floor at `y = 740` always has 5 evenly spaced Sketch Pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Ghost Ping one-time pad (`y <= 590`) and one Copium Glass decoy (`y <= 470`), so players meet both before they matter (owner request).
+*Note*: Starting floor at `y = 740` always has 5 evenly spaced Regular pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Break after use one-time pad (`y <= 590`) and one Glass bait decoy (`y <= 470`), so players meet both before they matter (owner request).
 
 ### 2.7 Special Events (rare, 1,000 m+ only)
 Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chance to start a special event; after one ends there is a **5-screen (400 m)** quiet stretch before another can roll, so events stay rare (about one per ~2,000 m climbed). While an event is active the whole screen glows in the event color (pulsing wash + border, bottom progress bar, event label). When the climb passes the event's duration, a **surge of 8 superchats** pays out at once (`Event` chat pool lines, all forced superchats).
 
 | Event | Duration | Effect on the generator |
 |---|---|---|
-| **Glass Gauntlet** | 3-5 screens | Only Copium Glass on the path; each path pad bounces once (`vy = -730`) then shatters (classic breakable behavior, `bounce_then_break`) |
-| **Conveyor Only** | 3-5 screens | Only Conveyor Sliders on the guaranteed path |
+| **Glass Gauntlet** | 3-5 screens | Only Glass bait on the path; each path pad bounces once (`vy = -730`) then shatters (classic breakable behavior, `bounce_then_break`) |
+| **Conveyor Only** | 3-5 screens | Only Moving platforms on the guaranteed path |
 | **Wrap Loop** | 2-3 screens | Only jumps that require the screen wrap: path pads are static with gap `124..136 px` and `|dx| > 256 px`, so the wrap distance is the only reachable one |
 | **Money Rush** | 3-5 screens | No layout change; a forced superchat pair every `0.5 s` while active |
 | **Enemy Swarm** | 3-5 screens | `4` enemies per 420 px band instead of 1 (fairness rules unchanged) |
@@ -206,11 +206,11 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 | 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: cozy vibes, no money effect. |
 | 2 | **Racco** | Gacha | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus money on top of their amount. |
 | 3 | **Pebbo** | Gacha | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: no money effect (enemies pay nothing). |
-| 4 | **Sensei-Chan** | Gacha | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
-| 5 | **Twin-Wan** | Gacha | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
+| 4 | **Sensei-Chan** | Gacha | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Shield**. |
+| 5 | **Twin-Wan** | Gacha | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Bunny springs & Bumpers launch `+15%` higher. |
 | 6 | **Gnomie-Roo** | Gacha | Shark-tailed maid agent | Jet-black hair (`#1E1B2E`) with crimson tips (`#E11D48`); white frilly maid headband (3 small `#FFFFFF` circles across crown); black-and-white apron dress; chunky dark-navy shark tail (`#1E293B` + `#E11D48` fin stripe) behind. | **Flash Freeze Dash**: `+12%` max horizontal speed (`425 px/s`) and `+15%` air acceleration. |
-| 7 | **Gold-Sprint** | Gacha | Chaotic turf-racing horse-girl | Flowing silver-white hair (`#F1F5F9`); 2 tall pointed white horse ears (`#E2E8F0` outer, `#FCA5A5` inner); bright red racing ribbon (`#DC2626`) tied on right ear; crimson-and-gold jockey jacket (`#B91C1C` + `#FACC15` sash). | **Final Spurt**: **Final Spurt Shoes** & **Echo Halo** power-ups last `+25%` longer (`3.25 s` / `2.0 s`). |
-| 8 | **Shore-Echo** | Gacha | Ethereal tide-singer | Long icy-teal hair (`#99F6E4`) trailing behind; 2 small golden-teal butterfly wing pins (`#FACC15` + `#2DD4BF`); white-and-teal dress (`#ECFEFF` + `#14B8A6`) with glowing cyan diamond mark on chest. | **Echo Resonance**: Normal jump `+6%` higher (`vy = -752 px/s`, ~`161 px` apex) and Ghost Ping pads survive `2` bounces. |
+| 7 | **Gold-Sprint** | Gacha | Chaotic turf-racing horse-girl | Flowing silver-white hair (`#F1F5F9`); 2 tall pointed white horse ears (`#E2E8F0` outer, `#FCA5A5` inner); bright red racing ribbon (`#DC2626`) tied on right ear; crimson-and-gold jockey jacket (`#B91C1C` + `#FACC15` sash). | **Last Spurt**: **Last Spurt boot** & **Student Halo** power-ups last `+25%` longer (`3.25 s` / `2.0 s`). |
+| 8 | **Shore-Echo** | Gacha | Ethereal tide-singer | Long icy-teal hair (`#99F6E4`) trailing behind; 2 small golden-teal butterfly wing pins (`#FACC15` + `#2DD4BF`); white-and-teal dress (`#ECFEFF` + `#14B8A6`) with glowing cyan diamond mark on chest. | **Echo Resonance**: Normal jump `+6%` higher (`vy = -752 px/s`, ~`161 px` apex) and Break after use pads survive `2` bounces. |
 
 ### 3.5 Unlockable Cosmetics (27 Unlockable + 3 Defaults)
 Player equips 1 **Hat/Accessory** + 1 **Jump Trail** + 1 **Platform Skin** simultaneously in Wardrobe.
@@ -258,26 +258,18 @@ Spawns 1 particle every `0.045 s` while `vy < -150`, fading out over `0.40 s`.
 4. **RGB Gamer Trail**: `6 x 6 px` crisp squares cycling `#EF4444 -> #F59E0B -> #22C55E -> #38BDF8 -> #A855F7`.
 
 #### Platform Skins (4 Unlockable + Default `Sketchbook Mint`)
-Re-skins Sketch Pad / Conveyor Slider / Ghost Ping / Copium Glass colors & trim while keeping shapes and silhouettes 100% distinct.
+Re-skins Regular pad / Moving platform / Break after use / Glass bait colors & trim while keeping shapes and silhouettes 100% distinct.
 - *(Default)* **Sketchbook Mint**: `#6EE7B7` / `#38BDF8` / `#C084FC` / `#F59E0B`.
 1. **Outpost Industrial** *(id `endfield_industrial`, `// nod: Arknights: Endfield`)*: Steel grey `#64748B` normal with `#FACC15` corner brackets; dark steel `#334155` moving with `#38BDF8` LED bar; holographic `#818CF8` ghost; rusted `#B45309` breakable.
 2. **Idol Stage Pastel**: Strawberry `#FBCFE8` normal with gold center star; sky `#BAE6FD` moving; buttercream `#FDE68A` ghost; cocoa `#D6B4A1` breakable.
 3. **Hollow CRT Neon**: Charcoal `#1E293B` bodies with thick glowing borders: `#A3E635` lime normal, `#22D3EE` cyan moving, `#EC4899` hot-pink ghost, `#FB923C` orange cracked breakable.
-4. **Blue Envelope Stack** *(Achievement: Gacha Addict -- 30 Pulls)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
+4. **Blue Envelope Stack** *(Milestone: Economy Basics -- buy an oshi 10x pull)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
 
 ### 3.6 Milestones (Achievements)
-Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast banner + immediate reward.
-
-| Name | Condition | Reward |
-|---|---|---|
-| **Debut Stream** | Reach `250m` in a single run | `+100 money` |
-| **Partner Verified** | Reach `1,000m` in a single run | `+200 money` |
-| **Front Page Trending** | Reach `2,500m` in a single run | `+350 money` + BGM **Pulling At 3AM** |
-| **5000m Whale Ascent** | Reach `5,000m` in a single run | `+600 money` + Hat **Golden Whale Crown** |
-| **First Blood** | Defeat `10` enemies total | `+120 money` |
-| **Bouncy Castle** | Bounce on `25` Hop-Boo Springs total | `+150 money` |
-| **Zero Cycle** | Reach `1,000m` in a run without stomping a single enemy | `+250 money` |
-| **Gacha Addict** | Perform `30` total pulls on the Banner | `+200 money` + Platform Skin **Blue Envelope Stack** |
+Tracked in `save.json` (cumulative `total_*` counters, `best_*` records, event tallies); unknown
+milestone ids in a save are ignored. Every milestone, its condition and its reward lives in
+`assets/milestones.ini`; the file header lists the stats a condition can use. Rewards are money plus an optional item. The game over panel lists what a run
+unlocked; milestones unlocked outside a run (gacha) show a toast, plus one for the reward item.
 
 ---
 
@@ -588,10 +580,10 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 - **Danmaku Chat Overlay**: Up to `14` simultaneous right-to-left Niconico-style comments scrolling in `y = 68..398` behind gameplay entities (full spec & pools in §7.3).
 - **Jump Dust**: 5 tiny `4 px` particles burst horizontally from feet on every bounce.
 - **Screen Shake**:
-  - Hop-Boo Spring / Zipline: `3 px`, `0.10 s`
-  - Enemy Stomp / Whale Shield Break: `4 px`, `0.14 s`
+  - Bunny spring / Bumper: `3 px`, `0.10 s`
+  - Enemy Stomp / Shield Break: `4 px`, `0.14 s`
   - 50/50 Gacha Reveal (the oshi banner's 10th pull): `6 px`, `0.22 s`
-- **Floating Score/Combat Popups**: `12 px` Bold text drifting up `24 px` over `0.55 s` (`+3`, `+8`, `BOING!`, `SHIELD!`, `50/50 WON!`).
+- **Floating Score/Combat Popups**: `12 px` Bold text drifting up `24 px` over `0.55 s` (`+3`, `+8`, `BUNNY SPRING!`, `SHIELD!`, `50/50 WON!`).
 - **Gacha Pull Animation**:
   1. Dark indigo sky (`#0F1020`) fades in (`0.18 s`).
   2. **The 50/50 gets the drama**: when the pull batch contains the oshi banner's 10th-pull 50/50, a gold meteor streaks from `(40, 80)` to `(240, 380)` over `0.65 s` with a 20-particle gold tail and a gold flash; a lost 50/50 uses a deflated violet variant. Every other card uses the normal short meteor (no rarity tint, ink/neutral). A guaranteed 50/50 is always gold.
@@ -620,7 +612,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 3. `"Chat is clipping that fall in 4K."`
 4. `"One day, after dinner, my jump arc missed."`
 5. `"9 blues and 1 broken platform."`
-6. `"Mods, ban that Salt Cloud immediately."`
+6. `"Mods, ban that Cloud immediately."`
 7. `"Scuffed stream, see you next vertical!"`
 8. `"Should have built more Guts."`
 9. `"Out of stamina and out of luck."`
@@ -629,7 +621,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 12. `"The Pebble Tax has been collected."`
 13. `"The conveyor belt took my dignity."`
 14. `"Nah, I'd bounce. (Did not bounce.)"`
-15. `"Copium Glass never holds for long."`
+15. `"Glass bait never holds for long."`
 16. `"Time to blame the ping and run it back."`
 
 ### 7.3 Niconico Danmaku Chat (Scrolling Stream Comments)
@@ -729,10 +721,10 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   |---|---|---|---|
   | Height milestones `250/500/1000/1500/2500/3000/5000/7500m` | see §7.3.3 table | Once per run each; the 1,000 m one is a 3-line celebration | matching milestone pool (superchat chance x2 from `1000m`) |
   | **New Personal Best** | see §7.3.3 | Once per run (if prior best `>= 100m`) | `New PB` (superchat chance x3, gold-heavy) |
-  | **Spring/Zipline Streak** | `3` | `8.0 s` cooldown (2+ hits within `4.0 s`) | `Spring Streak` |
+  | **Bunny spring/Bumper Streak** | `3` | `8.0 s` cooldown (2+ hits within `4.0 s`) | `Spring Streak` |
   | **Power-Up Pickup** | `4` | `6.0 s` cooldown | `Power-Up` |
   | **Enemy Stomp / Pop** | `2` | `1.5 s` cooldown, 85% chance, outside the quiet budget | `Enemy Pop` |
-  | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Whale Shield absorb) | `Near-Death` |
+  | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Shield absorb) | `Near-Death` |
 - Whenever a milestone/event burst fires, push the ambient timer out to at least `2.0 s` after the burst ends.
 
 #### 7.3.3 Activity Curve (one function drives all chat volume)
@@ -796,7 +788,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - `PB`: new personal best this run and prior best `>= 100 m`.
 - `Short`: final height `< 150 m`.
 - `High`: final height `>= 2,500 m` and not `PB`.
-- Cause (exactly one): `Enemy` if the run ended by enemy hit (tumble-out); else `Glass` if the last pad touched before the fall was a Copium Glass decoy that shattered; else `Fell`.
+- Cause (exactly one): `Enemy` if the run ended by enemy hit (tumble-out); else `Glass` if the last pad touched before the fall was a Glass bait decoy that shattered; else `Fell`.
 
 **Pacing by final score** (`a = activity(final_h)`; interpolate linearly between rows by height):
 | Final height | Trickle interval at start | Taper (interval x per line) | Interval ceiling |
@@ -833,10 +825,10 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 `missed the pad` | `the floor wins again` | `gravity check failed` | `where was the platform` | `just one more pixel` | `jumped into the void` | `pad was RIGHT there` | `wrap-around betrayal` | `the abyss says hi` | `down we go` | `landing not found` | `thats a long way down` | `air control diff` | `wanted to see the bottom`
 
 **Cause: Enemy Hit (14)**:
-`the slime got you` | `salt cloud diff` | `BONKED` | `ban that enemy` | `mods do something` | `ambushed` | `shouldve shot it` | `hitbox was huge` | `flat DEF? no, flat HP` | `stomp from ABOVE oshi` | `the cloud is laughing` | `enemy diff` | `rude`
+`the slime got you` | `cloud skill issue` | `BONKED` | `ban that enemy` | `mods do something` | `ambushed` | `shouldve shot it` | `hitbox was huge` | `flat DEF? no, flat HP` | `stomp from ABOVE oshi` | `the cloud is laughing` | `enemy diff` | `rude`
 
 **Cause: Glass Decoy Pad (14)**:
-`the glass pad got you again` | `it was BAIT` | `copium glass strikes` | `trust issues unlocked` | `glass pad 1 oshi 0` | `that pad was a lie` | `never trust shiny pads` | `it looked so solid` | `glass cannon pad` | `cracked under pressure` | `it said copium on it` | `we all fell for it` | `bait spotted too late` | `shattered like my 50/50`
+`the glass pad got you again` | `it was BAIT` | `glass bait strikes` | `trust issues unlocked` | `glass pad 1 oshi 0` | `that pad was a lie` | `never trust shiny pads` | `it looked so solid` | `glass cannon pad` | `cracked under pressure` | `it said copium on it` | `we all fell for it` | `bait spotted too late` | `shattered like my 50/50`
 
 **Waiting / Lurker (12)**:
 `retry button is right there` | `still here lurking` | `chat waits patiently` | `stream tax: 1 more run` | `is the stream frozen` | `brb getting snacks` | `hello? oshi?` | `run it back pls` | `lurker checking in` | `ad break??` | `we wait` | `ill wait 8888`
@@ -850,7 +842,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 `250m!!` | `wait theyre cooking?!` | `warm up complete` | `8888` | `no scuff yet www` | `debut numbers!` | `smooth hops` | `actually playable` | `keep climbing!` | `kusa already 250m`
 
 **Milestone `500m` (10 lines)**:
-`500m!! 888888` | `drop a hop-boo in chat` | `halfway to 1k!` | `W streamer` | `viewers going up!` | `my oshi is cracked` | `no way 500m` | `clean bounce www` | `cooking rn` | `clip that`
+`500m!! 888888` | `drop a bunny spring in chat` | `halfway to 1k!` | `W streamer` | `viewers going up!` | `my oshi is cracked` | `no way 500m` | `clean bounce www` | `cooking rn` | `clip that`
 
 **Milestone `1000m` (10 lines)**:
 `1000M VERIFIED!!` | `CLIP IT CLIP IT` | `88888888` | `PARTNER STREAMER` | `1K CLUB!!` | `actual pro gamer?!` | `WWW` | `hard pity dodged` | `chat going crazy` | `massive W`
@@ -873,8 +865,8 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 **Event -- New Personal Best (10 lines)**:
 `NEW PB!! 888888` | `PERSONAL BEST!!` | `CLIP IT NOW!!` | `I WAS HERE` | `PB DIFF!!` | `WWWWWW` | `history made live` | `beat the record!!` | `50/50 WON IRL` | `GOATED RUN`
 
-**Event -- Spring / Zipline Streak (9 lines)**:
-`BOING BOING www` | `to the moon!!` | `hop-boo carried` | `zipline express!` | `NYOOM` | `free elevator kusa` | `W physics` | `speedrun strat?!` | `wheeeee`
+**Event -- Spring / Bumper Streak (9 lines)**:
+`BOING BOING www` | `to the moon!!` | `bunny spring carried` | `bumper express!` | `NYOOM` | `free elevator kusa` | `W physics` | `speedrun strat?!` | `wheeeee`
 
 **Event -- Power-Up Pickup (8 lines)**:
 `free height www` | `PAY TO WIN kusa` | `whale diff` | `NYOOOOM` | `echo buff active` | `gold luck!!` | `skipping floors!!` | `W item`
@@ -915,13 +907,13 @@ Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attributi
 | Blurb | `gnomie_roo` (content.rs ~:241) | `Shark-maid hollow agent with a very chunky tail.` | `Shark-tailed maid agent with a very chunky tail.` | `Zenless Zone Zero` |
 | Archetype | `gold_sprint` | `Chaotic turf horse-girl (Umamusume)` | `Chaotic turf-racing horse-girl` | `Umamusume` |
 | Archetype | `shore_echo` | `Ethereal wave-resonator (WuWa)` | `Ethereal tide-singer` | `Wuthering Waves` |
-| Gameplay copy | pitch / any power-up or pad copy | `Endfield Zipline Pylons` | `Zipline Pylons` | `Arknights: Endfield` |
+| Gameplay copy | pitch / any power-up or pad copy | `Endfield Bumpers` | `Bumpers` | `Arknights: Endfield` |
 | Game-over quip | copy.rs ~:43 | `Endfield conveyor belt took my dignity.` | `The conveyor belt took my dignity.` | -- |
 | Game-over quip | copy.rs ~:39 | `Out of Waveplates and out of luck.` | `Out of stamina and out of luck.` | `Wuthering Waves` |
 | Chat (2500m) | copy.rs ~:138 | `zero waveplates energy` | `infinite stamina arc` | `Wuthering Waves` |
-| Chat (streak) | copy.rs ~:201 | `endfield express!` | `zipline express!` | -- |
+| Chat (streak) | copy.rs ~:201 | `endfield express!` | `bumper express!` | -- |
 
-Ids above match `src/content.rs`. Generic words that are not proper nouns (`Hollow`, `Guts`, `Sensei`, `Final Spurt`, `Echo`, `E6S5`) stay.
+Ids above match `src/content.rs`. Generic words that are not proper nouns (`Hollow`, `Guts`, `Sensei`, `Last Spurt`, `Echo`, `E6S5`) stay.
 
 ### 7.6 Controls Hint (first 10 s of every run)
 Clear first, tone second. Copy lives in `copy.rs`; icons from §15.
@@ -964,13 +956,13 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | ID | Trigger | Synth Recipe |
 |---|---|---|
 | `jump` | Normal bounce | Square 25%, pitch sweep `260 Hz -> 520 Hz`, `85 ms`, fast exponential decay. |
-| `spring` | Hop-Boo Spring | Square 50%, rapid boing sweep `220 Hz -> 920 Hz` with 25 Hz vibrato, `210 ms`. |
-| `zipline` | Zipline Pylon | Sawtooth + Triangle, zip sweep `350 Hz -> 1180 Hz`, `180 ms`. |
-| `break_pad` | Copium Glass | Band-limited white noise burst + low triangle thud (`140 -> 60 Hz`), `110 ms`. |
-| `ghost_pad` | Ghost Ping fade | Soft triangle downward shimmer `660 Hz -> 330 Hz`, `140 ms`. |
+| `spring` | Bunny spring | Square 50%, rapid boing sweep `220 Hz -> 920 Hz` with 25 Hz vibrato, `210 ms`. |
+| `zipline` | Bumper | Sawtooth + Triangle, zip sweep `350 Hz -> 1180 Hz`, `180 ms`. |
+| `break_pad` | Glass bait | Band-limited white noise burst + low triangle thud (`140 -> 60 Hz`), `110 ms`. |
+| `ghost_pad` | Break after use fade | Soft triangle downward shimmer `660 Hz -> 330 Hz`, `140 ms`. |
 | `enemy_pop` | Enemy stomped/shot | Noise pop (`40 ms`) + happy square chirp `440 Hz -> 880 Hz` (`90 ms`). |
-| `shield_break` | Whale Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
-| `powerup_start` | Spurt / Echo Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
+| `shield_break` | Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
+| `powerup_start` | Last Spurt / Student Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
 | `superchat` | Superchat lands in chat | Bright rising arpeggio + coin ka-ching shimmer + noise sparkle, in 3 tiers by paid amount (`small <10`, `medium 10..=15`, `big >=16`): small = `E6 G6 B6` then one triangle ping (`~0.33 s`), medium = 5 notes `E6..G7` then two pings (`~0.46 s`), big = 7 notes `C6..G7` then a `C7 E7 G7` square chord plus a `C8` ping (`~0.85 s`). Every tier transposes up `1.5` semitones per two hype-train levels (`0..4` steps); `big` stays under `1.2 s`. Peak-normalized like every other SFX. |
 | `game_over` | Run ended | Descending sad square notes `E4 -> Eb4 -> D4 -> C4` with slow slide, `520 ms`. |
 | `ui_move` | Menu cursor move | Tiny crisp square tick `720 Hz`, `22 ms`, low volume (`0.4`). |
@@ -1001,7 +993,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 ## 10. "Do Not" List (Feel Protectors)
 1. **Do NOT use non-ASCII glyphs or emoji** in any rendered string (keep every label clean in Liberation Sans). The only exception is danmaku chat lines, whose non-ASCII chars must be Latin-1 or in `assets/fonts/kaomoji-glyphs.txt`; those lines draw with the embedded Noto Sans JP subset (DESIGN §7.3).
 2. **Do NOT allow impossible platform gaps** -- never spawn a step where the vertical gap to the next non-breakable pad exceeds `138 px`.
-3. **Do NOT let breakable Copium Glass replace a guaranteed-path platform** -- breakables are strictly optional decoys.
+3. **Do NOT let breakable Glass bait replace a guaranteed-path platform** -- breakables are strictly optional decoys.
 4. **Do NOT freeze or lock input during menus** -- menu transitions must be snappy (`<= 0.15 s` or instant) and gacha pull animations must always be skippable with `Space/Enter` or a tap anywhere.
 5. **Do NOT reproduce melodies from real copyrighted songs** -- agents stick strictly to the original chiptune note tables in Section 4 and never transcribe, compose from memory or download songs. The only exception is MIDI files the owner supplies (§4.8, §14), credited as the owner specifies.
 6. **Do NOT clutter the playfield** -- keep Niconico danmaku chat strictly in the `y = 68..398` upper band, rendered **below** platforms/enemies/player at translucent alpha (`62%` regular text, low-opacity superchat pills), capped at `14` simultaneous non-overlapping comments.
@@ -1032,7 +1024,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 ### Open Questions
 1. **Android Accelerometer Sensor**: Confirm whether `sf::Sensor::is_available(Accelerometer)` works reliably on the target Android build/NDK setup. The design treats touch (`ZONES` / `DRAG`) as primary and hides/greys out `TILT` automatically if the sensor reports unavailable.
 2. **Android Storage Path**: Confirm the writable app-internal directory for `save.json` on Android so persistence survives app restarts cleanly.
-3. **Glass death cause (§7.3.4)**: is "last platform touched was a Copium Glass decoy within 3.0 s before the fall" cheap to expose from `Game`? If not, treat it as `Fell`.
+3. **Glass death cause (§7.3.4)**: is "last platform touched was a Glass bait decoy within 3.0 s before the fall" cheap to expose from `Game`? If not, treat it as `Fell`.
 5. **Missing owner MIDI (§4.8)**: design hides the track everywhere if its file is absent. Confirm that hiding does not drop it from a save that already owns it (it should reappear when the file returns).
 
 ---
@@ -1070,7 +1062,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 - **Top HUD Bar**: `58 px` tall (`y = 0..58`), translucent `#FAF7F0` (`88%` alpha), bottom `2 px` `#CBD5E1` border:
   - `x = 12..155`: Distance `1,240m` (`22 px` Bold) + `BEST 2,100m` (`11 px` Bold).
   - `x = 160..300`: Drawn red live dot + `LIVE 2,120` (`12 px` Bold).
-  - `x = 305..416`: Pink Money prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, silver) when Whale Shield is active.
+  - `x = 305..416`: Pink Money prism + `+N` (`14 px` Bold) Superchat payout toast, flashing briefly when a Superchat lands + (icon: shield, 18 px, silver) when Shield is active.
   - `x = 424..476, y = 5..53`: **Pause Button** (`52 x 48 px` tap target, `#FFFFFF` fill, `2 px` `#24222E` border, icon: pause 22 px).
   - **Bottom-left now-playing chip** (owner request): a pill at `x = 12, y = 772, h = 26 px` with (icon: music note, `14 px`) + the playing track's display title (`11 px` Bold, `...`-truncated to fit, pill right edge `<= 396`). `#FAF7F0` at `85%` alpha fill, `1.5 px` `#24222E` outline. Drawn by the app above every other element (result screen and pause overlay included) on the main menu and at all times during a run (running, paused, game over), for every track (built-in, bundled, custom; slot-override titles included); source is `audio.current_bgm()` with the equipped BGM as fallback. Tapping the chip toggles the master mute (save flag `muted`; the icon switches to a struck-through note and the MASTER/BGM/SFX slider values are preserved, not zeroed).
 - **Bottom Safe Margin**: Keep `y = 776..800` (`24 px`) free of interactive controls so Android bottom swipe-up gesture navigation never clashes with taps.
@@ -1185,7 +1177,7 @@ Every symbol that is not a real word is drawn from this set (rule §10.9). Each 
 | `tap_zone(Left/Right)` | `#F472B6` | Phone outline: rounded rect `0.7 x 1.0`, radius `0.1`, ink 2 px, white fill; its left (or right) half filled with the color at 35% alpha; a `tap_ripple` at `0.4 s` centered in that half. | Touch hint (ZONES) |
 | `pause` | `#24222E` | Two rounded rects `x -0.26..-0.08` and `x 0.08..0.26`, `y -0.30..0.30`, radius `0.05`. | HUD pause button 22 px (`[||]`) |
 | `check` | `#34D399` | Polyline `(-0.32,0.02) -> (-0.08,0.28) -> (0.34,-0.26)`, stroke `0.16 s`, round caps, on an ink stroke `3 px` wider. | `EQUIPPED` / `OWNED` pills (12 px, before the word) |
-| `shield` | `#D7DEE8` | Medieval heater shield: flat top at `y -0.44`, half-width `0.42`, straight sides down to `y 0.14`, then an arc (center `y 0.05`, r `0.43`) curving to a point at `y 0.48`. Fill white at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..245 deg`, radius `0.28`, 2 px). | HUD Whale Shield indicator (`[S]`) |
+| `shield` | `#D7DEE8` | Medieval heater shield: flat top at `y -0.44`, half-width `0.42`, straight sides down to `y 0.14`, then an arc (center `y 0.05`, r `0.43`) curving to a point at `y 0.48`. Fill white at 60% alpha, `2 px` ring in the color, ink outline; white glint arc on the top-left (`200..245 deg`, radius `0.28`, 2 px). | HUD Shield indicator (`[S]`) |
 | `live_dot` | `#F43F5E` | Circle r `0.5`, no outline; alpha pulse `0.6..1.0` at `1 Hz`. | HUD `LIVE` (`*`) |
 
 Buttons with an icon (`icon_button`): icon centered, or icon + word with `8 px` between them; the icon follows the button's text color (ink on white, white on filled buttons); press feedback as in §13.5.

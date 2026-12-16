@@ -36,7 +36,7 @@ pub struct Tuning {
     pub last_spurt_time: f32,
     pub student_halo_time: f32,
     pub ghost_bounces: u8,
-    /// Hits a Whale Shield absorbs before it breaks.
+    /// Hits a Shield absorbs before it breaks.
     pub shield_hits: u8,
 }
 
@@ -225,7 +225,7 @@ impl Player {
         self.vel.y = TUMBLE_VY;
     }
 
-    /// Rotation in degrees for the pose (zipline front flip or tumble spin).
+    /// Rotation in degrees for the pose (bumper front flip or tumble spin).
     pub fn rotation(&self) -> f32 {
         if let Some(t) = self.tumble {
             return t * TUMBLE_SPIN * self.facing;

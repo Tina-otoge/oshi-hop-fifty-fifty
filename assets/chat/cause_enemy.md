@@ -1,16 +1,13 @@
 # Cause of death: enemy
 
-<!-- The run ended on an enemy hit. -->
+<!-- The run ended on an enemy hit; enemy-name lines live in cause_slime.md / cause_cloud.md. -->
 
 NOOOOOOO
-NOT THE SLIME
 where did that come from
 bro WHAT
 OUCH
 she didnt see it...
 
-the slime got you
-salt cloud diff
 BONKED
 ban that enemy
 mods do something
@@ -19,7 +16,6 @@ shouldve stomped it
 hitbox was huge
 flat DEF? no, flat HP
 stomp from ABOVE oshi
-the cloud is laughing
 enemy diff
 rude
 so rude www
@@ -31,18 +27,7 @@ cursed run
 coin flip lost
 the coin is rigged
 the game is rigged
-slime diff
-cloud diff
-the slime was waiting
 jump ON it not INTO it
-slime 1 oshi 0
-that cloud had aura
-she hugged the slime
 enemy had main char energy
 stomp diff
-who placed that slime
-cloud said no
-the slime is farming us
 rip to the hitbox
-mods ban the slime
-cloud jumpscare

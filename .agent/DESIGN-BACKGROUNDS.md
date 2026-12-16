@@ -29,7 +29,7 @@ the parallax factor (`1.0` moves with platforms, `0.0` is screen-fixed). `span =
 1. **Two luminance regimes only.** The base fill behind the playfield (y 58..800) must have relative
    luminance **>= 0.70** (light regime, like paper) or **<= 0.03** (dark regime, like Night). Mid-luminance
    bases are banned: they swallow the `#24222E` ink outlines, the steel `endfield_industrial` pad (`#64748B`),
-   and the Salt Cloud (`#64748B`). Band transitions may pass through mid-luminance during the 100 m lerp only.
+   and the Cloud (`#64748B`). Band transitions may pass through mid-luminance during the 100 m lerp only.
 2. **Low-contrast far layers.** Pattern/silhouette shapes differ from the base by at most **0.12**
    luminance (light regime) or **0.03** (dark regime). Large shapes (> 2% of screen) have HSL saturation
    **<= 35%**.
@@ -38,8 +38,8 @@ the parallax factor (`1.0` moves with platforms, `0.0` is screen-fixed). `span =
 4. **No platform mimicry.** No opaque horizontal bars 40..100 px wide and 6..18 px tall anywhere in
    x 40..440. Horizontal background lines are <= 3 px thick and <= 0.35 alpha.
 5. **Reserved hues.** No background detail in red/coral (hue 340..20 deg, saturation > 50%): that is
-   Final Spurt Shoes `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
-   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Salt Cloud). No purple domes (Slime).
+   Last Spurt boot `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
+   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Cloud). No purple domes (Slime).
 6. **Glass decoy safety.** The decoy is a pale icy pad (skin normal lerped 45% toward `#7DD3FC`, 0.72 alpha,
    ink outline, white sheen streaks). Therefore: no background base or large shape in pale cyan/ice
    (hue 180..215 deg with luminance > 0.5), and light-regime bases are warm or neutral (hue 15..60 deg, or
@@ -81,17 +81,14 @@ obeys 1.3 is no worse than today. If QA finds a failure, see open question 4 (ri
 | 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | Gacha (Merch Banner) |
 | 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | Gacha (Merch Banner) |
 | 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | Gacha (Merch Banner) |
-| 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (reach 1,000m) |
-| 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Rate-Up Regular** (100 total pulls) |
+| 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (2,000 live viewers) |
+| 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Gacha Addict** (50 total pulls) |
 
 Gacha: backgrounds join the Merch Banner's uniform pool (§3.2 of DESIGN). A duplicate background is just a duplicate. Wardrobe list order = the table order.
 
-Milestone changes:
-- **Partner Verified**: reward becomes `+200 money` + Background **Just Chatting Corner**. Saves that already
-  completed it receive the background on load (no money re-paid).
-- **Rate-Up Regular** (new achievement, id `rate_up_regular`): `Perform 100 total pulls on the Banner.`,
-  reward `+300 money` + Background **Rate-Up Server Farm**. Uses the same pull counter as Gacha Addict;
-  saves already at >= 100 pulls complete it on the next achievement check.
+Milestone rewards (2026-12-17 rework, see `assets/milestones.ini`): **Partner Verified** (2,000 live viewers)
+grants Just Chatting Corner, **Gacha Addict** (50 pulls) grants Rate-Up Server Farm. Saves that already
+completed a milestone receive its item on load (no money re-paid).
 
 ---
 
@@ -159,7 +156,7 @@ Layers:
 
 Contrast note: buildings are low-contrast rects (rule 2) and the only detail near the center is the start
 skyline, which leaves early. The sun is a pale peach under the landing zone, not gold, so it never reads
-as a pickup; the moon is below the chat band. The cloud sea is flat and dark-blue, not a Salt Cloud.
+as a pickup; the moon is below the chat band. The cloud sea is flat and dark-blue, not a Cloud.
 `// nod: 80s city pop album-cover sunsets`
 
 ### 3. `manga_final_chapter` -- Final Chapter Panel (A)
@@ -211,7 +208,7 @@ Layers:
 
 Contrast note: dark regime from 0 m, so the run starts in "Night" conditions that every skin already
 handles. Penlights are 2 px wide (rule 8) so they never read as CRT neon pad edges; confetti is rects, not
-orbs, so it never reads as a Whale Shield or Money. Spotlights are 0.06 alpha so white chat text keeps its
+orbs, so it never reads as a Shield or Money. Spotlights are 0.06 alpha so white chat text keeps its
 outline contrast. QA: `endfield_industrial` moving pad and `hollow_crt_neon` at 0 m.
 `// nod: generic idol dome concerts and penlight seas`
 
@@ -242,7 +239,7 @@ a pad or pickup. Window shafts are white at 0.10 and tilted, never horizontal. S
 lime, distinct from the cosmic 4-point gold stars and from money.
 `// nod: generic indie streamer bedroom setup`
 
-### 6. `server_farm` -- Rate-Up Server Farm (Milestone: Rate-Up Regular)
+### 6. `server_farm` -- Rate-Up Server Farm (Milestone: Gacha Addict)
 | Band | Name | base | pattern (racks) | accent (LEDs) |
 |---|---|---|---|---|
 | 0 | `IDLE HUM` | `#10161D` | `#18212B` | `#86EFAC` / `#FCD34D` |
@@ -295,16 +292,13 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center
 ## 6. Copy (ASCII)
 - Tab label: `BACKGROUNDS`
 - Row lock text (gacha items): `LOCKED - Pull on the Stage or BGM Banner`
-- Row lock text (milestones): `LOCKED - Milestone: Partner Verified (1,000m)` /
-  `LOCKED - Milestone: Rate-Up Regular (100 pulls)`
+- Row lock text (milestones): `LOCKED - Milestone: <milestone title>`, read from `assets/milestones.ini`
 - Stage lock pill: `LOCKED`
 - Gacha card kind tag: `BACKGROUND`; card line under the name: `NEW STREAM SET! Chat says it looks expensive.`
   (duplicates keep the existing `Duplicate. Already in the collection.`)
 - Milestone toast (pushed right after the existing `MILESTONE: ... +N MONEY` toast, mint color):
-  `NEW BACKGROUND: Just Chatting Corner! Equip it in WARDROBE.` /
-  `NEW BACKGROUND: Rate-Up Server Farm! Equip it in WARDROBE.`
-- Milestones screen reward text: `+200 money + Background: Just Chatting Corner`,
-  `+300 money + Background: Rate-Up Server Farm`
+  `NEW BACKGROUND: <name>! Equip it in WARDROBE.` (any milestone reward item gets a matching line)
+- Milestones screen reward text: `+$200 + Background: Just Chatting Corner`
 - Counts: wherever cosmetics are counted, add `6 unlockable backgrounds` (7 including the default).
 - Optional (cut first if short on time): 2 extra ambient danmaku lines per equipped background, added to
   the ambient pool only while it is equipped:
