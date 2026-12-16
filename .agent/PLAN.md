@@ -190,12 +190,13 @@ Status: builds, boots and passes the smoke tests on master (merged from `web-por
   can start and end between two 60 Hz polls and be invisible to the game. Desktop and mobile after-tap screenshots are compared by palette share. — done
 - W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, wasm clippy, upload `oshi-hop-web`, then run
   the desktop and mobile smoke tests in the Playwright image with `--ipc=host` and upload screenshots `if: always()`) — done 9a1b549, 0998df9
-- W7 README section, PLAN status, PR — todo
+- W7 README section, PLAN status, merge into master — done 27451d7, 1041d9f
 - W8 offline zip `make web-zip` -> `dist/oshi-hop-web.zip` that runs from file:// (see "Web port: offline zip") — done ec9f54c
   (desktop 2.19 MB zip, 3.19 MB wasm base64-encoded; MQ bundle and `dist/web/` unchanged)
 - W9 file:// smoke check of the unzipped package (`make web-zip-smoke`) — done 6fd23c1 (desktop and mobile PASS; a fetch on file:// is reported as a
   console error and a non-file request)
-- W10 CI: build the zip in the `web` job, run the file:// smoke, upload the zip artifact; README + PLAN docs — todo
+- W10 CI: build the zip in the `web` job, run the file:// smoke, upload the zip artifact; README + PLAN docs — done 7f7f67b, 1041d9f
+  (CI file:// smoke is desktop only; CI docker runs as root, so files under dist/ and .local/ are root-owned on the runner)
 
 ### Web port: offline zip (file://)
 Goal: unzip `dist/oshi-hop-web.zip`, double-click `index.html`, the game runs. Browsers block `fetch()`/XHR on file://, and macroquad's
