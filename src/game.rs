@@ -162,7 +162,7 @@ fn viewer_target(height_m: u32) -> f32 {
 /// What ended the run (DESIGN §7.3.4); exactly one applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeathCause {
-    /// Fell within 3 s of a Copium Glass decoy pad, or onto one that shattered.
+    /// The last pad touched before the fall was a Copium Glass decoy that shattered.
     Glass,
     /// The run ended by an enemy hit (tumble-out).
     Enemy,
@@ -258,7 +258,8 @@ pub struct GameState {
     steered: bool,
     over: bool,
     /// Last pad kind touched and when (DESIGN §7.3.4 Glass cause).
-    last_touch: Option<(PlatformKind, f32)>,
+    /// The last pad touched was a glass decoy (it shattered instead of bouncing).
+    baited: bool,
     /// Last pad the player bounced off and whether that bounce used it up (it vanished
     /// right after); feeds the Doomed chat's vanished-pad lines (docs/chat-triggers.md).
     last_bounce: Option<(PlatformKind, bool)>,
@@ -324,7 +325,7 @@ impl GameState {
             hint_t: 0.0,
             steered: false,
             over: false,
-            last_touch: None,
+            baited: false,
             last_bounce: None,
             enemy_death: false,
             killer: None,
@@ -646,7 +647,7 @@ impl GameState {
             // Glass Gauntlet pads bounce once like a normal pad, then shatter.
             if !spring && kind == PlatformKind::Breakable && self.platforms[i].bounce_then_break {
                 self.player.pos.y = top;
-                self.last_touch = Some((kind, self.time));
+                self.baited = false;
                 self.last_bounce = Some((kind, true));
                 self.count_fresh_landing(i);
                 self.shatter_glass(i);
@@ -657,12 +658,12 @@ impl GameState {
             }
             if !spring && kind == PlatformKind::Breakable {
                 self.shatter_glass(i);
-                self.last_touch = Some((kind, self.time));
+                self.baited = true;
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 continue;
             }
             self.player.pos.y = top;
-            self.last_touch = Some((kind, self.time));
+            self.baited = false;
             if spring {
                 // A bunny bounce always extends the combo, even when the pad
                 // underneath was already landed on this run.
@@ -1282,13 +1283,13 @@ impl GameState {
     /// Key into `assets/death_causes.md` for the game over screen's cause line.
     pub fn death_cause_key(&self) -> &'static str {
         match self.context().cause {
-            DeathCause::Glass => "glass",
             DeathCause::Enemy => match self.killer {
                 Some(EnemyKind::Cloud) => "enemy_cloud",
                 Some(EnemyKind::Lag) => "enemy_lag",
                 _ => "enemy_slime",
             },
-            DeathCause::Fell if self.soft_locked => "soft_lock",
+            _ if self.soft_locked => "soft_lock",
+            DeathCause::Glass => "glass",
             DeathCause::Fell => "fell",
         }
     }
@@ -1297,13 +1298,10 @@ impl GameState {
     pub fn context(&self) -> DeathContext {
         let height_m = self.height_m();
         let pb = self.best_m >= 100 && height_m > self.best_m;
-        let glass = self
-            .last_touch
-            .is_some_and(|(k, t)| k == PlatformKind::Breakable && self.time - t <= 3.0);
-        let cause = if glass {
-            DeathCause::Glass
-        } else if self.enemy_death {
+        let cause = if self.enemy_death {
             DeathCause::Enemy
+        } else if self.baited {
+            DeathCause::Glass
         } else {
             DeathCause::Fell
         };
@@ -2368,18 +2366,20 @@ mod tests {
     }
 
     #[test]
-    fn glass_cause_needs_a_decoy_touch_within_three_seconds() {
+    fn glass_cause_needs_a_decoy_as_the_last_pad() {
         let mut g = with_char("mochi_tan");
         g.shot_height(400);
-        g.last_touch = Some((PlatformKind::Breakable, g.time));
+        g.baited = true;
         assert_eq!(g.context().cause, DeathCause::Glass);
-        g.last_touch = Some((PlatformKind::Breakable, g.time - 3.1));
+        assert_eq!(g.death_cause_key(), "glass");
+        g.baited = false;
         assert_eq!(g.context().cause, DeathCause::Fell);
-        g.last_touch = Some((PlatformKind::Normal, g.time));
+        g.baited = true;
+        g.soft_locked = true;
         assert_eq!(
-            g.context().cause,
-            DeathCause::Fell,
-            "solid pad is not Glass"
+            g.death_cause_key(),
+            "soft_lock",
+            "the soft-lock is the real cause"
         );
     }
 

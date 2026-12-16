@@ -3,9 +3,9 @@
 <!-- One `key: message` line per way a run can end, shown on the game over screen.
      Keys: fell, soft_lock, glass, enemy_slime, enemy_cloud, enemy_lag. -->
 
-fell: Fell off the stream.
-soft_lock: Stuck bouncing with no way back up.
-glass: Trusted a glass pad. It shattered.
-enemy_slime: Bonked by a Flat-DEF Slime.
-enemy_cloud: Caught in a Salt Cloud.
-enemy_lag: Hit a Lag Spike.
+fell: Fell off
+soft_lock: Softlocked by breaking a mandatory pad
+glass: Got baited by a glass pad
+enemy_slime: Killed by slime
+enemy_cloud: Killed by cloud
+enemy_lag: Killed by lag spike
