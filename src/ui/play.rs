@@ -512,16 +512,10 @@ impl Play {
                 Align::Center,
                 None,
             );
-            y += 18.0;
         }
-        let mut qy = y.max(380.0) + 10.0;
-        for line in render::wrap_text(&f.regular, go.cause, 13.0, 300.0)
-            .iter()
-            .take(3)
-        {
-            super::caption(&f, line, 240.0, qy);
-            qy += 18.0;
-        }
+        // Under the height, above the stats: the milestone list below can grow to the
+        // buttons.
+        super::caption(&f, go.cause, 240.0, 236.0);
 
         let money = cx.save.money();
         let pull_style = if money >= economy::SINGLE_PULL_PRICE {
