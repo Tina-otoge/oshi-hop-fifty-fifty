@@ -289,9 +289,10 @@ impl CharSelect {
         // Level pips (top-right of the stage) + next unlock.
         if unlocked {
             let level = cx.save.character_level(c.id);
+            // Ten pips fit the stage's top-right corner at an 11 px pitch.
             for i in 0..content::MAX_CHARACTER_LEVEL {
                 let filled = i < level;
-                let cpos = v2(398.0 + i as f32 * 15.0, 78.0);
+                let cpos = v2(356.0 + i as f32 * 11.0, 78.0);
                 if filled {
                     render::circle(cpos, 5.0, pal::MINT, Some((pal::INK, 1.2)));
                 } else {

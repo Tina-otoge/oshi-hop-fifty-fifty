@@ -511,9 +511,8 @@ mod tests {
         s.level_up_character("twin_wan");
         assert_eq!(character_collection(&s).0, (2, total));
         assert_eq!(character_collection(&s).1, (0, total));
-        for _ in 0..3 {
-            s.level_up_character("twin_wan");
-        }
+        while s.level_up_character("twin_wan").is_some() {}
+        assert_eq!(s.character_level("twin_wan"), content::MAX_CHARACTER_LEVEL);
         assert_eq!(character_collection(&s).1, (1, total));
         // Unowned characters never count as max level even with a stale level entry.
         s.character_levels
