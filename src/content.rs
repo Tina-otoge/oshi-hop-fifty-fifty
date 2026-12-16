@@ -3,6 +3,7 @@
 
 pub mod backgrounds;
 pub mod copy;
+pub mod ini;
 pub mod tracks;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
