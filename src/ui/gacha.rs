@@ -8,7 +8,7 @@ pub mod pull;
 use macroquad::math::{Rect, Vec2};
 
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Dir, Nav, origin_color};
+use super::{Ctx, Dest, Dir, Nav, fmt_thousands, origin_color};
 use crate::audio::Sfx;
 use crate::content::{self, ItemDef, ItemKind, copy};
 use crate::economy::{self, Banner, PullResult, ShopError};
@@ -37,18 +37,17 @@ const NEXT: Rect = Rect {
     w: 52.0,
     h: 36.0,
 };
-const PULL1: Rect = Rect {
-    x: 22.0,
-    y: 598.0,
-    w: 212.0,
-    h: 58.0,
-};
-const PULL10: Rect = Rect {
-    x: 246.0,
-    y: 598.0,
-    w: 212.0,
-    h: 58.0,
-};
+/// Pull buttons share the row between x 22 and 458, 12 px apart.
+const PULL_ROW_X: f32 = 22.0;
+const PULL_ROW_W: f32 = 436.0;
+const PULL_GAP: f32 = 12.0;
+const PULL_Y: f32 = 598.0;
+const PULL_H: f32 = 58.0;
+
+fn pull_rect(i: usize, n: usize) -> Rect {
+    let w = (PULL_ROW_W - PULL_GAP * (n as f32 - 1.0)) / n as f32;
+    Rect::new(PULL_ROW_X + i as f32 * (w + PULL_GAP), PULL_Y, w, PULL_H)
+}
 
 /// Pity status line for the oshi banner.
 pub fn pity_status(save: &SaveData) -> String {
@@ -173,8 +172,8 @@ enum Focus {
     Prev,
     Next,
     Card(usize),
-    Pull1,
-    Pull10,
+    /// Index into `economy::pull_counts(banner)`.
+    Pull(usize),
 }
 
 /// What the banner screen's widgets were tapped for this frame.
@@ -182,8 +181,8 @@ enum Focus {
 struct Taps {
     card: Option<usize>,
     flip: i32,
-    pull1: bool,
-    pull10: bool,
+    /// Pull count of the tapped pull button.
+    pull: Option<u32>,
 }
 
 #[derive(Default)]
@@ -269,7 +268,7 @@ impl Gacha {
             cx.sfx(Sfx::UiMove);
         }
 
-        self.keyboard(cx, &page_items);
+        self.keyboard(cx, banner, &page_items);
 
         widgets::screen_bg(cx);
         let mut open: Option<&'static ItemDef> = None;
@@ -286,8 +285,11 @@ impl Gacha {
             match self.focus {
                 Some(Focus::Prev) => self.flip(cx, -1, pages),
                 Some(Focus::Next) => self.flip(cx, 1, pages),
-                Some(Focus::Pull1) => self.do_pull(cx, banner, 1),
-                Some(Focus::Pull10) => self.do_pull(cx, banner, 10),
+                Some(Focus::Pull(i)) => {
+                    if let Some(&count) = economy::pull_counts(banner).get(i) {
+                        self.do_pull(cx, banner, count);
+                    }
+                }
                 Some(Focus::Card(i)) => open = page_items.get(i).copied(),
                 None => {}
             }
@@ -295,12 +297,12 @@ impl Gacha {
         if self.anim.is_some() {
             return Nav::Stay;
         }
-        if taps.pull1 {
-            self.focus = Some(Focus::Pull1);
-            self.do_pull(cx, banner, 1);
-        } else if taps.pull10 {
-            self.focus = Some(Focus::Pull10);
-            self.do_pull(cx, banner, 10);
+        if let Some(count) = taps.pull {
+            let i = economy::pull_counts(banner)
+                .iter()
+                .position(|&c| c == count);
+            self.focus = i.map(Focus::Pull);
+            self.do_pull(cx, banner, count);
         }
 
         let rects = [
@@ -456,22 +458,31 @@ impl Gacha {
                 Style::Disabled
             }
         };
-        let l1 = format!("1x PULL: {}", economy::SINGLE_PULL_PRICE);
-        let l10 = format!("10x PULL: {}", economy::TEN_PULL_PRICE);
-        taps.pull1 = widgets::button(
-            cx,
-            PULL1,
-            &l1,
-            style(economy::SINGLE_PULL_PRICE),
-            self.focus == Some(Focus::Pull1),
-        );
-        taps.pull10 = widgets::button(
-            cx,
-            PULL10,
-            &l10,
-            style(economy::TEN_PULL_PRICE),
-            self.focus == Some(Focus::Pull10),
-        );
+        let counts = economy::pull_counts(banner);
+        // Three buttons are narrower, so their label drops the word PULL.
+        let (word, size) = if counts.len() > 2 {
+            ("", 15.0)
+        } else {
+            (" PULL", 16.0)
+        };
+        for (i, &count) in counts.iter().enumerate() {
+            let Some(price) = economy::pull_price(banner, count) else {
+                continue;
+            };
+            let label = format!("{count}x{word}: {}", fmt_thousands(price));
+            let focused = self.focus == Some(Focus::Pull(i));
+            if widgets::button_ex(
+                cx,
+                pull_rect(i, counts.len()),
+                &label,
+                size,
+                style(price),
+                focused,
+                false,
+            ) {
+                taps.pull = Some(count);
+            }
+        }
         super::caption(
             &f,
             "Duplicates: characters level up, other items stay duplicates.",
@@ -482,7 +493,7 @@ impl Gacha {
     }
 
     /// Arrow-key focus over the cards, page arrows and pulls.
-    fn keyboard(&mut self, cx: &mut Ctx, page_items: &[&'static ItemDef]) {
+    fn keyboard(&mut self, cx: &mut Ctx, banner: Banner, page_items: &[&'static ItemDef]) {
         let n = page_items.len();
         let Some(dir) = cx.input.keys.dir() else {
             return;
@@ -497,7 +508,7 @@ impl Gacha {
                 Dir::Up if i >= GRID_COLS => Focus::Card(i - GRID_COLS),
                 Dir::Up => Focus::Prev,
                 Dir::Down if i + GRID_COLS < n => Focus::Card(i + GRID_COLS),
-                Dir::Down => Focus::Pull1,
+                Dir::Down => Focus::Pull(0),
             },
             Some(Focus::Prev) => match dir {
                 Dir::Right => Focus::Next,
@@ -509,16 +520,15 @@ impl Gacha {
                 Dir::Down => Focus::Card(n.saturating_sub(1).min(2)),
                 _ => Focus::Next,
             },
-            Some(Focus::Pull1) => match dir {
-                Dir::Up => Focus::Card(last_row_col(n, 0)),
-                Dir::Right => Focus::Pull10,
-                _ => Focus::Pull1,
-            },
-            Some(Focus::Pull10) => match dir {
-                Dir::Up => Focus::Card(last_row_col(n, 2)),
-                Dir::Left => Focus::Pull1,
-                _ => Focus::Pull10,
-            },
+            Some(Focus::Pull(i)) => {
+                let last = economy::pull_counts(banner).len() - 1;
+                match dir {
+                    Dir::Up => Focus::Card(last_row_col(n, (i * (GRID_COLS - 1)) / last.max(1))),
+                    Dir::Right => Focus::Pull((i + 1).min(last)),
+                    Dir::Left => Focus::Pull(i.saturating_sub(1)),
+                    _ => Focus::Pull(i),
+                }
+            }
         };
         if self.focus != Some(next) {
             self.focus = Some(next);

@@ -136,7 +136,7 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
    - Target pacing: average 2-minute run yields `200 - 450 money` via superchats (the superchat roll roughly doubled on top of the higher chat volume; 1-2 single pulls per run, 10-pull every ~2 runs).
 
 ### 3.2 Gacha Banners
-- **Prices**: `1x PULL = 100 money` | `10x PULL = 900 money` (10% discount).
+- **Prices** (owner, 2026-12-16): the **Oshi Banner** offers `1x PULL = 100` and a discounted `10x PULL = 900`. The **Merch** and **BGM** banners offer `1x = 100`, `5x = 500` and `10x = 1,000`: flat rate, no discount (`economy::pull_counts` / `pull_price`).
 - **No rarity.** Every banner item has equal odds and there are no tiers, rates or rarity colors. Owned items stay in the pool on purpose, so a full collection takes longer. Duplicates: characters level up (§3.3), every other duplicate is just a duplicate.
 - **Banners**:
   - **Oshi Banner** (characters only): the player picks any gacha oshi as the **pity target**. A counter advances on every oshi-banner pull, single or 10-pull. Pulls 1-9 of a cycle are uniform random over every gacha oshi, target included. The **10th pull of a cycle is a 50/50**: win -> the target; lose -> a uniform random other oshi, and the next cycle's 10th pull is guaranteed to be the target (hard pity). The counter resets after every 10th pull. With **no target set** every pull is plain random and the counter is frozen (it neither advances nor resets).
@@ -497,7 +497,8 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |        [(ch L)]   2 / 2   [(ch R)]      |  (page arrows 52x36; hidden effect at ends)
 |        50/50 IN 4 PULLS                 |  (or GUARANTEED IN n PULLS / no target)
 |  [ MARK AS PITY TARGET ]                |  (oshi banner only, inside the card preview overlay)
-|  [ 1x PULL: 100 ]   [ 10x PULL: 900 ]   |  (Two 212x58 buttons; gold trim)
+|  [ 1x PULL: 100 ]   [ 10x PULL: 900 ]   |  (Oshi: two 212x58 buttons; Merch/BGM: three
+|  [ 1x: 100 ] [ 5x: 500 ] [ 10x: 1,000 ]   |   137x58 buttons; gold trim)
 |  Duplicates: characters level up...     |
 +------------------------------------------+
 ```
@@ -1033,7 +1034,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
   - **Title Screen**: Tap anywhere to go live -> Main Menu.
   - **Main Menu**: Single tap on `PLAY` (`360 x 58`), any of the `2 x 3` grid tiles (`212 x 56`), or `QUIT` (`212 x 48`) opens that screen directly.
   - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character, plays `ui_denied`, shows `LOCKED` + lock source.
-  - **Gacha Banner**: Tap the `OSHI BANNER` / `MERCH BANNER` / `BGM BANNER` tabs (`148 x 48`); tap a grid card to open its preview overlay (oshi banner: the overlay carries the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle), and the chevron buttons (`52 x 36`) to change grid pages; tap `1x PULL: 100` or `10x PULL: 900` (`212 x 58`). In the overlay, BACK / right click / Escape / a tap outside the panel closes it.
+  - **Gacha Banner**: Tap the `OSHI BANNER` / `MERCH BANNER` / `BGM BANNER` tabs (`148 x 48`); tap a grid card to open its preview overlay (oshi banner: the overlay carries the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle), and the chevron buttons (`52 x 36`) to change grid pages; tap a pull button (oshi: `1x PULL: 100` / `10x PULL: 900`, `212 x 58`; merch and BGM: `1x` / `5x` / `10x`, `137 x 58`). In the overlay, BACK / right click / Escape / a tap outside the panel closes it.
   - **Gacha Pull Animation Overlay**: Tap **anywhere** during meteor streak to skip directly to the flash/reveal; once cards finish flipping, tap **anywhere** (or the bottom `CONTINUE` `220 x 50` button) to close.
   - **Wardrobe**: Tap `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` tabs (`105 x 48`). Tap any unlocked `444 x 56` row to equip immediately; tap a locked row to preview it live on the stage without equipping.
   - **Jukebox**: Tap `SHUFFLE: ON/OFF` (`156 x 48`) on the cassette deck; tap the left body of any `444 x 56` track row (owned or locked) to preview it live, and tap its right-side `USE` pill (`92 x 48`, greyed and refusing on locked rows) to set it as active Gameplay BGM. Leaving the Jukebox while a locked track previews switches back to the equipped/menu BGM.

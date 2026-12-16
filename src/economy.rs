@@ -10,6 +10,7 @@ use crate::rng::Rng;
 use crate::save::SaveData;
 
 pub const SINGLE_PULL_PRICE: u32 = 100;
+/// The oshi banner's discounted 10-pull. The other banners have no discount.
 pub const TEN_PULL_PRICE: u32 = 900;
 
 /// Pulls per oshi-banner cycle: the 10th of each cycle is the 50/50.
@@ -204,18 +205,36 @@ fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut Pull
     };
 }
 
-/// Perform `count` pulls (1 or 10) on a banner, charging money up front. Calls
-/// `check_achievements` (Gacha Addict).
+/// Pull sizes offered on a banner: the oshi banner has 1x and a discounted 10x, the
+/// merch and BGM banners 1x, 5x and 10x at the flat single-pull rate (owner rule).
+pub fn pull_counts(banner: Banner) -> &'static [u32] {
+    match banner {
+        Banner::Oshi => &[1, 10],
+        Banner::Stage | Banner::Bgm => &[1, 5, 10],
+    }
+}
+
+/// Price of `count` pulls on `banner`, or `None` if that size isn't offered there.
+pub fn pull_price(banner: Banner, count: u32) -> Option<u32> {
+    if !pull_counts(banner).contains(&count) {
+        return None;
+    }
+    Some(match (banner, count) {
+        (Banner::Oshi, 10) => TEN_PULL_PRICE,
+        _ => SINGLE_PULL_PRICE * count,
+    })
+}
+
+/// Perform `count` pulls on a banner (a size from [`pull_counts`]), charging money up
+/// front. Calls `check_achievements` (Gacha Addict).
 pub fn pull(
     save: &mut SaveData,
     rng: &mut Rng,
     banner: Banner,
     count: u32,
 ) -> Result<Vec<PullResult>, ShopError> {
-    let cost = match count {
-        1 => SINGLE_PULL_PRICE,
-        10 => TEN_PULL_PRICE,
-        _ => return Err(ShopError::NotForSale),
+    let Some(cost) = pull_price(banner, count) else {
+        return Err(ShopError::NotForSale);
     };
     if !save.spend(cost) {
         return Err(ShopError::CantAfford);
@@ -406,6 +425,30 @@ mod tests {
 
     fn four_star_target() -> String {
         "twin_wan".to_string()
+    }
+
+    #[test]
+    fn only_the_oshi_banner_discounts_ten_pulls() {
+        assert_eq!(pull_counts(Banner::Oshi), &[1, 10]);
+        assert_eq!(pull_price(Banner::Oshi, 10), Some(900));
+        assert_eq!(pull_price(Banner::Oshi, 5), None);
+        for banner in [Banner::Stage, Banner::Bgm] {
+            assert_eq!(pull_counts(banner), &[1, 5, 10]);
+            assert_eq!(pull_price(banner, 1), Some(100));
+            assert_eq!(pull_price(banner, 5), Some(500));
+            assert_eq!(pull_price(banner, 10), Some(1000));
+        }
+        let mut save = rich_save(500);
+        let mut rng = Rng::new(1);
+        assert_eq!(
+            pull(&mut save, &mut rng, Banner::Stage, 5).unwrap().len(),
+            5
+        );
+        assert_eq!(save.money(), 0);
+        assert_eq!(
+            pull(&mut save, &mut rng, Banner::Oshi, 5),
+            Err(ShopError::NotForSale)
+        );
     }
 
     #[test]
