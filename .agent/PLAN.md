@@ -191,6 +191,38 @@ Status: builds, boots and passes the smoke tests on master (merged from `web-por
 - W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, wasm clippy, upload `oshi-hop-web`, then run
   the desktop and mobile smoke tests in the Playwright image with `--ipc=host` and upload screenshots `if: always()`) — done 9a1b549, 0998df9
 - W7 README section, PLAN status, PR — todo
+- W8 offline zip `make web-zip` -> `dist/oshi-hop-web.zip` that runs from file:// (see "Web port: offline zip") — done ec9f54c
+  (desktop 2.19 MB zip, 3.19 MB wasm base64-encoded; MQ bundle and `dist/web/` unchanged)
+- W9 file:// smoke check of the unzipped package (`make web-zip-smoke`) — done 6fd23c1 (desktop and mobile PASS; a fetch on file:// is reported as a
+  console error and a non-file request)
+- W10 CI: build the zip in the `web` job, run the file:// smoke, upload the zip artifact; README + PLAN docs — todo
+
+### Web port: offline zip (file://)
+Goal: unzip `dist/oshi-hop-web.zip`, double-click `index.html`, the game runs. Browsers block `fetch()`/XHR on file://, and macroquad's
+`load(url)` in `mq_js_bundle.js` always calls `fetch(url)` and prefers `WebAssembly.compileStreaming`, so the zip must fetch nothing.
+- Every asset is already compiled into the wasm (`include_bytes!`/`include_str!`, build.rs-generated includes); the only runtime request of the
+  served build is the `.wasm` itself. Keep it that way: no `load_file`/`load_texture`/`load_sound(path)` in `src/`.
+- `dist/web/` (served over http) is unchanged. The zip is a separate variant assembled by `scripts/package-web.py` (python3 from the web image,
+  stdlib only) from `dist/web/` into `dist/web-file/`, then zipped to `dist/oshi-hop-web.zip`:
+  - `oshi-hop-wasm.js`: `window.OSHI_HOP_WASM_B64 = "<base64 of oshi-hop.wasm>";` loaded with a plain `<script src>` (works on file://).
+  - `oshi_file_loader.js` (repo source `web/oshi_file_loader.js`, NOT copied into `dist/web/`): `load_inline()` decodes the base64 to bytes and
+    replicates the bundle's `load()` after the fetch: `register_plugins(plugins)` before instantiate, `WebAssembly.compile(bytes)`,
+    `add_missing_functions_stabs(module)`, `WebAssembly.instantiate(module, importObject)`, set `wasm_memory`/`wasm_exports`,
+    `init_plugins(plugins)`, `exports.main()`, errors to `console.error`. The bundle stays byte-identical (sha256 pin). The bundle declares
+    `wasm_memory`, `wasm_exports`, `importObject` and `plugins` as top-level `var` (classic script -> global properties), so the loader reads and
+    assigns them directly; only the `version` const is lexical, and it is read-only here.
+  - `index.html`: derived from `web/index.html` by replacing the single `<script>load("oshi-hop.wasm");</script>` line (the packager asserts
+    it occurs exactly once) with the two script tags plus `<script>load_inline();</script>`.
+  - Also `mq_js_bundle.js`, `oshi_storage.js`. No raw `.wasm` in the zip. All files sit under one top-level `oshi-hop-web/` folder in the zip
+    (so unzipping makes one folder); entries use a fixed timestamp so the zip is reproducible.
+- `python3 scripts/package-web.py` (no args) is the whole interface: reads `dist/web/`, writes `dist/web-file/` and `dist/oshi-hop-web.zip`,
+  fails if `dist/web/oshi-hop.wasm` is missing. Makefile `web-zip` depends on `web` and runs it in the web image.
+- CI `web` job: after build-web.sh, run the packager in the same image, run the file:// smoke, upload the zip with
+  `actions/upload-artifact@v7` `archive: false` (artifact is then named `oshi-hop-web.zip`; `name` is ignored), `compression-level: 0`.
+- Saves on file:// use localStorage too (Chromium and Firefox allow it; all file:// pages share one origin, acceptable).
+- `make web-zip-smoke`: unzip with `python3 -m zipfile -e` into a fresh `.local/web-zip/`, run `scripts/web-smoke.mjs` with
+  `SMOKE_URL=file:///work/.local/web-zip/oshi-hop-web/index.html` and `SMOKE_OUT=/work/.local/web-smoke-file`,
+  which skips the http server and additionally fails on any request whose URL is not `file:` or `data:`. Same muted browser, same checks.
 
 ### Web port: shared-code seams (keep this list current for the master architect)
 - `src/rng.rs`: `Rng::from_time()` seeds from `miniquad::date::now()` on wasm.
