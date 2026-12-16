@@ -25,8 +25,9 @@ the slime got you
 
 Lines are as-is (no list markers), 28 characters max. Attribute markers stay at the end of the
 line: `{count: N}` gives a line N sampling slots (a repeated meme line without duplicating it),
-`{superchat: true|false}` forces or forbids the superchat roll, and `{k}` in
-`near_milestone.md` is replaced by the milestone label. Lines are ASCII or kaomoji: a non-ASCII
+`{superchat: true|false}` forces or forbids the superchat roll, and `{k}` is replaced by the
+milestone label in `near_milestone.md` and by the running event's name (`glass gauntlet`,
+`money rush`, ...) in `event.md`; event lines may reach 30 characters once filled in. Lines are ASCII or kaomoji: a non-ASCII
 character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn
 with the embedded Noto Sans JP subset font).
 
