@@ -298,6 +298,10 @@ impl Play {
         if keys.back || keys.p {
             cx.sfx(Sfx::UiMove);
             self.pause();
+            // The same key press would reach `pause_frame` this frame and close the menu
+            // it just opened.
+            cx.input.keys.back = false;
+            cx.input.keys.p = false;
             return;
         }
         let events = self.finger_events();
