@@ -86,8 +86,8 @@ fn main() {
         );
         return;
     }
-    let full_unlock = args.iter().any(|a| a == "--full-unlock");
-    Window::from_config(window_conf(), app::run(full_unlock));
+    let force_unlock = args.iter().any(|a| a == "--force-unlock");
+    Window::from_config(window_conf(), app::run(force_unlock));
 }
 
 #[cfg(not(target_os = "android"))]

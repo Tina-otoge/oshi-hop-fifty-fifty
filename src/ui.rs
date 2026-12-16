@@ -389,11 +389,11 @@ impl Ctx {
     }
 
     /// Fresh starter save (Settings > RESET SAVE DATA), written immediately.
-    /// The session-only `--full-unlock` flag survives the wipe.
+    /// The session-only `--force-unlock` flag survives the wipe.
     pub fn wipe_save(&mut self) {
-        let full_unlock = self.save.full_unlock;
+        let force_unlock = self.save.force_unlock;
         self.save = SaveData::default();
-        self.save.full_unlock = full_unlock;
+        self.save.force_unlock = force_unlock;
         self.apply_volumes();
         self.persist();
         self.audio.stop_bgm();

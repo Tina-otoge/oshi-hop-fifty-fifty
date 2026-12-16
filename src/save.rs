@@ -22,8 +22,8 @@ pub const DEFAULT_TOUCH_HUD_MODE: &str = "auto";
 pub const DEFAULT_TILT_SENSITIVITY: f32 = 1.0;
 pub const TILT_SENSITIVITY_MIN: f32 = 0.6;
 pub const TILT_SENSITIVITY_MAX: f32 = 1.6;
-/// Money shown while `--full-unlock` is active.
-pub const FULL_UNLOCK_MONEY: u32 = 99_999;
+/// Money shown while `--force-unlock` is active.
+pub const FORCE_UNLOCK_MONEY: u32 = 99_999;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -77,11 +77,11 @@ pub struct SaveData {
     /// `"auto"` | `"on"` | `"off"` (DESIGN §13.4).
     pub touch_hud_mode: String,
 
-    /// Session-only `--full-unlock`: every item reads as unlocked, money reads as
-    /// [`FULL_UNLOCK_MONEY`] and no unlock/money write takes effect. Never
+    /// Session-only `--force-unlock`: every item reads as unlocked, money reads as
+    /// [`FORCE_UNLOCK_MONEY`] and no unlock/money write takes effect. Never
     /// serialized, so restarting without the flag restores the real state.
     #[serde(skip)]
-    pub full_unlock: bool,
+    pub force_unlock: bool,
 }
 
 fn default_background() -> String {
@@ -123,7 +123,7 @@ impl Default for SaveData {
             touch_control_mode: DEFAULT_TOUCH_CONTROL_MODE.to_string(),
             tilt_sensitivity: DEFAULT_TILT_SENSITIVITY,
             touch_hud_mode: DEFAULT_TOUCH_HUD_MODE.to_string(),
-            full_unlock: false,
+            force_unlock: false,
         }
     }
 }
@@ -318,30 +318,30 @@ impl SaveData {
     }
 
     /// Whether `id` is unlocked. Unknown ids and non-items are never unlocked.
-    /// Under `--full-unlock` every real item counts as unlocked.
+    /// Under `--force-unlock` every real item counts as unlocked.
     pub fn is_unlocked(&self, id: &str) -> bool {
         let Some(def) = content::item(id) else {
             return false;
         };
-        if self.full_unlock || def.source == content::Source::Default {
+        if self.force_unlock || def.source == content::Source::Default {
             return true;
         }
         unlocked_list(self, def.kind).iter().any(|u| u == id)
     }
 
-    /// Spendable money. Under `--full-unlock` this is always [`FULL_UNLOCK_MONEY`].
+    /// Spendable money. Under `--force-unlock` this is always [`FORCE_UNLOCK_MONEY`].
     pub fn money(&self) -> u32 {
-        if self.full_unlock {
-            FULL_UNLOCK_MONEY
+        if self.force_unlock {
+            FORCE_UNLOCK_MONEY
         } else {
             self.money
         }
     }
 
-    /// Charge `cost` if affordable. Under `--full-unlock` pulls are always
+    /// Charge `cost` if affordable. Under `--force-unlock` pulls are always
     /// affordable and the stored balance is left untouched.
     pub fn spend(&mut self, cost: u32) -> bool {
-        if self.full_unlock {
+        if self.force_unlock {
             return true;
         }
         if self.money < cost {
@@ -351,17 +351,17 @@ impl SaveData {
         true
     }
 
-    /// Add `amount` to the stored balance. A no-op under `--full-unlock`.
+    /// Add `amount` to the stored balance. A no-op under `--force-unlock`.
     pub fn earn(&mut self, amount: u32) {
-        if !self.full_unlock {
+        if !self.force_unlock {
             self.money += amount;
         }
     }
 
     /// Level of an owned character (DESIGN §3.4); unowned/unknown ids read as 1.
-    /// Under `--full-unlock` every character reads as max level (all outfits).
+    /// Under `--force-unlock` every character reads as max level (all outfits).
     pub fn character_level(&self, id: &str) -> u32 {
-        if self.full_unlock {
+        if self.force_unlock {
             return content::MAX_CHARACTER_LEVEL;
         }
         self.character_levels
@@ -373,9 +373,9 @@ impl SaveData {
 
     /// Raise a character's level by one on a duplicate pull. Returns the new
     /// level, or `None` when the character is already at the cap (or under
-    /// `--full-unlock`, where levels never change).
+    /// `--force-unlock`, where levels never change).
     pub fn level_up_character(&mut self, id: &str) -> Option<u32> {
-        if self.full_unlock {
+        if self.force_unlock {
             return None;
         }
         let next = self.character_level(id).checked_add(1)?;
@@ -401,20 +401,20 @@ impl SaveData {
     }
 
     /// Cycle to the next unlocked outfit; returns the new index. Under
-    /// `--full-unlock` the selection cycles without touching the stored map.
+    /// `--force-unlock` the selection cycles without touching the stored map.
     pub fn cycle_outfit(&mut self, id: &str) -> u8 {
         let max = self.max_outfit(id);
         let next = (self.character_outfit(id) + 1) % (max + 1);
-        if !self.full_unlock {
+        if !self.force_unlock {
             self.character_outfits.insert(id.to_string(), next);
         }
         next
     }
 
     /// Unlock an item. Returns true only if it was not unlocked before; a no-op
-    /// under `--full-unlock`, where everything already reads as unlocked.
+    /// under `--force-unlock`, where everything already reads as unlocked.
     pub fn unlock(&mut self, id: &str) -> bool {
-        if self.full_unlock {
+        if self.force_unlock {
             return false;
         }
         let Some(def) = content::item(id) else {
@@ -939,10 +939,10 @@ mod tests {
     }
 
     #[test]
-    fn full_unlock_shows_everything_but_writes_nothing() {
+    fn force_unlock_shows_everything_but_writes_nothing() {
         let mut s = SaveData {
             money: 120,
-            full_unlock: true,
+            force_unlock: true,
             ..SaveData::default()
         };
         // Every real item reads as unlocked; unknown ids still don't.
@@ -951,9 +951,9 @@ mod tests {
         assert!(!s.is_unlocked("bogus_id"));
         assert!(s.equip("twin_wan"));
         // Money reads as the pinned amount and never goes down on pulls.
-        assert_eq!(s.money(), FULL_UNLOCK_MONEY);
+        assert_eq!(s.money(), FORCE_UNLOCK_MONEY);
         assert!(s.spend(10_000));
-        assert_eq!(s.money(), FULL_UNLOCK_MONEY);
+        assert_eq!(s.money(), FORCE_UNLOCK_MONEY);
         assert_eq!(s.money, 120, "stored balance untouched");
         s.earn(500);
         assert_eq!(s.money, 120, "earnings not stored either");
@@ -968,18 +968,18 @@ mod tests {
     }
 
     #[test]
-    fn full_unlock_flag_is_not_serialized() {
+    fn force_unlock_flag_is_not_serialized() {
         let s = SaveData {
-            full_unlock: true,
+            force_unlock: true,
             ..SaveData::default()
         };
-        let path = temp_path("full_unlock_skip");
+        let path = temp_path("force_unlock_skip");
         s.save(&path).unwrap();
         let raw = fs::read_to_string(&path).unwrap();
-        assert!(!raw.contains("full_unlock"));
+        assert!(!raw.contains("force_unlock"));
         // Reloading without the flag restores the real state.
         let loaded = SaveData::load(&path);
-        assert!(!loaded.full_unlock);
+        assert!(!loaded.force_unlock);
         assert_eq!(loaded.money(), 0);
         assert!(!loaded.is_unlocked("twin_wan"));
         fs::remove_dir_all(path.parent().unwrap()).ok();

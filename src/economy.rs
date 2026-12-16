@@ -312,7 +312,7 @@ pub(crate) fn grant_tracks_for(
     reg: &content::tracks::Registry,
     achievement_id: &str,
 ) -> usize {
-    if save.full_unlock {
+    if save.force_unlock {
         return 0;
     }
     let mut newly = 0;
@@ -526,14 +526,14 @@ mod tests {
     }
 
     #[test]
-    fn full_unlock_pull_never_charges_stored_money() {
+    fn force_unlock_pull_never_charges_stored_money() {
         let mut save = rich_save(49);
-        save.full_unlock = true;
+        save.force_unlock = true;
         let mut rng = Rng::new(1);
         let results =
             pull(&mut save, &mut rng, Banner::Oshi, 10).expect("afford under full unlock");
         assert_eq!(results.len(), 10);
-        assert_eq!(save.money(), crate::save::FULL_UNLOCK_MONEY);
+        assert_eq!(save.money(), crate::save::FORCE_UNLOCK_MONEY);
         assert_eq!(save.money, 49, "stored balance untouched by pulls");
         // Run payout and achievement rewards don't change it either.
         let stats = RunStats {
@@ -542,7 +542,7 @@ mod tests {
         };
         finish_run(&mut save, &stats);
         assert_eq!(save.money, 49);
-        assert_eq!(save.money(), crate::save::FULL_UNLOCK_MONEY);
+        assert_eq!(save.money(), crate::save::FORCE_UNLOCK_MONEY);
     }
 
     #[test]
