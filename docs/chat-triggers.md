@@ -133,7 +133,7 @@ treatment (off at levels 0-1, full at 9).
 | **Spring chain** | 3 or more bunny springs in a row without landing on anything else (a pad, a gauntlet glass pad or a stomp ends the chain); fires again on every further spring | 2 lines at 3-4 springs, 3 at 5-6, 4 from 7; `Spring Chain`, `{k}` = chain length (up to 99, then only the plain lines) | live |
 | **Combo break** | The fresh-pad combo was above 10 and resets to 0 on a used pad (never on death) | 1-2 lines at 11-19, 3 at 20-49, 5 at 50-99, 7 from 100; `Combo Break`, `{k}` = the lost combo (up to 999) | live |
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
-| Enemy pop | Stomp pop; 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
+| Enemy pop | Stomp pop; 1.5 s cooldown, 85% chance, ignores the quiet budget | Up to 2 lines, `Enemy Pop` | live |
 | **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
 | Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
 | Glass break | A Copium Glass decoy shatters | No chat (owner rule: glass lines only on a glass death). The run counts the breaks; the count sets how frantic the glass death burst is | live |

@@ -54,6 +54,7 @@ const HELLO_CHANCE: f32 = 0.80;
 const HELLO_DELAY_MIN: f32 = 6.0;
 const HELLO_DELAY_MAX: f32 = 14.0;
 const QUIET_EVENT_CHANCE: f32 = 0.25;
+const ENEMY_POP_CHANCE: f32 = 0.85;
 const QUIET_M250_CHANCE: f32 = 0.50;
 const QUIET_M500_CHANCE: f32 = 0.65;
 const ACTIVITY_CAP_M: f32 = 5000.0;
@@ -309,7 +310,7 @@ impl ChatEvent {
         match self {
             ChatEvent::Boost | ChatEvent::NearDeath => 8.0,
             ChatEvent::PowerUp => 6.0,
-            ChatEvent::EnemyPop => 5.0,
+            ChatEvent::EnemyPop => 1.5,
             ChatEvent::ShieldLost | ChatEvent::ShieldQuickLoss => 6.0,
         }
     }
@@ -860,7 +861,7 @@ impl Danmaku {
             }
             ChatEvent::EnemyPop => {
                 self.pops += 1;
-                self.pops == 1 || self.rng.chance(0.5)
+                true
             }
             ChatEvent::PowerUp
             | ChatEvent::NearDeath
@@ -875,6 +876,15 @@ impl Danmaku {
         // steps, so the curve uses the height recorded on the last step.
         let height = self.height_m;
         let pool = ev.pool();
+        // Kills are the player's own doing, so they skip the quiet budget and the
+        // activity roll that rate-limit passive events.
+        if ev == ChatEvent::EnemyPop {
+            if self.rng.chance(ENEMY_POP_CHANCE) {
+                let n = scaled_burst(pool.burst_size(), self.activity_total().max(0.5));
+                self.burst_mixed(pool, n, &[]);
+            }
+            return;
+        }
         if height < QUIET_MAX_M {
             if self.rng.chance(QUIET_EVENT_CHANCE) && self.quiet_allows(false) {
                 self.quiet_spend();
@@ -2313,11 +2323,11 @@ mod tests {
     #[test]
     fn quiet_climb_spawns_at_most_five_trigger_comments() {
         // The quiet budget only covers the non-ambient triggers, so a short run cannot
-        // flood: events, 250/500 and the PB together stay inside the 5-line budget.
+        // flood: events, 250/500 and the PB together stay inside the 5-line budget
+        // (enemy kills are exempt on purpose).
         let trigger_pools = [
             Pool::SpringStreak,
             Pool::PowerUp,
-            Pool::EnemyPop,
             Pool::NearDeath,
             Pool::M250,
             Pool::M500,

@@ -723,7 +723,7 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   | **New Personal Best** | see §7.3.3 | Once per run (if prior best `>= 100m`) | `New PB` (superchat chance x3, gold-heavy) |
   | **Spring/Zipline Streak** | `3` | `8.0 s` cooldown (2+ hits within `4.0 s`) | `Spring Streak` |
   | **Power-Up Pickup** | `4` | `6.0 s` cooldown | `Power-Up` |
-  | **Enemy Stomp / Pop** | `2` | `5.0 s` cooldown | `Enemy Pop` |
+  | **Enemy Stomp / Pop** | `2` | `1.5 s` cooldown, 85% chance, outside the quiet budget | `Enemy Pop` |
   | **Near-Death Save** | `4` | `8.0 s` cooldown (pad catch at `y > cam_top + 700` OR Whale Shield absorb) | `Near-Death` |
   | **Glass Break** | break count, capped at `5` | none: every shatter reacts (no chance roll); below `1,000 m` it is `1` line | `Glass Break` (breaks 1-2), `Glass Break Hot` (3-5), `Glass Break Frenzy` (6+) |
 - Whenever a milestone/event burst fires, push the ambient timer out to at least `2.0 s` after the burst ends.
