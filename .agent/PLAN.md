@@ -23,6 +23,7 @@ Chat triggers and volume: `docs/chat-triggers.md`.
   `make fmt` / `make smoke` (headless sim, no window) / `make run VOLUME=0` (host).
 - `--volume <0..1>` pins the master volume for one process without touching the save. Agents always
   pass `--volume 0` (see AGENTS.md). Screenshot modes default to 0 when it is omitted.
+- `--help` prints every supported flag (including the `SHOT_SCREENS` names) and exits.
 - Android: `make android-image && make android ANDROID_ARGS="--crate ."` → `android/dist/oshi-hop.apk`.
 - Screenshot QA (host binary, after `make build`):
   - `--shot-screen <screen> <png>` with a screen from `app::SHOT_SCREENS`; optional `--skin <id>`,

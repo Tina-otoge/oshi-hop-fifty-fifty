@@ -30,6 +30,10 @@ async fn main() {
 #[cfg(not(target_os = "android"))]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--help") {
+        print_help();
+        return;
+    }
     // Captures default to silent: agents take many of them and nobody wants the BGM blasting.
     let capture = ["--shot-screen", "--gallery-shot", "--gallery", "--logo"]
         .iter()
@@ -105,6 +109,34 @@ fn main() {
     }
     let force_unlock = args.iter().any(|a| a == "--force-unlock");
     Window::from_config(window_conf(), app::run(force_unlock));
+}
+
+#[cfg(not(target_os = "android"))]
+fn print_help() {
+    println!(
+        "OSHI HOP: 50/50
+
+usage: slop-doodlejump [flags]
+
+game:
+  (no flags)                     start the game
+  --force-unlock                 unlock everything for this session only
+  --volume <0..1>                 pin the master volume for one process
+
+headless (no window):
+  --help                         show this help and exit
+  --smoke                        render and analyze the audio, then exit
+
+screenshot captures (silent unless --volume is given):
+  --shot-screen <screen> <png>   capture one UI screen, <screen> is one of:
+                                 {}
+                                 options: --skin <id> --background <id> --height <m>
+  --gallery-shot <png>            capture one gallery page
+                                 options: --page <n> --height <h> --skin <n> --shatter <t> --flip
+  --logo <png>                   render the logo to a png
+  --gallery                      open the gallery interactively",
+        app::SHOT_SCREENS.join(", ")
+    );
 }
 
 #[cfg(not(target_os = "android"))]
