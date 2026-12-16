@@ -17,7 +17,7 @@ fn hand(cx: &Ctx) -> Vec2 {
     }
 }
 
-/// Round puff hood, triangle ears, curled forelock, a marker-pen mic and sleep bubbles.
+/// Round puff hood, triangle ears, curled forelock and sleep bubbles.
 /// nod: Pokemon (Jigglypuff)
 pub(crate) fn lotl_lulu(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
     let hood = rgb(0xF9A8D4);
@@ -43,16 +43,6 @@ pub(crate) fn lotl_lulu(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
         (f * 6.5, -43.5),
     ];
     sk.sil_line(pts(&curl), 2.8, hood);
-    let h = hand(cx);
-    let dir = if cx.rising {
-        v2(f * 2.6, -6.5)
-    } else {
-        v2(f * 3.0, -6.0)
-    };
-    let tip = h + dir;
-    sk.sil_line(pts(&[(h.x, h.y), (tip.x, tip.y)]), 1.8, rgb(0x374151));
-    sk.sil_circle(tip, 1.7, rgb(0xF472B6));
-    sk.circle(tip + v2(f * 0.9, -0.9), 0.6, rgb(0x374151));
     for (i, off) in [0.0f32, 0.35, 0.7].into_iter().enumerate() {
         let ph = (cx.t * 0.9 + off).fract();
         let a = (1.0 - ph) * 0.9;
@@ -107,28 +97,11 @@ pub(crate) fn momo_lop(sk: &mut Sketch, cx: &Ctx) {
     sk.circle(h + v2(-0.4, -0.4), 0.6, pal::WHITE);
 }
 
-/// Long pink hair with a full top, cube clips, a pink track jacket, a guitar headstock.
+/// Long pink hair with a full top, cube clips and a pink track jacket.
 /// nod: Bocchi the Rock! (Hitori Gotoh)
 pub(crate) fn shroomi(sk: &mut Sketch, cx: &Ctx) {
     let hair = rgb(0xF4A6C0);
     let jacket = rgb(0xF9A8D4);
-    let b = cx.back();
-    sk.sil_line(
-        pts(&[(b * 8.0, -20.0), (b * 11.0, -36.0), (b * 12.0, -48.0)]),
-        2.6,
-        rgb(0x78350F),
-    );
-    sk.sil(
-        pts(&[
-            (b * 9.5, -48.0),
-            (b * 14.5, -48.5),
-            (b * 17.0, -54.0),
-            (b * 12.0, -53.0),
-        ]),
-        rgb(0x1C1917),
-    );
-    sk.circle(v2(b * 11.5, -50.5), 0.9, pal::SILVER);
-    sk.circle(v2(b * 14.0, -51.5), 0.9, pal::SILVER);
     sk.sil_ellipse(v2(0.0, -21.5), 12.0, 11.0, 0.0, hair);
     body(sk, cx, jacket, jacket, rgb(0x92400E));
     for s in [-1.0f32, 1.0] {

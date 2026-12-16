@@ -93,11 +93,10 @@ pub(crate) fn racco(sk: &mut Sketch, cx: &Ctx) {
     sk.detail(pts(&[(2.5, -33.0), (5.5, -33.0), (3.8, -30.2)]), pal::GOLD);
 }
 
-pub(crate) fn pebbo(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
+pub(crate) fn pebbo(sk: &mut Sketch, cx: &Ctx) {
     let lav = rgb(0xDDD6FE);
     let cape = rgb(0x4C1D95);
     let dress = rgb(0xA78BFA);
-    let crystal = rgb(0x9333EA);
     body(sk, cx, dress, cape, cape);
     sk.sil(
         pts(&[
@@ -119,21 +118,9 @@ pub(crate) fn pebbo(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
     hair_cap(sk, lav, 13.0);
     bangs(sk, lav, -11.0, 11.0, -32.5, 3, 3.5);
     side_locks(sk, lav, 6.0);
-    for (i, x) in [-8.5f32, 0.0, 8.5].into_iter().enumerate() {
-        let bob = (cx.t * 3.0 + i as f32 * 2.1).sin() * 1.4;
-        let y = -49.0 + bob - if i == 1 { 2.5 } else { 0.0 };
-        extra.sil(
-            pts(&[(x, y - 4.0), (x + 2.6, y), (x, y + 4.0), (x - 2.6, y)]),
-            crystal,
-        );
-        extra.detail(
-            pts(&[(x, y - 3.0), (x, y + 1.0), (x - 1.8, y)]),
-            rgb(0xC4B5FD),
-        );
-    }
 }
 
-pub(crate) fn sensei_chan(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
+pub(crate) fn sensei_chan(sk: &mut Sketch, cx: &Ctx) {
     let blue = rgb(0x7DD3FC);
     let navy = rgb(0x1E3A8A);
     sk.sil(
@@ -167,9 +154,4 @@ pub(crate) fn sensei_chan(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
     let lock = [(-13.2, -32.0), (-9.4, -32.0), (-9.4, -21.5), (-13.2, -21.5)];
     sk.sil(pts(&lock), blue);
     sk.sil(mirror(&lock), blue);
-    let bob = (cx.t * 2.0).sin() * 0.8;
-    let c = v2(0.0, -47.5 + bob);
-    extra.detail(oval(c, 13.5, 4.8, 0.0), pal::with_alpha(pal::CYAN, 0.22));
-    extra.ring(oval(c, 11.0, 3.0, 0.0), 2.0, pal::CYAN);
-    extra.ring(oval(c, 7.0, 1.7, 0.0), 1.2, pal::CYAN_LIGHT);
 }

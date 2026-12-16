@@ -22,7 +22,6 @@ pub(crate) fn fifty_fifi(sk: &mut Sketch, cx: &Ctx) {
     let hair = rgb(0x818CF8);
     let dress = rgb(0x27272A);
     let white = rgb(0xF8FAFC);
-    let f = cx.f;
     body(sk, cx, dress, dress, dress);
     sk.detail(pts(&[(-5.0, -18.5), (0.0, -13.5), (5.0, -18.5)]), white);
     sk.line(pts(&[(-8.6, -3.0), (8.6, -3.0)]), 1.2, white);
@@ -48,27 +47,15 @@ pub(crate) fn fifty_fifi(sk: &mut Sketch, cx: &Ctx) {
         pts(&[(-1.6, -40.0), (1.6, -40.0), (0.0, -44.5)]),
         pal::WHITE,
     );
-    let clip = v2(f * 7.0, -35.0);
-    sk.line(
-        pts(&[(clip.x - 1.5, clip.y - 1.5), (clip.x + 1.5, clip.y + 1.5)]),
-        1.2,
-        white,
-    );
-    sk.line(
-        pts(&[(clip.x - 1.5, clip.y + 1.5), (clip.x + 1.5, clip.y - 1.5)]),
-        1.2,
-        white,
-    );
 }
 
 // nod: Genshin Impact (Sangonomiya Kokomi)
-pub(crate) fn koko_nocrit(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
+pub(crate) fn koko_nocrit(sk: &mut Sketch, cx: &Ctx) {
     let periwinkle = rgb(0xA5B4FC);
     let fin = rgb(0x818CF8);
     let cream = rgb(0xEEF2FF);
     let peach = rgb(0xFDBA74);
     let f = cx.f;
-    let b = cx.back();
     body(sk, cx, periwinkle, periwinkle, fin);
     sk.sil_ellipse(v2(0.0, -29.0), 14.2, 10.5, 0.0, periwinkle);
     head(sk, 12.0);
@@ -97,18 +84,6 @@ pub(crate) fn koko_nocrit(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
         fin,
     );
     sk.circle(v2(f * 8.4, -33.4), 1.3, pal::WHITE);
-    let bob = (cx.t * 2.2).sin() * 1.8;
-    let j = v2(b * 16.0, -37.0 + bob);
-    extra.sil_circle(j, 4.0, cream);
-    for k in 0..3 {
-        let x = j.x + (k as f32 - 1.0) * 2.2;
-        let wig = (cx.t * 3.0 + k as f32).sin() * 0.8;
-        extra.line(
-            pts(&[(x, j.y + 3.2), (x + wig, j.y + 5.4), (x - wig, j.y + 7.4)]),
-            1.0,
-            periwinkle,
-        );
-    }
 }
 
 // nod: KonoSuba (Megumin)
@@ -121,12 +96,6 @@ pub(crate) fn kaboomin(sk: &mut Sketch, cx: &Ctx) {
     let cape = rgb(0x1C1917);
     let f = cx.f;
     let b = cx.back();
-    sk.sil_line(
-        pts(&[(b * 13.0, -4.0), (b * 13.0, -45.0)]),
-        2.2,
-        rgb(0x5B3A29),
-    );
-    sk.sil_circle(v2(b * 13.0, -49.5), 4.5, dress);
     sk.sil_ellipse(v2(0.0, -22.0), 13.5, 11.0, 0.0, hair);
     body(sk, cx, dress, dress, rgb(0x27272A));
     sk.sil(
@@ -183,26 +152,6 @@ pub(crate) fn glam_bot(sk: &mut Sketch, cx: &Ctx) {
         rounded_rect_pts(Rect::new(mic.x - 2.2, mic.y - 1.1, 4.4, 2.0), 0.6),
         pal::with_alpha(rgb(0xCBD5E1), 0.85),
     );
-    let lamp = f * -2.0;
-    sk.sil_line(pts(&[(0.0, -41.0), (lamp, -45.0)]), 1.4, joint);
-    sk.sil(
-        pts(&[
-            (lamp - 3.2, -45.0),
-            (lamp + 3.2, -45.0),
-            (lamp + 2.0, -49.5),
-            (lamp - 2.0, -49.5),
-        ]),
-        rgb(0x991B1B),
-    );
-    sk.detail(
-        pts(&[
-            (lamp - 2.6, -45.8),
-            (lamp + 2.6, -45.8),
-            (lamp + 1.7, -48.6),
-            (lamp - 1.7, -48.6),
-        ]),
-        rgb(0xDC2626),
-    );
     sk.sil(
         rounded_rect_pts(Rect::new(-13.0, -41.0, 26.0, 24.0), 5.0),
         chassis,
@@ -232,10 +181,6 @@ pub(crate) fn oni_giri(sk: &mut Sketch, cx: &Ctx) {
     let haori = rgb(0xDC2626);
     let wood = rgb(0x92400E);
     let b = cx.back();
-    sk.sil(
-        rounded_rect_pts(Rect::new(b * 12.0 - 6.0, -21.0, 12.0, 15.0), 1.6),
-        wood,
-    );
     body(sk, cx, haori, haori, wood);
     sk.line(pts(&[(-2.6, -18.5), (b * 3.0, -8.0)]), 1.8, rgb(0x57534E));
     sk.line(pts(&[(2.6, -18.5), (b * 7.0, -9.5)]), 1.8, rgb(0x57534E));
