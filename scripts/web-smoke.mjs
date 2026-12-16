@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// Headless smoke test for the web build in dist/web/. Run through `make web-smoke`
+// Headless smoke test for the web build in dist/web-online/. Run through `make web-online-smoke`
 // so the Playwright image provides the browser and the `playwright` module.
 //
 // Environment:
 //   SMOKE_VIEWPORT   CSS viewport, WIDTHxHEIGHT (default 480x800, or 390x844 for mobile)
 //   SMOKE_MOBILE=1   touch, isMobile, deviceScaleFactor 3, viewport 390x844
 //   SMOKE_OUT        output directory (default .local/web-smoke[-file][-mobile])
-//   SMOKE_URL        page to test instead of serving dist/web over http (used with
-//                    file:// by `make web-zip-smoke`)
+//   SMOKE_URL        page to test instead of serving dist/web-online over http (used
+//                    with file:// by `make web-offline-smoke`)
 //
 // Exit code 0 when no page error, no console error and no panic was seen, the
 // canvas rendered and every localStorage save check passed; 1 otherwise. In
@@ -26,7 +26,7 @@ try {
     ({ chromium } = require("playwright"));
 } catch (err) {
     console.error(`web-smoke: cannot load the playwright module (${err.message})`);
-    console.error("web-smoke: run this through `make web-smoke`, which installs it in the container");
+    console.error("web-smoke: run this through `make web-online-smoke`, which installs it in the container");
     process.exit(1);
 }
 
@@ -34,7 +34,7 @@ const mobile = process.env.SMOKE_MOBILE === "1";
 const smokeUrl = process.env.SMOKE_URL || "";
 const fileMode = smokeUrl !== "";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const distDir = path.join(repoRoot, "dist", "web");
+const distDir = path.join(repoRoot, "dist", "web-online");
 const defaultOut = `.local/web-smoke${fileMode ? "-file" : ""}${mobile ? "-mobile" : ""}`;
 const outDir = path.resolve(repoRoot, process.env.SMOKE_OUT || defaultOut);
 
@@ -163,7 +163,7 @@ async function main() {
         try {
             await readFile(path.join(distDir, "oshi-hop.wasm"));
         } catch {
-            console.error(`web-smoke: ${path.join(distDir, "oshi-hop.wasm")} is missing; run \`make web\` first`);
+            console.error(`web-smoke: ${path.join(distDir, "oshi-hop.wasm")} is missing; run \`make web-online\` first`);
             process.exit(1);
         }
         const started = await startServer();
@@ -684,7 +684,7 @@ await writeFile(logFile, [
 console.log("");
 console.log("== web smoke summary ==");
 console.log(`mode:                 ${mobile ? "mobile" : "desktop"} ${viewport.width}x${viewport.height}`);
-console.log(`page:                 ${smokeUrl || "http (dist/web served by the script)"}`);
+console.log(`page:                 ${smokeUrl || "http (dist/web-online served by the script)"}`);
 console.log(`load to first frame:  ${firstFrameMs === null ? "not detected within 30 s" : `${firstFrameMs} ms`}`);
 console.log(`console log:          ${logFile}`);
 console.log(`screenshots:          ${screenshots.length ? screenshots.join(", ") : "none"}`);

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Assemble the offline (file://) build of the web game.
 
-Reads dist/web/, writes dist/web-file/ and dist/oshi-hop-web.zip. The zip holds
-a single top-level oshi-hop-web/ folder with no fetchable assets: the wasm is
+Reads dist/web-online/, writes dist/web-offline/ and dist/oshi-hop-web-offline.zip. The
+zip holds a single top-level oshi-hop-web-offline/ folder with no fetchable assets: the wasm is
 embedded as base64 in oshi-hop-wasm.js and web/oshi_file_loader.js boots it.
 """
 
@@ -13,10 +13,10 @@ import sys
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DIST = ROOT / "dist" / "web"
-OUT_DIR = ROOT / "dist" / "web-file"
-ZIP_PATH = ROOT / "dist" / "oshi-hop-web.zip"
-ZIP_FOLDER = "oshi-hop-web"
+DIST = ROOT / "dist" / "web-online"
+OUT_DIR = ROOT / "dist" / "web-offline"
+ZIP_PATH = ROOT / "dist" / "oshi-hop-web-offline.zip"
+ZIP_FOLDER = "oshi-hop-web-offline"
 LOADER = ROOT / "web" / "oshi_file_loader.js"
 LOAD_LINE = '<script>load("oshi-hop.wasm");</script>'
 INLINE_SCRIPTS = (
@@ -43,7 +43,7 @@ def zip_entry(name: str) -> zipfile.ZipInfo:
 def main() -> None:
     wasm = DIST / "oshi-hop.wasm"
     if not wasm.is_file():
-        fail(f"{wasm} is missing; run `make web` first")
+        fail(f"{wasm} is missing; run `make web-online` first")
     index = (DIST / "index.html").read_text(encoding="utf-8")
     if index.count(LOAD_LINE) != 1:
         fail(f'{DIST / "index.html"} must contain {LOAD_LINE!r} exactly once (found {index.count(LOAD_LINE)})')

@@ -28,8 +28,13 @@ on:
         type: choice
         options: ['true', 'false']
         default: 'true'
-      web:
-        description: Build for the web (wasm32)
+      web_online:
+        description: Build for the web, served over http (folder)
+        type: choice
+        options: ['true', 'false']
+        default: 'true'
+      web_offline:
+        description: Build for the web, opened from disk (zip)
         type: choice
         options: ['true', 'false']
         default: 'true'
@@ -113,8 +118,8 @@ jobs:
           path: android/dist/oshi-hop.apk
           if-no-files-found: error
 
-  web:
-    if: inputs.web == 'true'
+  web-online:
+    if: inputs.web_online == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -130,9 +135,6 @@ jobs:
       - name: Build the wasm bundle in the image
         run: docker run --rm -v "$PWD:/work" -w /work oshi-web scripts/build-web.sh
 
-      - name: Package offline zip
-        run: docker run --rm -v "$PWD:/work" -w /work oshi-web python3 scripts/package-web.py
-
       - name: Clippy for the wasm32 target
         run: |
           docker run --rm -v "$PWD:/work" -w /work \
@@ -141,17 +143,8 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: oshi-hop-web
-          path: dist/web/
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v7
-        with:
-          # `archive: false` uploads the zip as a single file, so the artifact
-          # is named after it and `name` is ignored.
-          archive: false
-          compression-level: 0
-          path: dist/oshi-hop-web.zip
+          name: oshi-hop-web-online
+          path: dist/web-online/
           if-no-files-found: error
 
       - name: Smoke test (desktop)
@@ -171,13 +164,56 @@ jobs:
             mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
             'npm i --no-save --prefix /tmp/pw playwright@1.66.0 && node scripts/web-smoke.mjs'
 
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: oshi-hop-web-online-smoke
+          # `.local` starts with a dot, and upload-artifact skips hidden paths
+          # unless told otherwise.
+          include-hidden-files: true
+          path: |
+            .local/web-smoke/
+            .local/web-smoke-mobile/
+            .local/web-smoke-after-tap-desktop.json
+            .local/web-smoke-after-tap-mobile.json
+          if-no-files-found: warn
+
+  web-offline:
+    if: inputs.web_offline == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.ref }}
+
+      - name: Build the web build image
+        run: docker build -f Containerfile.web -t oshi-web .
+
+      - name: Build the wasm bundle in the image
+        run: docker run --rm -v "$PWD:/work" -w /work oshi-web scripts/build-web.sh
+
+      - name: Package the offline build
+        run: docker run --rm -v "$PWD:/work" -w /work oshi-web python3 scripts/package-web.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          # `archive: false` uploads the zip as a single file, so the artifact
+          # is named after it and `name` is ignored.
+          archive: false
+          compression-level: 0
+          path: dist/oshi-hop-web-offline.zip
+          if-no-files-found: error
+
       - name: Smoke test (file://)
         run: |
           docker run --rm -v "$PWD:/work" -w /work oshi-web \
-            bash -c 'rm -rf .local/web-zip && python3 -m zipfile -e dist/oshi-hop-web.zip .local/web-zip'
+            bash -c 'rm -rf .local/web-zip && python3 -m zipfile -e dist/oshi-hop-web-offline.zip .local/web-zip'
           docker run --rm --ipc=host -v "$PWD:/work" -w /work \
             -e NODE_PATH=/tmp/pw/node_modules \
-            -e SMOKE_URL=file:///work/.local/web-zip/oshi-hop-web/index.html \
+            -e SMOKE_URL=file:///work/.local/web-zip/oshi-hop-web-offline/index.html \
             -e SMOKE_OUT=/work/.local/web-smoke-file \
             mcr.microsoft.com/playwright:v1.66.0-noble bash -c \
             'npm i --no-save --prefix /tmp/pw playwright@1.66.0 && node scripts/web-smoke.mjs'
@@ -185,14 +221,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: oshi-hop-web-smoke
-          # `.local` starts with a dot, and upload-artifact skips hidden paths
-          # unless told otherwise.
+          name: oshi-hop-web-offline-smoke
           include-hidden-files: true
-          path: |
-            .local/web-smoke/
-            .local/web-smoke-mobile/
-            .local/web-smoke-file/
-            .local/web-smoke-after-tap-desktop.json
-            .local/web-smoke-after-tap-mobile.json
+          path: .local/web-smoke-file/
           if-no-files-found: warn

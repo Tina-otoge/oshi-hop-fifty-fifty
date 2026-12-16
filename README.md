@@ -12,6 +12,7 @@ make test         # cargo test
 make run          # run the built binary on the host
 make run-container  # run inside the container (X11/pulse passthrough)
 make smoke        # headless smoke test
-make web          # wasm build into dist/web (serve with make web-serve)
-make web-zip      # dist/oshi-hop-web.zip: unzip and open oshi-hop-web/index.html from disk
+make web-online   # dist/web-online: needs an http server (make web-serve)
+make web-offline  # dist/web-offline + dist/oshi-hop-web-offline.zip: open index.html from disk
+make web          # both
 ```

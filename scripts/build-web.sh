@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build the web (wasm32) version of the game into dist/web/.
+# Build the web (wasm32) version of the game into dist/web-online/.
 #
 # Usage: scripts/build-web.sh
 #
-# Runs inside the web build image (`make web`), but works anywhere the Rust
+# Runs inside the web build image (`make web-online`), but works anywhere the Rust
 # wasm32 target and the web/ sources are available.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ if [ ! -f "$wasm" ]; then
     exit 1
 fi
 
-dist="dist/web"
+dist="dist/web-online"
 rm -rf "$dist"
 mkdir -p "$dist"
 
