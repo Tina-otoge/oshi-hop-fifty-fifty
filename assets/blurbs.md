@@ -31,6 +31,7 @@ ink_dust: Soft graphite puffs left behind every bounce.
 gacha_gold_sparks: Four-point gold stars that spin as you rise.
 rgb_gamer_trail: Crisp squares cycling the full gamer rainbow.
 sakura_petals: Pastel pink diamonds drifting softly behind you.
+<!-- nod: Blue Archive -->
 blue_envelope_tears: Fluttering blue envelopes. You know exactly why.
 
 ## Platform skins
@@ -40,6 +41,7 @@ hollow_crt_neon: Charcoal platforms with thick glowing neon trim.
 <!-- nod: Arknights: Endfield -->
 endfield_industrial: Steel-grey platforms with yellow corner brackets.
 idol_stage_pastel: Strawberry and sky pastel platforms with a gold star.
+<!-- nod: Blue Archive -->
 blue_envelope_stack: Crisp white envelopes with blue flap lines and wax seals.
 
 ## Backgrounds

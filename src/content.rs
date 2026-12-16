@@ -595,26 +595,24 @@ pub fn gacha_pool() -> Vec<&'static ItemDef> {
         .collect()
 }
 
-/// Built-in BGMs that reference an existing work.
-pub static PARODY_BGMS: &[&str] = &[
-    "schale_coffee_break",
-    "hollow_cassette",
-    "turf_final_spurt",
-    "endfield_conveyor",
-];
 /// Non-BGM, non-character items that reference an existing work.
-pub static PARODY_ITEMS: &[&str] = &["endfield_industrial"];
+// nod: Blue Archive (the blue envelope pull reveal) for both envelope items.
+pub static PARODY_ITEMS: &[&str] = &[
+    "endfield_industrial",
+    "blue_envelope_tears",
+    "blue_envelope_stack",
+];
 
 /// Display-only origin classification (DESIGN §3, shown as border/accent color
-/// only): every character except the starter is a parody, as are bundled MIDI
-/// tracks and the listed built-ins. Everything else is original, player-supplied
+/// only): every character except the starter is a parody, as are bundled
+/// tracks and the listed items. Everything else is original, player-supplied
 /// custom MIDI included.
 pub fn origin(def: &ItemDef) -> Origin {
     let parody = match def.kind {
         ItemKind::Character => def.id != "mochi_tan",
-        ItemKind::Bgm => {
-            PARODY_BGMS.contains(&def.id) || tracks::origin(def.id) == tracks::TrackOrigin::Bundled
-        }
+        // The built-in tracks are AI-composed originals, even where the mood echoes
+        // a game; only bundled owner-supplied arrangements are parodies.
+        ItemKind::Bgm => tracks::origin(def.id) == tracks::TrackOrigin::Bundled,
         _ => PARODY_ITEMS.contains(&def.id),
     };
     if parody {
@@ -948,7 +946,7 @@ mod tests {
             let def = item(c.id).unwrap();
             assert_eq!(origin(def), Origin::Parody, "{}", c.id);
         }
-        // The exact non-character parodies: four built-in BGMs and one skin.
+        // The exact non-character parodies: two platform skins and a trail.
         let mut parody: Vec<&str> = ITEMS
             .iter()
             .filter(|i| i.kind != ItemKind::Character && origin(i) == Origin::Parody)
@@ -956,11 +954,9 @@ mod tests {
             .collect();
         parody.sort_unstable();
         let mut expected = vec![
-            "endfield_conveyor",
+            "blue_envelope_stack",
+            "blue_envelope_tears",
             "endfield_industrial",
-            "hollow_cassette",
-            "schale_coffee_break",
-            "turf_final_spurt",
         ];
         expected.sort_unstable();
         assert_eq!(parody, expected);
