@@ -217,6 +217,17 @@ impl Play {
         self.shot_superchats();
     }
 
+    /// Debug capture (`--screen-shot play_superstar`): the demo run with the Superstar
+    /// glow, stars and timer on.
+    pub fn shot_superstar(&mut self, cx: &mut Ctx) {
+        self.state = State::Running;
+        self.game.shot_superstar();
+        self.game.set_best_m(1450);
+        self.game.chat_burst(Pool::Superstar);
+        self.simulate(cx, 40, false);
+        self.shot_superchats();
+    }
+
     /// Debug capture (`--screen-shot game_over[_pb]`): end the run at `m` meters, with a
     /// new PB when asked, and let the death burst reach mid-scroll before the capture.
     pub fn shot_game_over(&mut self, cx: &mut Ctx, m: u32, pb: bool) {

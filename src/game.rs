@@ -95,6 +95,13 @@ pub const DOOMED_CONFIRM_S: f32 = 2.0;
 /// run about 4-7 s after the soft-lock starts.
 const SOFT_LOCK_RISE_SPEED: f32 = 50.0;
 
+/// Seconds a Superstar lasts (DESIGN §2.4); another shield refreshes it to full.
+pub const SUPERSTAR_S: f32 = 10.0;
+/// Last seconds of a Superstar that flicker as a warning.
+pub const SUPERSTAR_WARN_S: f32 = 2.0;
+/// Superstar star-particle emission cadence.
+const SUPERSTAR_FX_S: f32 = 0.1;
+
 /// One node of the soft-lock bounce graph: a landable top, its horizontal span (a moving
 /// surface covers its whole travel range) and the launch speed a bounce off it gets.
 #[derive(Clone, Copy)]
@@ -302,6 +309,8 @@ pub struct GameState {
     /// When the current shield was equipped; used to detect a quick loss (< 10 s)
     /// for the Shield Quick Loss chat trigger.
     shield_equipped_t: Option<f32>,
+    /// Seconds of Superstar left (DESIGN §2.4); 0 while inactive.
+    pub superstar: f32,
     best_m: u32,
     trail_t: f32,
     chat: Danmaku,
@@ -384,6 +393,7 @@ impl GameState {
             combo_cracks: 0,
             shield_hits: 0,
             shield_equipped_t: None,
+            superstar: 0.0,
             best_m: 0,
             trail_t: 0.0,
             chat: Danmaku::new(seed ^ 0xC4A7_D4A3),
@@ -602,6 +612,7 @@ impl GameState {
         if self.over {
             return ev;
         }
+        self.superstar = (self.superstar - DT).max(0.0);
         self.hint_t += DT;
         if input.steer.abs() > 0.05 || input.drag_target_x.is_some() {
             self.steered = true;
@@ -628,6 +639,7 @@ impl GameState {
             self.collect_pickups(&mut ev);
         }
         self.power_fx();
+        self.superstar_fx();
         self.update_camera();
         self.update_viewers();
         self.chat.set_viewers(self.viewers());
@@ -738,6 +750,16 @@ impl GameState {
             .any(|cx| cx + HITBOX_W / 2.0 > lo && cx - HITBOX_W / 2.0 < hi)
     }
 
+    /// Superstar (DESIGN §2.4): every jump after a bounce gets the zipline launch
+    /// and salto, never weaker than the pad's own launch.
+    fn superstar_launch(&mut self, base_vy: f32) -> f32 {
+        if self.superstar <= 0.0 {
+            return base_vy;
+        }
+        self.player.flip = FLIP_TIME;
+        base_vy.min(self.tune.zipline_vy)
+    }
+
     fn land(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
         let feet = self.player.pos.y;
         let mut hits: Vec<(f32, usize, bool)> = Vec::new();
@@ -769,7 +791,8 @@ impl GameState {
                 self.last_bounce = Some((kind, true));
                 self.count_fresh_landing(i);
                 self.shatter_glass(i);
-                self.player.bounce(self.tune.jump_vy);
+                let vy = self.superstar_launch(self.tune.jump_vy);
+                self.player.bounce(vy);
                 ev.push(GameEvent::Sfx(Sfx::Jump));
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 return;
@@ -801,7 +824,8 @@ impl GameState {
             self.last_bounce = Some((kind, false));
             self.particles.jump_dust(feet_pos, seed);
             if spring {
-                self.player.bounce(self.tune.spring_vy);
+                let vy = self.superstar_launch(self.tune.spring_vy);
+                self.player.bounce(vy);
                 if let Some(s) = &mut self.platforms[i].spring {
                     s.anim = 0.0;
                 }
@@ -821,14 +845,16 @@ impl GameState {
             }
             match kind {
                 PlatformKind::Zipline => {
-                    self.player.bounce(self.tune.zipline_vy);
+                    let vy = self.superstar_launch(self.tune.zipline_vy);
+                    self.player.bounce(vy);
                     self.player.flip = FLIP_TIME;
                     self.chat.event(ChatEvent::Boost);
                     ev.push(GameEvent::Sfx(Sfx::Zipline));
                     ev.push(GameEvent::Shake(3.0, 0.10));
                 }
                 PlatformKind::Ghost => {
-                    self.player.bounce(self.tune.jump_vy);
+                    let vy = self.superstar_launch(self.tune.jump_vy);
+                    self.player.bounce(vy);
                     ev.push(GameEvent::Sfx(Sfx::Jump));
                     let p = &mut self.platforms[i];
                     p.bounces_left = p.bounces_left.saturating_sub(1);
@@ -839,7 +865,8 @@ impl GameState {
                     }
                 }
                 _ => {
-                    self.player.bounce(self.tune.jump_vy);
+                    let vy = self.superstar_launch(self.tune.jump_vy);
+                    self.player.bounce(vy);
                     ev.push(GameEvent::Sfx(Sfx::Jump));
                 }
             }
@@ -926,6 +953,10 @@ impl GameState {
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 self.stats.enemies_stomped += 1;
                 self.defeat(j, ev);
+            } else if self.superstar > 0.0 {
+                // Superstar: touching an enemy from any direction pops it, no bounce.
+                ev.push(GameEvent::Shake(2.0, 0.08));
+                self.defeat(j, ev);
             } else if self.player.invulnerable() {
                 continue;
             } else if self.player.shield {
@@ -981,7 +1012,13 @@ impl GameState {
             let at = p.center(self.time);
             match p.kind {
                 PickupKind::Shield if self.player.shield => {
-                    // Already shielded: the extra orb is simply absorbed.
+                    // Already shielded: the extra orb starts (or refreshes) Superstar.
+                    self.superstar = SUPERSTAR_S;
+                    self.chat.superstar();
+                    ev.push(GameEvent::Sfx(Sfx::Superstar));
+                    ev.push(GameEvent::Shake(2.0, 0.10));
+                    self.particles
+                        .popup(at - Vec2::new(0.0, 20.0), "SUPERSTAR!", pal::GOLD);
                 }
                 PickupKind::Shield => {
                     self.player.shield = true;
@@ -1047,6 +1084,27 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// Superstar stars: a steady stream of small gold/white 4-point stars drifting
+    /// outward from the character while the effect runs.
+    fn superstar_fx(&mut self) {
+        if self.superstar <= 0.0 {
+            return;
+        }
+        let k = (self.time / SUPERSTAR_FX_S).floor();
+        if k == ((self.time - DT) / SUPERSTAR_FX_S).floor() {
+            return;
+        }
+        let seed = self.seed();
+        let c = self.player.center();
+        let color = match seed % 3 {
+            0 => pal::GOLD,
+            1 => pal::GOLD_LIGHT,
+            _ => pal::WHITE,
+        };
+        self.particles
+            .burst(c, 2, 90.0, 6.0, color, Shape::Star, 0.6, seed);
     }
 
     fn update_camera(&mut self) {
@@ -1128,7 +1186,7 @@ impl GameState {
     /// Otherwise the bounce graph decides: if the surfaces in reach form a closed set that
     /// cannot get near the generated frontier, the run is soft-locked and doomed too.
     fn doomed_now(&mut self) -> (bool, bool) {
-        if self.over || self.player.power.is_some() {
+        if self.over || self.player.power.is_some() || self.superstar > 0.0 {
             return (false, false);
         }
         if self.player.tumble.is_some() {
@@ -1398,6 +1456,7 @@ impl GameState {
             }
             ev.push(GameEvent::Died);
             self.over = true;
+            self.superstar = 0.0;
             self.end_chat();
         }
     }
@@ -1464,6 +1523,16 @@ impl GameState {
         self.stats.superchat_money = 240;
         // The run is already past the early milestones at this height.
         self.chat.shot_skip_milestones();
+    }
+
+    /// `--screen-shot play_superstar`: a shield-carrying Superstar mid-climb, with the
+    /// demo stage, a fresh look at the glow, stars and timer.
+    pub fn shot_superstar(&mut self) {
+        self.shot_demo(1200);
+        self.player.shield = true;
+        self.shield_hits = self.tune.shield_hits;
+        self.shield_equipped_t = Some(self.time);
+        self.superstar = SUPERSTAR_S - 2.5;
     }
 
     /// Key into `assets/death_causes.md` for the game over screen's cause line.
@@ -2292,6 +2361,145 @@ mod tests {
             assert!(!g.player.shield, "{character}: one hit breaks it");
         }
     }
+    /// Put a shield pickup on the player.
+    fn shield_pickup(g: &mut GameState) {
+        g.pickups.push(Pickup {
+            pos: g.player.center(),
+            kind: PickupKind::Shield,
+            phase: 0.0,
+        });
+    }
+
+    #[test]
+    fn a_shield_without_one_does_not_start_superstar() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        assert!(g.player.shield, "the first shield still equips");
+        assert_eq!(g.superstar, 0.0);
+    }
+
+    #[test]
+    fn a_shield_while_shielded_starts_superstar_and_keeps_the_shield() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = g.tune.shield_hits;
+        shield_pickup(&mut g);
+        let ev = g.update(&GameInput::default());
+        assert!(g.superstar > 0.0);
+        assert!(g.player.shield, "shield and superstar coexist");
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Superstar)));
+    }
+
+    #[test]
+    fn superstar_refreshes_but_does_not_stack() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.superstar = 1.0;
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        assert!((g.superstar - SUPERSTAR_S).abs() < 1e-4, "{}", g.superstar);
+    }
+
+    #[test]
+    fn superstar_expires_after_its_duration() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.superstar = SUPERSTAR_S;
+        for _ in 0..((SUPERSTAR_S / DT) as usize + 5) {
+            g.update(&GameInput::default());
+        }
+        assert_eq!(g.superstar, 0.0);
+        assert!(!g.player.shield, "superstar never equips a shield");
+    }
+
+    #[test]
+    fn superstar_jumps_use_the_bounce_launch_and_flip() {
+        for (spring, want) in [(false, Tuning::default().zipline_vy), (true, -1260.0)] {
+            let mut g = with_char("mochi_tan");
+            single_pad(&mut g, PlatformKind::Normal, spring);
+            g.superstar = SUPERSTAR_S;
+            let mut launched = None;
+            for _ in 0..30 {
+                g.update(&GameInput::default());
+                if g.player.vel.y < 0.0 {
+                    launched = Some(g.player.vel.y);
+                    break;
+                }
+            }
+            let vy = launched.expect("landed");
+            assert!((vy - want).abs() < 1e-3, "spring {spring}: {vy}");
+            let base = if spring {
+                g.tune.spring_vy
+            } else {
+                g.tune.jump_vy
+            };
+            assert!(vy <= base, "spring {spring}: never lower than the pad");
+            assert!(g.player.flip > 0.0, "spring {spring}: salto set");
+        }
+    }
+
+    #[test]
+    fn superstar_touching_an_enemy_pops_it_without_hurting_or_using_the_shield() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = g.tune.shield_hits;
+        g.superstar = SUPERSTAR_S;
+        g.player.pos = Vec2::new(240.0, 600.0);
+        g.player.vel = Vec2::ZERO;
+        g.enemies.push(Enemy::new(
+            EnemyKind::Slime,
+            Vec2::new(240.0, 570.0),
+            0.0,
+            1.0,
+        ));
+        let mut ev = Vec::new();
+        for _ in 0..5 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        assert!(g.enemies.iter().all(|e| e.dead), "side touch pops it");
+        assert_eq!(g.stats().enemies_defeated, 1);
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)));
+        assert!(g.player.shield, "the shield stays intact");
+        assert!(g.player.tumble.is_none(), "the player is not hurt");
+    }
+
+    #[test]
+    fn superstar_glass_still_shatters_and_does_not_bounce() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Breakable, false);
+        g.superstar = SUPERSTAR_S;
+        let mut broke = false;
+        for _ in 0..30 {
+            broke |= g
+                .update(&GameInput::default())
+                .contains(&GameEvent::Sfx(Sfx::BreakPad));
+        }
+        assert!(broke);
+        assert!(g.player.vel.y > 0.0 && g.player.pos.y > FLOOR_Y);
+    }
+
+    #[test]
+    fn superstar_overrides_the_doomed_check_and_death_clears_it() {
+        let mut g = with_char("mochi_tan");
+        empty_fall(&mut g, 240.0, 700.0, 100.0);
+        g.superstar = SUPERSTAR_S;
+        g.update(&GameInput::default());
+        assert!(!g.doomed(), "not doomed while superstar is on");
+        g.superstar = 0.0;
+        g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H + 50.0);
+        g.player.vel = Vec2::new(0.0, TERMINAL_VY);
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert!(g.is_over());
+        assert_eq!(g.superstar, 0.0, "death ends it");
+    }
+
     #[test]
     fn generator_spawns_only_power_up_pickups() {
         let mut generator = Generator::new(77, 1);

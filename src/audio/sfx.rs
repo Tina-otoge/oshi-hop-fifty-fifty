@@ -12,6 +12,7 @@ pub enum Sfx {
     EnemyPop,
     ShieldBreak,
     PowerupStart,
+    Superstar,
     Superchat,
     GameOver,
     UiMove,
@@ -32,6 +33,7 @@ pub const ALL: &[Sfx] = &[
     Sfx::EnemyPop,
     Sfx::ShieldBreak,
     Sfx::PowerupStart,
+    Sfx::Superstar,
     Sfx::Superchat,
     Sfx::GameOver,
     Sfx::UiMove,
@@ -55,6 +57,7 @@ impl Sfx {
             Sfx::EnemyPop => "enemy_pop",
             Sfx::ShieldBreak => "shield_break",
             Sfx::PowerupStart => "powerup_start",
+            Sfx::Superstar => "superstar",
             Sfx::Superchat => "superchat",
             Sfx::GameOver => "game_over",
             Sfx::UiMove => "ui_move",
@@ -168,6 +171,16 @@ fn recipe_more(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
                 v.push((i as f32 * 0.045, s));
             }
             0.65
+        }
+        Sfx::Superstar => {
+            for (i, n) in ["C6", "E6", "G6", "C7"].iter().enumerate() {
+                let start = i as f32 * 0.07;
+                let s = square(0.25, note(n), 0.09, held(0.03));
+                v.push((start, s.filter(Filter::Low(8000.0))));
+            }
+            let shimmer = Voice::new(Wave::Triangle, note("E7"), 0.18, pluck(0.06), 0.5);
+            v.push((0.18, decaying(shimmer)));
+            0.85
         }
         Sfx::Superchat => {
             // Small fanfare: quick major arpeggio up, then the coin ping.
@@ -298,7 +311,7 @@ mod tests {
 
     #[test]
     fn all_sfx_render() {
-        assert_eq!(ALL.len(), 17);
+        assert_eq!(ALL.len(), 18);
         for &s in ALL {
             let pcm = render_sfx(s, SAMPLE_RATE);
             assert!(!pcm.is_empty(), "{s:?} empty");
@@ -320,5 +333,10 @@ mod tests {
         assert!((ms(Sfx::UiMove) - 22.0).abs() < 5.0);
         assert!((ms(Sfx::GameOver) - 520.0).abs() < 30.0);
         assert!((ms(Sfx::GachaS) - 650.0).abs() < 30.0);
+        assert!(
+            ms(Sfx::Superstar) <= 800.0,
+            "superstar chime under 0.8 s: {}",
+            ms(Sfx::Superstar)
+        );
     }
 }
