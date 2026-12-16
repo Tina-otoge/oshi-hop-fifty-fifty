@@ -45,6 +45,23 @@ pub fn superchat_variant(amount: u32, hype_level: u32) -> usize {
         + sfx::superchat_pitch_step(hype_level)
 }
 
+/// A loop that stands in for the BGM while a power-up lasts. The BGM keeps playing
+/// muted underneath, so it picks up where it would have been once the jingle ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Jingle {
+    Superstar,
+    /// The last seconds of a Superstar: the same loop, faster.
+    SuperstarHurry,
+}
+
+impl Jingle {
+    const ALL: [Jingle; 2] = [Jingle::Superstar, Jingle::SuperstarHurry];
+
+    fn song(self) -> synth::Song {
+        songs::superstar(self == Jingle::SuperstarHurry)
+    }
+}
+
 /// One uploaded BGM. Songs with a loop region have their one-shot intro and
 /// seamless body as separate buffers; the intro plays once, then the body loops.
 struct Bgm {
@@ -148,6 +165,8 @@ pub struct AudioSystem {
     /// Tiered superchat fanfares, indexed by [`superchat_variant`].
     superchat_sfx: Vec<Option<Sound>>,
     bgms: HashMap<String, Bgm>,
+    jingles: HashMap<Jingle, Sound>,
+    jingle: Option<Jingle>,
     current: Option<String>,
     /// Whether `current` is actually playing on the device.
     bgm_playing: bool,
@@ -216,6 +235,15 @@ impl AudioSystem {
                 }
                 #[cfg(target_arch = "wasm32")]
                 macroquad::window::next_frame().await;
+            }
+        }
+        for jingle in Jingle::ALL {
+            let pcm = synth::render_song(&jingle.song(), synth::SAMPLE_RATE);
+            match sys.upload(&pcm).await {
+                Some(sound) => {
+                    sys.jingles.insert(jingle, sound);
+                }
+                None => return sys,
             }
         }
         let all_ids: Vec<&'static str> = crate::content::tracks::all_bgms()
@@ -295,6 +323,8 @@ impl AudioSystem {
             sfx: HashMap::new(),
             superchat_sfx: Vec::new(),
             bgms: HashMap::new(),
+            jingles: HashMap::new(),
+            jingle: None,
             current: None,
             bgm_playing: false,
             intro_deadline: None,
@@ -415,8 +445,36 @@ impl AudioSystem {
         (self.master * self.sfx_vol).clamp(0.0, 1.0)
     }
 
-    fn bgm_volume(&self) -> f32 {
+    fn music_volume(&self) -> f32 {
         (self.master * self.bgm_vol).clamp(0.0, 1.0)
+    }
+
+    fn bgm_volume(&self) -> f32 {
+        if self.jingle.is_some() {
+            0.0
+        } else {
+            self.music_volume()
+        }
+    }
+
+    fn apply_bgm_volume(&self) {
+        let volume = self.bgm_volume();
+        if let Some(bgm) = self.playing_bgm() {
+            macroquad::audio::set_sound_volume(&bgm.intro, volume);
+            if let Some(body) = &bgm.body {
+                macroquad::audio::set_sound_volume(body, volume);
+            }
+        }
+        if let Some(sound) = self.jingle_sound() {
+            macroquad::audio::set_sound_volume(sound, self.music_volume());
+        }
+    }
+
+    fn jingle_sound(&self) -> Option<&Sound> {
+        if !self.enabled {
+            return None;
+        }
+        self.jingles.get(&self.jingle?)
     }
 }
 
@@ -459,6 +517,7 @@ impl AudioSystem {
     /// current. Songs with a loop region play their intro once and then loop
     /// the body; the rest loop whole through the device's own looping.
     pub fn play_bgm(&mut self, id: &str) {
+        self.set_jingle(None);
         if self.current.as_deref() == Some(id) {
             return;
         }
@@ -504,7 +563,34 @@ impl AudioSystem {
         self.bgm_playing = true;
     }
 
+    /// Swaps the BGM for `jingle` (or back with `None`). Switching between jingles restarts
+    /// the new one from its top; asking for the one already playing is a no-op.
+    pub fn set_jingle(&mut self, jingle: Option<Jingle>) {
+        if self.jingle == jingle {
+            return;
+        }
+        if let Some(old) = self.jingle_sound() {
+            macroquad::audio::stop_sound(old);
+        }
+        self.jingle = jingle;
+        self.apply_bgm_volume();
+        if let Some(sound) = self.jingle_sound() {
+            macroquad::audio::play_sound(
+                sound,
+                PlaySoundParams {
+                    looped: true,
+                    volume: self.music_volume(),
+                },
+            );
+        }
+    }
+
+    pub fn current_jingle(&self) -> Option<Jingle> {
+        self.jingle
+    }
+
     pub fn stop_bgm(&mut self) {
+        self.set_jingle(None);
         if let Some(bgm) = self.playing_bgm() {
             macroquad::audio::stop_sound(&bgm.intro);
             if let Some(body) = &bgm.body {
@@ -566,13 +652,7 @@ impl AudioSystem {
         self.master = master_or_override(master.clamp(0.0, 1.0));
         self.bgm_vol = bgm.clamp(0.0, 1.0);
         self.sfx_vol = sfx.clamp(0.0, 1.0);
-        if let Some(bgm) = self.playing_bgm() {
-            let volume = self.bgm_volume();
-            macroquad::audio::set_sound_volume(&bgm.intro, volume);
-            if let Some(body) = &bgm.body {
-                macroquad::audio::set_sound_volume(body, volume);
-            }
-        }
+        self.apply_bgm_volume();
     }
 
     /// Per-frame hook: starts the loop body when the intro's time is up. The
@@ -875,6 +955,20 @@ mod tests {
         a.update();
         a.stop_bgm();
         assert_eq!(a.current_bgm(), None);
+    }
+
+    #[test]
+    fn a_new_track_or_stop_drops_the_jingle() {
+        let mut a = AudioSystem::disabled();
+        a.play_bgm("sketchbook_debut");
+        a.set_jingle(Some(Jingle::Superstar));
+        a.set_jingle(Some(Jingle::SuperstarHurry));
+        assert_eq!(a.current_jingle(), Some(Jingle::SuperstarHurry));
+        a.play_bgm("sketchbook_debut");
+        assert_eq!(a.current_jingle(), None, "same id still drops it");
+        a.set_jingle(Some(Jingle::Superstar));
+        a.stop_bgm();
+        assert_eq!(a.current_jingle(), None);
     }
 
     #[test]

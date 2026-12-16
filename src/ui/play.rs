@@ -438,6 +438,7 @@ impl Play {
     /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
     pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
         self.advance(cx, steps);
+        cx.audio.set_jingle(self.game.jingle());
         self.game.draw(&cx.fonts, cx.touch_hud_visible());
         match &self.state {
             State::Running => Nav::Stay,

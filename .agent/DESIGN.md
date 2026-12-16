@@ -113,6 +113,13 @@ intact for the whole effect.
   saved.
 - **Feedback**: `SUPERSTAR!` popup, the `superstar` SFX (quick rising star chime, `~0.7 s`), and a
   3-line burst from `assets/chat/superstar.md`.
+- **Labels**: `SUPERSTAR` (gold, `16 px`) in the bottom event label slot, one line above it when an
+  event label or `UNRECOVERABLE` is showing; `invincible` and `super jump` on two lines under the
+  feet (ink on a white outline). Both flicker with the timer over the warning seconds.
+- **Music**: an original 4-bar star loop (`songs::superstar`, A major, `176 BPM`) replaces the run
+  BGM, which keeps playing muted and comes back where it would be. Over the warning seconds it
+  switches to the same loop at `1.35x` tempo; a refresh drops it back to normal tempo. Both
+  variants are pre-rendered at load (`audio::Jingle`) since macroquad has no playback rate.
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.

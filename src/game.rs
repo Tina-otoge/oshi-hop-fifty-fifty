@@ -15,6 +15,7 @@ pub mod sprites;
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
+use crate::audio::Jingle;
 use crate::audio::sfx::{self, Sfx};
 use crate::economy::RunStats;
 use crate::render::Fonts;
@@ -1047,6 +1048,19 @@ impl GameState {
     /// doomed condition holds and back out when a rescue is reachable again.
     pub fn doomed_alpha(&self) -> f32 {
         (self.doomed_t / DOOMED_FADE_S) * DOOMED_ALPHA
+    }
+
+    /// What should play over the run BGM right now: the Superstar loop, sped up over
+    /// its warning seconds. A refresh lifts the timer out of the warning and back to
+    /// the normal tempo.
+    pub fn jingle(&self) -> Option<Jingle> {
+        if self.superstar <= 0.0 {
+            None
+        } else if self.superstar <= SUPERSTAR_WARN_S {
+            Some(Jingle::SuperstarHurry)
+        } else {
+            Some(Jingle::Superstar)
+        }
     }
 }
 
@@ -3165,6 +3179,30 @@ mod tests {
         shield_pickup(&mut g);
         g.update(&GameInput::default());
         assert!((g.superstar - SUPERSTAR_S).abs() < 1e-4, "{}", g.superstar);
+    }
+
+    #[test]
+    fn superstar_music_hurries_near_the_end_and_a_refresh_slows_it_back() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        assert_eq!(g.jingle(), None);
+        g.player.shield = true;
+        g.superstar = SUPERSTAR_S;
+        assert_eq!(g.jingle(), Some(Jingle::Superstar));
+        let steps = ((SUPERSTAR_S - SUPERSTAR_WARN_S) / DT) as usize + 2;
+        for _ in 0..steps {
+            g.update(&GameInput::default());
+        }
+        assert_eq!(g.jingle(), Some(Jingle::SuperstarHurry));
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        assert_eq!(
+            g.jingle(),
+            Some(Jingle::Superstar),
+            "refresh resets the tempo"
+        );
+        g.superstar = 0.0;
+        assert_eq!(g.jingle(), None);
     }
 
     #[test]

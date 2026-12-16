@@ -253,6 +253,59 @@ fn song_more(bgm_id: &str) -> Option<Song> {
     Some(build(&track))
 }
 
+/// Superstar loop tempo; the last seconds of the effect play the same loop at
+/// [`SUPERSTAR_HURRY`] times this.
+const SUPERSTAR_BPM: f32 = 176.0;
+pub const SUPERSTAR_HURRY: f32 = 1.35;
+
+/// The Superstar power-up loop (DESIGN §2.4), an original 4-bar phrase that replaces the
+/// run BGM while the effect lasts. `hurry` renders the faster warning variant.
+// nod: Super Mario star power music (the vibe only: fast, bright, wall-to-wall drums)
+pub fn superstar(hurry: bool) -> Song {
+    let bpm = if hurry {
+        SUPERSTAR_BPM * SUPERSTAR_HURRY
+    } else {
+        SUPERSTAR_BPM
+    };
+    let lead_bars = [
+        "A5:2 C#6:1 E6:1 -:2 E6:2 D6:1 C#6:1 B5:2 A5:2 B5:2",
+        "C#6:2 E6:2 A6:2 -:2 G#6:1 F#6:1 E6:2 C#6:4",
+        "D6:2 F#6:1 A6:1 -:2 A6:2 G#6:1 F#6:1 E6:2 D6:2 C#6:2",
+        "E6:2 B5:1 E6:1 G#6:2 B6:2 A6:1 G#6:1 F#6:2 E6:4",
+    ];
+    let bass_bars = [
+        "A2:2 A3:2 A2:1 A2:1 A3:2 A2:2 A3:2 E3:2 A3:2",
+        "F#2:2 F#3:2 F#2:1 F#2:1 F#3:2 F#2:2 F#3:2 C#3:2 F#3:2",
+        "D2:2 D3:2 D2:1 D2:1 D3:2 D2:2 D3:2 A2:2 D3:2",
+        "E2:2 E3:2 E2:1 E2:1 E3:2 E2:2 E3:2 B2:2 E3:2",
+    ];
+    let perc = "K - H K S - H K - K H - S - H H";
+    let fill = "K - H K S - H K S - S S S S S S";
+
+    let mut lead = Channel::new(lead(0.25).gate(0.8));
+    push_bars(&mut lead, 0, &lead_bars);
+    let mut double = Channel::new(
+        Instrument::new(Wave::Square(0.5), LEAD_ENV, 0.08)
+            .filter(Filter::Low(3000.0))
+            .gate(0.8)
+            .transpose(-12),
+    );
+    push_bars(&mut double, 0, &lead_bars);
+    let mut bass_ch = Channel::new(bass().gate(0.7));
+    push_bars(&mut bass_ch, 0, &bass_bars);
+    let mut perc_ch = Channel::new(drums(0.38));
+    push_bars(&mut perc_ch, 0, &[perc, perc, perc, fill]);
+
+    Song {
+        bpm,
+        steps_per_bar: STEPS,
+        bars: 4,
+        loop_start: 0,
+        loop_end: 0,
+        channels: vec![lead, double, bass_ch, perc_ch],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,6 +340,20 @@ mod tests {
         for id in IDS {
             synth::tests::assert_seamless(&song(id).unwrap());
         }
+    }
+
+    #[test]
+    fn superstar_renders_cleanly_and_loops_at_both_tempos() {
+        let limit = 0.97 * f64::from(i16::MAX);
+        for hurry in [false, true] {
+            let s = superstar(hurry);
+            let pcm = synth::render_song(&s, SAMPLE_RATE);
+            let peak = pcm.iter().map(|x| i32::from(*x).abs()).max().unwrap();
+            assert!(f64::from(peak) < limit, "hurry={hurry} peak {peak}");
+            synth::tests::assert_seamless(&s);
+        }
+        let ratio = superstar(false).loop_seconds() / superstar(true).loop_seconds();
+        assert!((ratio - SUPERSTAR_HURRY).abs() < 1e-3, "{ratio}");
     }
 
     #[test]
