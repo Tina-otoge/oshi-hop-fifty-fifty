@@ -22,22 +22,14 @@
       "unlock": "gacha"
     },
     {
-      "file": "unpaid_overtime.mid",
-      "id": "unpaid_overtime",
-      "title": "Unpaid Overtime",
-      "mood": "Tired-but-wired late-shift groove that never clocks out",
-      "credits": "Endfield - Protocol Space BGM 4",
-      "rarity": "A",
-      "unlock": "gacha"
-    },
-    {
       "file": "ninja.mid",
       "id": "ninja",
       "title": "Kunai Commute",
       "mood": "Rooftop-dash ninja chase, late for the morning train",
       "credits": "Naruto",
       "rarity": "A",
-      "unlock": "gacha"
+      "unlock": "gacha",
+      "start_bar": 16
     }
   ]
 }

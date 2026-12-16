@@ -88,6 +88,9 @@ pub struct MidiOptions {
     /// file's `loopStart`/`loopEnd` markers.
     pub loop_start: Option<u64>,
     pub loop_end: Option<u64>,
+    /// Drop everything before this bar (an over-long intro); later notes and loop
+    /// points shift back by the same amount.
+    pub start_bar: Option<u32>,
 }
 
 impl Default for MidiOptions {
@@ -97,6 +100,7 @@ impl Default for MidiOptions {
             channel_overrides: Vec::new(),
             loop_start: None,
             loop_end: None,
+            start_bar: None,
         }
     }
 }
@@ -266,6 +270,18 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
         }
     }
 
+    let steps_per_bar = signature.map_or(STEPS_PER_BAR_DEFAULT, |(_, spb)| spb);
+    let cut = opts.start_bar.map_or(0, |bar| {
+        u64::from(bar) * u64::from(steps_per_bar) * u64::from(ticks_per_beat) / 4
+    });
+    if cut > 0 {
+        notes.retain(|n| n.start >= cut);
+        for n in &mut notes {
+            n.start -= cut;
+            n.end -= cut;
+        }
+    }
+
     if notes.is_empty() {
         return Err(MidiError::NoNotes);
     }
@@ -281,7 +297,6 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
     };
     let bpm = (60_000_000.0 / tempo_us * f64::from(scale)).clamp(1.0, 1000.0);
 
-    let steps_per_bar = signature.map_or(STEPS_PER_BAR_DEFAULT, |(_, spb)| spb);
     // The synth's `Song::step_seconds` treats a bar as four beats, so a 16th
     // note only lasts 15/bpm seconds when `steps_per_bar` is 16. Compensate the
     // tempo for other meters so imported notes keep their written duration.
@@ -301,8 +316,14 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
 
     // Loop markers are absolute ticks, so a trimmed intro would misplace them.
     // Files that ask for an intro/loop keep their leading silence instead.
-    let marker_start = opts.loop_start.or(markers.start);
-    let marker_end = opts.loop_end.or(markers.end);
+    let marker_start = opts
+        .loop_start
+        .or(markers.start)
+        .and_then(|t| t.checked_sub(cut));
+    let marker_end = opts
+        .loop_end
+        .or(markers.end)
+        .and_then(|t| t.checked_sub(cut));
     let region = loop_region(marker_start, marker_end, quant, max_end);
     let origin = if region.is_some() { 0 } else { min_start };
 
@@ -1399,6 +1420,24 @@ mod tests {
         );
         let bass = channel_track(1, &[(0, 32, 36, 90)]);
         file(96, vec![meta_track, lead, bass])
+    }
+
+    #[test]
+    fn start_bar_cuts_the_intro_and_shifts_loop_points() {
+        // Bar 1 starts at step 16 (tick 24 * 16); the bass from step 0 is dropped.
+        let bytes = looped_tune(&[("loopStart", 24 * 16), ("loopEnd", 24 * 32)]);
+        let opts = MidiOptions {
+            start_bar: Some(1),
+            ..MidiOptions::default()
+        };
+        let song = import(&bytes, &opts).unwrap().song;
+        assert_eq!((song.intro_steps(), song.body_steps()), (0, 16));
+        assert_eq!(song.total_steps(), 16);
+
+        // A loop point inside the cut part is discarded instead of wrapping around.
+        let bytes = looped_tune(&[("loopStart", 0), ("loopEnd", 24 * 32)]);
+        let song = import(&bytes, &opts).unwrap().song;
+        assert_eq!(song.total_steps(), 16);
     }
 
     #[test]

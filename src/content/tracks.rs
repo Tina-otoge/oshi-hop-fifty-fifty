@@ -194,6 +194,8 @@ struct ManifestEntry {
     /// Loop markers in MIDI ticks; these win over the file's own markers.
     loop_start: Option<u64>,
     loop_end: Option<u64>,
+    /// First bar to keep; earlier bars (an over-long intro) are cut.
+    start_bar: Option<u32>,
     /// Jukebox sub-line for bundled tracks (DESIGN §4.8 mood column).
     mood: Option<String>,
 }
@@ -404,6 +406,7 @@ fn options(entry: Option<&ManifestEntry>) -> MidiOptions {
     }
     opts.loop_start = entry.loop_start;
     opts.loop_end = entry.loop_end;
+    opts.start_bar = entry.start_bar;
     for (channel, preset) in &entry.channels {
         let Ok(channel) = channel.trim().parse::<u8>() else {
             continue;
