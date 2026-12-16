@@ -30,7 +30,7 @@ impl Title {
         logo::draw_logo(&f.bold, v2(240.0, 150.0 + bob), 1.0, cx.time);
         render::draw_text(
             &f.regular,
-            copy::SUBTITLE,
+            cx.subtitle,
             16.0,
             v2(240.0, 226.0),
             pal::MUTED,

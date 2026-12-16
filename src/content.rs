@@ -837,9 +837,9 @@ mod tests {
         for a in ACHIEVEMENTS {
             out.extend([a.id, a.name, a.desc]);
         }
+        out.extend_from_slice(copy::SUBTITLES);
         out.extend_from_slice(&[
             copy::TITLE,
-            copy::SUBTITLE,
             copy::TITLE_PROMPT,
             copy::PAUSE_TITLE,
             copy::LOCKED_CHARACTER_S,

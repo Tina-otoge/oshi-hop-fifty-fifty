@@ -75,17 +75,21 @@ pub struct Ctx {
     pub toasts: Toasts,
     /// Recently shown danmaku lines; lent to each run so milestones vary between runs.
     pub chat_memory: ChatMemory,
+    /// This launch's splash line from `copy::SUBTITLES`.
+    pub subtitle: &'static str,
     dirty: bool,
 }
 
 impl Ctx {
     pub fn new(fonts: Fonts, audio: AudioSystem, save: SaveData, save_path: PathBuf) -> Ctx {
+        let mut rng = Rng::from_time();
+        let subtitle = *rng.pick(content::copy::SUBTITLES);
         let mut cx = Ctx {
             fonts,
             audio,
             save,
             save_path,
-            rng: Rng::from_time(),
+            rng,
             input: Input::default(),
             time: 0.0,
             dt: 0.0,
@@ -93,6 +97,7 @@ impl Ctx {
             shake: Shake::default(),
             toasts: Toasts::default(),
             chat_memory: ChatMemory::default(),
+            subtitle,
             dirty: false,
         };
         cx.apply_volumes();

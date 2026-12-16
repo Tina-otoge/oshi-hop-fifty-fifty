@@ -101,7 +101,7 @@ impl MainMenu {
         logo::draw_logo(&f.bold, v2(240.0, 62.0), 0.78, cx.time);
         render::draw_text(
             &f.regular,
-            copy::SUBTITLE,
+            cx.subtitle,
             13.0,
             v2(240.0, 112.0),
             pal::MUTED,

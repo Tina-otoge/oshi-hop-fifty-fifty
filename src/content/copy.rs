@@ -1,7 +1,27 @@
 //! All user-facing copy from DESIGN.md section 7. Pure ASCII only.
 
 pub const TITLE: &str = "OSHI HOP: 50/50";
-pub const SUBTITLE: &str = "A Pity-Fueled Vertical Ascent";
+/// Splash subtitles under the logo; one is picked at random per launch.
+pub const SUBTITLES: &[&str] = &[
+    "Clip It or It Didn't Happen",
+    "Don't Fall, Chat Is Watching",
+    "Jump. Stream. Pull. Repeat.",
+    "Climb for Your Oshi",
+    "Chat, Is This Real?",
+    "She Can't Keep Getting Away With This",
+    "Hydrate Between Runs",
+    "Mods, Clip That",
+    "Gravity Is Not a Bug",
+    "Powered by Superchats",
+    "No Thoughts, Only Hops",
+    "First Try, Probably",
+    "One More Run, Then Bed",
+    "Touch Grass? Touch Pads.",
+    "Pity Is Just a Number",
+    "Chat Said Jump",
+    "Your Oshi Believes in You",
+    "Now Streaming in Vertical",
+];
 pub const TITLE_PROMPT: &str = "PRESS ENTER OR SPACE TO GO LIVE";
 
 pub const MENU_ITEMS: &[&str] = &[
@@ -1155,7 +1175,6 @@ pub const PULL_LINES: &[&str] = &[
 pub fn all() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = vec![
         TITLE,
-        SUBTITLE,
         TITLE_PROMPT,
         PAUSE_TITLE,
         LOCKED_CHARACTER_S,
@@ -1178,6 +1197,7 @@ pub fn all() -> Vec<&'static str> {
         NEW_BG_PARTNER,
         NEW_BG_RATE_UP,
     ];
+    out.extend_from_slice(SUBTITLES);
     out.extend_from_slice(MENU_ITEMS);
     out.extend_from_slice(PAUSE_ITEMS);
     out.extend_from_slice(GAME_OVER_QUIPS);
@@ -1191,6 +1211,14 @@ pub fn all() -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subtitles_fit_under_the_logo() {
+        assert!(SUBTITLES.len() >= 18);
+        for s in SUBTITLES {
+            assert!(s.is_ascii() && s.len() <= 40, "{s}");
+        }
+    }
 
     #[test]
     fn all_copy_is_ascii() {
