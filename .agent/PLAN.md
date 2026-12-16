@@ -50,6 +50,12 @@ Read these before changing anything; they are the traps an earlier session hit.
 - **Starters:** Sketchbook Debut, 50/50 Heartbreak and Club Room Coffee Break are `Source::Default`; new saves start
   with shuffle ON.
 - **Names:** `ItemKind::Hat` is shown as PROP and the stage banner as MERCH BANNER; ids are unchanged.
+- **Doomed detector:** `update_doomed` keeps the raw BFS verdict (`soft_lock_raw`, refreshed every `SOFT_LOCK_CHECK_STEPS`)
+  separate from the confirmed `soft_locked`; the 2 s `DOOMED_CONFIRM_S` timer counts the raw verdict, so it must never be
+  reset by the frames the BFS does not run. Fuzz tests `fuzz_finds_no_missed_or_false_doom` (default) and the `#[ignore]`d
+  `fuzz_doomed_detector_sweep` guard it; tests that use `with_char` zero the delay and cannot catch timing bugs.
+- **Superchat feedback:** tiers (small <10, medium 10-15, big >=16) drive coins, SFX and chip color; the hype-train payout
+  multiplier is applied in `game.rs` after the chat roll so money stays independent of the CHAT setting.
 - **Tests must not pin chat pool sizes** (the owner trims `assets/chat/*.md`); check non-empty only.
 - **Web:** `make web-online` (http) and `make web-offline` (file://) are separate; `make web` builds both.
 
