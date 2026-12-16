@@ -247,6 +247,31 @@ pub fn fmt_thousands(n: u32) -> String {
     out
 }
 
+/// (owned, total) for an item kind, for the collection progress bars.
+pub fn owned_of_kind(save: &SaveData, kind: content::ItemKind) -> (u32, u32) {
+    let total = content::items_of_kind(kind).count() as u32;
+    let owned = content::items_of_kind(kind)
+        .filter(|d| save.is_unlocked(d.id))
+        .count() as u32;
+    (owned, total)
+}
+
+/// Character roster progress for the main-menu bars: ((own, total), (lv.max, total)).
+pub fn character_collection(save: &SaveData) -> ((u32, u32), (u32, u32)) {
+    let total = content::items_of_kind(content::ItemKind::Character).count() as u32;
+    let mut own = 0;
+    let mut lv_max = 0;
+    for d in content::items_of_kind(content::ItemKind::Character) {
+        if save.is_unlocked(d.id) {
+            own += 1;
+            if save.character_level(d.id) == content::MAX_CHARACTER_LEVEL {
+                lv_max += 1;
+            }
+        }
+    }
+    ((own, total), (lv_max, total))
+}
+
 /// Origin accent for card borders and overlay accents (display only, never text).
 pub fn origin_color(def: &ItemDef) -> Color {
     match content::origin(def) {
@@ -465,6 +490,34 @@ mod tests {
         assert_eq!(fmt_thousands(999), "999");
         assert_eq!(fmt_thousands(1420), "1,420");
         assert_eq!(fmt_thousands(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn collection_counts_follow_the_save() {
+        let s = SaveData::default();
+        let total = content::items_of_kind(content::ItemKind::Character).count() as u32;
+        assert_eq!(character_collection(&s), ((1, total), (0, total)));
+        assert_eq!(
+            owned_of_kind(&s, content::ItemKind::Hat),
+            (
+                1,
+                content::items_of_kind(content::ItemKind::Hat).count() as u32
+            )
+        );
+
+        let mut s = SaveData::default();
+        s.unlock("twin_wan");
+        s.level_up_character("twin_wan");
+        assert_eq!(character_collection(&s).0, (2, total));
+        assert_eq!(character_collection(&s).1, (0, total));
+        for _ in 0..3 {
+            s.level_up_character("twin_wan");
+        }
+        assert_eq!(character_collection(&s).1, (1, total));
+        // Unowned characters never count as max level even with a stale level entry.
+        s.character_levels
+            .insert("racco".into(), content::MAX_CHARACTER_LEVEL);
+        assert_eq!(character_collection(&s).1, (1, total));
     }
 
     #[test]

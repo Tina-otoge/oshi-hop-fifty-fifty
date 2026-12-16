@@ -10,6 +10,13 @@ use crate::economy;
 use crate::render::{self, Align, palette as pal, v2};
 use crate::save::SaveData;
 
+/// Collection bar under the header: completed milestones over the whole list.
+const DONE_BAR: Rect = Rect {
+    x: 18.0,
+    y: 76.0,
+    w: 444.0,
+    h: 16.0,
+};
 const VIEW: Rect = Rect {
     x: 0.0,
     y: 104.0,
@@ -93,15 +100,12 @@ impl Achievements {
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
         let done = cx.save.unlocked_achievements.len();
         widgets::header(cx, "MILESTONES", 22.0);
-        let sub = format!("{done}/{} UNLOCKED", content::achievements().len());
-        render::draw_text(
-            &cx.fonts.bold,
-            &sub,
-            11.0,
-            v2(240.0, 74.0),
-            pal::MUTED,
-            Align::Center,
-            None,
+        widgets::progress_line(
+            cx,
+            DONE_BAR,
+            "COMPLETED",
+            done as u32,
+            content::achievements().len() as u32,
         );
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
