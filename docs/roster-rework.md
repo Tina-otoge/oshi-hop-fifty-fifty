@@ -176,8 +176,7 @@ Reference: Ganyu (Genshin Impact). Rejected: Boss-Woof (Makima, Chainsaw Man).
 
 ## New characters
 
-Ranks are a proposal (owner/architect call): Vamp-Pip **A**, Peli-Can **S**, Chen-Ching **A**. The
-pair's split is a 50/50 joke: the one asking for 30K is the expensive pull.
+All gacha characters share equal odds (no rarity), so the three new characters simply join the oshi pool once drawn. The 30K joke stays: the one asking for 30K is the expensive pull.
 
 ## vamp_pip: Vamp-Pip [FINAL, new]
 
@@ -352,5 +351,4 @@ jellyfish (Koko-Nocrit) and a bat (Vamp-Pip).
    §0.2). Without it, use `pal::EYE`; the designs survive.
 3. Peli-Can's idle sway moves the whole sprite. Architect: confirm that a per-character idle offset
    is cheap, or limit the sway to the body and head.
-4. Ranks for the 3 new characters (proposed above) and their place in the gacha pool are the
-   owner's call.
+4. The 3 new characters join the oshi banner pool once drawn (equal odds, no rarity).

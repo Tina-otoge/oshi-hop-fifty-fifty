@@ -1,4 +1,4 @@
-//! S-rank recipes: Twin-Wan, Gnomie-Roo, Gold-Sprint, Shore-Echo (DESIGN §3.3).
+//! Early-batch recipes: Twin-Wan, Gnomie-Roo, Gold-Sprint, Shore-Echo (DESIGN §3.3).
 
 use std::f32::consts::PI;
 
