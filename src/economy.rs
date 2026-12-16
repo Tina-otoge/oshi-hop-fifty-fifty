@@ -875,7 +875,11 @@ mod tests {
         assert!(!Banner::Bgm.has_pity());
         assert!(oshi.iter().any(|d| d.id == "twin_wan"));
         assert!(stage.iter().any(|d| d.id == "shrine_stairs"));
-        assert!(bgm.iter().any(|d| d.id == "heartbreak_5050"));
+        assert!(bgm.iter().any(|d| d.id == "hollow_cassette"));
+        assert!(
+            bgm.iter().all(|d| d.id != "heartbreak_5050"),
+            "a starter track"
+        );
         // Achievement items stay off every banner.
         for banner in Banner::ALL {
             assert!(banner.pool().iter().all(|d| d.id != "server_farm"));

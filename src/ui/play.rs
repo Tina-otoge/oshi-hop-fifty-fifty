@@ -579,7 +579,10 @@ mod tests {
 
     #[test]
     fn shuffle_off_plays_the_equipped_track() {
-        let save = SaveData::default();
+        let save = SaveData {
+            bgm_shuffle: false,
+            ..SaveData::default()
+        };
         let list = bgms(&["sketchbook_debut", "heartbreak_5050"]);
         assert_eq!(shuffled_bgm(&save, &list, &mut Rng::new(1)), None);
     }

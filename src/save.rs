@@ -208,7 +208,7 @@ impl Default for SaveData {
             equipped_platform: DEFAULT_PLATFORM.to_string(),
             equipped_bgm: DEFAULT_BGM.to_string(),
             equipped_background: DEFAULT_BACKGROUND.to_string(),
-            bgm_shuffle: false,
+            bgm_shuffle: true,
             shuffle_excluded: Vec::new(),
             master_volume: 0.8,
             bgm_volume: 0.7,
@@ -1369,8 +1369,12 @@ mod tests {
     fn shuffle_exclusions_are_opt_out_and_sanitized() {
         let mut s = SaveData::default();
         assert!(s.in_shuffle("sketchbook_debut"), "owned tracks start in");
-        assert!(!s.in_shuffle("heartbreak_5050"), "unowned never in");
-        assert!(!s.set_in_shuffle("heartbreak_5050", false), "unowned no-op");
+        assert!(
+            s.in_shuffle("heartbreak_5050"),
+            "the starter tracks start in"
+        );
+        assert!(!s.in_shuffle("hollow_cassette"), "unowned never in");
+        assert!(!s.set_in_shuffle("hollow_cassette", false), "unowned no-op");
         assert!(s.set_in_shuffle("sketchbook_debut", false));
         assert!(!s.in_shuffle("sketchbook_debut"));
         assert!(!s.set_in_shuffle("sketchbook_debut", false), "already out");

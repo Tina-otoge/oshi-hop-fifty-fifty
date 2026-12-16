@@ -334,14 +334,14 @@ pub static ITEMS: &[ItemDef] = &[
         id: "heartbreak_5050",
         name: "50/50 Heartbreak",
         kind: ItemKind::Bgm,
-        source: Source::Gacha,
+        source: Source::Default,
     },
     ItemDef {
         id: "schale_coffee_break",
         // nod: Blue Archive
         name: "Club Room Coffee Break",
         kind: ItemKind::Bgm,
-        source: Source::Gacha,
+        source: Source::Default,
     },
     ItemDef {
         id: "hollow_cassette",
@@ -910,7 +910,7 @@ mod tests {
                 .count(),
             18
         );
-        assert_eq!(pool.iter().filter(|i| i.kind == ItemKind::Bgm).count(), 5);
+        assert_eq!(pool.iter().filter(|i| i.kind == ItemKind::Bgm).count(), 3);
         assert_eq!(
             pool.iter()
                 .filter(|i| i.kind == ItemKind::Background)
@@ -1186,11 +1186,13 @@ mod tests {
         let defaults: Vec<&str> = default_items().map(|i| i.id).collect();
         assert!(defaults.contains(&"mochi_tan"));
         assert!(defaults.contains(&"sketchbook_debut"));
+        assert!(defaults.contains(&"heartbreak_5050"));
+        assert!(defaults.contains(&"schale_coffee_break"));
         assert!(defaults.contains(&"none"));
         assert!(defaults.contains(&"ink_dust"));
         assert!(defaults.contains(&"sketchbook_mint"));
         assert!(defaults.contains(&"sketchbook_page"));
-        assert_eq!(defaults.len(), 6);
+        assert_eq!(defaults.len(), 8);
     }
 
     #[test]
