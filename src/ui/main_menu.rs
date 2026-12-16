@@ -4,9 +4,9 @@ use macroquad::math::{Rect, Vec2};
 
 use super::nav::grid_nav;
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, fmt_thousands};
+use super::{Ctx, Dest, Nav, character_collection, fmt_thousands};
 use crate::audio::Sfx;
-use crate::content::{self, ItemKind, copy};
+use crate::content::{self, copy};
 use crate::economy;
 use crate::render::{self, Align, icons, logo, palette as pal, v2};
 
@@ -66,17 +66,25 @@ pub struct MainMenu {
     greeted: bool,
 }
 
+/// Collection bars panel directly under the CHARACTERS button (own / lv.max).
+const CHAR_BARS: Rect = Rect::new(22.0, 480.0, 212.0, 56.0);
+/// The two progress lines inside [`CHAR_BARS`].
+const CHAR_BAR_LINES: [Rect; 2] = [
+    Rect::new(30.0, 487.0, 196.0, 16.0),
+    Rect::new(30.0, 509.0, 196.0, 16.0),
+];
+
 fn rects() -> [Rect; 8] {
-    let cell = |col: f32, row: f32| Rect::new(22.0 + col * 224.0, 418.0 + row * 66.0, 212.0, 56.0);
+    let right = |row: f32| Rect::new(246.0, 418.0 + row * 66.0, 212.0, 56.0);
     [
-        Rect::new(60.0, 340.0, 360.0, 58.0),
-        cell(0.0, 0.0),
-        cell(1.0, 0.0),
-        cell(0.0, 1.0),
-        cell(1.0, 1.0),
-        cell(0.0, 2.0),
-        cell(1.0, 2.0),
-        Rect::new(134.0, 630.0, 212.0, 48.0),
+        Rect::new(60.0, 340.0, 360.0, 58.0),  // PLAY
+        Rect::new(22.0, 418.0, 212.0, 56.0),  // CHARACTERS
+        right(0.0),                           // GACHA
+        Rect::new(22.0, 544.0, 212.0, 56.0),  // WARDROBE
+        right(1.0),                           // JUKEBOX
+        Rect::new(22.0, 608.0, 212.0, 56.0),  // MILESTONES
+        right(2.0),                           // SETTINGS
+        Rect::new(134.0, 672.0, 212.0, 48.0), // QUIT
     ]
 }
 
@@ -213,14 +221,10 @@ impl MainMenu {
         );
         self.draw_bubble(cx);
 
-        let owned = content::items_of_kind(ItemKind::Character)
-            .filter(|d| s.is_unlocked(d.id))
-            .count();
-        let total = content::items_of_kind(ItemKind::Character).count();
         let can_pull = s.money() >= economy::SINGLE_PULL_PRICE;
         let labels = [
             copy::MENU_ITEMS[0].to_string(),
-            format!("{} {owned}/{total}", copy::MENU_ITEMS[1]),
+            copy::MENU_ITEMS[1].to_string(),
             copy::MENU_ITEMS[2].to_string(),
             copy::MENU_ITEMS[3].to_string(),
             copy::MENU_ITEMS[4].to_string(),
@@ -244,6 +248,12 @@ impl MainMenu {
             let r = rects()[2];
             icons::notification_dot(v2(r.x + r.w - 10.0, r.y + 10.0), 12.0, pal::DANGER, cx.time);
         }
+
+        // Roster collection bars under the CHARACTERS button.
+        let ((own, total), (lv_max, _)) = character_collection(s);
+        render::panel_colored(CHAR_BARS, pal::CARD, pal::INK);
+        widgets::progress_line(cx, CHAR_BAR_LINES[0], "OWN", own, total);
+        widgets::progress_line(cx, CHAR_BAR_LINES[1], "LV.MAX", lv_max, total);
 
         let best = format!("BEST: {}m", fmt_thousands(s.best_height_m));
         render::draw_text(

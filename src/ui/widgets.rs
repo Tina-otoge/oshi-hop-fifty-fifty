@@ -241,6 +241,43 @@ pub fn scrollbar(view: Rect, offset: f32, content_h: f32) {
     );
 }
 
+/// Collection progress line: `label` at the left, `cur/total` at the right, and a pill
+/// bar between them filled to `cur/total` (gold once complete). `r.h` is the text row
+/// height; the bar is centered inside it.
+pub fn progress_line(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32) {
+    let f = &cx.fonts.bold;
+    render::draw_text(f, label, 11.0, v2(r.x, r.y), pal::MUTED, Align::Left, None);
+    let count = format!("{cur}/{total}");
+    let cw = render::text_width(f, &count, 11.0);
+    render::draw_text(
+        f,
+        &count,
+        11.0,
+        v2(r.x + r.w, r.y),
+        pal::INK,
+        Align::Right,
+        None,
+    );
+    let lw = render::text_width(f, label, 11.0);
+    let bar = Rect::new(
+        r.x + lw + 8.0,
+        r.y + (r.h - 8.0) / 2.0,
+        (r.w - lw - cw - 16.0).max(0.0),
+        8.0,
+    );
+    render::pill(bar, pal::rgb(0xE2E8F0), Some((pal::INK, 1.0)));
+    let frac = cur as f32 / total.max(1) as f32;
+    if frac > 0.0 {
+        let fill_w = (bar.w * frac).max(bar.h);
+        let c = if total > 0 && cur >= total {
+            pal::GOLD
+        } else {
+            pal::MINT
+        };
+        render::pill(Rect::new(bar.x, bar.y, fill_w, bar.h), c, None);
+    }
+}
+
 /// Screen header text (22 px bold) centered at `y`.
 pub fn header(cx: &Ctx, title: &str, y: f32) {
     render::draw_text(

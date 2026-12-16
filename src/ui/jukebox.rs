@@ -15,11 +15,18 @@ use crate::audio::{Sfx, spectrum};
 use crate::content::{self, BgmDef, tracks};
 use crate::render::{self, Align, palette as pal, v2};
 
+/// Collection bar between the deck and the list: owned tracks over the whole list.
+const OWN_BAR: Rect = Rect {
+    x: 18.0,
+    y: 254.0,
+    w: 444.0,
+    h: 16.0,
+};
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 252.0,
+    y: 278.0,
     w: 480.0,
-    h: 520.0,
+    h: 494.0,
 };
 const ROW_H: f32 = 56.0;
 const ROW_GAP: f32 = 8.0;
@@ -192,6 +199,8 @@ impl Jukebox {
         }
         widgets::mask_outside(VIEW);
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
+        let owned = bgms.iter().filter(|b| cx.save.is_unlocked(b.id)).count() as u32;
+        widgets::progress_line(cx, OWN_BAR, "OWN", owned, bgms.len() as u32);
         if let Some((i, tap)) = action {
             self.focus = i;
             match tap {

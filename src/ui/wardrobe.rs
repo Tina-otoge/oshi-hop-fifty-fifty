@@ -7,7 +7,7 @@ use macroquad::math::Rect;
 
 use super::nav::wrap;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, owned_of_kind};
 use crate::audio::Sfx;
 use crate::content::backgrounds;
 use crate::content::{self, ItemDef, ItemKind, Source};
@@ -28,11 +28,17 @@ const STAGE: Rect = Rect {
 const TAB_Y: f32 = 232.0;
 const TAB_H: f32 = 48.0;
 const TAB_GAP: f32 = 6.0;
+/// Collection bars under the tab row: one `own` line per cosmetic kind.
+const BARS_Y: f32 = 286.0;
+const BAR_H: f32 = 16.0;
+const BAR_PITCH: f32 = 19.0;
+/// Bar labels; the BACKGROUNDS tab label is too long for a 444 px line.
+const BAR_LABELS: [&str; 4] = ["PROPS", "TRAILS", "PLATFORMS", "BG"];
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 290.0,
+    y: 368.0,
     w: 480.0,
-    h: 480.0,
+    h: 402.0,
 };
 const ROW_H: f32 = 56.0;
 const ROW_GAP: f32 = 8.0;
@@ -216,6 +222,16 @@ impl Wardrobe {
         {
             self.set_tab(cx, t);
             cx.sfx(Sfx::UiMove);
+        }
+        for (i, (_, kind)) in TABS.iter().enumerate() {
+            let (owned, total) = owned_of_kind(&cx.save, *kind);
+            widgets::progress_line(
+                cx,
+                Rect::new(18.0, BARS_Y + i as f32 * BAR_PITCH, 444.0, BAR_H),
+                BAR_LABELS[i],
+                owned,
+                total,
+            );
         }
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
