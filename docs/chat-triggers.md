@@ -169,6 +169,16 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   terminal speed), with a small margin.
 - Doomed when no rescue is reachable and nothing else can save the run (no Whale Shield
   effect applies to falls; perks are removed from the game, so nothing else saves a fall).
+- Soft-lock rule, also checked whenever the player is not falling (and after the fall
+  check above finds a rescue). Walk a reachability graph over the landable surfaces in the
+  world: bouncing pads (Normal, Moving, Zipline, Ghost with bounces left, Glass Gauntlet
+  pads before they break), springs and stompable alive enemies. An edge exists when the
+  next top is at most the launch apex above the current one (minus 4 px) and above the
+  fall line, and within max speed x the flight time horizontally (screen wrap included;
+  moving pads and clouds cover their whole travel range). Ghost pads with bounces left
+  count like normal pads. The run is safe when the reachable set gets within one jump
+  apex of the highest generated pad; otherwise it is a closed loop below the climb and the
+  run is doomed (the "bouncing forever between two pads" case).
 - `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
   one-time pad that has now vanished (the "we used the pad we needed" case), the first line
   comes from the vanished-pad lines below, the rest from the general ones.
@@ -176,6 +186,11 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   ~0.3 s with the current condition — it lifts again if a rescue comes into reach; the HUD
   stays on top). Pads below the fall line still count as rescues until the player's top
   actually passes the line.
+- A soft-lock also raises the camera like rising lava: after a 1 s grace, the camera climbs
+  at 50 px/s while the soft-lock holds, so the fall line catches the player and the normal
+  fall game over ends the run (roughly 4-7 s in total; the exact time depends on how far
+  the player is from the line). It stops if the run becomes savable again and never moves
+  back down; the run is not ended early.
 - The after-death chat keeps its normal cause (`Fell`).
 
 ### Near-miss rules

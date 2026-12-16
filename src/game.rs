@@ -71,25 +71,24 @@ const RESCUE_SLACK: f32 = 8.0;
 /// Vertical margin on the soft-lock jump reach, in px: a pad that needs the exact apex
 /// does not count as reachable.
 const SOFT_LOCK_MARGIN: f32 = 4.0;
-/// Horizontal slack on a soft-lock hop, in px: the reach is already an upper bound, so
-/// this only forgives edge cases (the fall check's `RESCUE_SLACK`).
-const SOFT_LOCK_X_SLACK: f32 = 8.0;
-/// Soft-lock frontier band: the run is still savable when a reachable surface is within
-/// one screen (800 px) of the highest generated pad — the generator keeps the guaranteed
-/// path ahead of the camera, so getting back up there lets the climb continue.
-const SOFT_LOCK_PROGRESS_PX: f32 = 800.0;
-/// The world holds a few dozen pads plus enemies; this cap keeps the BFS on the stack
-/// with no per-step allocation (Android). Anything beyond it is simply not a node.
-const MAX_LANDABLES: usize = 128;
+/// Horizontal slack on a soft-lock hop, in px. `max_speed * airtime` is already an upper
+/// bound; this matches the slack in `max_reach_dx` (which the generator uses to guarantee
+/// its path), so a jump the generator calls reachable is never called unreachable here.
+const SOFT_LOCK_X_SLACK: f32 = 20.0;
+/// Stack capacity for the soft-lock BFS (Android: no per-step allocation). The live world
+/// spans ~1,500 px of generation over the minimum 46 px gap, so a few dozen pads, their
+/// springs and the enemy bands fit well under this.
+const MAX_LANDABLES: usize = 256;
 /// Doomed checks step the BFS once every this many fixed steps: surfaces barely move
 /// between checks, and the per-step fall test still runs every frame.
 const SOFT_LOCK_CHECK_STEPS: u32 = 6;
 /// Seconds a soft-lock must hold before the camera starts rising, so the dim and the
 /// `Doomed` chat land first.
 const SOFT_LOCK_GRACE_S: f32 = 1.0;
-/// Px/s the camera rises (cam_top drops) while a run is soft-locked. A player bouncing a
-/// screen below the top has 170-320 px to be caught, so the run ends ~4-6 s after onset.
-const SOFT_LOCK_RISE_SPEED: f32 = 40.0;
+/// Px/s the camera rises (cam_top drops) while a run is soft-locked. A looping player is
+/// usually a few hundred px short of the fall line, so the grace plus the rise ends the
+/// run about 4-7 s after the soft-lock starts.
+const SOFT_LOCK_RISE_SPEED: f32 = 50.0;
 
 /// One node of the soft-lock bounce graph: a landable top, its horizontal span (a moving
 /// surface covers its whole travel range) and the launch speed a bounce off it gets.
@@ -1035,13 +1034,12 @@ impl GameState {
         false
     }
 
-    /// Can the climb continue? A BFS over the landable surfaces currently in the world,
-    /// starting from what the current motion can still touch, must reach a surface within
-    /// [`SOFT_LOCK_PROGRESS_PX`] of the highest generated pad. The generator keeps a
-    /// guaranteed reachable chain ahead of the camera, so a reachable surface near that
-    /// frontier means the path up is still open; a reachable set that stays a screen or
-    /// more below it can only loop on itself. Runs on a slow timer (see
-    /// [`SOFT_LOCK_CHECK_STEPS`]), with stack buffers only.
+    /// Can the climb continue? A BFS over the landable surfaces currently in the world
+    /// starts from what the current motion can still touch and must get within one jump
+    /// apex of the highest generated pad. `fill` keeps a guaranteed reachable chain from
+    /// the floor up to that frontier, so reaching its band means the climb can go on; a
+    /// reachable set that cannot get there is closed below the climb and can only loop.
+    /// Runs on a slow timer (see [`SOFT_LOCK_CHECK_STEPS`]), with stack buffers only.
     fn chain_reaches_frontier(&self) -> bool {
         let mut nodes = [Landable::EMPTY; MAX_LANDABLES];
         let count = self.fill_landables(&mut nodes);
@@ -1049,7 +1047,7 @@ impl GameState {
         let Some(top) = nodes.iter().map(|n| n.top).reduce(f32::min) else {
             return false;
         };
-        let goal_y = top + SOFT_LOCK_PROGRESS_PX;
+        let goal_y = top + self.apex(self.tune.jump_vy) + RESCUE_SLACK;
         let fall_y = self.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
 
         let mut reached = [false; MAX_LANDABLES];
@@ -1167,7 +1165,10 @@ impl GameState {
             return false;
         }
         let rise = self.player.pos.y - n.top;
-        if rise > self.apex(self.player.vel.y) - SOFT_LOCK_MARGIN {
+        // A falling player cannot gain height; a rising one can add its remaining apex
+        // (the margin only trims that upward reach, never the drop below).
+        let up = (-self.player.vel.y).max(0.0);
+        if rise >= 0.0 && rise > up * up / (2.0 * GRAVITY) - SOFT_LOCK_MARGIN {
             return false;
         }
         let Some(t) = airtime(rise, self.player.vel.y) else {
@@ -1196,11 +1197,8 @@ impl GameState {
         if rise > self.apex(a.launch_vy) - SOFT_LOCK_MARGIN {
             return false;
         }
-        // Jumping up to `b`, the flight reaches its height on the way up; dropping to it,
-        // on the way down.
-        let t = match airtime(rise, a.launch_vy) {
-            Some(t) => t,
-            None => return false,
+        let Some(t) = airtime(rise, a.launch_vy) else {
+            return false;
         };
         let reach = self.tune.max_speed * t + SOFT_LOCK_X_SLACK;
         [0.0, 480.0, -480.0]
@@ -1336,6 +1334,10 @@ mod tests {
             },
             3,
         )
+    }
+
+    fn with_char_at_seed(seed: u64) -> GameState {
+        GameState::new(LOADOUT, seed)
     }
 
     #[test]
@@ -1678,6 +1680,138 @@ mod tests {
             .push(Platform::new(PlatformKind::Normal, 240.0, 780.0));
         g.update(&GameInput::default());
         assert!(g.doomed(), "the far pad cannot be reached in the time left");
+    }
+
+    fn pad_at(kind: PlatformKind, x: f32, y: f32) -> Platform {
+        Platform::new(kind, x, y)
+    }
+
+    /// The owner's screenshot layout: two low pads the player can bounce between, then a
+    /// gap too tall for a normal jump, then the upper pads. `extra` adds the rescue pad
+    /// the screenshot lacked.
+    fn soft_lock_layout(g: &mut GameState, extra: Option<Platform>) {
+        empty_fall(g, 240.0, 545.0, 0.0);
+        g.platforms.extend([
+            pad_at(PlatformKind::Normal, 240.0, 800.0),
+            pad_at(PlatformKind::Moving, 109.0, 700.0),
+            pad_at(PlatformKind::Normal, 240.0, 258.0),
+            pad_at(PlatformKind::Moving, 240.0, 322.0),
+            pad_at(PlatformKind::Breakable, 300.0, 450.0),
+            pad_at(PlatformKind::Ghost, 240.0, 490.0),
+            pad_at(PlatformKind::Ghost, 240.0, 425.0),
+            pad_at(PlatformKind::Ghost, 240.0, 193.0),
+            pad_at(PlatformKind::Normal, 240.0, 700.0),
+        ]);
+        if let Some(p) = extra {
+            g.platforms.push(p);
+        }
+    }
+
+    #[test]
+    fn soft_lock_dooms_while_bouncing_on_the_low_pad() {
+        let mut g = with_char("mochi_tan");
+        soft_lock_layout(&mut g, None);
+        // Rising off the low pad and falling back onto it: a closed loop below the
+        // frontier either way.
+        for phase in [0.0, 100.0] {
+            g.player.vel = Vec2::new(0.0, phase);
+            for _ in 0..SOFT_LOCK_CHECK_STEPS {
+                g.update(&GameInput::default());
+            }
+            assert!(g.doomed(), "phase {phase}: the low loop is a soft-lock");
+            assert!(g.soft_locked, "phase {phase}: it is the soft-lock case");
+            assert!(g.doomed_alpha() > 0.0);
+        }
+    }
+
+    #[test]
+    fn a_reachable_pad_above_the_soft_lock_saves_it() {
+        let mut g = with_char("mochi_tan");
+        // 135 px above the low pad: inside the 152 px normal-jump apex, and it chains on
+        // to the Moving pad at 322.
+        soft_lock_layout(&mut g, Some(pad_at(PlatformKind::Normal, 240.0, 565.0)));
+        for _ in 0..30 {
+            g.update(&GameInput::default());
+        }
+        assert!(!g.doomed(), "the rescue pad reopens the climb");
+    }
+
+    #[test]
+    fn a_spring_on_the_low_pad_saves_it() {
+        let mut g = with_char("mochi_tan");
+        soft_lock_layout(&mut g, None);
+        // A spring's ~454 px launch clears the 310 px gap straight to the Ghost pad at 490.
+        let low = g
+            .platforms
+            .iter_mut()
+            .find(|p| p.y == 800.0)
+            .expect("low pad");
+        low.spring = Some(platforms::Spring {
+            offset: 0.0,
+            anim: 1.0,
+        });
+        for _ in 0..30 {
+            g.update(&GameInput::default());
+        }
+        assert!(!g.doomed(), "the spring reaches the upper pads");
+    }
+
+    #[test]
+    fn soft_lock_raises_camera_until_the_run_ends_as_a_fall() {
+        let mut g = with_char("mochi_tan");
+        soft_lock_layout(&mut g, None);
+        let start_cam = g.cam_top;
+        let mut steps = 0;
+        while !g.is_over() && steps < 60 * 30 {
+            g.update(&GameInput::default());
+            steps += 1;
+        }
+        assert!(g.is_over(), "the rising camera must end the run");
+        assert!(g.cam_top < start_cam, "the camera rose");
+        // Grace plus the rise: long enough for the dim to land, well under ten seconds.
+        assert!(
+            (60.0 * 3.0) as usize <= steps && steps <= (60.0 * 9.0) as usize,
+            "{steps} steps"
+        );
+        assert_eq!(g.death_context().unwrap().cause, DeathCause::Fell);
+    }
+
+    #[test]
+    fn fresh_runs_are_never_doomed_by_the_soft_lock_check() {
+        for seed in 0..200u64 {
+            let mut g = with_char_at_seed(seed);
+            assert!(!g.doomed(), "seed {seed}: doomed at spawn");
+            for _ in 0..120 {
+                g.update(&GameInput::default());
+                assert!(!g.doomed(), "seed {seed}: false doom just after spawn");
+            }
+        }
+    }
+
+    #[test]
+    fn normal_runs_never_raise_the_camera() {
+        for seed in 0..200u64 {
+            let mut g = with_char_at_seed(seed);
+            for step in 0..240 {
+                let input = GameInput {
+                    steer: [1.0, 0.0, -0.6][(step / 40) % 3],
+                    ..Default::default()
+                };
+                let before = g.cam_top;
+                g.update(&input);
+                assert!(!g.doomed(), "seed {seed} step {step}: false doom");
+                if g.cam_top < before {
+                    // Only the camera following the player upward may raise it here.
+                    assert!(
+                        g.cam_top >= g.player.top() - CAMERA_LEAD - 1.0,
+                        "seed {seed}: camera rose past the player"
+                    );
+                }
+                if g.is_over() {
+                    break;
+                }
+            }
+        }
     }
 
     #[test]
