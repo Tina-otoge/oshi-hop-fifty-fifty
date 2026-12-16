@@ -7,9 +7,9 @@
 An anime and vtubers themed Doodle Jump clone with gacha and cosmetics to
 unlock.
 
-The greater your gameplay, the more viewers come and stream and leave comments
-and superchats. Use your streamer money to gacha more characters, accessories,
-and BGMs!
+The greater your gameplay, the more viewers come in your stream and leave
+comments and superchats. Use your streamer money to gacha more characters,
+accessories, and BGMs!
 
 ## Motivation
 
