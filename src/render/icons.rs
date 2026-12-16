@@ -214,7 +214,7 @@ pub fn heart_plain(c: Vec2, s: f32, color: Color) {
 
 /// Parametric heart sampled into a polygon, scaled by `k`; the outlined variant draws a
 /// slightly larger ink heart behind, same trick as `shield`.
-fn heart_points(c: Vec2, s: f32, k: f32) -> Vec<Vec2> {
+pub fn heart_points(c: Vec2, s: f32, k: f32) -> Vec<Vec2> {
     (0..24)
         .map(|i| {
             let t = i as f32 / 24.0 * TAU;

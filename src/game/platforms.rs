@@ -56,6 +56,9 @@ pub struct BunnySpring {
     pub offset: f32,
     /// Seconds since last launch (>= SPRING_ANIM = at rest).
     pub anim: f32,
+    /// Survives its bounce. Only the `play_demo` capture, which bounces on one spring
+    /// for its whole window; in play a spring pops into hearts once used.
+    pub endless: bool,
 }
 
 impl BunnySpring {
@@ -391,6 +394,7 @@ impl Generator {
             p.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),
                 anim: SPRING_ANIM,
+                endless: false,
             });
         }
         // Power Shower: a power-up on every plain pad plus one extra floating nearby.

@@ -4,6 +4,7 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::player::DT;
+use crate::render::icons;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::{Mesh, ellipse_pts, star_pts};
 use crate::render::{self, Align, Fonts};
@@ -26,6 +27,8 @@ pub enum Shape {
     Streak,
     /// Tiny 3 x 2 px candy confetti.
     Confetti,
+    /// Upright heart that pops in slightly larger than `size`, then settles.
+    Heart,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -138,6 +141,29 @@ impl Particles {
                 spin: hash01(seed, i as u32 + 5) * 360.0,
             });
         }
+    }
+
+    /// A used bunny spring popping into a puff of pink hearts that float up.
+    pub fn heart_pop(&mut self, at: Vec2, seed: u32) {
+        const COLORS: [Color; 3] = [pal::MONEY, rgb(0xF9A8D4), pal::DANGER];
+        const N: usize = 9;
+        for i in 0..N {
+            let k = i as u32;
+            let a = (i as f32 + hash01(seed, k) * 0.7) / N as f32 * std::f32::consts::TAU;
+            let s = 90.0 + 110.0 * hash01(seed, k + 31);
+            self.push(Particle {
+                pos: at,
+                vel: Vec2::new(a.cos(), a.sin() - 0.6) * s,
+                age: 0.0,
+                life: 0.7 + 0.3 * hash01(seed, k + 63),
+                size: 9.0 + 6.0 * hash01(seed, k + 95),
+                color: COLORS[i % COLORS.len()],
+                shape: Shape::Heart,
+                gravity: -140.0,
+                spin: 0.0,
+            });
+        }
+        self.ring(at, 26.0, pal::MONEY, 0.30);
     }
 
     /// 5 tiny particles puffing sideways from the feet on every bounce.
@@ -262,6 +288,10 @@ fn draw_particle(m: &mut Mesh, p: &Particle, off: Vec2) {
                 pos + Vec2::new(-w * sx + h * sy, -w * sy - h * sx),
                 c,
             );
+        }
+        Shape::Heart => {
+            let pop = 1.0 + 0.35 * (1.0 - (k * 6.0).min(1.0));
+            m.poly(&icons::heart_points(pos, s / 2.0 * pop, 1.0), c);
         }
     }
 }
