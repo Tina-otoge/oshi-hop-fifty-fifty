@@ -183,40 +183,40 @@ pub const MILESTONES: [(u32, Pool); 8] = [
 impl Pool {
     pub fn lines(self) -> &'static [&'static str] {
         match self {
-            Pool::Ambient => copy::CHAT_AMBIENT,
-            Pool::M250 => copy::CHAT_250M,
-            Pool::M500 => copy::CHAT_500M,
-            Pool::M1000 => copy::CHAT_1000M,
-            Pool::M1500 => copy::CHAT_1500M,
-            Pool::M2500 => copy::CHAT_2500M,
-            Pool::M3000 => copy::CHAT_3000M,
-            Pool::M5000 => copy::CHAT_5000M,
-            Pool::M7500 => copy::CHAT_7500M,
-            Pool::NewPb => copy::CHAT_NEW_PB,
-            Pool::SpringStreak => copy::CHAT_SPRING_STREAK,
-            Pool::PowerUp => copy::CHAT_POWER_UP,
-            Pool::EnemyPop => copy::CHAT_ENEMY_POP,
-            Pool::NearDeath => copy::CHAT_NEAR_DEATH,
-            Pool::Lament => copy::CHAT_LAMENT,
-            Pool::Encourage => copy::CHAT_ENCOURAGE,
-            Pool::PbDeath => copy::CHAT_PB_DEATH,
-            Pool::ShortRun => copy::CHAT_SHORT_RUN,
-            Pool::HighRun => copy::CHAT_HIGH_RUN,
-            Pool::CauseFell => copy::CHAT_CAUSE_FELL,
-            Pool::CauseEnemy => copy::CHAT_CAUSE_ENEMY,
-            Pool::CauseGlass => copy::CHAT_CAUSE_GLASS,
-            Pool::Waiting => copy::CHAT_WAITING,
-            Pool::GlassBreak => copy::CHAT_GLASS_BREAK,
-            Pool::GlassBreakHot => copy::CHAT_GLASS_BREAK_HOT,
-            Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
-            Pool::Combo67 => copy::CHAT_COMBO_67,
-            Pool::ComboHot => copy::CHAT_COMBO_HOT,
-            Pool::NearMilestone => copy::CHAT_NEAR_MILESTONE,
-            Pool::Event => copy::CHAT_EVENT,
-            Pool::ShieldLost => copy::CHAT_SHIELD_LOST,
-            Pool::ShieldQuickLoss => copy::CHAT_SHIELD_QUICK_LOSS,
-            Pool::DoomedVanished => copy::CHAT_DOOMED_VANISHED,
-            Pool::Doomed => copy::CHAT_DOOMED,
+            Pool::Ambient => copy::ambient(),
+            Pool::M250 => copy::milestone_250(),
+            Pool::M500 => copy::milestone_500(),
+            Pool::M1000 => copy::milestone_1000(),
+            Pool::M1500 => copy::milestone_1500(),
+            Pool::M2500 => copy::milestone_2500(),
+            Pool::M3000 => copy::milestone_3000(),
+            Pool::M5000 => copy::milestone_5000(),
+            Pool::M7500 => copy::milestone_7500(),
+            Pool::NewPb => copy::new_pb(),
+            Pool::SpringStreak => copy::spring_streak(),
+            Pool::PowerUp => copy::power_up(),
+            Pool::EnemyPop => copy::enemy_pop(),
+            Pool::NearDeath => copy::near_death(),
+            Pool::Lament => copy::lament(),
+            Pool::Encourage => copy::encourage(),
+            Pool::PbDeath => copy::pb_death(),
+            Pool::ShortRun => copy::short_run(),
+            Pool::HighRun => copy::high_run(),
+            Pool::CauseFell => copy::cause_fell(),
+            Pool::CauseEnemy => copy::cause_enemy(),
+            Pool::CauseGlass => copy::cause_glass(),
+            Pool::Waiting => copy::waiting(),
+            Pool::GlassBreak => copy::glass_break(),
+            Pool::GlassBreakHot => copy::glass_break_hot(),
+            Pool::GlassBreakFrenzy => copy::glass_break_frenzy(),
+            Pool::Combo67 => copy::combo_67(),
+            Pool::ComboHot => copy::combo_hot(),
+            Pool::NearMilestone => copy::near_milestone(),
+            Pool::Event => copy::event(),
+            Pool::ShieldLost => copy::shield_lost(),
+            Pool::ShieldQuickLoss => copy::shield_quick_loss(),
+            Pool::DoomedVanished => copy::doomed_vanished(),
+            Pool::Doomed => copy::doomed(),
         }
     }
 
@@ -1030,7 +1030,7 @@ impl Danmaku {
 
     /// The run's one greeting roll (DESIGN §7.3.3 opener set).
     fn spawn_opener(&mut self) {
-        let (line, attrs) = copy::split_attrs(self.rng.pick(copy::CHAT_OPENERS));
+        let (line, attrs) = copy::split_attrs(self.rng.pick(copy::opener()));
         self.try_spawn(line, attrs, 1.0, false);
     }
 
@@ -1330,7 +1330,7 @@ fn near_label(at: u32) -> &'static str {
     }
 }
 
-/// `CHAT_NEAR_MILESTONE[i]` with `{k}` filled in for the milestone at `at`. The
+/// `near_milestone()[i]` with `{k}` filled in for the milestone at `at`. The
 /// substituted strings are built once and leaked: they are `&'static str` like every
 /// other chat line and the table is bounded by the number of big milestones.
 fn near_line(at: u32, i: usize) -> &'static str {
@@ -1338,7 +1338,7 @@ fn near_line(at: u32, i: usize) -> &'static str {
     let table = TABLE.get_or_init(|| {
         std::array::from_fn(|m| {
             let label = near_label(NEAR_MILESTONES[m].1);
-            copy::CHAT_NEAR_MILESTONE
+            copy::near_milestone()
                 .iter()
                 .map(|line| {
                     if line.contains("{k}") {
@@ -2014,7 +2014,7 @@ mod tests {
     /// `888888` is in both the ambient and combo-hot pools, so text alone cannot tell
     /// which pool an ambient line came from.
     fn is_combo_hot_only(text: &str) -> bool {
-        copy::CHAT_COMBO_HOT.contains(&text) && !copy::CHAT_AMBIENT.contains(&text)
+        copy::combo_hot().contains(&text) && !copy::ambient().contains(&text)
     }
 
     #[test]
@@ -2080,11 +2080,7 @@ mod tests {
         d.queue.clear();
         d.set_combo(50);
         assert_eq!(d.queue.len(), 3, "50+ is louder");
-        assert!(
-            d.queue
-                .iter()
-                .all(|p| copy::CHAT_COMBO_HOT.contains(&p.text))
-        );
+        assert!(d.queue.iter().all(|p| copy::combo_hot().contains(&p.text)));
         d.queue.clear();
         d.set_combo(100);
         assert_eq!(d.queue.len(), 3, "the last step");
@@ -2097,7 +2093,7 @@ mod tests {
 
     fn near_lines_for(at: u32) -> Vec<String> {
         let label = near_label(at);
-        copy::CHAT_NEAR_MILESTONE
+        copy::near_milestone()
             .iter()
             .map(|line| line.replace("{k}", label))
             .collect()
@@ -2282,7 +2278,7 @@ mod tests {
         d.update(DT, 520, 300);
         let pb: Vec<_> = lines_in_flight(&d)
             .into_iter()
-            .filter(|line| copy::CHAT_NEW_PB.contains(line))
+            .filter(|line| copy::new_pb().contains(line))
             .collect();
         assert_eq!(pb.len(), 2, "a PB at 500 m gets 2 lines: {pb:?}");
     }
@@ -2331,9 +2327,9 @@ mod tests {
             d.queue
                 .iter()
                 .map(|p| {
-                    if copy::CHAT_GLASS_BREAK_FRENZY.contains(&p.text) {
+                    if copy::glass_break_frenzy().contains(&p.text) {
                         Pool::GlassBreakFrenzy
-                    } else if copy::CHAT_GLASS_BREAK_HOT.contains(&p.text) {
+                    } else if copy::glass_break_hot().contains(&p.text) {
                         Pool::GlassBreakHot
                     } else {
                         Pool::GlassBreak
@@ -2506,7 +2502,7 @@ mod tests {
             d.update(DT, 400, 0);
             for c in &d.comments {
                 assert!(
-                    copy::CHAT_WAITING.contains(&c.text) || copy::CHAT_ENCOURAGE.contains(&c.text),
+                    copy::waiting().contains(&c.text) || copy::encourage().contains(&c.text),
                     "non-lurker line after a quiet run: {}",
                     c.text
                 );
@@ -2539,7 +2535,7 @@ mod tests {
             }
             let waiting: Vec<_> = first_seen
                 .iter()
-                .filter(|(text, _)| copy::CHAT_WAITING.contains(text))
+                .filter(|(text, _)| copy::waiting().contains(text))
                 .collect();
             assert!(!waiting.is_empty(), "{h} m: no waiting line ever appeared");
             for (text, at) in waiting {
@@ -2563,10 +2559,10 @@ mod tests {
         });
         let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
         let first_is_cause_or_lament =
-            copy::CHAT_CAUSE_ENEMY.contains(&texts[0]) || copy::CHAT_LAMENT.contains(&texts[0]);
+            copy::cause_enemy().contains(&texts[0]) || copy::lament().contains(&texts[0]);
         assert!(first_is_cause_or_lament, "{:?}", texts[0]);
         assert!(
-            texts.iter().any(|t| copy::CHAT_PB_DEATH.contains(t)),
+            texts.iter().any(|t| copy::pb_death().contains(t)),
             "PB lines missing: {texts:?}"
         );
         let mut high = Danmaku::new(13);
@@ -2579,10 +2575,10 @@ mod tests {
         });
         let texts: Vec<_> = high.queue.iter().map(|p| p.text).collect();
         assert!(
-            texts.iter().any(|t| copy::CHAT_HIGH_RUN.contains(t)),
+            texts.iter().any(|t| copy::high_run().contains(t)),
             "{texts:?}"
         );
-        assert!(texts.iter().any(|t| copy::CHAT_LAMENT.contains(t)));
+        assert!(texts.iter().any(|t| copy::lament().contains(t)));
     }
 
     #[test]
