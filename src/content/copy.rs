@@ -215,8 +215,10 @@ chat_pools! {
     cause_enemy => "assets/chat/cause_enemy.md",
     /// A glass decoy was the last pad touched before the fall.
     cause_glass => "assets/chat/cause_glass.md",
-    /// Game over screen held for more than 10 s.
+    /// Game over screen held for more than 20 s.
     waiting => "assets/chat/waiting.md",
+    /// In-run height has not gone up for 5 s.
+    stuck => "assets/chat/stuck.md",
     /// Special-event announcements and the completion superchat surge.
     event => "assets/chat/event.md",
     /// The fresh-pad combo reaches exactly 67; fires every time.
@@ -494,6 +496,7 @@ mod tests {
         assert!(!cause_enemy().is_empty());
         assert!(!cause_glass().is_empty());
         assert!(!waiting().is_empty());
+        assert!(!stuck().is_empty());
     }
 
     #[test]

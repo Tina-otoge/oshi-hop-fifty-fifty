@@ -80,7 +80,11 @@ const NEAR_MILESTONE_BURST: usize = 2;
 const NEAR_MILESTONE_SHARE: f32 = 0.6;
 const NEAR_MILESTONE_SHARE_WITH_COMBO: f32 = 0.4;
 /// Waiting/lurker lines only once the player has sat on the game over screen this long.
-const DEATH_WAITING_AFTER: f32 = 10.0;
+const DEATH_WAITING_AFTER: f32 = 20.0;
+/// The run counts as stuck once its height has not gone up for this long.
+const STUCK_AFTER: f32 = 5.0;
+/// Ambient share from `Stuck` while the run is stuck.
+const STUCK_SHARE: f32 = 0.6;
 /// Doomed burst size (docs/chat-triggers.md "Doomed rules"): 3-4 lines, loud.
 const DOOMED_BURST_MIN: i32 = 3;
 const DOOMED_BURST_MAX: i32 = 4;
@@ -159,6 +163,8 @@ pub enum Pool {
     CauseEnemy,
     CauseGlass,
     Waiting,
+    /// Height has not gone up for `STUCK_AFTER` seconds.
+    Stuck,
     /// Combo 67 surge lines (docs/chat-triggers.md): multiple SIX SEVEEEEN per burst.
     Combo67,
     /// Combo hot lines: ambient draws and step bursts while the fresh-pad combo is 30+.
@@ -223,6 +229,7 @@ impl Pool {
             Pool::CauseEnemy => copy::cause_enemy(),
             Pool::CauseGlass => copy::cause_glass(),
             Pool::Waiting => copy::waiting(),
+            Pool::Stuck => copy::stuck(),
             Pool::Combo67 => copy::combo_67(),
             Pool::ComboHot => copy::combo_hot(),
             Pool::NearMilestone => copy::near_milestone(),
@@ -491,6 +498,8 @@ pub struct Danmaku {
     height_m: u32,
     /// `time` of the last step where `height_m` increased; gates superchat spawns.
     last_rise_t: f32,
+    /// The current stall already got its `Stuck` line; cleared when height goes up.
+    stuck_fired: bool,
     best_m: u32,
     /// Live viewer count driving the superchat roll (DESIGN §7.3.1); set by the game.
     viewers: u32,
@@ -565,6 +574,7 @@ impl Danmaku {
             hello_rolled: false,
             height_m: 0,
             last_rise_t: 0.0,
+            stuck_fired: false,
             best_m: 0,
             viewers: 12,
             combo: 0,
@@ -678,6 +688,10 @@ impl Danmaku {
         self.time - self.last_rise_t <= CLIMB_WINDOW_S
     }
 
+    fn stuck(&self) -> bool {
+        self.height_m >= AMBIENT_MIN_M && self.time - self.last_rise_t >= STUCK_AFTER
+    }
+
     /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
     pub fn take_superchat_spawns(&mut self) -> Vec<(u32, f32)> {
         std::mem::take(&mut self.superchat_spawns)
@@ -717,6 +731,7 @@ impl Danmaku {
 
         if height_m > self.height_m {
             self.last_rise_t = self.time;
+            self.stuck_fired = false;
         }
         self.height_m = height_m;
         self.best_m = prior_best_m;
@@ -732,6 +747,10 @@ impl Danmaku {
             if !self.pb_done && prior_best_m >= PB_MIN_PRIOR_M && height_m > prior_best_m {
                 self.pb_done = true;
                 self.new_pb(height_m);
+            }
+            if !self.stuck_fired && self.stuck() {
+                self.stuck_fired = true;
+                self.burst_mixed(Pool::Stuck, 1, &[]);
             }
         }
         let mut queue = std::mem::take(&mut self.queue);
@@ -1203,6 +1222,13 @@ impl Danmaku {
     /// the streak is hot (the two split the share inside a window), else the ambient pool.
     fn ambient(&mut self) {
         let mut roll = self.rng.next_f32();
+        if self.stuck() {
+            if roll < STUCK_SHARE {
+                self.pool_ambient(Pool::Stuck);
+                return;
+            }
+            roll = (roll - STUCK_SHARE) / (1.0 - STUCK_SHARE);
+        }
         if let Some(at) = self.near_window {
             let share = self.near_milestone_share();
             if roll < share {
@@ -2884,7 +2910,7 @@ mod tests {
     }
 
     #[test]
-    fn waiting_lines_need_ten_seconds_on_the_game_over_screen() {
+    fn waiting_lines_need_twenty_seconds_on_the_game_over_screen() {
         let ctx = |h| DeathContext {
             height_m: h,
             pb: false,
@@ -2919,6 +2945,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn stuck_line_fires_once_per_stall_after_five_seconds() {
+        let mut d = Danmaku::new(41);
+        d.set_frequency(1.0);
+        let mut h = 100;
+        d.update(DT, h, 0);
+        d.queue.clear();
+        d.comments.clear();
+        let stuck_seen = |d: &Danmaku| {
+            d.queue.iter().any(|p| copy::stuck().contains(&p.text))
+                || d.comments.iter().any(|c| copy::stuck().contains(&c.text))
+        };
+        let mut t = 0.0;
+        while t < STUCK_AFTER - 0.5 {
+            d.update(DT, h, 0);
+            t += DT;
+            assert!(
+                !stuck_seen(&d),
+                "stuck line at {t:.2} s, before the stall threshold"
+            );
+        }
+        for _ in 0..60 {
+            d.update(DT, h, 0);
+        }
+        assert!(
+            d.stuck_fired && stuck_seen(&d),
+            "no stuck line after the stall"
+        );
+
+        h += 1;
+        d.update(DT, h, 0);
+        assert!(!d.stuck_fired, "rising height should re-arm the stuck line");
+        assert!(!d.stuck());
     }
 
     #[test]
