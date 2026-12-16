@@ -48,13 +48,6 @@ pub struct CharacterDef {
     pub reveals: Vec<&'static str>,
 }
 
-impl CharacterDef {
-    /// The first reveal line (gacha card, and the fallback bubble line).
-    pub fn reveal(&self) -> &'static str {
-        self.reveals.first().copied().unwrap_or("")
-    }
-}
-
 pub fn all() -> &'static [CharacterDef] {
     static ALL: OnceLock<Vec<CharacterDef>> = OnceLock::new();
     ALL.get_or_init(|| {
