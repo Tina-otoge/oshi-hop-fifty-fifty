@@ -174,6 +174,20 @@ impl Play {
         self.game.shot_superchats();
     }
 
+    /// Debug capture (`--screen-shot play_demo`): a mid-run look at ~1,200 m instead of
+    /// the floor — camera, player and generated stage at that height, a fresh-pad
+    /// combo, live viewers at the height target, milestone chat scrolled in and the
+    /// superchat ticker pinned.
+    pub fn shot_demo(&mut self, cx: &mut Ctx) {
+        self.state = State::Running;
+        self.game.shot_demo(1200);
+        self.game.set_best_m(1450);
+        // One "just passed 1k" burst, as if the run crossed 1,000 m a moment ago.
+        self.game.chat_burst(Pool::M1000);
+        self.simulate(cx, 75, false);
+        self.shot_superchats();
+    }
+
     /// Debug capture (`--screen-shot game_over[_pb]`): end the run at `m` meters, with a
     /// new PB when asked, and let the death burst reach mid-scroll before the capture.
     pub fn shot_game_over(&mut self, cx: &mut Ctx, m: u32, pb: bool) {

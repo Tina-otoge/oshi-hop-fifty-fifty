@@ -616,6 +616,12 @@ impl Danmaku {
         }
     }
 
+    /// `--screen-shot play_demo`: pretend the run already passed every milestone, so
+    /// teleporting to the demo height does not fire them all in one step.
+    pub fn shot_skip_milestones(&mut self) {
+        self.next_milestone = MILESTONES.len();
+    }
+
     /// Share of ambient lines that come from `NearMilestone` inside an anticipation
     /// window; a hot combo splits it with `ComboHot` (docs/chat-triggers.md).
     fn near_milestone_share(&self) -> f32 {

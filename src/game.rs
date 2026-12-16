@@ -1410,6 +1410,49 @@ impl GameState {
         self.max_climb = m as f32 * 10.0;
     }
 
+    /// `--screen-shot play_demo` helper: teleport the run to `m` meters mid-climb. The
+    /// generator fills the whole column first, so the stage around the camera looks
+    /// like a real layout at that height (pads, enemy bands), then a spring pad under
+    /// the player keeps the capture window bouncing: its launch apex sits exactly on
+    /// `m`, so the HUD meter holds while the fresh-pad combo keeps growing.
+    pub fn shot_demo(&mut self, m: u32) {
+        let climb = m as f32 * 10.0;
+        let spring_apex = self.tune.spring_vy * self.tune.spring_vy / (2.0 * GRAVITY);
+        // The bounce launches from the spring top (`SPRING_H` above the pad), so the
+        // apex lands exactly on the demo height.
+        let pad_y = FLOOR_Y - climb + spring_apex + SPRING_H;
+        self.cam_top = pad_y - spring_apex - HITBOX_H - CAMERA_LEAD;
+        self.max_climb = climb;
+        self.platforms.clear();
+        self.pickups.clear();
+        self.enemies.clear();
+        self.generate();
+        self.cull();
+        // Keep the spring pad the only landable in its band, so the player always
+        // bounces on it (a generated pad would crack the combo instead).
+        self.platforms.retain(|p| (p.y - pad_y).abs() > 100.0);
+        let mut pad = Platform::new(PlatformKind::Normal, 240.0, pad_y);
+        pad.spring = Some(platforms::Spring {
+            offset: 0.0,
+            anim: 1.0,
+        });
+        self.platforms.push(pad);
+        self.player.pos = Vec2::new(240.0, pad_y);
+        self.player.vel = Vec2::ZERO;
+        // A mid-run fresh-pad combo (pink tier, one retry heart) with its hidden hype.
+        self.fresh_streak = 42;
+        self.combo_cracks = 0;
+        self.stats.max_combo = self.stats.max_combo.max(self.fresh_streak);
+        self.hype = (self.fresh_streak as f32 * HYPE_PER_STEP).min(HYPE_MAX);
+        // Viewers already at the height target so the HUD reads right on frame one.
+        let target = viewer_target(m) * (1.0 + self.hype);
+        self.viewers_f = target;
+        self.peak_viewers = target as u32;
+        self.stats.superchat_money = 240;
+        // The run is already past the early milestones at this height.
+        self.chat.shot_skip_milestones();
+    }
+
     /// Key into `assets/death_causes.md` for the game over screen's cause line.
     pub fn death_cause_key(&self) -> &'static str {
         match self.context().cause {
@@ -2590,6 +2633,26 @@ mod tests {
             g.context()
         };
         assert!(pb_high.pb && !pb_high.high, "PB wins over High");
+    }
+
+    #[test]
+    fn shot_demo_holds_the_demo_height_and_keeps_bouncing() {
+        let mut g = with_char("mochi_tan");
+        g.shot_demo(1200);
+        assert_eq!(g.height_m(), 1200);
+        // The `play_demo` capture window: 75 setup steps plus 60 rendered frames.
+        for _ in 0..135 {
+            g.update(&GameInput::default());
+        }
+        assert!(!g.is_over(), "the spring pad keeps the demo run alive");
+        assert_eq!(g.height_m(), 1200, "the meter holds at the demo height");
+        assert!(
+            g.viewers() > 1000,
+            "viewers near the 1,200 m target: {}",
+            g.viewers()
+        );
+        assert!(g.fresh_streak >= 42, "combo still up: {}", g.fresh_streak);
+        assert!(g.platforms.iter().any(|p| p.spring.is_some()));
     }
 
     #[test]
