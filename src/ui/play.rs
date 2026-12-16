@@ -45,8 +45,8 @@ pub struct Play {
 /// Pick the run BGM: a random unlocked track when shuffle is on, else the equipped one.
 fn start_run_bgm(cx: &mut Ctx) {
     if cx.save.bgm_shuffle {
-        let owned: Vec<&str> = content::BGMS
-            .iter()
+        let owned: Vec<&str> = content::tracks::all_bgms()
+            .into_iter()
             .filter(|b| cx.save.is_unlocked(b.id))
             .map(|b| b.id)
             .collect();

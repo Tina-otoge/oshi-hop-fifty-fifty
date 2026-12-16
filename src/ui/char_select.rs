@@ -1,27 +1,57 @@
-//! Character Select (DESIGN §5.2, §13.5): live preview stage + 2x4 portrait cards.
+//! Character Select (DESIGN §5.2, §13.5): live preview stage + scrollable portrait grid.
 //! Tapping/confirming an unlocked card equips it; locked cards browse at full art + buzz.
 
 use macroquad::math::Rect;
 
 use super::nav::grid_nav;
 use super::widgets;
-use super::{Ctx, Dest, Nav, item_rarity, lock_text, rarity_char};
+use super::{Ctx, Dest, Nav, Scroll, item_rarity, lock_text, rarity_char};
 use crate::audio::Sfx;
 use crate::content::{self, CHARACTERS};
 use crate::render::{self, Align, Pose, palette as pal, v2};
 use crate::save::SaveData;
 
-const ROWS: [usize; 2] = [4, 4];
+const COLS: usize = 4;
+const CARD: f32 = 104.0;
+/// Card plus the gap to the next row/column.
+const CELL: f32 = 116.0;
+/// Grid viewport: cards start at y 262; the stage's lock/status and blurb lines
+/// stay fixed below it at y 502/532.
+const VIEW: Rect = Rect {
+    x: 0.0,
+    y: 262.0,
+    w: 480.0,
+    h: 230.0,
+};
 
 #[derive(Default)]
 pub struct CharSelect {
     focus: usize,
+    scroll: Scroll,
     init: bool,
 }
 
+/// One entry per grid row, 4 cards each, last row partial.
+fn rows(n: usize) -> Vec<usize> {
+    let mut rows = vec![COLS; n / COLS];
+    if !n.is_multiple_of(COLS) {
+        rows.push(n % COLS);
+    }
+    rows
+}
+
+/// Content-space top of the focused card's row (scroll offset is separate).
+fn grid_top(i: usize) -> f32 {
+    (i / COLS) as f32 * CELL
+}
+
+fn grid_content_h(n: usize) -> f32 {
+    rows(n).len() as f32 * CELL
+}
+
 fn card_rect(i: usize) -> Rect {
-    let (col, row) = ((i % 4) as f32, (i / 4) as f32);
-    Rect::new(14.0 + col * 116.0, 262.0 + row * 116.0, 104.0, 104.0)
+    let (col, row) = ((i % COLS) as f32, (i / COLS) as f32);
+    Rect::new(14.0 + col * CELL, VIEW.y + row * CELL, CARD, CARD)
 }
 
 /// Locked cards can be browsed but never equipped.
@@ -67,6 +97,8 @@ impl CharSelect {
         if let Some(i) = CHARACTERS.iter().position(|c| !can_equip(save, c.id)) {
             self.focus = i;
         }
+        self.scroll
+            .ensure_visible(grid_top(self.focus), CARD, VIEW.h);
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
@@ -76,26 +108,43 @@ impl CharSelect {
                 .iter()
                 .position(|c| c.id == cx.save.equipped_character)
                 .unwrap_or(0);
+            self.scroll
+                .ensure_visible(grid_top(self.focus), CARD, VIEW.h);
         }
         let keys = cx.input.keys;
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
+        let grid = rows(CHARACTERS.len());
         if let Some(d) = keys.dir() {
-            let f = grid_nav(&ROWS, self.focus, d);
+            let f = grid_nav(&grid, self.focus, d);
             if f != self.focus {
                 self.focus = f;
+                self.scroll
+                    .ensure_visible(grid_top(self.focus), CARD, VIEW.h);
                 cx.sfx(Sfx::UiMove);
             }
         }
         let mut activate = keys.confirm();
+        let content_h = grid_content_h(CHARACTERS.len());
+        let (input, dt) = (cx.input, cx.dt);
+        self.scroll.update(&input, VIEW, content_h, dt);
+
         widgets::screen_bg(cx);
         for i in 0..CHARACTERS.len() {
-            if self.draw_card(cx, i) {
+            let r = card_rect(i);
+            let y = r.y - self.scroll.offset;
+            if y + CARD < VIEW.y || y > VIEW.y + VIEW.h {
+                continue;
+            }
+            if self.draw_card(cx, i, y) && VIEW.contains(cx.input.pointer.pos) {
                 self.focus = i;
                 activate = true;
+                self.scroll.ensure_visible(grid_top(i), CARD, VIEW.h);
             }
         }
+        widgets::mask_outside(VIEW);
+        widgets::scrollbar(VIEW, self.scroll.offset, content_h);
         if activate {
             let id = CHARACTERS[self.focus].id;
             if can_equip(&cx.save, id) {
@@ -113,6 +162,8 @@ impl CharSelect {
             cx.sfx(Sfx::UiConfirm);
             cx.persist();
         }
+        // The stage (panel plus its fixed lock/status and blurb lines) is
+        // drawn over the paper mask above and below the grid viewport.
         self.draw_stage(cx);
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
@@ -120,12 +171,12 @@ impl CharSelect {
         Nav::Stay
     }
 
-    /// Draws one portrait card; returns true when tapped.
-    fn draw_card(&self, cx: &Ctx, i: usize) -> bool {
+    /// Draws one portrait card at view-space `top`; returns true when tapped.
+    fn draw_card(&self, cx: &Ctx, i: usize, top: f32) -> bool {
         let c = &CHARACTERS[i];
-        let r = card_rect(i);
+        let r = Rect::new(card_rect(i).x, top, CARD, CARD);
         let p = &cx.input.pointer;
-        let held = p.held(r);
+        let held = p.held_still(r);
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
         let unlocked = cx.save.is_unlocked(c.id);
         let def = content::item(c.id);
@@ -174,7 +225,7 @@ impl CharSelect {
         if i == self.focus {
             widgets::focus_ring(rr, cx.time);
         }
-        p.tapped(r)
+        p.tapped_still(r)
     }
 
     fn draw_stage(&self, cx: &Ctx) {
@@ -372,5 +423,27 @@ mod tests {
         assert!(can_equip(&save, "mochi_tan"));
         assert!(!can_equip(&save, "twin_wan"));
         assert!(!can_equip(&save, "racco"));
+    }
+
+    #[test]
+    fn grid_rows_cover_the_whole_roster() {
+        assert_eq!(rows(18), [4, 4, 4, 4, 2]);
+        assert_eq!(rows(8), [4, 4]);
+        assert_eq!(rows(4), [4]);
+        assert!(rows(0).is_empty());
+        assert_eq!(rows(1), [1]);
+    }
+
+    #[test]
+    fn last_row_scrolls_fully_into_view() {
+        let n = CHARACTERS.len();
+        let content_h = grid_content_h(n);
+        let last = n - 1;
+        let mut scroll = Scroll::default();
+        scroll.offset = Scroll::max_offset(content_h, VIEW.h);
+        scroll.clamp(content_h, VIEW.h);
+        let bottom = VIEW.y + grid_top(last) + CARD - scroll.offset;
+        assert!(bottom <= VIEW.y + VIEW.h, "last card bottom {bottom}");
+        assert!(grid_top(0) < grid_top(last));
     }
 }

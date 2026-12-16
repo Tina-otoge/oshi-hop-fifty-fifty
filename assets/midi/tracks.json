@@ -2,11 +2,13 @@
   "tracks": [
     {
       "file": "re_cyan_vault.mid",
+      "id": "midi_schale_coffee_break",
       "title": "RE: Cyan Vault",
       "credits": "Blue Archive - RE Aoharu"
     },
     {
       "file": "horses_go_fast.mid",
+      "id": "midi_turf_final_spurt",
       "title": "Horses Go Fast!",
       "credits": "Umamusume - Umapyoi Densetsu"
     },
