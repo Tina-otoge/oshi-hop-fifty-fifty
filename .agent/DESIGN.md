@@ -626,11 +626,14 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     climbing — `height_m` must have gone up within the last `1 s` (owner rule: no superchat while
     staying in place, height not going up; forced event surges are suppressed too). On every in-run
     comment spawn, roll
-    `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` where `viewers` is the Live Viewers HUD value
+    `p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40) + combo * 0.004` where `viewers` is the Live
+    Viewers HUD value
     (rubber-banded around `max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15`,
-    §2.2) -- the more viewers, the more regular
-    comments turn into superchats. Milestone bursts roll at `2 x p`, New PB bursts at `3 x p`
-    (cap `0.70`). A superchat renders as a rounded-rect pill behind the text in one of Gold
+    §2.2) and `combo` the fresh-pad streak -- the more viewers and the hotter the combo, the more
+    regular comments turn into superchats. Milestone bursts roll at `2 x p`, New PB bursts at `3 x p`
+    (cap `0.70`). Two guarantees on top of the roll (owner rules): the **500 m and 1,000 m milestone
+    bursts always pay at least one superchat**, whatever the combo, and with a **combo above 40 a
+    superchat is forced at least every 3 s** while climbing. A superchat renders as a rounded-rect pill behind the text in one of Gold
     `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`, Lime `#A3E635`, Coral-Red `#FB7185` at **low
     opacity (`30%` alpha background, `90%` alpha text, outline at `82%` alpha)**, with its money
     amount appended as `+N` (e.g. `+12`). On spawn it plays the `superchat` fanfare SFX, the `+N`

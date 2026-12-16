@@ -94,10 +94,14 @@ There are no collectible shards in the playfield anymore: money during a run com
 superchats. Superchats only spawn while the run is climbing — `height_m` must have gone up
 within the last 1 s (owner rule: no superchat while staying in place, height not going up);
 forced surges are suppressed too. On every in-run comment spawn, roll
-`p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40)` against the Live Viewers HUD value
+`p = clamp(0.06 + viewers * 0.00002, 0.06, 0.40) + combo * 0.004` against the Live Viewers HUD value
+and the fresh-pad `combo`
 (`(max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15) * (1 + hype)`,
 DESIGN §2.2 "Combo hype"); milestone bursts roll at `2 x p`,
-New PB bursts at `3 x p` (cap `0.70`). A superchat is a comment with a low-opacity (`30%` alpha)
+New PB bursts at `3 x p` (cap `0.70`). Two guarantees on top of the roll (owner rules):
+the **500 m and 1,000 m milestone bursts always include at least one paying superchat**,
+whatever the combo, and with a **combo above 40 a superchat is forced at least every 3 s**
+while climbing. A superchat is a comment with a low-opacity (`30%` alpha)
 colored rounded-rect pill behind the text (Gold `#FACC15`, Cyan `#38BDF8`, Pink `#F472B6`,
 Lime `#A3E635`, Coral-Red `#FB7185`), its amount appended as `+N`
 (`N = rand(4..10) + floor(height_m / 500)` Shards), the `superchat` fanfare SFX on spawn, the `+N`

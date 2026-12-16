@@ -3,7 +3,9 @@
 //! Pure formatting over the same constants the simulation rolls with, so the
 //! numbers cannot drift from the game.
 
-use crate::game::danmaku::{self, MILESTONES};
+use crate::game::danmaku::{
+    self, COMBO_SUPERCHAT_FROM, MILESTONE_GUARANTEED_SUPERCHAT, MILESTONES, SUPERCHAT_COMBO_GAP_S,
+};
 use crate::game::expected_viewers;
 use crate::ui::fmt_thousands;
 
@@ -15,45 +17,61 @@ fn pct(p: f32) -> String {
     format!("{:.1}%", p * 100.0)
 }
 
-/// The milestone burst multiplier at `height_m`, if that height is a milestone.
-fn milestone_mult(height_m: u32) -> Option<f32> {
+/// The milestone burst at `height_m`, if any: its roll multiplier and whether the
+/// burst guarantees at least one paying line.
+fn milestone_burst(height_m: u32) -> Option<(f32, bool)> {
     MILESTONES
         .iter()
         .find(|&&(at, _)| at == height_m)
-        .map(|&(_, pool)| pool.superchat_mult())
+        .map(|&(_, pool)| {
+            (
+                pool.superchat_mult(),
+                MILESTONE_GUARANTEED_SUPERCHAT.contains(&pool),
+            )
+        })
 }
 
 /// The full markdown report: one table row per (combo, height) pair plus the formulas
-/// the numbers come from.
+/// and guarantees the numbers come from.
 pub fn markdown() -> String {
     let mut out = String::new();
-    out.push_str("| Combo | Height (m) | Expected viewers | Superchat chance per line | Superchat chance in milestone burst | Money per superchat |\n");
-    out.push_str("| ---: | ---: | ---: | ---: | ---: | ---: |\n");
+    out.push_str("| Combo | Height (m) | Expected viewers | Superchat chance per line | Superchat chance in milestone burst | Forced superchat | Money per superchat |\n");
+    out.push_str("| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
     for &combo in &COMBOS {
+        let forced = if combo > COMBO_SUPERCHAT_FROM {
+            format!("every {SUPERCHAT_COMBO_GAP_S:.0} s")
+        } else {
+            "-".to_string()
+        };
         for &h in &HEIGHTS {
             let viewers = expected_viewers(h, combo);
-            let line = danmaku::superchat_roll(viewers, 1.0);
-            let burst = match milestone_mult(h) {
-                Some(mult) => {
-                    let p = danmaku::superchat_roll(viewers, mult);
-                    if (mult - 1.0).abs() < 1e-6 {
-                        pct(p)
-                    } else {
-                        format!("{} (x{mult:.0})", pct(p))
+            let line = danmaku::superchat_roll(viewers, combo, 1.0);
+            let burst = match milestone_burst(h) {
+                Some((mult, guaranteed)) => {
+                    let p = danmaku::superchat_roll(viewers, combo, mult);
+                    let mut cell = pct(p);
+                    if (mult - 1.0).abs() >= 1e-6 {
+                        cell = format!("{cell} (x{mult:.0})");
                     }
+                    if guaranteed {
+                        cell = format!("{cell}, min 1");
+                    }
+                    cell
                 }
                 None => "-".to_string(),
             };
             let (lo, hi) = danmaku::superchat_money_range(h);
             out.push_str(&format!(
-                "| {combo} | {h} | {} | {} | {burst} | {lo}-{hi} |\n",
+                "| {combo} | {h} | {} | {} | {burst} | {forced} | {lo}-{hi} |\n",
                 fmt_thousands(viewers),
                 pct(line),
             ));
         }
     }
     out.push_str("\nExpected viewers = `max(50, exp(0.268 * sqrt(height) - 2.08)) * (1 + min(combo * 0.005, 1))` (enemy bonus and wobble average out).\n");
-    out.push_str("Chance per line = `clamp(0.06 + viewers * 0.00002, 0.06, 0.40)`; big-milestone bursts (1k/2.5k/3k/5k/7.5k) roll x2, new-PB bursts x3, capped at `0.70`.\n");
+    out.push_str("Chance per line = `clamp(0.06 + viewers * 0.00002, 0.06, 0.40) + combo * 0.004`; big-milestone bursts (1k/2.5k/3k/5k/7.5k) roll x2, new-PB bursts x3, capped at `0.70`.\n");
+    out.push_str("The 500 m and 1,000 m milestone bursts guarantee at least one paying line (`min 1`), whatever the combo.\n");
+    out.push_str("Combo above 40 forces a superchat at least every 3 s while climbing.\n");
     out.push_str("Money per superchat = `rand(4..=11) + floor(height / 500)`.\n");
     out
 }
@@ -87,19 +105,29 @@ mod tests {
 
     #[test]
     fn roll_floors_and_caps() {
-        assert!((danmaku::superchat_roll(0, 1.0) - 0.06).abs() < 1e-6);
-        assert!((danmaku::superchat_roll(50, 1.0) - 0.061).abs() < 1e-6);
-        assert!((danmaku::superchat_roll(100_000, 1.0) - 0.40).abs() < 1e-6);
-        assert!((danmaku::superchat_roll(100_000, 2.0) - 0.70).abs() < 1e-6);
+        assert!((danmaku::superchat_roll(0, 0, 1.0) - 0.06).abs() < 1e-6);
+        assert!((danmaku::superchat_roll(50, 0, 1.0) - 0.061).abs() < 1e-6);
+        assert!((danmaku::superchat_roll(100_000, 0, 1.0) - 0.40).abs() < 1e-6);
+        assert!((danmaku::superchat_roll(100_000, 0, 2.0) - 0.70).abs() < 1e-6);
     }
 
     #[test]
-    fn milestone_mult_only_on_big_milestones() {
-        assert_eq!(milestone_mult(0), None);
-        assert_eq!(milestone_mult(500), Some(1.0));
-        assert_eq!(milestone_mult(1000), Some(2.0));
-        assert_eq!(milestone_mult(2500), Some(2.0));
-        assert_eq!(milestone_mult(5000), Some(2.0));
+    fn combo_raises_the_roll() {
+        let at_0m = |combo: u32| danmaku::superchat_roll(50, combo, 1.0);
+        assert!(at_0m(0) < at_0m(25) && at_0m(25) < at_0m(50));
+        assert!(at_0m(50) < at_0m(75) && at_0m(75) < at_0m(100));
+        assert!((danmaku::superchat_roll(50, 100, 1.0) - 0.461).abs() < 1e-3);
+        // The combo term can push past the viewer cap up to the roll cap.
+        assert!((danmaku::superchat_roll(100_000, 100, 1.0) - 0.70).abs() < 1e-6);
+    }
+
+    #[test]
+    fn milestone_burst_mult_and_guarantee() {
+        assert_eq!(milestone_burst(0), None);
+        assert_eq!(milestone_burst(500), Some((1.0, true)));
+        assert_eq!(milestone_burst(1000), Some((2.0, true)));
+        assert_eq!(milestone_burst(2500), Some((2.0, false)));
+        assert_eq!(milestone_burst(5000), Some((2.0, false)));
     }
 
     #[test]
@@ -108,7 +136,14 @@ mod tests {
         assert!(md.starts_with("| Combo | Height (m) |"));
         let rows: Vec<&str> = md.lines().filter(|l| l.starts_with('|')).collect();
         assert_eq!(rows.len(), 2 + HEIGHTS.len() * COMBOS.len());
-        assert!(md.contains("| 0 | 0 | 50 | 6.1% | - | 4-11 |"));
+        // combo 0 at 0 m: 50 viewers, base roll, no milestone, no forced gap.
+        assert!(md.contains("| 0 | 0 | 50 | 6.1% | - | - | 4-11 |"));
+        // combo 100 at 5,000 m: forced every 3 s, milestone burst capped at 70%.
         assert!(md.contains("| 100 | 5000 |"));
+        assert!(md.contains("70.0% (x2)"));
+        assert!(md.contains("every 3 s"));
+        // the 500 m and 1,000 m bursts carry the guarantee mark.
+        assert!(md.contains("6.1%, min 1"));
+        assert!(md.contains("(x2), min 1"));
     }
 }

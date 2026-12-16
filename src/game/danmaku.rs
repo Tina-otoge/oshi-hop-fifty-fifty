@@ -105,12 +105,21 @@ const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
 /// Superchat pill: low-opacity colored background, strong text (DESIGN §7.3.1).
 const SUPERCHAT_BG_ALPHA: f32 = 0.30;
 const SUPERCHAT_ALPHA: f32 = 0.90;
-/// Superchat roll: `clamp(0.06 + viewers * 0.00002, 0.06, 0.40)`, milestone/PB
-/// multipliers on top, capped at 0.70 (DESIGN §7.3.1).
+/// Superchat roll: `clamp(0.06 + viewers * 0.00002, 0.06, 0.40) + combo * SUPERCHAT_PER_COMBO`,
+/// milestone/PB multipliers on top, capped at 0.70 (DESIGN §7.3.1). The combo term makes a
+/// hot streak pay noticeably more even at low viewer counts.
 const SUPERCHAT_BASE: f32 = 0.06;
 const SUPERCHAT_PER_VIEWER: f32 = 0.00002;
 const SUPERCHAT_CAP: f32 = 0.40;
 const SUPERCHAT_ROLL_CAP: f32 = 0.70;
+const SUPERCHAT_PER_COMBO: f32 = 0.004;
+/// Fresh-pad combo above this forces a superchat at least every `SUPERCHAT_COMBO_GAP_S`
+/// seconds while climbing (owner rule: combo > 40 pays almost every few seconds).
+pub const COMBO_SUPERCHAT_FROM: u32 = 40;
+pub const SUPERCHAT_COMBO_GAP_S: f32 = 3.0;
+/// Milestone pools whose burst guarantees at least one paying line (owner rule: the
+/// 500 m and 1,000 m milestones always drop at least one superchat, whatever the combo).
+pub const MILESTONE_GUARANTEED_SUPERCHAT: [Pool; 2] = [Pool::M500, Pool::M1000];
 /// Superchat amount: `rand(4..10) + floor(height_m / 500)` Money.
 const SUPERCHAT_MIN: i32 = 4;
 const SUPERCHAT_SPREAD: i32 = 7;
@@ -501,6 +510,9 @@ pub struct Danmaku {
     near_window: Option<u32>,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
+    /// `time` of the last superchat that actually spawned; drives the combo > 40
+    /// guarantee (`COMBO_SUPERCHAT_FROM`).
+    last_superchat_t: f32,
     /// The once-per-run `Doomed` burst has fired.
     doomed_fired: bool,
     /// The special event under way, for `{k}` in event lines.
@@ -567,6 +579,7 @@ impl Danmaku {
             next_near: 0,
             near_window: None,
             superchat_spawns: Vec::new(),
+            last_superchat_t: 0.0,
             doomed_fired: false,
             event: EVENT_KINDS[0],
             messages: 0,
@@ -757,7 +770,36 @@ impl Danmaku {
             self.death_trickle(dt);
         } else if height_m >= AMBIENT_MIN_M {
             self.ambient_tick(dt, height_m);
+            self.combo_superchat_tick();
         }
+    }
+
+    /// Owner rule: with a fresh-pad combo above `COMBO_SUPERCHAT_FROM`, a superchat must
+    /// come almost every few seconds. Once the gap since the last spawned superchat
+    /// passes `SUPERCHAT_COMBO_GAP_S`, force one line to pay. `decide_pay` still gates
+    /// on climbing, so the guarantee never fires while the run is stalled.
+    fn combo_superchat_tick(&mut self) {
+        if self.combo <= COMBO_SUPERCHAT_FROM
+            || self.time - self.last_superchat_t < SUPERCHAT_COMBO_GAP_S
+        {
+            return;
+        }
+        let pool = if self.combo >= COMBO_HOT_FROM {
+            Pool::ComboHot
+        } else {
+            Pool::Ambient
+        };
+        // `{superchat: false}` lines never pay, even forced.
+        let eligible: Vec<usize> = (0..pool.lines().len())
+            .filter(|&i| copy::split_attrs(pool.lines()[i]).1.superchat != Some(false))
+            .collect();
+        if eligible.is_empty() {
+            return;
+        }
+        let i = *self.rng.pick(&eligible);
+        let (line, attrs) = copy::split_attrs(pool.lines()[i]);
+        self.memory.remember(pool, i);
+        self.try_spawn(line, attrs, 1.0, true);
     }
 
     /// Ambient cadence follows the activity curve at every height (docs/chat-triggers.md
@@ -893,21 +935,23 @@ impl Danmaku {
             self.memory.remember(pool, i);
             picks.push((pool, text, 1.0));
         }
-        self.enqueue(picks, false);
+        self.enqueue(picks, false, 0);
     }
 
     fn milestone(&mut self, pool: Pool, height_m: u32) {
+        // The 500 m / 1,000 m bursts guarantee at least one superchat, whatever the combo.
+        let min_pay = usize::from(MILESTONE_GUARANTEED_SUPERCHAT.contains(&pool));
         if height_m < QUIET_MAX_M {
             let n = milestone_size(pool, self.activity_total(), &mut self.rng);
             if n > 0 && self.quiet_allows(false) {
                 self.quiet_spend();
-                self.burst_mixed(pool, n, &[]);
+                self.burst_mixed_pay(pool, n, &[], min_pay);
             }
             return;
         }
         let n = milestone_size(pool, self.activity_total(), &mut self.rng);
         if n > 0 {
-            self.burst_mixed(pool, n, &[]);
+            self.burst_mixed_pay(pool, n, &[], min_pay);
         }
     }
 
@@ -927,6 +971,12 @@ impl Danmaku {
     /// Queue `n` distinct lines from `pool`, interlaced with `extras` (cycles of the same
     /// pools so it can fill a large death burst). Staggers like viewers reacting in waves.
     fn burst_mixed(&mut self, pool: Pool, n: usize, extras: &[Pool]) {
+        self.burst_mixed_pay(pool, n, extras, 0);
+    }
+
+    /// [`burst_mixed`] with `min_pay`: at least that many lines of the burst pay no
+    /// matter the roll (milestone guarantee).
+    fn burst_mixed_pay(&mut self, pool: Pool, n: usize, extras: &[Pool], min_pay: usize) {
         if n == 0 {
             return;
         }
@@ -962,7 +1012,7 @@ impl Danmaku {
             }
             k += 1;
         }
-        self.enqueue(picks, false);
+        self.enqueue(picks, false, min_pay);
     }
 
     /// Queue a full trigger-table burst with no activity scaling (debug fills).
@@ -1015,7 +1065,7 @@ impl Danmaku {
             let (line, _) = copy::split_attrs(Pool::Doomed.lines()[i]);
             picks.push((Pool::Doomed, line, 1.0));
         }
-        self.enqueue(picks, false);
+        self.enqueue(picks, false, 0);
     }
 
     /// Special-event superchat surge (DESIGN §2.7): `n` lines, each forced to spawn as
@@ -1027,20 +1077,29 @@ impl Danmaku {
             self.memory.remember(Pool::Event, i);
             picks.push((Pool::Event, event_line(self.event, i), 1.0));
         }
-        self.enqueue(picks, true);
+        self.enqueue(picks, true, 0);
     }
 
     /// Queue a burst. Each line's superchat outcome is decided here, before the
     /// frequency multiplier applies; non-paying lines below 1 are thinned and every
     /// non-paying line above 1 adds extras, so money never depends on the collab.
-    fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>, forced: bool) {
+    /// `min_pay`: the first that many eligible lines pay no matter the roll — a paying
+    /// line is always kept, so the guarantee holds at every frequency too.
+    fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>, forced: bool, min_pay: usize) {
         let mut delay = 0.0;
+        let mut guaranteed = 0;
         for (k, (pool, text, roll)) in picks.into_iter().enumerate() {
             if k > 0 {
                 delay += self.rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
             }
             let (text, attrs) = copy::split_attrs(text);
-            let pay = self.decide_pay(attrs, roll, forced);
+            // `{superchat: false}` lines never pay, even under the guarantee.
+            let eligible = attrs.superchat != Some(false);
+            let force = forced || (eligible && guaranteed < min_pay);
+            if force && eligible {
+                guaranteed += 1;
+            }
+            let pay = self.decide_pay(attrs, roll, force);
             if self.keep_line(pay) {
                 self.push_pending(text, delay, roll, pay);
             }
@@ -1262,7 +1321,7 @@ impl Danmaku {
             self.memory.remember(p, i);
             entries.push((p, p.lines()[i], p.premium_chance()));
         }
-        self.enqueue(entries, false);
+        self.enqueue(entries, false, 0);
         if let Some(d) = &mut self.death {
             d.trickle_t = pacing.interval_min + self.rng.range_f32(0.0, 0.5);
         }
@@ -1394,10 +1453,10 @@ impl Danmaku {
         })
     }
 
-    /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count, times the
-    /// burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
+    /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count plus the
+    /// combo term, times the burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
     fn superchat_roll(&self, mult: f32) -> f32 {
-        superchat_roll(self.viewers, mult)
+        superchat_roll(self.viewers, self.combo, mult)
     }
 
     /// Resolve a line's superchat outcome, thin it if it does not pay, then spawn it.
@@ -1467,6 +1526,7 @@ impl Danmaku {
         } else if let Pay::Yes(amount) = pay {
             let color = *rng.pick(&PREMIUM_COLORS);
             self.superchat_spawns.push((amount, y));
+            self.last_superchat_t = self.time;
             let suffix = format!(" +{amount}");
             (
                 Tint::Superchat { color, amount },
@@ -1530,11 +1590,13 @@ fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
     pool
 }
 
-/// DESIGN §7.3.1 superchat roll for `viewers` at burst multiplier `mult`: base chance
-/// from the viewer count, times `mult`, capped at `SUPERCHAT_ROLL_CAP`.
-pub fn superchat_roll(viewers: u32, mult: f32) -> f32 {
+/// DESIGN §7.3.1 superchat roll for `viewers` and a fresh-pad `combo` at burst
+/// multiplier `mult`: the viewer-scaled base plus the combo term, times `mult`,
+/// capped at `SUPERCHAT_ROLL_CAP`.
+pub fn superchat_roll(viewers: u32, combo: u32, mult: f32) -> f32 {
     let base = (SUPERCHAT_BASE + viewers as f32 * SUPERCHAT_PER_VIEWER)
-        .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
+        .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP)
+        + combo as f32 * SUPERCHAT_PER_COMBO;
     (base * mult).min(SUPERCHAT_ROLL_CAP)
 }
 
@@ -3166,6 +3228,101 @@ mod tests {
             d.take_superchat_spawns().is_empty(),
             "forced surge paid out while staying in place"
         );
+    }
+
+    #[test]
+    fn milestone_bursts_guarantee_a_superchat_at_any_combo() {
+        for combo in [0, 25, 100] {
+            for seed in 0..40u64 {
+                let mut d = Danmaku::new(seed);
+                d.set_viewers(12); // the lowest possible roll
+                d.set_combo(combo);
+                d.time = 1.0;
+                d.last_rise_t = 0.0; // climbing
+                d.height_m = 1000;
+                d.burst_mixed_pay(Pool::M1000, 3, &[], 1);
+                assert!(
+                    d.queue.iter().any(|p| matches!(p.pay, Pay::Yes(_))),
+                    "seed {seed} combo {combo}: no guaranteed superchat in the 1,000 m burst"
+                );
+            }
+        }
+        // The guarantee survives CHAT NONE: a paying line is always kept.
+        let mut d = Danmaku::new(1);
+        d.set_viewers(12);
+        d.set_frequency(0.0);
+        d.time = 1.0;
+        d.last_rise_t = 0.0;
+        d.height_m = 500;
+        d.burst_mixed_pay(Pool::M500, 1, &[], 1);
+        assert!(
+            d.queue.iter().any(|p| matches!(p.pay, Pay::Yes(_))),
+            "the guaranteed superchat must show at every frequency"
+        );
+        // ...but `{superchat: false}` lines stay non-paying even under the guarantee.
+        let mut d = Danmaku::new(2);
+        d.set_viewers(12);
+        d.time = 1.0;
+        d.last_rise_t = 0.0;
+        d.height_m = 1000;
+        let picks: Vec<(Pool, &'static str, f32)> =
+            vec![(Pool::Ambient, "first!{superchat: false}", 1.0)];
+        d.enqueue(picks, false, 1);
+        assert!(d.queue.iter().all(|p| p.pay == Pay::No));
+    }
+
+    #[test]
+    fn combo_above_40_forces_a_superchat_every_few_seconds() {
+        let mut d = Danmaku::new(9);
+        d.set_viewers(12); // viewer term alone would be ~6%
+        d.set_combo(COMBO_SUPERCHAT_FROM + 1);
+        // Climb slowly for 20 s and record when superchats spawn.
+        let mut spawn_times: Vec<f32> = Vec::new();
+        for step in 0..60 * 20 {
+            let h = 100 + step as u32 / 6; // rises every 0.1 s: always climbing
+            d.update(DT, h, 0);
+            if !d.take_superchat_spawns().is_empty() {
+                spawn_times.push(d.time);
+            }
+            d.comments.clear();
+        }
+        assert!(
+            spawn_times.len() >= 5,
+            "only {} superchats in 20 s",
+            spawn_times.len()
+        );
+        let mut prev = 0.0;
+        for &t in &spawn_times {
+            assert!(
+                t - prev <= SUPERCHAT_COMBO_GAP_S + 2.0 * DT,
+                "gap {:.2}s > {:.2}s at t={t}",
+                t - prev,
+                SUPERCHAT_COMBO_GAP_S
+            );
+            prev = t;
+        }
+    }
+
+    #[test]
+    fn combo_guarantee_only_above_40_and_only_while_climbing() {
+        let mut d = Danmaku::new(9);
+        d.set_viewers(12);
+        d.time = 100.0;
+        d.last_rise_t = 100.0; // climbing
+        d.height_m = 100;
+        // Exactly 40 is not above 40: no forced superchat even with a long gap.
+        d.set_combo(COMBO_SUPERCHAT_FROM);
+        d.combo_superchat_tick();
+        assert!(d.take_superchat_spawns().is_empty());
+        // Above 40 with a gap past the cap: one forced superchat spawns.
+        d.set_combo(COMBO_SUPERCHAT_FROM + 1);
+        d.combo_superchat_tick();
+        assert_eq!(d.take_superchat_spawns().len(), 1);
+        // ...but not while staying in place (owner rule still gates the roll).
+        d.last_rise_t = 0.0; // climb window long expired
+        d.last_superchat_t = 0.0;
+        d.combo_superchat_tick();
+        assert!(d.take_superchat_spawns().is_empty());
     }
 
     #[test]
