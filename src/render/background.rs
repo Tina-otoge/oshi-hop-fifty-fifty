@@ -267,6 +267,19 @@ pub fn draw_background_id(camera_y: f32, height_m: f32, time: f32, bg_id: &str) 
     );
 }
 
+/// Draw a specific background shifted by `origin`. The banner capture repeats the
+/// backdrop one stage over on each side (the stage wraps at 480 px), so the tilted
+/// corners stay filled at low zooms.
+pub fn draw_background_at(camera_y: f32, height_m: f32, time: f32, bg_id: &str, origin: Vec2) {
+    draw(
+        backgrounds::static_id(bg_id),
+        camera_y,
+        height_m,
+        time,
+        origin,
+    );
+}
+
 /// Viewport form for the Wardrobe stage: `bg_id` clipped to `rect`, whose top-left maps
 /// to logical (0,0) of the background.
 pub fn draw_background_in(rect: Rect, camera_y: f32, height_m: f32, time: f32, bg_id: &str) {
