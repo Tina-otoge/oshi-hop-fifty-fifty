@@ -110,7 +110,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | Wrap frenzy | 3 screen wraps within 4 s; 15 s cooldown | 1-2 lines, `Dizzy` | planned |
 | Moving-pad streak | Landings in a row on moving pads (`moving_streak.md`): 4 = 1-2 lines, 7 = 3 lines, then every +3 = 3 lines; landing on any other pad resets it; 6 s cooldown between reactions | `Moving Streak`, steps scale | planned |
 | **Moving-pad streak 10** (loud) | 10 moving pads in a row | 5 lines, `Moving Streak`, 50% colored | planned |
-| **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | planned |
+| **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | live |
 | **Special event start** (loud) | A special event (DESIGN §2.7) rolls above 1,000 m, one 4% roll per 80 m screen, 400 m cooldown after each | 3 lines, `Event` | live |
 | **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
 | **Shield lost** (loud) | Whale Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
@@ -179,9 +179,12 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   count like normal pads. The run is safe when the reachable set gets within one jump
   apex of the highest generated pad; otherwise it is a closed loop below the climb and the
   run is doomed (the "bouncing forever between two pads" case).
-- `Doomed` fires at most once per run, `loud`. If the last pad the player bounced on was a
-  one-time pad that has now vanished (the "we used the pad we needed" case), the first line
-  comes from the vanished-pad lines below, the rest from the general ones.
+- `Doomed` fires at most once per run, `loud`, on the first frame either check (fall or
+  soft-lock) marks the run doomed. It queues 3-4 lines and spends no quiet budget. If the
+  last pad the player bounced on was a one-time pad that has now vanished (the "we used the
+  pad we needed" case), the first line comes from the vanished-pad lines below, the rest from
+  the general ones. It only fires on an actual doomed verdict and never again after the run
+  has ended, so it does not double the after-death fall burst.
 - While doomed, the screen darkens a bit (a black veil over the world, fading in/out over
   ~0.3 s with the current condition — it lifts again if a rescue comes into reach; the HUD
   stays on top). Pads below the fall line still count as rescues until the player's top
@@ -299,10 +302,17 @@ it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7
 `event arc` | `rare event spotted` | `stream going crazy` | `everyone focus` |
 `clip it clip it`
 
-**Doomed** (vanished-pad lines first, then general): `the pad is GONE` |
-`she needed that pad` | `one-time pad betrayal` | `used the stairs, ate the stairs` |
-`no way back up` / `its over` | `chat its over` | `no pads left` | `shes not making it` |
-`pray` | `F incoming` | `i cant watch` | `down she goes` | `this is the end`
+**Doomed Vanished** (first line of the burst when a vanished one-time pad caused the
+doom): `the pad is GONE` | `she needed that pad` | `one-time pad betrayal` |
+`used the stairs, ate them` | `no way back up` | `the ghost pad vanished` |
+`it dissolved under her` | `shouldve saved that pad`
+
+**Doomed**: `its over` | `chat its over` | `no pads left` | `shes not making it` |
+`pray` | `F incoming` | `i cant watch this` | `down she goes` | `this is the end` |
+`nothing left to land on` | `that was the last rescue` | `gravity wins today` |
+`no save coming` | `she knows it too` | `we all saw it` | `doomed from here` |
+`watching in slow motion` | `the run is over` | `(；ω；)` | `o7` | `no clutch this time` |
+`so close too`
 
 **Glass Break** (breaks 1-2, calm): `there it goes` | `glass again?` | `not the glass` |
 `o7 pad` | `it broke` | `shattered` | `another one bites` | `rip that pad` |
