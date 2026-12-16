@@ -42,9 +42,9 @@ pub struct Play {
     steer: f32,
     drag_x: Option<f32>,
     mouse_was_down: bool,
-    /// Set by the result screen's SCREENSHOT button; the app captures the frame once
+    /// Set by the result screen's screenshot buttons; the app captures the frame once
     /// the whole frame (toasts, now-playing chip included) is drawn.
-    shot_requested: Option<u32>,
+    shot_requested: Option<crate::shot::ShotRequest>,
 }
 
 /// Pick the run BGM: a random track from the shuffle pool when shuffle is on, else the
@@ -101,8 +101,8 @@ impl Play {
         }
     }
 
-    /// Take the pending result-screen screenshot request (height in meters), if any.
-    pub fn take_shot_request(&mut self) -> Option<u32> {
+    /// Take the pending result-screen screenshot request, if any.
+    pub fn take_shot_request(&mut self) -> Option<crate::shot::ShotRequest> {
         self.shot_requested.take()
     }
 
@@ -347,6 +347,28 @@ fn overlay_button(i: usize, top: f32) -> Rect {
     Rect::new(110.0, top + i as f32 * 64.0, 260.0, 52.0)
 }
 
+/// Screenshot buttons between PULL GACHA and MAIN MENU on the result screen:
+/// SAVE + COPY on PC/web, only SHARE on Android.
+#[cfg(target_os = "android")]
+const N_SHOT_BUTTONS: usize = 1;
+#[cfg(not(target_os = "android"))]
+const N_SHOT_BUTTONS: usize = 2;
+
+/// The result screen's screenshot buttons as (label, icon) pairs, in order.
+#[cfg(target_os = "android")]
+fn shot_buttons() -> [(&'static str, widgets::IconFn<'static>); N_SHOT_BUTTONS] {
+    [("SHARE", &|c, s, col| icons::share(c, s, col))]
+}
+
+/// The result screen's screenshot buttons as (label, icon) pairs, in order.
+#[cfg(not(target_os = "android"))]
+fn shot_buttons() -> [(&'static str, widgets::IconFn<'static>); N_SHOT_BUTTONS] {
+    [
+        ("SAVE", &|c, s, col| icons::camera(c, s, col)),
+        ("COPY", &|c, s, col| icons::clipboard(c, s, col)),
+    ]
+}
+
 impl Play {
     /// The simulation part of `frame`: sync settings, read input, run `steps` fixed
     /// updates. Split out so `--banner-shot` can step the run and draw the banner
@@ -434,8 +456,11 @@ impl Play {
             return Nav::Stay;
         };
         let keys = cx.input.keys;
+        // PC/web get SAVE + COPY, Android only SHARE (plus RUN IT BACK, PULL GACHA,
+        // MAIN MENU around them).
+        let n = 3 + N_SHOT_BUTTONS;
         if keys.up || keys.down {
-            go.focus = wrap(go.focus, 4, if keys.up { -1 } else { 1 });
+            go.focus = wrap(go.focus, n, if keys.up { -1 } else { 1 });
             cx.sfx(Sfx::UiMove);
         }
         let mut choice = if keys.confirm() { Some(go.focus) } else { None };
@@ -443,7 +468,7 @@ impl Play {
             choice = Some(0);
         }
         if keys.back {
-            choice = Some(3);
+            choice = Some(n - 1);
         }
         self.game.chat_update_after_death(cx.dt);
         let go = &**go;
@@ -559,23 +584,34 @@ impl Play {
         } else {
             Style::Normal
         };
-        let labels = [
+        let shot_buttons = shot_buttons();
+        let mut labels: Vec<(String, Style)> = vec![
             ("RUN IT BACK (R)".to_string(), Style::Primary),
             (format!("PULL GACHA ({})", fmt_thousands(money)), pull_style),
-            ("SCREENSHOT".to_string(), Style::Normal),
-            ("MAIN MENU".to_string(), Style::Normal),
         ];
+        labels.extend(
+            shot_buttons
+                .iter()
+                .map(|(label, _)| (label.to_string(), Style::Normal)),
+        );
+        labels.push(("MAIN MENU".to_string(), Style::Normal));
         let height_m = go.stats.height_m;
+        // Buttons under the milestone list, inside the card (bottom 740): five 40 px
+        // rows on PC/web, four 48 px rows on Android.
+        let (top, step, bh) = if labels.len() > 4 {
+            (524.0, 43.0, 40.0)
+        } else {
+            (528.0, 54.0, 48.0)
+        };
         for (i, (label, style)) in labels.iter().enumerate() {
-            // Four 48 px buttons under the milestone list, inside the card (bottom 740).
-            let r = Rect::new(110.0, 528.0 + i as f32 * 54.0, 260.0, 48.0);
-            let tapped = if i == 2 {
+            let r = Rect::new(110.0, top + i as f32 * step, 260.0, bh);
+            let tapped = if (2..2 + N_SHOT_BUTTONS).contains(&i) {
                 widgets::icon_button(
                     cx,
                     r,
-                    Some(&|c, s, col| icons::camera(c, s, col)),
+                    Some(shot_buttons[i - 2].1),
                     Some(label),
-                    18.0,
+                    16.0,
                     *style,
                     i == go.focus,
                 )
@@ -600,9 +636,15 @@ impl Play {
                 Nav::To(Dest::NewRun)
             }
             1 => Nav::To(Dest::Gacha),
-            2 => {
-                // Captured by the app after the full frame is drawn.
-                self.shot_requested = Some(height_m);
+            c if (2..2 + N_SHOT_BUTTONS).contains(&c) => {
+                // Captured by the app after the full frame is drawn. Index 2 is SAVE
+                // (SHARE on Android); COPY only exists on PC/web.
+                let kind = if c == 2 {
+                    crate::shot::ShotKind::Save
+                } else {
+                    crate::shot::ShotKind::Copy
+                };
+                self.shot_requested = Some(crate::shot::ShotRequest { height_m, kind });
                 Nav::Stay
             }
             _ => Nav::To(Dest::MainMenu),

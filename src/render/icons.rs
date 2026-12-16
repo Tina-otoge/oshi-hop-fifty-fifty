@@ -264,6 +264,51 @@ pub fn camera(c: Vec2, s: f32, color: Color) {
     m.draw();
 }
 
+/// Clipboard (result-screen COPY button): board with a clip on top and text lines.
+pub fn clipboard(c: Vec2, s: f32, color: Color) {
+    let mut m = Mesh::new();
+    let k = 1.0 - ink_width(s) / s;
+    let board = rect_pts(c, s, -0.34, -0.28, 0.34, 0.42, 0.08);
+    let clip = rect_pts(c, s, -0.13, -0.42, 0.13, -0.26, 0.06);
+    m.poly(&board, pal::INK);
+    m.poly(&clip, pal::INK);
+    m.poly(
+        &rect_pts(c, s, -0.34 * k, -0.28 * k, 0.34 * k, 0.42 * k, 0.08 * k),
+        color,
+    );
+    m.poly(
+        &rect_pts(c, s, -0.13 * k, -0.42 * k, 0.13 * k, -0.26 * k, 0.06 * k),
+        color,
+    );
+    let line = pal::lerp(color, pal::INK, 0.4);
+    for y in [-0.04, 0.11, 0.26] {
+        m.stroke(&pts(c, s, &[(-0.20, y), (0.20, y)]), 0.055 * s, line, false);
+    }
+    m.draw();
+}
+
+/// Share (result-screen SHARE button on Android): open box with an arrow up-right.
+pub fn share(c: Vec2, s: f32, color: Color) {
+    let mut m = Mesh::new();
+    let w = 0.10 * s + ink_width(s);
+    // Box open at the top-right corner.
+    let boxp = pts(
+        c,
+        s,
+        &[(-0.40, -0.02), (-0.40, 0.40), (0.40, 0.40), (0.40, 0.08)],
+    );
+    m.stroke(&boxp, w, pal::INK, false);
+    m.stroke(&boxp, w - ink_width(s), color, false);
+    // Arrow shaft and head pointing up-right out of the box.
+    let shaft = pts(c, s, &[(-0.08, 0.08), (0.26, -0.26)]);
+    m.stroke(&shaft, w, pal::INK, false);
+    m.stroke(&shaft, w - ink_width(s), color, false);
+    let head = pts(c, s, &[(0.00, -0.30), (0.30, -0.30), (0.30, 0.00)]);
+    m.stroke(&head, w, pal::INK, false);
+    m.stroke(&head, w - ink_width(s), color, false);
+    m.draw();
+}
+
 // --- Music --------------------------------------------------------------------------
 
 /// Shortest a bar gets, so idle bars still read as an equalizer.
@@ -710,6 +755,8 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     });
     cell(0, 7, "camera", &|c, s| camera(c, s, pal::INK));
     cell(1, 7, "camera mint", &|c, s| camera(c, s, pal::MINT));
+    cell(2, 7, "clipboard", &|c, s| clipboard(c, s, pal::INK));
+    cell(3, 7, "share", &|c, s| share(c, s, pal::INK));
 }
 
 #[cfg(test)]

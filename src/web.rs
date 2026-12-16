@@ -6,6 +6,7 @@ unsafe extern "C" {
     fn oshi_storage_get(key: *const u8, key_len: u32, out: *mut u8, out_cap: u32) -> i32;
     fn oshi_storage_set(key: *const u8, key_len: u32, val: *const u8, val_len: u32) -> i32;
     fn oshi_download(data: *const u8, data_len: u32, name: *const u8, name_len: u32) -> i32;
+    fn oshi_clipboard_copy(data: *const u8, data_len: u32) -> i32;
 }
 
 #[unsafe(no_mangle)]
@@ -15,6 +16,11 @@ pub extern "C" fn oshi_storage_crate_version() -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn oshi_download_crate_version() -> u32 {
+    1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oshi_clipboard_crate_version() -> u32 {
     1
 }
 
@@ -80,4 +86,11 @@ pub fn download(bytes: &[u8], name: &str) -> bool {
             name.len() as u32,
         ) == 1
     }
+}
+
+/// Copy a PNG image to the system clipboard (web/oshi_clipboard.js plugin); false when
+/// the browser refused (no clipboard permission, insecure context, no gesture).
+pub fn clipboard_copy(png: &[u8]) -> bool {
+    // SAFETY: same as `download`; JS copies the bytes synchronously.
+    unsafe { oshi_clipboard_copy(png.as_ptr(), png.len() as u32) == 1 }
 }

@@ -12,6 +12,15 @@ serde_json = "1"
 # Result-screen screenshots are saved as JPEG (src/shot.rs).
 jpeg-encoder = "0.6"
 
+# Desktop clipboard for the result screen's COPY button (src/shot.rs).
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
+arboard = "3"
+
+# PNG encoding for the web clipboard copy (src/shot.rs, wasm only: browsers only
+# accept PNG in ClipboardItem).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+image = { version = "0.24", default-features = false, features = ["png"] }
+
 [profile.release]
 opt-level = 3
 

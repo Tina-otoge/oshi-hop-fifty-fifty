@@ -190,8 +190,8 @@ Status: builds, boots and passes the smoke tests on master (merged from `web-por
 - Master owns the web build; there is no long-lived `web-port` worktree any more. Never touch the main checkout.
 - All wasm-only Rust code is behind `#[cfg(target_arch = "wasm32")]`; native behavior must not change. Shared-file edits are small seams only
   (`src/rng.rs`, `src/save.rs`, `src/audio.rs`, one hook line in `src/app.rs` if needed). New wasm code lives in `src/web.rs` (declared in `src/lib.rs` under the cfg).
-- `web/` (repo): `index.html`, `oshi_storage.js`, `oshi_download.js` (miniquad plugins). `dist/web-online/` (git-ignored output): `index.html`, `oshi-hop.wasm`, `mq_js_bundle.js`
-  (copied from the locked macroquad-0.4.16 registry source, sha256 checked), `oshi_storage.js`, `oshi_download.js`.
+- `web/` (repo): `index.html`, `oshi_storage.js`, `oshi_download.js`, `oshi_clipboard.js` (miniquad plugins). `dist/web-online/` (git-ignored output): `index.html`, `oshi-hop.wasm`, `mq_js_bundle.js`
+  (copied from the locked macroquad-0.4.16 registry source, sha256 checked), `oshi_storage.js`, `oshi_download.js`, `oshi_clipboard.js`.
 - `Containerfile.web`: fedora:45, rustup stable minimal + clippy/rustfmt + target `wasm32-unknown-unknown`, `binaryen` (wasm-opt), python3,
   `ffmpeg-free` (build.rs transcodes recorded sources in `assets/bgm/`; without it they are silently skipped).
 - `scripts/build-web.sh`: `RUSTFLAGS="-C link-arg=--allow-undefined" cargo build --release --locked --target wasm32-unknown-unknown`,
@@ -243,7 +243,7 @@ Goal: unzip `dist/oshi-hop-web-offline.zip`, double-click `index.html`, the game
     assigns them directly; only the `version` const is lexical, and it is read-only here.
   - `index.html`: derived from `web/index.html` by replacing the single `<script>load("oshi-hop.wasm");</script>` line (the packager asserts
     it occurs exactly once) with the two script tags plus `<script>load_inline();</script>`.
-  - Also `mq_js_bundle.js`, `oshi_storage.js`, `oshi_download.js`. No raw `.wasm` in the zip. All files sit under one top-level `oshi-hop-web-offline/` folder in the zip
+  - Also `mq_js_bundle.js`, `oshi_storage.js`, `oshi_download.js`, `oshi_clipboard.js`. No raw `.wasm` in the zip. All files sit under one top-level `oshi-hop-web-offline/` folder in the zip
     (so unzipping makes one folder); entries use a fixed timestamp so the zip is reproducible.
 - `python3 scripts/package-web.py` (no args) is the whole interface: reads `dist/web-online/`, writes `dist/web-offline/` and `dist/oshi-hop-web-offline.zip`,
   fails if `dist/web-online/oshi-hop.wasm` is missing. Makefile `web-offline` depends on `web-online` and runs it in the web image.
@@ -262,8 +262,9 @@ Goal: unzip `dist/oshi-hop-web-offline.zip`, double-click `index.html`, the game
   including the `--volume` master override); `update()` drives lazy BGM rendering on wasm only. The lazy job renders synth songs through
   `build_bgm` and recorded tracks through `build_recorded_bgm`, the same split `load_with` uses.
 - `src/ui/play.rs`: touch positions divided by the DPI scale on wasm (W4).
-- `src/shot.rs`: result-screen screenshot (`oshihop-{m}-{UTC timestamp}.jpg`). Desktop writes to the CWD; wasm downloads through
-  `src/web.rs` `download()` (plugin `web/oshi_download.js`, copied into the offline zip too); Android shares via `src/android_share.rs`
-  (MediaStore insert + ACTION_SEND chooser, `WRITE_EXTERNAL_STORAGE` maxSdk 28). Timestamp: `SystemTime` natively, `miniquad::date::now()`
-  on wasm.
+- `src/shot.rs`: result-screen screenshot buttons (SAVE + COPY on PC/web, SHARE on Android), file `oshihop-{m}-{UTC timestamp}.jpg`.
+  Desktop writes to the CWD; wasm downloads through `src/web.rs` `download()` (plugin `web/oshi_download.js`); COPY puts a PNG on the
+  clipboard (arboard on desktop, `src/web.rs` `clipboard_copy()` + plugin `web/oshi_clipboard.js` on wasm — both plugins are copied
+  into the offline zip); Android shares via `src/android_share.rs` (MediaStore insert + ACTION_SEND chooser, `WRITE_EXTERNAL_STORAGE`
+  maxSdk 28). Timestamp: `SystemTime` natively, `miniquad::date::now()` on wasm.
 

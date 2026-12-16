@@ -1,16 +1,33 @@
-//! Result-screen screenshots: the SCREENSHOT button on the game-over panel captures the
-//! framebuffer as a JPEG and hands it to the platform — saved into the current directory
-//! on desktop, a browser download on the web build, the system share sheet on Android.
-//! Filename: `oshihop-{height}m-{YYYY-MM-DD_HH-mm-ss}.jpg` (timestamp in UTC).
+//! Result-screen screenshots: the game-over panel's SAVE/COPY buttons (SHARE on Android)
+//! capture the framebuffer and hand it to the platform — saved into the current directory
+//! on desktop, a browser download on the web build, the system share sheet on Android, and
+//! the system clipboard for COPY. Filename: `oshihop-{height}m-{YYYY-MM-DD_HH-mm-ss}.jpg`
+//! (timestamp in UTC).
 
 use macroquad::texture::get_screen_data;
 
 /// JPEG quality (0..=100) for saved screenshots.
 const JPEG_QUALITY: u8 = 90;
 
-/// Capture the current framebuffer and encode it as JPEG bytes. `get_screen_data` rows
-/// are bottom-up (see `Image::export_png`, which flips the same way), so flip them here.
-pub fn encode_screen() -> Option<Vec<u8>> {
+/// What the result screen asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShotKind {
+    /// Save the file (desktop/web) or open the share sheet (Android).
+    Save,
+    /// Copy the image to the clipboard (PC/web only).
+    Copy,
+}
+
+/// A pending screenshot request from the result screen.
+#[derive(Clone, Copy, Debug)]
+pub struct ShotRequest {
+    pub height_m: u32,
+    pub kind: ShotKind,
+}
+
+/// Capture the current framebuffer as top-down RGBA pixels. `get_screen_data` rows are
+/// bottom-up (see `Image::export_png`, which flips the same way), so flip them here.
+pub fn capture_rgba() -> Option<(u16, u16, Vec<u8>)> {
     let img = get_screen_data();
     let w = img.width as usize;
     let h = img.height as usize;
@@ -19,9 +36,14 @@ pub fn encode_screen() -> Option<Vec<u8>> {
     for y in 0..h {
         rgba[y * row..(y + 1) * row].copy_from_slice(&img.bytes[(h - y - 1) * row..(h - y) * row]);
     }
-    let mut out = Vec::with_capacity(row * h / 8 + 1024);
+    Some((img.width, img.height, rgba))
+}
+
+/// Encode the captured frame as JPEG bytes.
+fn encode_jpeg(w: u16, h: u16, rgba: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(rgba.len() / 8 + 1024);
     jpeg_encoder::Encoder::new(&mut out, JPEG_QUALITY)
-        .encode(&rgba, img.width, img.height, jpeg_encoder::ColorType::Rgba)
+        .encode(rgba, w, h, jpeg_encoder::ColorType::Rgba)
         .ok()?;
     Some(out)
 }
@@ -70,11 +92,19 @@ fn civil_from_days(z: i64) -> (u32, u32, u32) {
     (y as u32, m as u32, d as u32)
 }
 
-/// Encode the screen and save/share it. Ok carries the toast line to show.
+/// Save/share one screenshot of the result screen. Ok carries the toast line to show.
 pub fn save_screenshot(height_m: u32) -> Result<String, String> {
     let name = file_name(height_m);
-    let jpeg = encode_screen().ok_or_else(|| "framebuffer capture failed".to_string())?;
+    let (w, h, rgba) = capture_rgba().ok_or_else(|| "framebuffer capture failed".to_string())?;
+    let jpeg = encode_jpeg(w, h, &rgba).ok_or_else(|| "JPEG encode failed".to_string())?;
     save_bytes(&jpeg, &name)
+}
+
+/// Copy one screenshot of the result screen to the clipboard. Ok carries the toast line.
+pub fn copy_screenshot(height_m: u32) -> Result<String, String> {
+    let name = file_name(height_m);
+    let (w, h, rgba) = capture_rgba().ok_or_else(|| "framebuffer capture failed".to_string())?;
+    copy_image(w, h, &rgba, &name)
 }
 
 /// Desktop: save into the current working directory.
@@ -84,7 +114,8 @@ fn save_bytes(bytes: &[u8], name: &str) -> Result<String, String> {
     Ok(format!("SAVED {name}"))
 }
 
-/// Web: hand the bytes to the browser as a download (web/oshi_download.js plugin).
+/// Web: hand the bytes to the browser as a download (web/oshi_clipboard.js's sibling
+/// plugin web/oshi_download.js).
 #[cfg(target_arch = "wasm32")]
 fn save_bytes(bytes: &[u8], name: &str) -> Result<String, String> {
     if crate::web::download(bytes, name) {
@@ -98,6 +129,44 @@ fn save_bytes(bytes: &[u8], name: &str) -> Result<String, String> {
 #[cfg(target_os = "android")]
 fn save_bytes(bytes: &[u8], name: &str) -> Result<String, String> {
     crate::android_share::share_jpeg(bytes, name)
+}
+
+/// Desktop clipboard: raw RGBA via arboard (it converts to the platform image format).
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
+fn copy_image(w: u16, h: u16, rgba: &[u8], name: &str) -> Result<String, String> {
+    use arboard::{Clipboard, ImageData};
+    let mut clipboard = Clipboard::new().map_err(|e| format!("clipboard: {e}"))?;
+    let image = ImageData {
+        width: w as usize,
+        height: h as usize,
+        bytes: std::borrow::Cow::Borrowed(rgba),
+    };
+    clipboard
+        .set_image(image)
+        .map_err(|e| format!("clipboard: {e}"))?;
+    Ok(format!("COPIED {name}"))
+}
+
+/// Web clipboard: PNG (the only image type ClipboardItem accepts) through the
+/// oshi_clipboard JS plugin.
+#[cfg(target_arch = "wasm32")]
+fn copy_image(w: u16, h: u16, rgba: &[u8], name: &str) -> Result<String, String> {
+    use image::ImageEncoder;
+    let mut png = Vec::with_capacity(rgba.len() / 4 + 1024);
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(rgba, u32::from(w), u32::from(h), image::ColorType::Rgba8)
+        .map_err(|e| format!("png: {e}"))?;
+    if crate::web::clipboard_copy(&png) {
+        Ok(format!("COPIED {name}"))
+    } else {
+        Err("clipboard unavailable (needs a secure context and a user gesture)".to_string())
+    }
+}
+
+/// Android has no COPY button; unreachable, kept so the match in app.rs is total.
+#[cfg(target_os = "android")]
+fn copy_image(_w: u16, _h: u16, _rgba: &[u8], _name: &str) -> Result<String, String> {
+    Err("copy is not available on this platform".to_string())
 }
 
 #[cfg(test)]
