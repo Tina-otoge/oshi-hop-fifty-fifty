@@ -80,6 +80,9 @@ const NEAR_MILESTONE_SHARE: f32 = 0.6;
 const NEAR_MILESTONE_SHARE_WITH_COMBO: f32 = 0.4;
 /// Waiting/lurker lines only once the player has sat on the game over screen this long.
 const DEATH_WAITING_AFTER: f32 = 10.0;
+/// Doomed burst size (docs/chat-triggers.md "Doomed rules"): 3-4 lines, loud.
+const DOOMED_BURST_MIN: i32 = 3;
+const DOOMED_BURST_MAX: i32 = 4;
 /// Glass-break escalation: the reaction switches pools at these break counts.
 const GLASS_HOT_FROM: u32 = 3;
 const GLASS_FRENZY_FROM: u32 = 6;
@@ -157,9 +160,13 @@ pub enum Pool {
     ShieldLost,
     /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
     ShieldQuickLoss,
+    /// The vanished one-time pad that doomed the run (docs/chat-triggers.md "Doomed rules").
+    DoomedVanished,
+    /// The run can no longer be saved, before the actual fall.
+    Doomed,
 }
 
-const POOL_COUNT: usize = Pool::ShieldQuickLoss as usize + 1;
+const POOL_COUNT: usize = Pool::Doomed as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -208,6 +215,8 @@ impl Pool {
             Pool::Event => copy::CHAT_EVENT,
             Pool::ShieldLost => copy::CHAT_SHIELD_LOST,
             Pool::ShieldQuickLoss => copy::CHAT_SHIELD_QUICK_LOSS,
+            Pool::DoomedVanished => copy::CHAT_DOOMED_VANISHED,
+            Pool::Doomed => copy::CHAT_DOOMED,
         }
     }
 
@@ -300,9 +309,17 @@ impl ChatEvent {
 }
 
 /// Per-pool FIFO of recently shown line indices (capacity `len / 2`), kept for the session.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ChatMemory {
     recent: [VecDeque<usize>; POOL_COUNT],
+}
+
+impl Default for ChatMemory {
+    fn default() -> Self {
+        ChatMemory {
+            recent: std::array::from_fn(|_| VecDeque::new()),
+        }
+    }
 }
 
 impl ChatMemory {
@@ -442,6 +459,8 @@ pub struct Danmaku {
     near_window: Option<u32>,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
+    /// The once-per-run `Doomed` burst has fired.
+    doomed_fired: bool,
     /// Comments shown in-run, superchats included (result screen stat).
     messages: u32,
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
@@ -500,6 +519,7 @@ impl Danmaku {
             next_near: 0,
             near_window: None,
             superchat_spawns: Vec::new(),
+            doomed_fired: false,
             messages: 0,
             death: None,
             bg_ambient: Vec::new(),
@@ -863,6 +883,39 @@ impl Danmaku {
         self.burst_mixed(Pool::Combo67, n, &[]);
     }
 
+    /// The run can no longer be saved (docs/chat-triggers.md "Doomed rules"): a loud
+    /// 3-4 line burst, at most once per run. `vanished` says the last pad bounced on was
+    /// a one-time pad that has since vanished, so the first line comes from the
+    /// vanished-pad pool. It fires on an actual doomed verdict, so it never doubles as
+    /// the after-death cause burst.
+    pub fn doomed(&mut self, vanished: bool) {
+        if self.doomed_fired || self.death.is_some() {
+            return;
+        }
+        self.doomed_fired = true;
+        let n = self.rng.range_i32(DOOMED_BURST_MIN, DOOMED_BURST_MAX) as usize;
+        let mut picks: Vec<(Pool, &'static str, f32)> = Vec::with_capacity(n);
+        if vanished
+            && let Some(&i) = self
+                .memory
+                .choose(Pool::DoomedVanished, 1, &mut self.rng)
+                .first()
+        {
+            self.memory.remember(Pool::DoomedVanished, i);
+            let (line, _) = copy::split_attrs(Pool::DoomedVanished.lines()[i]);
+            picks.push((Pool::DoomedVanished, line, 1.0));
+        }
+        for i in self.memory.choose(Pool::Doomed, n, &mut self.rng) {
+            if picks.len() >= n {
+                break;
+            }
+            self.memory.remember(Pool::Doomed, i);
+            let (line, _) = copy::split_attrs(Pool::Doomed.lines()[i]);
+            picks.push((Pool::Doomed, line, 1.0));
+        }
+        self.enqueue(picks, false);
+    }
+
     /// Special-event superchat surge (DESIGN §2.7): `n` lines, each forced to spawn as
     /// a paying superchat while the run is live.
     pub fn superchat_surge(&mut self, n: usize) {
@@ -1108,6 +1161,12 @@ impl Danmaku {
     #[cfg(test)]
     pub fn clear_comments(&mut self) {
         self.comments.clear();
+    }
+
+    /// Lines queued but not spawned yet (test helper).
+    #[cfg(test)]
+    pub fn pending_lines(&self) -> Vec<&'static str> {
+        self.queue.iter().map(|p| p.text).collect()
     }
 
     fn lane_free(&self, lane: usize, speed: f32) -> bool {
@@ -1593,6 +1652,7 @@ fn stamp_alpha(target: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::DeathCause;
 
     const DT: f32 = 1.0 / 60.0;
 
@@ -1681,6 +1741,63 @@ mod tests {
         assert!(
             six_seven >= 2,
             "surge should include multiple SIX SEVEEEEN, got {six_seven}: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn doomed_burst_fires_once_per_run() {
+        let mut d = Danmaku::new(9);
+        d.update(DT, 3000, 0);
+        d.queue.clear();
+        d.doomed(false);
+        let first = d.pending_lines();
+        assert!(
+            (DOOMED_BURST_MIN as usize..=DOOMED_BURST_MAX as usize).contains(&first.len()),
+            "{first:?}"
+        );
+        assert!(first.iter().all(|l| Pool::Doomed.lines().contains(l)));
+        d.doomed(false);
+        assert_eq!(d.pending_lines(), first, "at most once per run");
+    }
+
+    #[test]
+    fn doomed_with_a_vanished_pad_leads_with_a_vanished_line() {
+        let mut d = Danmaku::new(5);
+        d.update(DT, 2500, 0);
+        d.queue.clear();
+        d.doomed(true);
+        let lines = d.pending_lines();
+        assert!(
+            (DOOMED_BURST_MIN as usize..=DOOMED_BURST_MAX as usize).contains(&lines.len()),
+            "{lines:?}"
+        );
+        assert!(
+            Pool::DoomedVanished.lines().contains(&lines[0]),
+            "first line must be a vanished-pad line: {lines:?}"
+        );
+        assert!(
+            lines[1..].iter().all(|l| Pool::Doomed.lines().contains(l)),
+            "the rest come from the general pool: {lines:?}"
+        );
+    }
+
+    #[test]
+    fn doomed_does_not_fire_after_the_run_ended() {
+        let mut d = Danmaku::new(3);
+        d.update(DT, 1000, 0);
+        d.end_run(super::DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: DeathCause::Fell,
+        });
+        d.queue.clear();
+        d.comments.clear();
+        d.doomed(false);
+        assert!(
+            d.pending_lines().is_empty(),
+            "the death burst is not doubled"
         );
     }
 

@@ -34,12 +34,13 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--shot-screen <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 15] = [
+pub const SHOT_SCREENS: [&str; 16] = [
     "title",
     "main_menu",
     "char_select",
     "char_select_locked",
     "gacha",
+    "gacha_page2",
     "gacha_results",
     "wardrobe",
     "jukebox",
@@ -191,7 +192,12 @@ impl App {
             cx.save.equip(id);
         }
         match name {
-            "main_menu" => self.go(cx, Dest::MainMenu),
+            "main_menu" => {
+                self.go(cx, Dest::MainMenu);
+                if let Screen::MainMenu(m) = &mut self.screen {
+                    m.shot_bubble();
+                }
+            }
             "char_select" => self.go(cx, Dest::CharSelect),
             "char_select_locked" => {
                 self.go(cx, Dest::CharSelect);
@@ -200,6 +206,12 @@ impl App {
                 }
             }
             "gacha" => self.go(cx, Dest::Gacha),
+            "gacha_page2" => {
+                self.go(cx, Dest::Gacha);
+                if let Screen::Gacha(g) = &mut self.screen {
+                    g.show_page(1);
+                }
+            }
             "gacha_results" => {
                 self.go(cx, Dest::Gacha);
                 cx.save.money = cx.save.money.max(economy::TEN_PULL_PRICE);
@@ -214,7 +226,15 @@ impl App {
                     s.focus_tab(&cx.save, 3);
                 }
             }
-            "jukebox" => self.go(cx, Dest::Jukebox),
+            "jukebox" => {
+                // Own a few extra tracks so the shuffle checkboxes show. Shuffle stays
+                // OFF to match the screen the user sees first.
+                for id in ["schale_coffee_break", "hollow_cassette", "turf_final_spurt"] {
+                    cx.save.unlock(id);
+                }
+                cx.save.set_in_shuffle("hollow_cassette", false);
+                self.go(cx, Dest::Jukebox);
+            }
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
@@ -254,7 +274,7 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
         Some((pal::MONEY, 2.0)),
     );
     if let Some(p) = progress {
-        // DESIGN §14.6, only while MIDI tracks are queued.
+        // DESIGN §14.6, only while bundled/recorded tracks are queued.
         let line = format!("Rendering MIDI tracks... {}/{}", p.done, p.total);
         render::draw_text(
             &fonts.bold,
@@ -427,7 +447,11 @@ fn shot_save() -> (PathBuf, SaveData) {
         return (path, data);
     }
     let path = save::default_path().with_file_name("shot-save.json");
-    (path, SaveData::default())
+    let data = SaveData {
+        target_oshi: "twin_wan".to_string(),
+        ..SaveData::default()
+    };
+    (path, data)
 }
 
 #[cfg(test)]

@@ -91,7 +91,7 @@ impl Achievements {
 fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     let (cur, target) = progress(a, &cx.save);
     let done = cur >= target && cx.save.unlocked_achievements.iter().any(|id| id == a.id);
-    let border = if done { pal::RARITY_S } else { pal::INK };
+    let border = if done { pal::GOLD } else { pal::INK };
     let fill = if done { pal::rgb(0xFFFBEB) } else { pal::CARD };
     render::panel_colored(r, fill, border);
     let f = &cx.fonts;
@@ -115,10 +115,11 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     );
     let mut reward = format!("+${}", fmt_thousands(a.reward_money));
     if let Some(item) = a.reward_item.and_then(content::item) {
+        let name = content::item_name(item);
         reward = if item.kind == content::ItemKind::Background {
-            format!("{reward} + Background: {}", item.name)
+            format!("{reward} + Background: {name}")
         } else {
-            format!("{reward} + {}", item.name)
+            format!("{reward} + {name}")
         };
     }
     let rc = if done { pal::MUTED } else { pal::MONEY };
@@ -137,7 +138,7 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     let frac = cur as f32 / target.max(1) as f32;
     if frac > 0.0 {
         let fr = Rect::new(bar.x, bar.y, (bar.w * frac).max(bar.h), bar.h);
-        let c = if done { pal::RARITY_S } else { pal::MINT };
+        let c = if done { pal::GOLD } else { pal::MINT };
         render::pill(fr, c, None);
     }
     let label = if done {

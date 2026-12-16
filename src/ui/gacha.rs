@@ -1,72 +1,115 @@
-//! Gacha banners (DESIGN §3.2, §5.2, §13.5): three banner tabs — the STANDARD
-//! OSHI BANNER with target oshi selection + pity readout, plus STAGE and BGM
-//! banners with flat rates — and the pull overlay.
+//! Gacha banners (DESIGN §3.2, §5.2, §13.5): the OSHI banner (pity target 50/50
+//! cycle) plus STAGE and BGM banners, each showing its pool as a paged 3x4 grid,
+//! and the pull overlay.
 
 pub mod pull;
 
 use macroquad::math::{Rect, Vec2};
 
-use super::nav::{grid_nav, wrap};
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, fmt_thousands};
+use super::{Ctx, Dest, Dir, Nav, origin_color, origin_label};
 use crate::audio::Sfx;
-use crate::content::{self, ItemDef, ItemKind, Rarity, copy};
+use crate::content::{self, ItemDef, ItemKind, copy};
 use crate::economy::{self, Banner, PullResult, ShopError};
 use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
 use crate::save::SaveData;
 
 const TAB_LABELS: [&str; 3] = ["OSHI BANNER", "STAGE BANNER", "BGM BANNER"];
-const ARROW_L: Rect = Rect {
-    x: 36.0,
-    y: 214.0,
+const GRID_COLS: usize = 3;
+const GRID_ROWS: usize = 4;
+pub const PAGE_SIZE: usize = GRID_COLS * GRID_ROWS;
+const GRID_X: f32 = 20.0;
+const GRID_Y: f32 = 162.0;
+const CARD_W: f32 = 140.0;
+const CARD_H: f32 = 74.0;
+const GAP_X: f32 = 10.0;
+const GAP_Y: f32 = 8.0;
+const PREV: Rect = Rect {
+    x: 150.0,
+    y: 490.0,
     w: 52.0,
-    h: 52.0,
+    h: 36.0,
 };
-const ARROW_R: Rect = Rect {
-    x: 392.0,
-    y: 214.0,
+const NEXT: Rect = Rect {
+    x: 278.0,
+    y: 490.0,
     w: 52.0,
-    h: 52.0,
+    h: 36.0,
+};
+const TARGET_BTN: Rect = Rect {
+    x: 110.0,
+    y: 558.0,
+    w: 260.0,
+    h: 44.0,
 };
 const PULL1: Rect = Rect {
     x: 22.0,
-    y: 528.0,
+    y: 636.0,
     w: 212.0,
     h: 58.0,
 };
 const PULL10: Rect = Rect {
     x: 246.0,
-    y: 528.0,
+    y: 636.0,
     w: 212.0,
     h: 58.0,
 };
 
-/// Banner pity readout: (`S-PITY: n/25`, `NEXT S: 50/50|GUARANTEED!`, guaranteed, `A-PITY: n/10`).
-pub fn pity_lines(save: &SaveData) -> (String, String, bool, String) {
-    let s = format!("S-PITY: {}/{}", save.pity_s, economy::HARD_PITY);
-    let next = if save.guaranteed_target {
-        "NEXT S: GUARANTEED!".to_string()
-    } else {
-        "NEXT S: 50/50".to_string()
+/// Pity status line for the oshi banner.
+pub fn pity_status(save: &SaveData) -> String {
+    let Some(n) = Banner::Oshi.pity_countdown(save) else {
+        return "NO PITY TARGET - PULLS ARE RANDOM".to_string();
     };
-    let a = format!("A-PITY: {}/{}", save.pity_a, economy::A_PITY);
-    (s, next, save.guaranteed_target, a)
+    if save.guaranteed_target {
+        format!("GUARANTEED IN {n} PULLS")
+    } else {
+        format!("50/50 IN {n} PULLS")
+    }
 }
 
-/// Headline for a pull batch (DESIGN §7.4), keyed on the best result.
-pub fn result_line(results: &[PullResult]) -> &'static str {
-    if let Some(s) = results.iter().find(|r| r.rarity == Rarity::S) {
-        if s.guaranteed {
-            copy::PULL_S_GUARANTEED
-        } else if s.fifty_fifty == Some(true) {
-            copy::PULL_S_WON
-        } else {
-            copy::PULL_S_LOST
+pub fn target_text(save: &SaveData) -> String {
+    match content::item(&save.target_oshi) {
+        Some(def) if !save.target_oshi.is_empty() => {
+            format!("TARGET: {}", content::item_name(def).to_uppercase())
         }
-    } else if results.iter().any(|r| r.rarity == Rarity::A) {
-        copy::PULL_A_BEST
+        _ => "TARGET: NONE".to_string(),
+    }
+}
+
+/// Headline for a pull batch, keyed on the cycle's 50/50 when present.
+pub fn result_line(results: &[PullResult]) -> &'static str {
+    if results.iter().any(|r| r.guaranteed) {
+        return copy::gacha_line("guaranteed");
+    }
+    match results.iter().find_map(|r| r.fifty_fifty) {
+        Some(true) => copy::gacha_line("won_5050"),
+        Some(false) => copy::gacha_line("lost_5050"),
+        None if results.iter().any(|r| r.is_new) => copy::gacha_line("result_new"),
+        None => copy::gacha_line("result_dupes_only"),
+    }
+}
+
+/// Banner pool with unowned items first and owned last, each group in pool order.
+pub(crate) fn ordered_pool(pool: Vec<&'static ItemDef>, save: &SaveData) -> Vec<&'static ItemDef> {
+    let (unowned, owned): (Vec<_>, Vec<_>) =
+        pool.into_iter().partition(|def| !save.is_unlocked(def.id));
+    unowned.into_iter().chain(owned).collect()
+}
+
+/// Grid pages for `n` items (always at least one).
+pub fn page_count(n: usize) -> usize {
+    n.div_ceil(PAGE_SIZE).max(1)
+}
+
+/// The items on `page` (clamped into range), in display order.
+pub(crate) fn page_slice<'a>(items: &'a [&'static ItemDef], page: usize) -> &'a [&'static ItemDef] {
+    let pages = items.chunks(PAGE_SIZE).count().max(1);
+    let start = page.min(pages - 1) * PAGE_SIZE;
+    let end = (start + PAGE_SIZE).min(items.len());
+    if start >= items.len() {
+        &[]
     } else {
-        copy::PULL_B_ONLY
+        &items[start..end]
     }
 }
 
@@ -129,14 +172,44 @@ pub fn kind_label(kind: ItemKind) -> &'static str {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Focus {
+    Prev,
+    Next,
+    Card(usize),
+    Target,
+    Pull1,
+    Pull10,
+}
+
 #[derive(Default)]
 pub struct Gacha {
     tab: usize,
-    focus: usize,
+    page: usize,
+    focus: Option<Focus>,
+    /// Card clicked since the last frame; the target button acts on it.
+    selected: Option<&'static str>,
     anim: Option<pull::PullAnim>,
+    init: bool,
+}
+
+fn card_rect(slot: usize) -> Rect {
+    let (col, row) = ((slot % GRID_COLS) as f32, (slot / GRID_COLS) as f32);
+    Rect::new(
+        GRID_X + col * (CARD_W + GAP_X),
+        GRID_Y + row * (CARD_H + GAP_Y),
+        CARD_W,
+        CARD_H,
+    )
 }
 
 impl Gacha {
+    /// QA capture: open a later grid page.
+    pub fn show_page(&mut self, page: usize) {
+        self.init = true;
+        self.page = page;
+    }
+
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         if let Some(anim) = &mut self.anim {
             widgets::screen_bg(cx);
@@ -145,30 +218,193 @@ impl Gacha {
             }
             return Nav::Stay;
         }
+        if !self.init {
+            self.init = true;
+            self.selected = static_selected(&cx.save.target_oshi);
+        }
         let keys = cx.input.keys;
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
         if keys.tab_prev || keys.tab_next {
-            self.tab = wrap(self.tab, 3, if keys.tab_prev { -1 } else { 1 });
+            self.tab = super::nav::wrap(self.tab, 3, if keys.tab_prev { -1 } else { 1 });
+            self.page = 0;
+            self.selected = None;
             cx.sfx(Sfx::UiMove);
         }
         widgets::screen_bg(cx);
+
         let banner = Banner::ALL[self.tab];
-        if banner.has_pity() {
-            self.banner(cx, banner);
-        } else {
-            self.simple_banner(cx, banner);
+        let pool = ordered_pool(banner.pool(), &cx.save);
+        let pages = page_count(pool.len());
+        self.page = self.page.min(pages - 1);
+        let page_items = page_slice(&pool, self.page).to_vec();
+        if let Some(Focus::Card(i)) = self.focus
+            && i >= page_items.len()
+        {
+            self.focus = None;
         }
+        if self.selected.is_none() && !cx.save.target_oshi.is_empty() {
+            self.selected = static_selected(&cx.save.target_oshi);
+        }
+
+        self.keyboard(cx, banner, &page_items);
+
+        let f = cx.fonts.clone();
+        render::draw_text(
+            &f.bold,
+            banner.title(),
+            20.0,
+            v2(240.0, 118.0),
+            pal::INK,
+            Align::Center,
+            None,
+        );
+        let owned = pool.iter().filter(|d| cx.save.is_unlocked(d.id)).count();
+        let summary = if banner.has_pity() {
+            format!(
+                "{} - {} / {} OWNED",
+                target_text(&cx.save),
+                owned,
+                pool.len()
+            )
+        } else {
+            format!("UNIFORM ODDS - {} / {} OWNED", owned, pool.len())
+        };
+        super::caption(&f, &summary, 240.0, 144.0);
+
+        let mut tapped = None;
+        for (i, def) in page_items.iter().enumerate() {
+            if self.draw_card(cx, def, card_rect(i), self.focus == Some(Focus::Card(i))) {
+                tapped = Some(i);
+            }
+        }
+        if let Some(i) = tapped {
+            self.focus = Some(Focus::Card(i));
+            self.pick(cx, banner, page_items[i]);
+        }
+
+        let prev_style = if self.page > 0 {
+            Style::Normal
+        } else {
+            Style::Disabled
+        };
+        let next_style = if self.page + 1 < pages {
+            Style::Normal
+        } else {
+            Style::Disabled
+        };
+        let mut flip = 0;
+        if widgets::icon_button(
+            cx,
+            PREV,
+            Some(&|c, s, col| render::icons::chevron_left(c, s, col)),
+            None,
+            20.0,
+            prev_style,
+            self.focus == Some(Focus::Prev),
+        ) {
+            flip = -1;
+        }
+        if widgets::icon_button(
+            cx,
+            NEXT,
+            Some(&|c, s, col| render::icons::chevron_right(c, s, col)),
+            None,
+            20.0,
+            next_style,
+            self.focus == Some(Focus::Next),
+        ) {
+            flip = 1;
+        }
+        let count = format!("{} / {}", self.page + 1, pages);
+        render::draw_text(
+            &f.bold,
+            &count,
+            16.0,
+            v2(240.0, 514.0),
+            pal::INK,
+            Align::Center,
+            None,
+        );
+        if flip != 0 {
+            self.flip(cx, flip, pages);
+        }
+
+        if banner.has_pity() {
+            self.target_row(cx);
+        }
+
+        let money = cx.save.money();
+        let style = |cost: u32| {
+            if money >= cost {
+                Style::Gold
+            } else {
+                Style::Disabled
+            }
+        };
+        let l1 = format!("1x PULL: {}", economy::SINGLE_PULL_PRICE);
+        let l10 = format!("10x PULL: {}", economy::TEN_PULL_PRICE);
+        let p1 = widgets::button(
+            cx,
+            PULL1,
+            &l1,
+            style(economy::SINGLE_PULL_PRICE),
+            self.focus == Some(Focus::Pull1),
+        );
+        let p10 = widgets::button(
+            cx,
+            PULL10,
+            &l10,
+            style(economy::TEN_PULL_PRICE),
+            self.focus == Some(Focus::Pull10),
+        );
+        super::caption(
+            &f,
+            "Duplicates: characters level up, other items stay duplicates.",
+            240.0,
+            712.0,
+        );
+
+        if keys.confirm() {
+            match self.focus {
+                Some(Focus::Prev) => self.flip(cx, -1, pages),
+                Some(Focus::Next) => self.flip(cx, 1, pages),
+                Some(Focus::Target) => self.toggle_target(cx),
+                Some(Focus::Pull1) => self.do_pull(cx, banner, 1),
+                Some(Focus::Pull10) => self.do_pull(cx, banner, 10),
+                Some(Focus::Card(i)) => {
+                    if let Some(def) = page_items.get(i) {
+                        self.pick(cx, banner, def);
+                    }
+                }
+                None => {}
+            }
+        }
+        if self.anim.is_some() {
+            return Nav::Stay;
+        }
+        if p1 {
+            self.focus = Some(Focus::Pull1);
+            self.do_pull(cx, banner, 1);
+        } else if p10 {
+            self.focus = Some(Focus::Pull10);
+            self.do_pull(cx, banner, 10);
+        }
+
         let rects = [
             Rect::new(12.0, 64.0, 148.0, 48.0),
             Rect::new(166.0, 64.0, 148.0, 48.0),
             Rect::new(320.0, 64.0, 148.0, 48.0),
         ];
-        if let Some(t) = widgets::tabs(cx, &rects, &TAB_LABELS, self.tab)
+        if self.anim.is_none()
+            && let Some(t) = widgets::tabs(cx, &rects, &TAB_LABELS, self.tab)
             && t != self.tab
         {
             self.tab = t;
+            self.page = 0;
+            self.selected = None;
+            self.focus = None;
             cx.sfx(Sfx::UiMove);
         }
         widgets::currency(cx, 466.0, 26.0);
@@ -177,402 +413,242 @@ impl Gacha {
         }
         Nav::Stay
     }
-}
 
-impl Gacha {
-    fn cycle_target(&self, cx: &mut Ctx, delta: i32) {
-        let pool = content::gacha_pool(Rarity::S);
-        if pool.is_empty() {
+    /// Arrow-key focus over the cards, page arrows, target button and pulls.
+    fn keyboard(&mut self, cx: &mut Ctx, banner: Banner, page_items: &[&'static ItemDef]) {
+        let n = page_items.len();
+        let Some(dir) = cx.input.keys.dir() else {
             return;
+        };
+        let has_target_row = banner.has_pity();
+        let next = match self.focus {
+            None => Focus::Card(0),
+            Some(Focus::Card(i)) => match dir {
+                Dir::Left if i % GRID_COLS > 0 => Focus::Card(i - 1),
+                Dir::Left => Focus::Prev,
+                Dir::Right if i % GRID_COLS + 1 < GRID_COLS && i + 1 < n => Focus::Card(i + 1),
+                Dir::Right => Focus::Next,
+                Dir::Up if i >= GRID_COLS => Focus::Card(i - GRID_COLS),
+                Dir::Up => Focus::Prev,
+                Dir::Down if i + GRID_COLS < n => Focus::Card(i + GRID_COLS),
+                Dir::Down if has_target_row => Focus::Target,
+                Dir::Down => Focus::Pull1,
+            },
+            Some(Focus::Prev) => match dir {
+                Dir::Right => Focus::Next,
+                Dir::Down => Focus::Card(0),
+                _ => Focus::Prev,
+            },
+            Some(Focus::Next) => match dir {
+                Dir::Left => Focus::Prev,
+                Dir::Down => Focus::Card(n.saturating_sub(1).min(2)),
+                _ => Focus::Next,
+            },
+            Some(Focus::Target) => match dir {
+                Dir::Up => Focus::Card(last_row_col(n, 1)),
+                Dir::Down => Focus::Pull1,
+                _ => Focus::Target,
+            },
+            Some(Focus::Pull1) => match dir {
+                Dir::Up if has_target_row => Focus::Target,
+                Dir::Up => Focus::Card(last_row_col(n, 0)),
+                Dir::Right => Focus::Pull10,
+                _ => Focus::Pull1,
+            },
+            Some(Focus::Pull10) => match dir {
+                Dir::Up if has_target_row => Focus::Target,
+                Dir::Up => Focus::Card(last_row_col(n, 2)),
+                Dir::Left => Focus::Pull1,
+                _ => Focus::Pull10,
+            },
+        };
+        if self.focus != Some(next) {
+            self.focus = Some(next);
+            cx.sfx(Sfx::UiMove);
         }
-        let cur = pool
-            .iter()
-            .position(|d| d.id == cx.save.target_s_character)
-            .unwrap_or(0);
-        cx.save.target_s_character = pool[wrap(cur, pool.len(), delta)].id.to_string();
-        cx.sfx(Sfx::UiMove);
+    }
+
+    fn flip(&mut self, cx: &mut Ctx, delta: i32, pages: usize) {
+        let next = (self.page as i32 + delta).clamp(0, pages as i32 - 1) as usize;
+        if next != self.page {
+            self.page = next;
+            cx.sfx(Sfx::UiMove);
+        }
+    }
+
+    /// Tap/confirm on a card: on the oshi banner it becomes the pity-target pick.
+    fn pick(&mut self, cx: &mut Ctx, banner: Banner, def: &'static ItemDef) {
+        if banner.has_pity() {
+            self.selected = Some(def.id);
+            cx.sfx(Sfx::UiConfirm);
+        }
+    }
+
+    fn toggle_target(&mut self, cx: &mut Ctx) {
+        let Some(sel) = self.selected else {
+            cx.sfx(Sfx::UiDenied);
+            return;
+        };
+        if cx.save.target_oshi == sel {
+            cx.save.target_oshi.clear();
+        } else {
+            cx.save.target_oshi = sel.to_string();
+        }
+        cx.sfx(Sfx::UiConfirm);
         cx.persist();
     }
 
+    fn target_row(&mut self, cx: &mut Ctx) {
+        let f = cx.fonts.clone();
+        let status = pity_status(&cx.save);
+        let guaranteed = cx.save.guaranteed_target && !cx.save.target_oshi.is_empty();
+        render::draw_text(
+            &f.bold,
+            &status,
+            15.0,
+            v2(240.0, 546.0),
+            if guaranteed {
+                pal::ORIGIN_ORIGINAL
+            } else {
+                pal::INK
+            },
+            Align::Center,
+            None,
+        );
+        let picked = self.selected.filter(|s| !s.is_empty());
+        let is_target = picked.is_some_and(|id| id == cx.save.target_oshi) && picked.is_some();
+        let (label, style) = match picked {
+            None => ("MARK AS PITY TARGET", Style::Disabled),
+            Some(_) if is_target => ("REMOVE PITY TARGET", Style::Normal),
+            Some(_) => ("MARK AS PITY TARGET", Style::Gold),
+        };
+        if widgets::button(
+            cx,
+            TARGET_BTN,
+            label,
+            style,
+            self.focus == Some(Focus::Target),
+        ) {
+            self.focus = Some(Focus::Target);
+            self.toggle_target(cx);
+        }
+    }
+
     pub(crate) fn do_pull(&mut self, cx: &mut Ctx, banner: Banner, count: u32) {
+        let all_owned = banner.pool().iter().all(|d| cx.save.is_unlocked(d.id));
         let before = cx.save.unlocked_achievements.len();
         match economy::pull(&mut cx.save, &mut cx.rng, banner, count) {
             Ok(results) => {
                 cx.persist();
                 cx.announce_achievements(before);
+                if all_owned {
+                    cx.toasts
+                        .push(copy::gacha_line("all_owned"), pal::ORIGIN_ORIGINAL);
+                }
                 self.anim = Some(pull::PullAnim::new(results));
                 cx.input.pointer.consume();
             }
             Err(ShopError::CantAfford) => {
                 cx.sfx(Sfx::UiDenied);
-                cx.toasts.push(copy::NOT_ENOUGH_MONEY, pal::DANGER);
+                cx.toasts
+                    .push(copy::gacha_line("not_enough_money"), pal::DANGER);
             }
             Err(_) => cx.sfx(Sfx::UiDenied),
         }
     }
 
-    fn banner(&mut self, cx: &mut Ctx, banner: Banner) {
-        let keys = cx.input.keys;
-        if self.focus == 0 && (keys.left || keys.right) {
-            self.cycle_target(cx, if keys.left { -1 } else { 1 });
-        } else if let Some(d) = keys.dir() {
-            let f = grid_nav(&[1, 2], self.focus, d);
-            if f != self.focus {
-                self.focus = f;
-                cx.sfx(Sfx::UiMove);
-            }
-        }
-        if keys.confirm() {
-            match self.focus {
-                0 => self.cycle_target(cx, 1),
-                1 => self.do_pull(cx, banner, 1),
-                _ => self.do_pull(cx, banner, 10),
-            }
-            if self.anim.is_some() {
-                return;
-            }
-        }
-
-        let card = Rect::new(20.0, 126.0, 440.0, 380.0);
-        render::panel_colored(card, pal::CARD, pal::RARITY_S);
-        let f = cx.fonts.clone();
-        render::draw_text(
-            &f.bold,
-            banner.title(),
-            22.0,
-            v2(240.0, 144.0),
-            pal::INK,
-            Align::Center,
-            Some((pal::GOLD_LIGHT, 2.0)),
-        );
-        super::caption(
-            &f,
-            "Pick your Target Oshi - pity is kept when switching",
-            240.0,
-            176.0,
-        );
-
-        let target = content::item(&cx.save.target_s_character);
-        let glow = 0.5 + 0.5 * (cx.time * 2.5).sin();
-        render::circle(
-            v2(240.0, 252.0),
-            62.0,
-            pal::with_alpha(pal::GOLD_LIGHT, 0.35 + 0.25 * glow),
-            None,
-        );
-        if let Some(t) = target {
-            let mut pose = Pose::new(v2(240.0, 300.0));
-            pose.scale = v2(2.0, 2.0);
-            pose.time = cx.time;
-            render::draw_character(t.id, "none", &pose);
-            let name = format!("TARGET: {}", t.name.to_uppercase());
-            let rank = super::item_rarity(t).map_or('S', super::rarity_char);
-            let size = 16.0;
-            let tw = render::text_width(&f.bold, &name, size);
-            let start = 240.0 - (tw + 8.0 + 18.0) / 2.0;
+    /// One grid card: origin border, OWNED veil + sticker, TARGET sticker.
+    fn draw_card(&self, cx: &Ctx, def: &ItemDef, r: Rect, focused: bool) -> bool {
+        let owned = cx.save.is_unlocked(def.id);
+        let is_target = !def.id.is_empty() && cx.save.target_oshi == def.id;
+        let selected = self.selected == Some(def.id);
+        let accent = origin_color(def);
+        let border = if owned { pal::CARD_SHADOW } else { accent };
+        let held = cx.input.pointer.held_still(r);
+        let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
+        let fill = if owned { pal::rgb(0xE2E8F0) } else { pal::CARD };
+        render::panel_colored(rr, fill, border);
+        item_icon(def, v2(rr.x + 30.0, rr.y + 42.0), 0.6, cx.time);
+        let name_color = if owned { pal::MUTED } else { pal::INK };
+        let mut y = rr.y + 14.0;
+        for line in render::wrap_text(&cx.fonts.bold, content::item_name(def), 10.0, 76.0)
+            .iter()
+            .take(2)
+        {
             render::draw_text(
-                &f.bold,
-                &name,
-                size,
-                v2(start, 318.0),
-                pal::INK,
+                &cx.fonts.bold,
+                line,
+                10.0,
+                v2(rr.x + 58.0, y),
+                name_color,
                 Align::Left,
                 None,
             );
-            render::icons::rank_badge(
-                &f.bold,
-                v2(start + tw + 8.0 + 9.0, 318.0 + size * 0.73 / 2.0),
-                18.0,
-                rank,
-                cx.time,
-            );
-            if content::character(t.id).is_some() {
-                let mut y = 342.0;
-                for line in render::wrap_text(&f.regular, content::blurb(t.id), 13.0, 400.0)
-                    .iter()
-                    .take(2)
-                {
-                    super::caption(&f, line, 240.0, y);
-                    y += 17.0;
-                }
-            }
-            if cx.save.is_unlocked(t.id) {
-                widgets::tag_icon(
-                    cx,
-                    &|c, s, col| render::icons::check(c, s, col),
-                    "OWNED",
-                    v2(240.0, 192.0),
-                    pal::MINT,
-                    pal::INK,
-                    Align::Center,
-                );
-            }
+            y += 12.0;
         }
-        let mut arrow = None;
-        if widgets::icon_button(
-            cx,
-            ARROW_L,
-            Some(&|c, s, col| render::icons::chevron_left(c, s, col)),
-            None,
-            24.0,
-            Style::Normal,
-            self.focus == 0,
-        ) {
-            arrow = Some(-1);
-        }
-        if widgets::icon_button(
-            cx,
-            ARROW_R,
-            Some(&|c, s, col| render::icons::chevron_right(c, s, col)),
-            None,
-            24.0,
-            Style::Normal,
-            self.focus == 0,
-        ) {
-            arrow = Some(1);
-        }
+        let pill = Rect::new(rr.x + 58.0, rr.y + 44.0, 76.0, 16.0);
+        render::pill(pill, pal::with_alpha(accent, 0.14), Some((accent, 1.2)));
+        render::text_in_rect(&cx.fonts.bold, origin_label(def), 9.0, pill, accent);
 
-        let (s, next, guaranteed, a) = pity_lines(&cx.save);
-        render::fill_rect(Rect::new(44.0, 392.0, 392.0, 2.0), pal::CARD_SHADOW);
-        render::draw_text(
-            &f.bold,
-            &s,
-            16.0,
-            v2(60.0, 410.0),
-            pal::INK,
-            Align::Left,
-            None,
-        );
-        let nc = if guaranteed {
-            pal::rgb(0xCA8A04)
-        } else {
-            pal::INK
-        };
-        render::draw_text(
-            &f.bold,
-            &next,
-            16.0,
-            v2(420.0, 410.0),
-            nc,
-            Align::Right,
-            None,
-        );
-        render::draw_text(
-            &f.bold,
-            &a,
-            16.0,
-            v2(60.0, 440.0),
-            pal::RARITY_A,
-            Align::Left,
-            None,
-        );
-        let total = format!("TOTAL PULLS: {}", fmt_thousands(cx.save.total_pulls));
-        render::draw_text(
-            &f.bold,
-            &total,
-            11.0,
-            v2(420.0, 443.0),
-            pal::MUTED,
-            Align::Right,
-            None,
-        );
-        let bar = Rect::new(60.0, 470.0, 360.0, 10.0);
-        render::pill(bar, pal::rgb(0xE2E8F0), Some((pal::INK, 1.0)));
-        let frac = cx.save.pity_s as f32 / economy::HARD_PITY as f32;
-        if frac > 0.0 {
-            render::pill(
-                Rect::new(bar.x, bar.y, (bar.w * frac).max(10.0), 10.0),
-                pal::RARITY_S,
-                None,
+        if is_target {
+            sticker(cx, "TARGET", v2(rr.x + 4.0, rr.y + 4.0), pal::GOLD_LIGHT);
+        }
+        if owned {
+            sticker(
+                cx,
+                "OWNED",
+                v2(rr.x + rr.w - 58.0, rr.y + rr.h - 21.0),
+                pal::MINT_LIGHT,
             );
         }
-
-        let money = cx.save.money();
-        let style = |cost: u32| {
-            if money >= cost {
-                Style::Gold
-            } else {
-                Style::Disabled
-            }
-        };
-        let l1 = format!("1x PULL: {}", economy::SINGLE_PULL_PRICE);
-        let l10 = format!("10x PULL: {}", economy::TEN_PULL_PRICE);
-        let p1 = widgets::button(
-            cx,
-            PULL1,
-            &l1,
-            style(economy::SINGLE_PULL_PRICE),
-            self.focus == 1,
-        );
-        let p10 = widgets::button(
-            cx,
-            PULL10,
-            &l10,
-            style(economy::TEN_PULL_PRICE),
-            self.focus == 2,
-        );
-        let rates = "Rates: S 4% (Soft@15, Hard@25) | A 22% (Pity@10)";
-        render::draw_text(
-            &f.bold,
-            rates,
-            11.0,
-            v2(240.0, 606.0),
-            pal::MUTED,
-            Align::Center,
-            None,
-        );
-        super::caption(
-            &f,
-            "Duplicate characters power up a level instead.",
-            240.0,
-            626.0,
-        );
-
-        if let Some(d) = arrow {
-            self.focus = 0;
-            self.cycle_target(cx, d);
-        } else if p1 {
-            self.focus = 1;
-            self.do_pull(cx, banner, 1);
-        } else if p10 {
-            self.focus = 2;
-            self.do_pull(cx, banner, 10);
+        if selected {
+            render::rounded_rect(
+                rr,
+                10.0,
+                pal::with_alpha(pal::WHITE, 0.0),
+                Some((pal::INK, 2.0)),
+            );
         }
+        if focused {
+            widgets::focus_ring(rr, cx.time);
+        }
+        cx.input.pointer.tapped_still(r)
     }
+}
 
-    /// Flat-rate banner (stage / BGM): no target, no pity readout.
-    fn simple_banner(&mut self, cx: &mut Ctx, banner: Banner) {
-        let keys = cx.input.keys;
-        if let Some(d) = keys.dir() {
-            let f = grid_nav(&[1, 2], self.focus, d);
-            if f != self.focus {
-                self.focus = f;
-                cx.sfx(Sfx::UiMove);
-            }
-        }
-        if keys.confirm() {
-            match self.focus {
-                1 => self.do_pull(cx, banner, 1),
-                _ => self.do_pull(cx, banner, 10),
-            }
-            if self.anim.is_some() {
-                return;
-            }
-        }
-
-        let card = Rect::new(20.0, 126.0, 440.0, 380.0);
-        render::panel_colored(card, pal::CARD, pal::RARITY_A);
-        let f = cx.fonts.clone();
-        render::draw_text(
-            &f.bold,
-            banner.title(),
-            22.0,
-            v2(240.0, 144.0),
-            pal::INK,
-            Align::Center,
-            Some((pal::RARITY_A, 2.0)),
-        );
-        super::caption(&f, "Flat rates - no pity on this banner", 240.0, 176.0);
-
-        // A few pool items as a preview strip.
-        let pool = banner.pool(Rarity::S);
-        let previews: Vec<&ItemDef> = if pool.is_empty() {
-            banner.pool(Rarity::A)
-        } else {
-            pool
-        }
-        .into_iter()
-        .take(4)
-        .collect();
-        for (i, def) in previews.iter().enumerate() {
-            let x = 240.0 + (i as f32 - (previews.len() as f32 - 1.0) / 2.0) * 100.0;
-            item_icon(def, v2(x, 262.0), 1.4, cx.time);
-            let name = render::wrap_text(&f.bold, def.name, 11.0, 92.0);
-            if let Some(line) = name.first() {
-                render::draw_text(
-                    &f.bold,
-                    line,
-                    11.0,
-                    v2(x, 316.0),
-                    pal::INK,
-                    Align::Center,
-                    None,
-                );
-            }
-        }
-
-        let total = format!("TOTAL PULLS: {}", fmt_thousands(cx.save.total_pulls));
-        render::draw_text(
-            &f.bold,
-            &total,
-            11.0,
-            v2(420.0, 443.0),
-            pal::MUTED,
-            Align::Right,
-            None,
-        );
-
-        let money = cx.save.money();
-        let style = |cost: u32| {
-            if money >= cost {
-                Style::Gold
-            } else {
-                Style::Disabled
-            }
-        };
-        let l1 = format!("1x PULL: {}", economy::SINGLE_PULL_PRICE);
-        let l10 = format!("10x PULL: {}", economy::TEN_PULL_PRICE);
-        let p1 = widgets::button(
-            cx,
-            PULL1,
-            &l1,
-            style(economy::SINGLE_PULL_PRICE),
-            self.focus == 1,
-        );
-        let p10 = widgets::button(
-            cx,
-            PULL10,
-            &l10,
-            style(economy::TEN_PULL_PRICE),
-            self.focus == 2,
-        );
-        let rates = "Rates: S 4% | A 22% | B 74% - no pity";
-        render::draw_text(
-            &f.bold,
-            rates,
-            11.0,
-            v2(240.0, 606.0),
-            pal::MUTED,
-            Align::Center,
-            None,
-        );
-        super::caption(
-            &f,
-            "Duplicate characters power up a level instead.",
-            240.0,
-            626.0,
-        );
-
-        if p1 {
-            self.focus = 1;
-            self.do_pull(cx, banner, 1);
-        } else if p10 {
-            self.focus = 2;
-            self.do_pull(cx, banner, 10);
-        }
+/// The last grid row's card in `col` (clamped to the page).
+fn last_row_col(n: usize, col: usize) -> usize {
+    if n == 0 {
+        return 0;
     }
+    ((n - 1) / GRID_COLS * GRID_COLS + col).min(n - 1)
+}
+
+fn static_selected(id: &str) -> Option<&'static str> {
+    content::item(id).map(|d| d.id)
+}
+
+/// Small tilted label with a drop shadow, drawn over a card corner.
+fn sticker(cx: &Ctx, text: &str, pos: Vec2, fill: macroquad::color::Color) {
+    let w = render::text_width(&cx.fonts.bold, text, 9.0) + 12.0;
+    let r = Rect::new(pos.x, pos.y, w, 15.0);
+    render::fill_rounded_rect(
+        Rect::new(r.x + 1.5, r.y + 2.0, r.w, r.h),
+        7.0,
+        pal::with_alpha(pal::INK, 0.35),
+    );
+    render::pill(r, fill, Some((pal::INK, 1.5)));
+    render::text_in_rect(&cx.fonts.bold, text, 9.0, r, pal::INK);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn res(rarity: Rarity, ff: Option<bool>, guaranteed: bool) -> PullResult {
+    fn res(is_new: bool, ff: Option<bool>, guaranteed: bool) -> PullResult {
         PullResult {
             item_id: "x",
-            rarity,
-            is_new: true,
-
+            is_new,
             level_up: None,
             fifty_fifty: ff,
             guaranteed,
@@ -589,42 +665,106 @@ mod tests {
     }
 
     #[test]
-    fn pity_text_shows_counts_and_guarantee() {
-        let mut s = SaveData {
-            pity_s: 14,
-            pity_a: 4,
-            ..SaveData::default()
-        };
-        let (sp, next, g, ap) = pity_lines(&s);
-        assert_eq!(sp, "S-PITY: 14/25");
-        assert_eq!(next, "NEXT S: 50/50");
-        assert!(!g);
-        assert_eq!(ap, "A-PITY: 4/10");
+    fn pity_text_follows_the_target_and_guarantee() {
+        let mut s = SaveData::default();
+        assert_eq!(pity_status(&s), "NO PITY TARGET - PULLS ARE RANDOM");
+        assert_eq!(target_text(&s), "TARGET: NONE");
+        s.target_oshi = "twin_wan".into();
+        assert_eq!(pity_status(&s), "50/50 IN 10 PULLS");
+        assert_eq!(target_text(&s), "TARGET: FIFTY-FIFI");
+        s.oshi_pity = 7;
+        assert_eq!(pity_status(&s), "50/50 IN 3 PULLS");
         s.guaranteed_target = true;
-        let (_, next, g, _) = pity_lines(&s);
-        assert_eq!(next, "NEXT S: GUARANTEED!");
-        assert!(g);
+        assert_eq!(pity_status(&s), "GUARANTEED IN 3 PULLS");
     }
 
     #[test]
-    fn result_line_prefers_best_rarity() {
-        let b = res(Rarity::B, None, false);
-        assert_eq!(result_line(&[b]), copy::PULL_B_ONLY);
+    fn result_line_prefers_the_fifty_fifty() {
         assert_eq!(
-            result_line(&[b, res(Rarity::A, None, false)]),
-            copy::PULL_A_BEST
+            result_line(&[res(true, None, false)]),
+            copy::gacha_line("result_new")
         );
         assert_eq!(
-            result_line(&[b, res(Rarity::S, Some(true), false)]),
-            copy::PULL_S_WON
+            result_line(&[res(false, None, false)]),
+            copy::gacha_line("result_dupes_only")
         );
         assert_eq!(
-            result_line(&[res(Rarity::S, Some(false), false)]),
-            copy::PULL_S_LOST
+            result_line(&[res(true, Some(true), false)]),
+            copy::gacha_line("won_5050")
         );
         assert_eq!(
-            result_line(&[res(Rarity::S, Some(true), true)]),
-            copy::PULL_S_GUARANTEED
+            result_line(&[res(true, Some(false), false)]),
+            copy::gacha_line("lost_5050")
         );
+        assert_eq!(
+            result_line(&[res(true, Some(true), true)]),
+            copy::gacha_line("guaranteed")
+        );
+    }
+
+    #[test]
+    fn ordered_pool_puts_unowned_first_and_keeps_order() {
+        let mut save = SaveData::default();
+        save.unlock("racco");
+        save.unlock("shroomi");
+        let pool = Banner::Oshi.pool();
+        let ordered = ordered_pool(pool.clone(), &save);
+        let owned_ids: Vec<&str> = ordered
+            .iter()
+            .filter(|d| save.is_unlocked(d.id))
+            .map(|d| d.id)
+            .collect();
+        let first_owned = ordered.iter().position(|d| save.is_unlocked(d.id));
+        if let Some(at) = first_owned {
+            assert!(
+                ordered[at..].iter().all(|d| save.is_unlocked(d.id)),
+                "owned items must all sort last"
+            );
+        }
+        // Stable within each group: dropping the owned entries keeps pool order.
+        let expected: Vec<&str> = pool
+            .iter()
+            .filter(|d| !save.is_unlocked(d.id))
+            .map(|d| d.id)
+            .collect();
+        let unowned: Vec<&str> = ordered
+            .iter()
+            .filter(|d| !save.is_unlocked(d.id))
+            .map(|d| d.id)
+            .collect();
+        assert_eq!(unowned, expected);
+        let expected_owned: Vec<&str> = pool
+            .iter()
+            .filter(|d| save.is_unlocked(d.id))
+            .map(|d| d.id)
+            .collect();
+        assert_eq!(owned_ids, expected_owned);
+    }
+
+    #[test]
+    fn pages_hold_twelve_items() {
+        assert_eq!(page_count(0), 1);
+        assert_eq!(page_count(1), 1);
+        assert_eq!(page_count(12), 1);
+        assert_eq!(page_count(13), 2);
+        assert_eq!(page_count(24), 2);
+        assert_eq!(page_count(25), 3);
+        let pool = Banner::Oshi.pool();
+        let first = page_slice(&pool, 0);
+        assert_eq!(first.len(), PAGE_SIZE.min(pool.len()));
+        assert_eq!(first[0].id, pool[0].id);
+        if pool.len() > PAGE_SIZE {
+            let second = page_slice(&pool, 1);
+            assert_eq!(second.len(), pool.len() - PAGE_SIZE);
+            assert_eq!(second[0].id, pool[PAGE_SIZE].id);
+        }
+        // Out-of-range pages clamp to the last page.
+        let last: Vec<&str> = page_slice(&pool, page_count(pool.len()) - 1)
+            .iter()
+            .map(|d| d.id)
+            .collect();
+        let clamped: Vec<&str> = page_slice(&pool, 99).iter().map(|d| d.id).collect();
+        assert_eq!(last, clamped);
+        assert!(page_slice(&pool, 0).len() <= PAGE_SIZE);
     }
 }

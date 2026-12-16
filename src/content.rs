@@ -2,6 +2,7 @@
 //! achievements) plus all player-facing copy in `copy`.
 
 pub mod backgrounds;
+pub mod characters;
 pub mod copy;
 pub mod ini;
 pub mod tracks;
@@ -16,17 +17,19 @@ pub enum ItemKind {
     Background,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Rarity {
-    B,
-    A,
-    S,
+/// Whether an item is entirely original or references an existing work.
+/// Display only: it never changes odds, pools or prices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Original,
+    Parody,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Default,
-    Gacha(Rarity),
+    /// Pullable on a banner; all banner items share equal odds.
+    Gacha,
     /// Achievement-exclusive unlock; holds the achievement id.
     Achievement(&'static str),
 }
@@ -39,11 +42,16 @@ pub struct ItemDef {
     pub source: Source,
 }
 
-/// Flavor line for an item from `assets/blurbs.md` (`item_id: blurb` per line); "" when
-/// the item has none (registry MIDI tracks use their mood line instead).
+/// Flavor line for an item: characters read their `blurb` key from
+/// `assets/characters/<id>.ini`; everything else reads `assets/blurbs.md`
+/// (`item_id: blurb` per line). "" when the item has none (registry MIDI tracks
+/// use their mood line instead).
 pub fn blurb(id: &str) -> &'static str {
     static BLURBS: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
         std::sync::OnceLock::new();
+    if let Some(c) = characters::get(id) {
+        return c.blurb;
+    }
     BLURBS
         .get_or_init(|| {
             copy::text_lines(include_str!("../assets/blurbs.md"))
@@ -56,7 +64,17 @@ pub fn blurb(id: &str) -> &'static str {
         .unwrap_or("")
 }
 
-/// Character level (DESIGN §3.4): every owned character starts at level 1 and
+/// Player-visible name of an item: character names live in their INI, every other
+/// kind keeps the name in its `ItemDef` row.
+pub fn item_name(def: &ItemDef) -> &'static str {
+    if def.kind == ItemKind::Character {
+        characters::get(def.id).map_or(def.name, |c| c.name)
+    } else {
+        def.name
+    }
+}
+
+/// Character level (DESIGN §3.3): every owned character starts at level 1 and
 /// each duplicate pull raises it by one, up to `MAX_CHARACTER_LEVEL`.
 pub const MAX_CHARACTER_LEVEL: u32 = 5;
 /// Level that unlocks the first alternative outfit.
@@ -84,14 +102,7 @@ pub fn unlock_at(level: u32) -> &'static str {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct CharacterDef {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub archetype: &'static str,
-    /// Line shown under the name on the big gacha reveal card ("" = none).
-    pub reveal: &'static str,
-}
+pub use characters::CharacterDef;
 
 #[derive(Debug, Clone, Copy)]
 pub struct BgmDef {
@@ -110,123 +121,11 @@ pub struct AchievementDef {
     pub reward_item: Option<&'static str>,
 }
 
-/// Roster order (DESIGN-ROSTER §5): Starter, then S, then A, then B; originals before
-/// their rank's later batches.
-pub static CHARACTERS: &[CharacterDef] = &[
-    CharacterDef {
-        id: "mochi_tan",
-        name: "Mochi-tan",
-        archetype: "Indie PNGtuber cat-hoodie",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "twin_wan",
-        name: "Twin-Wan",
-        archetype: "Chaotic twin-hound VTuber",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "gnomie_roo",
-        name: "Gnomie-Roo",
-        // nod: Zenless Zone Zero
-        archetype: "Shark-tailed maid agent",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "gold_sprint",
-        name: "Gold-Sprint",
-        // nod: Umamusume
-        archetype: "Chaotic turf-racing horse-girl",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "shore_echo",
-        name: "Shore-Echo",
-        // nod: Wuthering Waves
-        archetype: "Ethereal tide-singer",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "kuji_ra",
-        name: "Kuji-Ra",
-        archetype: "Narwhal-hood gacha whale",
-        reveal: "Did someone say ten-pull? I brought my whole wallet!",
-    },
-    CharacterDef {
-        id: "hazel_hex",
-        name: "Hazel-Hex",
-        archetype: "Copium-brewing hedge witch",
-        reveal: "Hex-cellent timing! Your luck has been... adjusted. Slightly.",
-    },
-    CharacterDef {
-        id: "racco",
-        name: "Racco",
-        // nod: Honkai: Star Rail
-        archetype: "Space-faring trashcan diver",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "pebbo",
-        name: "Pebbo",
-        archetype: "Crystal rock gremlin VTuber",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "sensei_chan",
-        name: "Sensei-Chan",
-        // nod: Blue Archive
-        archetype: "Halo-wearing academy student",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "beep_ko",
-        name: "Beep-Ko",
-        archetype: "Hobby robot streamer",
-        reveal: "BOOT COMPLETE. OSHI MODE: ON. Hello, operator!",
-    },
-    CharacterDef {
-        id: "oni_giri",
-        name: "Oni-Giri",
-        archetype: "Gentle oni with a rice ball",
-        reveal: "Oni-Giri, reporting! Want half? ...No take-backs.",
-    },
-    CharacterDef {
-        id: "lotl_lulu",
-        name: "Lotl-Lulu",
-        archetype: "Always-smiling axolotl",
-        reveal: "Blub blub! I'm here! I'm small! I regenerate! Hi!",
-    },
-    CharacterDef {
-        id: "momo_lop",
-        name: "Momo-Lop",
-        archetype: "Milk-tea lop bunny",
-        reveal: "Hi hi! I'll hop wherever you point. Mostly up.",
-    },
-    CharacterDef {
-        id: "shroomi",
-        name: "Shroomi",
-        archetype: "Forest mushroom night owl",
-        reveal: "I grew here overnight! Please don't put me in soup.",
-    },
-    CharacterDef {
-        id: "pump_kin",
-        name: "Pump-Kin",
-        archetype: "Spooky-season streamer",
-        reveal: "Trick or treat! I'm the treat. You're welcome.",
-    },
-    CharacterDef {
-        id: "honey_bun",
-        name: "Honey-Bun",
-        archetype: "Busy bee idol",
-        reveal: "Bzz bzz! I brought honey. And chaos. Mostly honey.",
-    },
-    CharacterDef {
-        id: "overtime_oto",
-        name: "Overtime-Oto",
-        archetype: "Corporate streamer on coffee four",
-        reveal: "Sorry, I was in a meeting. ...I am always in a meeting.",
-    },
-];
+/// Roster in release order (the starter first), parsed from
+/// `assets/characters/<id>.ini` and ordered by `characters::ORDER`.
+pub fn characters() -> &'static [CharacterDef] {
+    characters::all()
+}
 
 pub static BGMS: &[BgmDef] = &[
     BgmDef {
@@ -281,7 +180,7 @@ pub static ITEMS: &[ItemDef] = &[
     // Defaults (always unlocked).
     ItemDef {
         id: "mochi_tan",
-        name: "Mochi-tan",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Default,
     },
@@ -315,233 +214,252 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Background,
         source: Source::Default,
     },
-    // S-Rank (4 characters).
+    // First gacha character batch.
     ItemDef {
         id: "twin_wan",
-        name: "Twin-Wan",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::S),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "gnomie_roo",
-        name: "Gnomie-Roo",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::S),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "gold_sprint",
-        name: "Gold-Sprint",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::S),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "shore_echo",
-        name: "Shore-Echo",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::S),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "kuji_ra",
-        name: "Kuji-Ra",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::S),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "hazel_hex",
-        name: "Hazel-Hex",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::S),
+        source: Source::Gacha,
     },
-    // A-Rank (10).
+    // Second character batch and the first cosmetics/BGMs.
     ItemDef {
         id: "racco",
-        name: "Racco",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "pebbo",
-        name: "Pebbo",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "sensei_chan",
-        name: "Sensei-Chan",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "beep_ko",
-        name: "Beep-Ko",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "oni_giri",
-        name: "Oni-Giri",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "lotl_lulu",
-        name: "Lotl-Lulu",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "heartbreak_5050",
         name: "50/50 Heartbreak",
         kind: ItemKind::Bgm,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "schale_coffee_break",
         // nod: Blue Archive
         name: "Club Room Coffee Break",
         kind: ItemKind::Bgm,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "hollow_cassette",
         name: "Hollow Cassette",
         kind: ItemKind::Bgm,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "red_superchat_badge",
         name: "Red Superchat Badge",
         kind: ItemKind::Hat,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "gacha_gold_sparks",
         name: "Gacha Gold Sparks",
         kind: ItemKind::Trail,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "rgb_gamer_trail",
         name: "RGB Gamer Trail",
         kind: ItemKind::Trail,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "hollow_crt_neon",
         name: "Hollow CRT Neon",
         kind: ItemKind::PlatformSkin,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "manga_final_chapter",
         name: "Final Chapter Panel",
         kind: ItemKind::Background,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "dome_tour_finale",
         name: "Dome Tour Finale",
         kind: ItemKind::Background,
-        source: Source::Gacha(Rarity::A),
+        source: Source::Gacha,
     },
-    // B-Rank (9).
+    // Third character batch and the remaining cosmetics.
     ItemDef {
         id: "momo_lop",
-        name: "Momo-Lop",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "shroomi",
-        name: "Shroomi",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "pump_kin",
-        name: "Pump-Kin",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "honey_bun",
-        name: "Honey-Bun",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "overtime_oto",
-        name: "Overtime-Oto",
+        name: "",
         kind: ItemKind::Character,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
+    },
+    // Fourth character batch: the roster rework's three new oshis.
+    ItemDef {
+        id: "vamp_pip",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "peli_can",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "chen_ching",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Gacha,
     },
     ItemDef {
         id: "turf_final_spurt",
         name: "Turf Final Spurt",
         kind: ItemKind::Bgm,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "endfield_conveyor",
         // nod: Arknights: Endfield
         name: "Outpost Conveyor",
         kind: ItemKind::Bgm,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "cardboard_crown",
         name: "Cardboard Crown",
         kind: ItemKind::Hat,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "stream_headphones",
         name: "Stream Headphones",
         kind: ItemKind::Hat,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "copium_tank",
         name: "Copium Tank",
         kind: ItemKind::Hat,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "sakura_petals",
         name: "Sakura Petals",
         kind: ItemKind::Trail,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "blue_envelope_tears",
         name: "Blue Envelope Tears",
         kind: ItemKind::Trail,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "endfield_industrial",
         // nod: Arknights: Endfield
         name: "Outpost Industrial",
         kind: ItemKind::PlatformSkin,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "idol_stage_pastel",
         name: "Idol Stage Pastel",
         kind: ItemKind::PlatformSkin,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "shrine_stairs",
         name: "Thousand-Step Shrine",
         kind: ItemKind::Background,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     ItemDef {
         id: "city_pop_rooftop",
         name: "City Pop Rooftop",
         kind: ItemKind::Background,
-        source: Source::Gacha(Rarity::B),
+        source: Source::Gacha,
     },
     // Achievement-exclusive items.
     ItemDef {
@@ -656,7 +574,7 @@ pub fn item(id: &str) -> Option<&'static ItemDef> {
 }
 
 pub fn character(id: &str) -> Option<&'static CharacterDef> {
-    CHARACTERS.iter().find(|c| c.id == id)
+    characters::get(id)
 }
 
 pub fn bgm(id: &str) -> Option<&'static BgmDef> {
@@ -676,16 +594,45 @@ pub fn items_of_kind(kind: ItemKind) -> impl Iterator<Item = &'static ItemDef> {
     ITEMS.iter().filter(move |i| i.kind == kind).chain(midi)
 }
 
-/// Gacha-eligible items of a rarity (achievement/default items excluded).
-pub fn gacha_pool(r: Rarity) -> Vec<&'static ItemDef> {
+/// Every pullable item, built-in and registry alike (achievement and default
+/// items excluded). Banners filter this list by item kind.
+pub fn gacha_pool() -> Vec<&'static ItemDef> {
     let midi = tracks::registry()
-        .map(|reg| reg.gacha_items(r))
+        .map(|reg| reg.gacha_items())
         .unwrap_or_default();
     ITEMS
         .iter()
-        .filter(|i| i.source == Source::Gacha(r))
+        .filter(|i| i.source == Source::Gacha)
         .chain(midi)
         .collect()
+}
+
+/// Built-in BGMs that reference an existing work.
+pub static PARODY_BGMS: &[&str] = &[
+    "schale_coffee_break",
+    "hollow_cassette",
+    "turf_final_spurt",
+    "endfield_conveyor",
+];
+/// Non-BGM, non-character items that reference an existing work.
+pub static PARODY_ITEMS: &[&str] = &["endfield_industrial"];
+
+/// Display-only ORIGINAL/PARODY classification (DESIGN §3): every character
+/// except the starter is a parody, as are bundled MIDI tracks and the listed
+/// built-ins. Everything else is original, player-supplied custom MIDI included.
+pub fn origin(def: &ItemDef) -> Origin {
+    let parody = match def.kind {
+        ItemKind::Character => def.id != "mochi_tan",
+        ItemKind::Bgm => {
+            PARODY_BGMS.contains(&def.id) || tracks::origin(def.id) == tracks::TrackOrigin::Bundled
+        }
+        _ => PARODY_ITEMS.contains(&def.id),
+    };
+    if parody {
+        Origin::Parody
+    } else {
+        Origin::Original
+    }
 }
 
 /// Starter items that are always unlocked on a fresh save. Registry tracks
@@ -709,7 +656,7 @@ mod tests {
         for i in ITEMS {
             assert!(
                 !blurb(i.id).is_empty(),
-                "{} has no line in assets/blurbs.md",
+                "{} has no blurb (characters: assets/characters/<id>.ini)",
                 i.id
             );
         }
@@ -719,6 +666,10 @@ mod tests {
                 ITEMS.iter().any(|i| i.id == id.trim()),
                 "unknown item id {id:?}"
             );
+            assert!(
+                !characters::get(id.trim()).is_some(),
+                "character {id} keeps its blurb in assets/characters/"
+            );
             assert!(text.trim().is_ascii(), "{id}");
         }
     }
@@ -726,13 +677,11 @@ mod tests {
     fn all_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.id, i.name, blurb(i.id)]);
+            out.extend([i.id, item_name(i), blurb(i.id)]);
         }
-        for c in CHARACTERS {
-            out.extend([c.id, c.name, c.archetype]);
-            if !c.reveal.is_empty() {
-                out.push(c.reveal);
-            }
+        for c in characters() {
+            out.extend([c.id, c.name, c.archetype, c.blurb]);
+            out.extend(c.reveals.iter().copied());
         }
         for b in BGMS {
             out.extend([b.id, b.title, b.mood]);
@@ -745,12 +694,7 @@ mod tests {
             copy::TITLE,
             copy::TITLE_PROMPT,
             copy::PAUSE_TITLE,
-            copy::LOCKED_CHARACTER_S,
-            copy::LOCKED_CHARACTER_A,
-            copy::LOCKED_COSMETIC,
             copy::LOCKED_MILESTONE,
-            copy::NOT_ENOUGH_MONEY,
-            copy::ALL_OWNED,
         ]);
         out
     }
@@ -768,10 +712,11 @@ mod tests {
     fn player_visible_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.name, blurb(i.id)]);
+            out.extend([item_name(i), blurb(i.id)]);
         }
-        for c in CHARACTERS {
-            out.extend([c.name, c.archetype]);
+        for c in characters() {
+            out.extend([c.name, c.archetype, c.blurb]);
+            out.extend(c.reveals.iter().copied());
         }
         for b in BGMS {
             out.extend([b.title, b.mood]);
@@ -831,9 +776,20 @@ mod tests {
 
     #[test]
     fn pool_counts() {
-        assert_eq!(gacha_pool(Rarity::S).len(), 6);
-        assert_eq!(gacha_pool(Rarity::A).len(), 15);
-        assert_eq!(gacha_pool(Rarity::B).len(), 16);
+        let pool = gacha_pool();
+        assert_eq!(
+            pool.iter()
+                .filter(|i| i.kind == ItemKind::Character)
+                .count(),
+            20
+        );
+        assert_eq!(pool.iter().filter(|i| i.kind == ItemKind::Bgm).count(), 5);
+        assert_eq!(
+            pool.iter()
+                .filter(|i| i.kind == ItemKind::Background)
+                .count(),
+            4
+        );
     }
 
     #[test]
@@ -845,8 +801,7 @@ mod tests {
         let unlocked = all.iter().filter(|i| i.source != Source::Default).count();
         assert_eq!(unlocked, 6);
         let by_source = |s: Source| all.iter().filter(|i| i.source == s).count();
-        assert_eq!(by_source(Source::Gacha(Rarity::B)), 2);
-        assert_eq!(by_source(Source::Gacha(Rarity::A)), 2);
+        assert_eq!(by_source(Source::Gacha), 4);
         assert_eq!(by_source(Source::Achievement("partner_verified")), 1);
         assert_eq!(by_source(Source::Achievement("rate_up_regular")), 1);
         for id in [
@@ -883,6 +838,9 @@ mod tests {
             "lotl_lulu",
             "kuji_ra",
             "hazel_hex",
+            "vamp_pip",
+            "peli_can",
+            "chen_ching",
         ] {
             assert!(character(id).is_some(), "missing character {id}");
         }
@@ -965,22 +923,64 @@ mod tests {
     }
 
     #[test]
-    fn roster_order_starter_then_s_a_b() {
-        let rank = |id: &str| {
-            item(id).and_then(|i| match i.source {
-                Source::Gacha(r) => Some(r),
-                _ => None,
-            })
-        };
-        assert_eq!(CHARACTERS[0].id, "mochi_tan");
-        let ranks: Vec<Option<Rarity>> = CHARACTERS.iter().map(|c| rank(c.id)).collect();
-        assert!(ranks[1..7].iter().all(|r| *r == Some(Rarity::S)));
-        assert!(ranks[7..13].iter().all(|r| *r == Some(Rarity::A)));
-        assert!(ranks[13..].iter().all(|r| *r == Some(Rarity::B)));
-        for c in CHARACTERS {
+    fn roster_order_starter_then_the_rest() {
+        assert_eq!(characters()[0].id, "mochi_tan");
+        for c in characters() {
             assert!(is_character(c.id), "character item missing: {}", c.id);
             assert!(c.name.is_ascii() && c.archetype.is_ascii());
         }
+        // Every character item has an INI (and item_name never falls back to "").
+        for def in ITEMS.iter().filter(|i| i.kind == ItemKind::Character) {
+            assert!(
+                characters::get(def.id).is_some(),
+                "{} has an item row but no assets/characters/{}.ini",
+                def.id,
+                def.id
+            );
+            assert!(!item_name(def).is_empty(), "{} has no name", def.id);
+        }
+        assert_eq!(
+            items_of_kind(ItemKind::Character).count(),
+            characters().len()
+        );
+        assert_eq!(item("mochi_tan").map(|i| i.source), Some(Source::Default));
+        for c in &characters()[1..] {
+            assert_eq!(
+                item(c.id).map(|i| i.source),
+                Some(Source::Gacha),
+                "{}",
+                c.id
+            );
+        }
+    }
+
+    #[test]
+    fn origin_classification_is_pinned() {
+        // Every character except the starter.
+        for c in &characters()[1..] {
+            let def = item(c.id).unwrap();
+            assert_eq!(origin(def), Origin::Parody, "{}", c.id);
+        }
+        // The exact non-character parodies: four built-in BGMs and one skin.
+        let mut parody: Vec<&str> = ITEMS
+            .iter()
+            .filter(|i| i.kind != ItemKind::Character && origin(i) == Origin::Parody)
+            .map(|i| i.id)
+            .collect();
+        parody.sort_unstable();
+        let mut expected = vec![
+            "endfield_conveyor",
+            "endfield_industrial",
+            "hollow_cassette",
+            "schale_coffee_break",
+            "turf_final_spurt",
+        ];
+        expected.sort_unstable();
+        assert_eq!(parody, expected);
+        assert_eq!(origin(item("mochi_tan").unwrap()), Origin::Original);
+        assert_eq!(origin(item("sakura_petals").unwrap()), Origin::Original);
+        assert_eq!(origin(item("pulling_at_3am").unwrap()), Origin::Original);
+        assert_eq!(origin(item("sketchbook_debut").unwrap()), Origin::Original);
     }
 
     #[test]
@@ -1018,7 +1018,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 18);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 21);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
     }
 

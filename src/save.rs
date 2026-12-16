@@ -15,7 +15,8 @@ pub const DEFAULT_HAT: &str = "none";
 pub const DEFAULT_TRAIL: &str = "ink_dust";
 pub const DEFAULT_PLATFORM: &str = "sketchbook_mint";
 pub const DEFAULT_BACKGROUND: &str = "sketchbook_page";
-pub const DEFAULT_TARGET_S: &str = "twin_wan";
+/// No pity target; empty is the default and a valid state.
+pub const NO_TARGET_OSHI: &str = "";
 pub const TOUCH_CONTROL_MODES: &[&str] = &["zones", "drag", "tilt"];
 pub const DEFAULT_TOUCH_CONTROL_MODE: &str = "zones";
 pub const TOUCH_HUD_MODES: &[&str] = &["auto", "on", "off"];
@@ -37,10 +38,14 @@ pub struct SaveData {
     pub total_springs_hit: u32,
     pub total_pulls: u32,
 
-    pub pity_s: u32,
-    pub pity_a: u32,
+    /// Oshi-banner pulls since the last 10th-pull 50/50 (0..9). Frozen while
+    /// no target is set.
+    pub oshi_pity: u32,
+    /// The next oshi 10th pull delivers the target outright.
     pub guaranteed_target: bool,
-    pub target_s_character: String,
+    /// Target oshi, "" for none. The pre-rename key `target_s_character` is
+    /// not aliased: migrated saves start without a target (the field default).
+    pub target_oshi: String,
 
     pub unlocked_characters: Vec<String>,
     /// Duplicate-pull levels per character id (absent = level 1).
@@ -65,6 +70,10 @@ pub struct SaveData {
     #[serde(default = "default_background")]
     pub equipped_background: String,
     pub bgm_shuffle: bool,
+    /// BGM ids kept out of shuffle. Stored as exclusions so tracks unlocked later
+    /// join the shuffle pool by default.
+    #[serde(default)]
+    pub shuffle_excluded: Vec<String>,
 
     pub master_volume: f32,
     pub bgm_volume: f32,
@@ -97,10 +106,9 @@ impl Default for SaveData {
             total_enemies_defeated: 0,
             total_springs_hit: 0,
             total_pulls: 0,
-            pity_s: 0,
-            pity_a: 0,
+            oshi_pity: 0,
             guaranteed_target: false,
-            target_s_character: DEFAULT_TARGET_S.to_string(),
+            target_oshi: NO_TARGET_OSHI.to_string(),
             unlocked_characters: vec![DEFAULT_CHARACTER.to_string()],
             character_levels: std::collections::BTreeMap::new(),
             character_outfits: std::collections::BTreeMap::new(),
@@ -117,6 +125,7 @@ impl Default for SaveData {
             equipped_bgm: DEFAULT_BGM.to_string(),
             equipped_background: DEFAULT_BACKGROUND.to_string(),
             bgm_shuffle: false,
+            shuffle_excluded: Vec::new(),
             master_volume: 0.8,
             bgm_volume: 0.7,
             sfx_volume: 0.8,
@@ -130,6 +139,26 @@ impl Default for SaveData {
 }
 
 /// The list a given item kind lives in.
+/// Bundled track ids from before ids became the file name (2026-12-16).
+const RENAMED_TRACK_IDS: &[(&str, &str)] = &[
+    ("midi_turf_final_spurt", "horses_go_fast"),
+    ("midi_schale_coffee_break", "re_cyan_vault"),
+    ("can_you_send_me_30k", "30k"),
+];
+
+impl SaveData {
+    fn rename_track_ids(&mut self) {
+        let rename = |id: &mut String| {
+            if let Some((_, new)) = RENAMED_TRACK_IDS.iter().find(|(old, _)| old == id) {
+                *id = (*new).to_owned();
+            }
+        };
+        self.unlocked_bgms.iter_mut().for_each(rename);
+        self.shuffle_excluded.iter_mut().for_each(rename);
+        rename(&mut self.equipped_bgm);
+    }
+}
+
 fn unlocked_list_mut(save: &mut SaveData, kind: ItemKind) -> &mut Vec<String> {
     match kind {
         ItemKind::Character => &mut save.unlocked_characters,
@@ -409,6 +438,31 @@ impl SaveData {
         unlocked_list(self, def.kind).iter().any(|u| u == id)
     }
 
+    /// Whether `id` is in the BGM shuffle pool. Unowned and unknown tracks are never in.
+    pub fn in_shuffle(&self, id: &str) -> bool {
+        self.is_unlocked(id) && !self.shuffle_excluded.iter().any(|e| e == id)
+    }
+
+    /// Include or exclude an owned track from the shuffle pool; no-op for an
+    /// unowned or unknown id. Returns whether the setting changed.
+    pub fn set_in_shuffle(&mut self, id: &str, included: bool) -> bool {
+        if !self.is_unlocked(id) || content::bgm(id).is_none() {
+            return false;
+        }
+        let at = self.shuffle_excluded.iter().position(|e| e == id);
+        match (included, at) {
+            (true, Some(i)) => {
+                self.shuffle_excluded.remove(i);
+                true
+            }
+            (false, None) => {
+                self.shuffle_excluded.push(id.to_string());
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Spendable money. Under `--force-unlock` this is always [`FORCE_UNLOCK_MONEY`].
     pub fn money(&self) -> u32 {
         if self.force_unlock {
@@ -438,7 +492,7 @@ impl SaveData {
         }
     }
 
-    /// Level of an owned character (DESIGN §3.4); unowned/unknown ids read as 1.
+    /// Level of an owned character (DESIGN §3.3); unowned/unknown ids read as 1.
     /// Under `--force-unlock` every character reads as max level (all outfits).
     pub fn character_level(&self, id: &str) -> u32 {
         if self.force_unlock {
@@ -529,6 +583,7 @@ impl SaveData {
     /// Drop unknown/duplicate ids, restore starter unlocks, clamp volumes and
     /// reset invalid equipped/target ids to their defaults.
     pub fn sanitize(&mut self) {
+        self.rename_track_ids();
         for kind in [
             ItemKind::Character,
             ItemKind::Bgm,
@@ -586,12 +641,17 @@ impl SaveData {
             self.equipped_background = DEFAULT_BACKGROUND.to_string();
         }
 
-        let valid_target = content::character(&self.target_s_character).is_some_and(|c| {
-            content::item(c.id).map(|i| i.source)
-                == Some(content::Source::Gacha(content::Rarity::S))
-        });
+        // "" (no target) is valid; anything else must be a gacha character.
+        let valid_target = self.target_oshi.is_empty()
+            || content::character(&self.target_oshi).is_some_and(|c| {
+                content::item(c.id).map(|i| i.source) == Some(content::Source::Gacha)
+            });
         if !valid_target {
-            self.target_s_character = DEFAULT_TARGET_S.to_string();
+            self.target_oshi = NO_TARGET_OSHI.to_string();
+        }
+        self.oshi_pity = self.oshi_pity.min(crate::economy::OSHI_CYCLE - 1);
+        if self.target_oshi.is_empty() {
+            self.guaranteed_target = false;
         }
 
         // Levels/outfits only exist for real characters; clamp to their ranges.
@@ -600,6 +660,13 @@ impl SaveData {
         });
         self.character_outfits
             .retain(|id, _| content::is_character(id));
+        let mut excluded: Vec<String> = Vec::with_capacity(self.shuffle_excluded.len());
+        for id in self.shuffle_excluded.drain(..) {
+            if content::bgm(&id).is_some() && !excluded.contains(&id) {
+                excluded.push(id);
+            }
+        }
+        self.shuffle_excluded = excluded;
         let levels = &self.character_levels;
         for (id, outfit) in self.character_outfits.iter_mut() {
             let level = levels
@@ -660,6 +727,20 @@ mod tests {
     }
 
     #[test]
+    fn old_track_ids_follow_their_files() {
+        let mut s = SaveData {
+            unlocked_bgms: vec!["midi_turf_final_spurt".to_owned()],
+            shuffle_excluded: vec!["can_you_send_me_30k".to_owned()],
+            equipped_bgm: "midi_schale_coffee_break".to_owned(),
+            ..SaveData::default()
+        };
+        s.rename_track_ids();
+        assert_eq!(s.unlocked_bgms, ["horses_go_fast"]);
+        assert_eq!(s.shuffle_excluded, ["30k"]);
+        assert_eq!(s.equipped_bgm, "re_cyan_vault");
+    }
+
+    #[test]
     fn default_is_starter_state() {
         let s = SaveData::default();
         assert_eq!(s.money, 0);
@@ -673,7 +754,7 @@ mod tests {
         assert!(!s.is_unlocked("bogus_id"));
         assert_eq!(s.equipped_character, "mochi_tan");
         assert_eq!(s.equipped_background, DEFAULT_BACKGROUND);
-        assert_eq!(s.target_s_character, DEFAULT_TARGET_S);
+        assert_eq!(s.target_oshi, NO_TARGET_OSHI);
     }
 
     #[test]
@@ -753,8 +834,9 @@ mod tests {
         let path = temp_path("roundtrip");
         let mut s = SaveData {
             money: 321,
-            pity_s: 7,
+            oshi_pity: 7,
             guaranteed_target: true,
+            target_oshi: "racco".into(),
             ..SaveData::default()
         };
         assert!(s.unlock("twin_wan"));
@@ -834,8 +916,8 @@ mod tests {
         assert_eq!(s.equipped_character, "mochi_tan");
         assert_eq!(s.equipped_hat, "none");
         assert_eq!(s.equipped_bgm, DEFAULT_BGM);
-        // Racco is A-Rank and not a valid S target.
-        assert_eq!(s.target_s_character, DEFAULT_TARGET_S);
+        // The old target key is ignored; no target is set after migration.
+        assert_eq!(s.target_oshi, NO_TARGET_OSHI);
         assert_eq!(s.master_volume, 1.0);
         assert_eq!(s.bgm_volume, 0.0);
         assert_eq!(s.touch_control_mode, DEFAULT_TOUCH_CONTROL_MODE);
@@ -927,6 +1009,52 @@ mod tests {
         assert_eq!(s.cycle_outfit("mochi_tan"), 1);
         assert_eq!(s.cycle_outfit("mochi_tan"), 2);
         assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+    }
+
+    #[test]
+    fn old_rarity_pity_save_migrates() {
+        let path = temp_path("old_pity");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            br#"{"money": 400, "pity_s": 14, "pity_a": 4, "guaranteed_target": true,
+                 "target_s_character": "gold_sprint", "total_pulls": 12}"#,
+        )
+        .unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.money, 400);
+        assert_eq!(s.total_pulls, 12);
+        // The old soft-pity counter has no meaning in the new cycle.
+        assert_eq!(s.oshi_pity, 0);
+        // Migrated saves start without a pity target.
+        assert_eq!(s.target_oshi, NO_TARGET_OSHI);
+        assert!(!s.guaranteed_target, "no target clears the old guarantee");
+    }
+
+    #[test]
+    fn target_must_be_a_gacha_character_and_pity_stays_in_range() {
+        let mut s = SaveData {
+            target_oshi: "mochi_tan".into(),
+            oshi_pity: 41,
+            ..SaveData::default()
+        };
+        s.sanitize();
+        assert_eq!(s.target_oshi, NO_TARGET_OSHI);
+        assert_eq!(s.oshi_pity, 9);
+
+        s.target_oshi = "sketchbook_debut".into();
+        s.sanitize();
+        assert_eq!(s.target_oshi, NO_TARGET_OSHI);
+
+        // No target also clears a stale guarantee.
+        s.target_oshi = NO_TARGET_OSHI.into();
+        s.guaranteed_target = true;
+        s.sanitize();
+        assert!(!s.guaranteed_target);
+
+        s.target_oshi = "racco".into();
+        s.sanitize();
+        assert_eq!(s.target_oshi, "racco");
     }
 
     #[test]
@@ -1061,6 +1189,40 @@ mod tests {
         assert_eq!(s.character_level("mochi_tan"), content::MAX_CHARACTER_LEVEL);
         assert_eq!(s.cycle_outfit("mochi_tan"), 1);
         assert!(!s.character_outfits.contains_key("mochi_tan"));
+    }
+
+    #[test]
+    fn shuffle_exclusions_are_opt_out_and_sanitized() {
+        let mut s = SaveData::default();
+        assert!(s.in_shuffle("sketchbook_debut"), "owned tracks start in");
+        assert!(!s.in_shuffle("heartbreak_5050"), "unowned never in");
+        assert!(!s.set_in_shuffle("heartbreak_5050", false), "unowned no-op");
+        assert!(s.set_in_shuffle("sketchbook_debut", false));
+        assert!(!s.in_shuffle("sketchbook_debut"));
+        assert!(!s.set_in_shuffle("sketchbook_debut", false), "already out");
+        assert!(s.set_in_shuffle("sketchbook_debut", true));
+        assert!(!s.set_in_shuffle("bogus_id", true));
+        assert!(!s.set_in_shuffle("twin_wan", false), "not a BGM");
+
+        // Exclusions round-trip and unknown/duplicate ids drop on load.
+        s.set_in_shuffle("sketchbook_debut", false);
+        s.shuffle_excluded.push("ghost_track".into());
+        s.shuffle_excluded.push("sketchbook_debut".into());
+        s.sanitize();
+        assert_eq!(s.shuffle_excluded, vec!["sketchbook_debut".to_string()]);
+        let path = temp_path("shuffle_excluded");
+        s.save(&path).unwrap();
+        assert_eq!(SaveData::load(&path), s);
+    }
+
+    #[test]
+    fn shuffle_defaults_to_everything_included() {
+        let path = temp_path("shuffle_default");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, br#"{"bgm_shuffle": true}"#).unwrap();
+        let s = SaveData::load(&path);
+        assert!(s.bgm_shuffle);
+        assert!(s.shuffle_excluded.is_empty());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Main menu (DESIGN §5.2): currency bar, logo, live chibi preview, PLAY + 2x3 grid + QUIT.
 
-use macroquad::math::Rect;
+use macroquad::math::{Rect, Vec2};
 
 use super::nav::grid_nav;
 use super::widgets::{self, Style};
@@ -14,11 +14,56 @@ use crate::render::{self, Align, icons, logo, palette as pal, v2};
 const ROWS: [usize; 5] = [1, 2, 2, 2, 1];
 const BACK_AGAIN: &str = "Tap Back again to exit";
 
+/// Where the main-menu chibi stands (feet), matching `bouncing_chibi`'s base.
+const CHIBI_BASE: Vec2 = Vec2::new(240.0, 292.0);
+const CHIBI_SCALE: f32 = 2.0;
+/// Speech bubble lifetime and phase lengths (seconds).
+const BUBBLE_HOLD: f32 = 4.0;
+const BUBBLE_POP: f32 = 0.18;
+const BUBBLE_FADE: f32 = 0.5;
+/// Bubble text size and padding.
+const BUBBLE_TEXT: f32 = 13.0;
+const BUBBLE_PAD: f32 = 9.0;
+const BUBBLE_LINE_H: f32 = 17.0;
+/// Widest the card gets; long lines wrap instead of stretching across the menu.
+const BUBBLE_MAX_W: f32 = 172.0;
+
+/// Main-menu oshi speech bubble. Text is wrapped once when the line changes
+/// (no per-frame allocation) and the pop/fade envelope is driven by `age`.
+struct OshiBubble {
+    character: &'static str,
+    lines: Vec<String>,
+    /// Index into the character's reveal list (for the no-immediate-repeat rule).
+    line: usize,
+    age: f32,
+}
+
+impl OshiBubble {
+    /// Total time one line stays on screen.
+    fn lifetime() -> f32 {
+        BUBBLE_POP + BUBBLE_HOLD + BUBBLE_FADE
+    }
+
+    /// 0..1 alpha/scale envelope: pop in, hold, fade out.
+    fn envelope(&self) -> f32 {
+        if self.age < BUBBLE_POP {
+            (self.age / BUBBLE_POP).clamp(0.0, 1.0)
+        } else if self.age < BUBBLE_POP + BUBBLE_HOLD {
+            1.0
+        } else {
+            (1.0 - (self.age - BUBBLE_POP - BUBBLE_HOLD) / BUBBLE_FADE).clamp(0.0, 1.0)
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct MainMenu {
     focus: usize,
     /// Time until which a second Back quits.
     back_armed_until: f32,
+    bubble: Option<OshiBubble>,
+    /// The oshi has said hello once this visit (the bubble only re-opens on tap).
+    greeted: bool,
 }
 
 fn rects() -> [Rect; 8] {
@@ -49,6 +94,41 @@ fn dest(i: usize) -> Nav {
 }
 
 impl MainMenu {
+    /// QA capture hook: re-arm the greeting so the very next frame opens a fresh
+    /// bubble at its pop-in, guaranteeing it is visible in the `main_menu` shot.
+    pub fn shot_bubble(&mut self) {
+        self.bubble = None;
+        self.greeted = false;
+    }
+
+    /// Start a fresh reveal line for the equipped oshi, avoiding an immediate
+    /// repeat of the line it was showing.
+    fn start_bubble(&mut self, cx: &mut Ctx) {
+        let id = cx.save.equipped_character.clone();
+        let Some(def) = content::character(&id) else {
+            self.bubble = None;
+            return;
+        };
+        if def.reveals.is_empty() {
+            self.bubble = None;
+            return;
+        }
+        let last = self.bubble.as_ref().map(|b| b.line);
+        let line = content::characters::pick_reveal(&def.reveals, last, &mut cx.rng);
+        let wrapped = render::wrap_text(
+            &cx.fonts.regular,
+            def.reveals[line],
+            BUBBLE_TEXT,
+            BUBBLE_MAX_W - BUBBLE_PAD * 2.0,
+        );
+        self.bubble = Some(OshiBubble {
+            character: def.id,
+            lines: wrapped,
+            line,
+            age: 0.0,
+        });
+    }
+
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
         let keys = cx.input.keys;
         if keys.back && !cx.input.right_click {
@@ -63,6 +143,21 @@ impl MainMenu {
             if f != self.focus {
                 self.focus = f;
                 cx.sfx(Sfx::UiMove);
+            }
+        }
+        // The oshi says hello once when the menu opens, then again per tap.
+        let chibi_rect = chibi_hit_rect();
+        if !self.greeted {
+            self.greeted = true;
+            self.start_bubble(cx);
+        }
+        if cx.input.pointer.tapped(chibi_rect) {
+            self.start_bubble(cx);
+        }
+        if let Some(b) = &mut self.bubble {
+            b.age += cx.dt;
+            if b.age >= OshiBubble::lifetime() {
+                self.bubble = None;
             }
         }
         let mut nav = Nav::Stay;
@@ -112,10 +207,11 @@ impl MainMenu {
             &s.equipped_character,
             &s.equipped_hat,
             &s.equipped_platform,
-            v2(240.0, 292.0),
-            2.0,
+            CHIBI_BASE,
+            CHIBI_SCALE,
             cx.time,
         );
+        self.draw_bubble(cx);
 
         let owned = content::items_of_kind(ItemKind::Character)
             .filter(|d| s.is_unlocked(d.id))
@@ -169,5 +265,114 @@ impl MainMenu {
             None,
         );
         hit
+    }
+
+    /// Speech bubble right of the oshi: rounded card with a tail pointing at the
+    /// chibi and the cached wrapped reveal line. Pops in, holds, fades out.
+    fn draw_bubble(&self, cx: &Ctx) {
+        let Some(b) = &self.bubble else {
+            return;
+        };
+        if b.character != cx.save.equipped_character {
+            return;
+        }
+        let a = b.envelope();
+        if a <= 0.0 {
+            return;
+        }
+        let f = &cx.fonts;
+        let text_w = b
+            .lines
+            .iter()
+            .map(|l| render::text_width(&f.regular, l, BUBBLE_TEXT))
+            .fold(0.0_f32, f32::max);
+        let w = (text_w + BUBBLE_PAD * 2.0).clamp(90.0, BUBBLE_MAX_W);
+        let h = b.lines.len() as f32 * BUBBLE_LINE_H + BUBBLE_PAD * 2.0;
+        // Beside the chibi, not above it: the logo leaves no room overhead and the
+        // jump would carry the head into the card. Only the tail tip bobs.
+        let rest_head_y = CHIBI_BASE.y - 28.0 * CHIBI_SCALE - 4.0;
+        let phase = (cx.time % 0.9) / 0.9;
+        let lift = 4.0 * phase * (1.0 - phase) * 46.0 * CHIBI_SCALE;
+        let head_y = rest_head_y - lift;
+        let y = (rest_head_y - h / 2.0).clamp(150.0, 336.0 - h);
+        let x = (CHIBI_BASE.x + 26.0 * CHIBI_SCALE).min(render::LOGICAL_W - 12.0 - w);
+        let rr = Rect::new(x, y, w, h);
+        // Tail points left at the head; it grows with the pop-in so the bubble blooms.
+        let tail = 6.0 + 7.0 * a;
+        let anchor_y = head_y.clamp(rr.y + 14.0, rr.y + rr.h - 14.0);
+        render::polygon(
+            &[
+                v2(rr.x + 1.0, anchor_y - tail),
+                v2(rr.x + 1.0, anchor_y + tail),
+                v2(CHIBI_BASE.x + 16.0 * CHIBI_SCALE, head_y),
+            ],
+            pal::with_alpha(pal::CARD, a),
+            Some((pal::with_alpha(pal::INK, a), 2.0)),
+        );
+        render::rounded_rect(
+            rr,
+            12.0,
+            pal::with_alpha(pal::CARD, a),
+            Some((pal::with_alpha(pal::INK, a), 2.0)),
+        );
+        let mut ty = rr.y + BUBBLE_PAD - 1.0;
+        for line in &b.lines {
+            render::draw_text(
+                &f.regular,
+                line,
+                BUBBLE_TEXT,
+                v2(rr.x + rr.w / 2.0, ty),
+                pal::with_alpha(pal::INK, a),
+                Align::Center,
+                None,
+            );
+            ty += BUBBLE_LINE_H;
+        }
+    }
+}
+
+/// Tap target for the main-menu oshi (roughly the bouncing sprite plus platform).
+fn chibi_hit_rect() -> Rect {
+    Rect::new(
+        CHIBI_BASE.x - 30.0 * CHIBI_SCALE,
+        CHIBI_BASE.y + 12.0 - 46.0 * CHIBI_SCALE,
+        60.0 * CHIBI_SCALE,
+        52.0 * CHIBI_SCALE,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bubble(age: f32) -> OshiBubble {
+        OshiBubble {
+            character: "mochi_tan",
+            lines: vec!["line".to_string()],
+            line: 0,
+            age,
+        }
+    }
+
+    #[test]
+    fn bubble_pops_holds_then_fades() {
+        assert_eq!(bubble(0.0).envelope(), 0.0);
+        assert!((bubble(BUBBLE_POP).envelope() - 1.0).abs() < 1e-6);
+        assert_eq!(bubble(BUBBLE_POP + BUBBLE_HOLD * 0.5).envelope(), 1.0);
+        let late = bubble(BUBBLE_POP + BUBBLE_HOLD + BUBBLE_FADE * 0.5).envelope();
+        assert!((0.0..1.0).contains(&late), "{late}");
+        assert_eq!(
+            bubble(OshiBubble::lifetime()).envelope(),
+            0.0,
+            "fully faded at the end"
+        );
+    }
+
+    #[test]
+    fn chibi_hit_rect_stays_on_screen_and_off_the_buttons() {
+        let r = chibi_hit_rect();
+        assert!(r.x >= 0.0 && r.x + r.w <= render::LOGICAL_W);
+        // PLAY starts at y 340; the tap target stays above it.
+        assert!(r.y + r.h <= 340.0, "hit rect bottom {}", r.y + r.h);
     }
 }

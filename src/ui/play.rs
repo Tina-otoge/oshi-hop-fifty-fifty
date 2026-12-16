@@ -11,12 +11,13 @@ use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, fmt_thousands};
 use crate::audio::Sfx;
-use crate::content::{self, copy};
+use crate::content::{self, BgmDef, copy};
 use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
 use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, palette as pal, v2};
+use crate::rng::Rng;
 use touch::{FingerEvent, Phase, TouchControls};
 
 enum State {
@@ -42,21 +43,39 @@ pub struct Play {
     mouse_was_down: bool,
 }
 
-/// Pick the run BGM: a random unlocked track when shuffle is on, else the equipped one.
+/// Pick the run BGM: a random track from the shuffle pool when shuffle is on, else the
+/// equipped one. The pool is owned tracks the player did not uncheck (Jukebox).
 fn start_run_bgm(cx: &mut Ctx) {
-    if cx.save.bgm_shuffle {
-        let owned: Vec<&str> = content::tracks::all_bgms()
-            .into_iter()
-            .filter(|b| cx.save.is_unlocked(b.id))
-            .map(|b| b.id)
-            .collect();
-        if !owned.is_empty() {
-            let id = *cx.rng.pick(&owned);
-            cx.audio.play_bgm(id);
-            return;
-        }
+    let bgms = content::tracks::all_bgms();
+    match shuffled_bgm(&cx.save, &bgms, &mut cx.rng) {
+        Some(id) => cx.audio.play_bgm(id),
+        None => cx.play_menu_bgm(),
     }
-    cx.play_menu_bgm();
+}
+
+/// A random shuffle-pool track, or `None` when shuffle is off or the pool is empty
+/// (then the equipped BGM plays unshuffled).
+fn shuffled_bgm(
+    save: &crate::save::SaveData,
+    bgms: &[&BgmDef],
+    rng: &mut Rng,
+) -> Option<&'static str> {
+    if !save.bgm_shuffle {
+        return None;
+    }
+    let pool = shuffle_pool(save, bgms);
+    if pool.is_empty() {
+        None
+    } else {
+        Some(*rng.pick(&pool))
+    }
+}
+
+fn shuffle_pool(save: &crate::save::SaveData, bgms: &[&BgmDef]) -> Vec<&'static str> {
+    bgms.iter()
+        .filter(|b| save.in_shuffle(b.id))
+        .map(|b| b.id)
+        .collect()
 }
 
 impl Play {
@@ -366,7 +385,7 @@ impl Play {
         widgets::dim(0.5);
         let card = Rect::new(50.0, 116.0, 380.0, 624.0);
         let border = if go.reward.new_best {
-            pal::RARITY_S
+            pal::GOLD
         } else {
             pal::INK
         };
@@ -509,5 +528,70 @@ fn touch_point(t: &mq::Touch) -> Vec2 {
     #[cfg(not(target_arch = "wasm32"))]
     {
         t.position
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rng::Rng;
+    use crate::save::SaveData;
+
+    fn bgms(ids: &[&'static str]) -> Vec<&'static BgmDef> {
+        ids.iter()
+            .map(|id| content::bgm(id).expect("built-in bgm"))
+            .collect()
+    }
+
+    #[test]
+    fn shuffle_off_plays_the_equipped_track() {
+        let save = SaveData::default();
+        let list = bgms(&["sketchbook_debut", "heartbreak_5050"]);
+        assert_eq!(shuffled_bgm(&save, &list, &mut Rng::new(1)), None);
+    }
+
+    #[test]
+    fn shuffle_picks_only_owned_and_included_tracks() {
+        let mut save = SaveData {
+            bgm_shuffle: true,
+            ..SaveData::default()
+        };
+        save.unlock("heartbreak_5050");
+        save.unlock("schale_coffee_break");
+        save.set_in_shuffle("schale_coffee_break", false);
+        let list = bgms(&[
+            "sketchbook_debut",
+            "heartbreak_5050",
+            "schale_coffee_break",
+            "hollow_cassette", // never unlocked, even when explicitly included
+        ]);
+        assert!(!save.set_in_shuffle("hollow_cassette", true), "unowned");
+        let mut rng = Rng::new(7);
+        for _ in 0..50 {
+            let id = shuffled_bgm(&save, &list, &mut rng).expect("pool is not empty");
+            assert!(id == "sketchbook_debut" || id == "heartbreak_5050", "{id}");
+        }
+    }
+
+    #[test]
+    fn empty_pool_falls_back_to_the_equipped_track() {
+        let mut save = SaveData {
+            bgm_shuffle: true,
+            ..SaveData::default()
+        };
+        let list = bgms(&["sketchbook_debut"]);
+        save.set_in_shuffle("sketchbook_debut", false);
+        assert_eq!(shuffled_bgm(&save, &list, &mut Rng::new(3)), None);
+    }
+
+    #[test]
+    fn pool_returns_every_owned_and_included_track() {
+        let mut save = SaveData {
+            bgm_shuffle: true,
+            ..SaveData::default()
+        };
+        save.unlock("heartbreak_5050");
+        let pool = shuffle_pool(&save, &bgms(&["sketchbook_debut", "heartbreak_5050"]));
+        assert_eq!(pool, vec!["sketchbook_debut", "heartbreak_5050"]);
     }
 }

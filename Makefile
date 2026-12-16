@@ -38,7 +38,7 @@ fmt: image
 	$(PODMAN_RUN) $(IMAGE) cargo fmt
 
 run: build
-	./target/release/slop-doodlejump
+	./target/release/slop-doodlejump $(if $(VOLUME),--volume $(VOLUME))
 
 run-container: build
 	$(PODMAN) run --rm --userns=keep-id \
@@ -53,7 +53,7 @@ run-container: build
 		-v $(XDG_RUNTIME_DIR)/pulse/native:/tmp/pulse-native \
 		-e PULSE_SERVER=unix:/tmp/pulse-native \
 		--device /dev/dri \
-		-w /work $(IMAGE) ./target/release/slop-doodlejump
+		-w /work $(IMAGE) ./target/release/slop-doodlejump $(if $(VOLUME),--volume $(VOLUME))
 
 smoke: build
 	$(PODMAN_RUN) $(IMAGE) ./target/release/slop-doodlejump --smoke

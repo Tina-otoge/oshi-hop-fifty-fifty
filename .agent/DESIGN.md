@@ -1,7 +1,7 @@
 # OSHI HOP: 50/50 -- Game Design Specification
 
 > **Chosen Direction**: **Sketchbook Stream Ascent** -- combining the crisp, immediately readable warm graph-paper DNA of classic Doodle Jump with 2024-2026 VTuber stream chrome and full-drama gacha pull animations.
-> **Why**: Warm notebook contrast makes procedural SFML vector chibis, pastel accessories, and neon rarity effects pop cleanly with zero external art assets, while giving every jump, milestone, and 10-pull instant meme charm.
+> **Why**: Warm notebook contrast makes procedural SFML vector chibis, pastel accessories, and bold accent effects pop cleanly with zero external art assets, while giving every jump, milestone, and 10-pull instant meme charm.
 
 > **Project-wide rules (every task, every screen; full text in §10 items 9-11)**:
 > 1. **No text characters as icons or markers** (`[!]`, `<`, `>`, `-`/`+` buttons, `?`, `[S]`, `[||]`, `x2`, `*`, stars, check marks). Use the drawn icon set in §15. Real words (`LOCKED`, `BACK`, `USE`) are fine.
@@ -19,7 +19,7 @@
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
 - **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy outside danmaku chat is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji). Chat lines may use kaomoji from the embedded **Noto Sans JP** subset (`assets/fonts/kaomoji-glyphs.txt`; see §7.3).
-- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, soft/hard pity, and duplicate **Spark Tokens** for the direct Exchange Shop -- unlocking 38 characters with gameplay perks (`.agent/DESIGN-ROSTER.md`), 10 BGMs (7 original chiptune tracks + 3 owner-supplied MIDI arrangements), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
+- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, and hard pity on your chosen target -- unlocking the oshi roster (`.agent/DESIGN-ROSTER.md`), BGMs (7 original chiptune tracks plus the owner-supplied MIDI and recorded tracks in `assets/bgm/`), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
 
@@ -130,33 +130,19 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
 ### 3.1 Currencies
 1. **Moneys** (`MONEY`): in a run, **Superchats are the only way to gain money** (owner rule) — from the chat stream (§7.3.1: spawn chance scales with Live Viewers, amount with height). No height, enemy or time payout. Achievement one-time payouts (Section 3.6) still pay.
    - Target pacing: average 2-minute run yields `200 - 450 money` via superchats (the superchat roll roughly doubled on top of the higher chat volume; 1-2 single pulls per run, 10-pull every ~2 runs).
-2. **Spark Tokens** (`SPARKS`): Earned from duplicate gacha pulls.
-   - Duplicate **B-Rank**: `+10 Sparks` (`+15` if all B-Rank items already owned).
-   - Duplicate **A-Rank**: `+25 Sparks`.
-   - Duplicate **S-Rank**: `+60 Sparks`.
 
-### 3.2 Gacha Banner ("STANDARD OSHI BANNER")
-- **Prices**: `1x PULL = 50 money` | `10x PULL = 450 money` (10% discount).
-- **Rarity Rates & Pool Counts**:
-  - **S-Rank (5-Star, Gold `#FACC15`, 4 items)**: Base **`4%`**.
-    - **Soft Pity**: Starting at `pity_s >= 15`, add `+8%` per pull (`15->12%`, `16->20%`, ...).
-    - **Hard Pity**: Guaranteed S-Rank at pull **`25`** (`pity_s` resets to `0` on any S-Rank).
-    - **50/50 Target Rule**: Player selects 1 of the 4 S-Rank characters as **Target Oshi** on the Banner screen (changeable anytime without losing pity!). When rolling an S-Rank:
-      - If `guaranteed_target == true`: award Target Oshi, set `guaranteed_target = false`.
-      - Else: 50% chance Target Oshi (`WON 50/50!`), 50% chance random other S-Rank (`LOST 50/50!`, sets `guaranteed_target = true`).
-  - **A-Rank (4-Star, Purple `#A855F7`, 10 items)**: Base **`22%`**. Guaranteed at least 1 A-Rank (or S-Rank) every **`10`** pulls (`pity_a` resets on A-Rank or S-Rank).
-  - **B-Rank (3-Star, Cyan `#38BDF8`, 9 items)**: Remaining **`74%`**.
-- **Pool Distribution Within Tier**: Uniform random among all gacha-eligible items of that tier (Characters + BGMs + Cosmetics + Backgrounds). Achievement-exclusive items are never in the gacha pool.
-- **Pool counts above are the original 8-character baseline.** The three added BGMs (`hologram_tubers`, `unpaid_overtime`, `ninja`) join the A-Rank pool, and the roster (`.agent/DESIGN-ROSTER.md`) and backgrounds (`.agent/DESIGN-BACKGROUNDS.md`) add more; real counts always derive from the content tables, never hard-coded copy.
+### 3.2 Gacha Banners
+- **Prices**: `1x PULL = 100 money` | `10x PULL = 900 money` (10% discount).
+- **No rarity.** Every banner item has equal odds and there are no tiers, rates or rarity colors. Owned items stay in the pool on purpose, so a full collection takes longer. Duplicates: characters level up (§3.3), every other duplicate is just a duplicate.
+- **Banners**:
+  - **Oshi Banner** (characters only): the player picks any gacha oshi as the **pity target**. A counter advances on every oshi-banner pull, single or 10-pull. Pulls 1-9 of a cycle are uniform random over every gacha oshi, target included. The **10th pull of a cycle is a 50/50**: win -> the target; lose -> a uniform random other oshi, and the next cycle's 10th pull is guaranteed to be the target (hard pity). The counter resets after every 10th pull. With **no target set** every pull is plain random and the counter is frozen (it neither advances nor resets).
+    - Counter rules: setting, switching or clearing the target never resets the count; clearing freezes it and it resumes from the same value when a target is set again. Clearing also drops any pending guarantee.
+    - Default after a save migration: no target.
+  - **Stage Banner** (platform skins, backgrounds, hats, trails) and **BGM Banner** (gacha BGMs): uniform random over the banner's items, no pity.
+- **Banner screen**: each banner shows its pool as a paged `3 x 4` grid (12 cards per page) with PREV / NEXT chevrons and a `n / m` page counter. Unowned items sort first, owned items last (stable order inside each group); owned cards are greyed and carry an `OWNED` sticker. On the oshi banner, tapping a card selects it, and the action button reads `MARK AS PITY TARGET` (or `REMOVE PITY TARGET` when that card is the current target); the target's card carries a `TARGET` sticker. The header shows the target and `50/50 IN n PULLS`, or `GUARANTEED IN n PULLS` while the guarantee is up. No target -> `NO PITY TARGET - PULLS ARE RANDOM`.
+- **ORIGINAL / PARODY (display only, never odds)**: every item is classified in `content::origin`. **Parody** = the item references an existing work: every character except the starter oshi, every bundled track in `assets/bgm` (MIDI or recorded), the built-in BGMs `schale_coffee_break`, `hollow_cassette`, `turf_final_spurt`, `endfield_conveyor`, and the platform skin `endfield_industrial`. Everything else, player-supplied custom MIDI included, is **Original**. Cards, rows and stage pills use `ORIGIN_ORIGINAL` (mint `#0F9F6E`) or `ORIGIN_PARODY` (violet `#A855F7`) in place of the old rarity colors.
 
-### 3.3 Spark Exchange Shop (Direct Buy -- Zero RNG)
-| Tier | Spark Price | Direct Money Price | Notes |
-|---|---|---|---|
-| **B-Rank** (Cosmetic / BGM) | `30 Sparks` | `120 money` | Buy with either currency |
-| **A-Rank** (Character / BGM / Cosmetic) | `75 Sparks` | `320 money` | Buy with either currency |
-| **S-Rank** (Character) | `150 Sparks` | *(Spark or Gacha only)* | True "sparking your oshi" |
-
-### 3.4 Playable Characters (38 Total: the original 8 below + 30 in `.agent/DESIGN-ROSTER.md`)
+### 3.3 Playable Characters
 > **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
 > now plays exactly like the starter (Mochi-tan); characters are cosmetic collectibles only.
 > The perk text below is kept as design history for the rework, not as current behavior.
@@ -168,45 +154,45 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Body**: `20 x 16 px` rounded-look trapezoid/rect from `y = -18` to `y = -2`, two tiny `5 x 4 px` feet at bottom.
 - **Squash & Stretch**: On bounce, set `scale = (1.22, 0.78)` lerping back to `(1.0, 1.0)` over `0.10 s`. While `vy < -500`, gently stretch to `(0.90, 1.12)`.
 
-**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
+**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n`.
 
-| # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
+| # | Name | Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
 | 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: cozy vibes, no money effect. |
-| 2 | **Racco** | A-Rank (Gacha/Shop) | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus money on top of their amount. |
-| 3 | **Pebbo** | A-Rank (Gacha/Shop) | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: no money effect (enemies pay nothing). |
-| 4 | **Sensei-Chan** | A-Rank (Gacha/Shop) | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
-| 5 | **Twin-Wan** | S-Rank (Gacha/Spark) | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
-| 6 | **Gnomie-Roo** | S-Rank (Gacha/Spark) | Shark-tailed maid agent | Jet-black hair (`#1E1B2E`) with crimson tips (`#E11D48`); white frilly maid headband (3 small `#FFFFFF` circles across crown); black-and-white apron dress; chunky dark-navy shark tail (`#1E293B` + `#E11D48` fin stripe) behind. | **Flash Freeze Dash**: `+12%` max horizontal speed (`425 px/s`) and `+15%` air acceleration. |
-| 7 | **Gold-Sprint** | S-Rank (Gacha/Spark) | Chaotic turf-racing horse-girl | Flowing silver-white hair (`#F1F5F9`); 2 tall pointed white horse ears (`#E2E8F0` outer, `#FCA5A5` inner); bright red racing ribbon (`#DC2626`) tied on right ear; crimson-and-gold jockey jacket (`#B91C1C` + `#FACC15` sash). | **Final Spurt**: **Final Spurt Shoes** & **Echo Halo** power-ups last `+25%` longer (`3.25 s` / `2.0 s`). |
-| 8 | **Shore-Echo** | S-Rank (Gacha/Spark) | Ethereal tide-singer | Long icy-teal hair (`#99F6E4`) trailing behind; 2 small golden-teal butterfly wing pins (`#FACC15` + `#2DD4BF`); white-and-teal dress (`#ECFEFF` + `#14B8A6`) with glowing cyan diamond mark on chest. | **Echo Resonance**: Normal jump `+6%` higher (`vy = -752 px/s`, ~`161 px` apex) and Ghost Ping pads survive `2` bounces. |
+| 2 | **Racco** | Gacha | Space-faring trashcan diver | Spiky silver-grey hair (`#CBD5E1`, 4 jagged top triangles) + 1 gold lock (`#FACC15`); dark charcoal coat (`#334155`) with gold trim line; grey-striped raccoon tail (`#94A3B8` + `#1E293B` stripes) sticking out back. | **Trashcan Diver**: Superchats pay `+2` bonus money on top of their amount. |
+| 3 | **Pebbo** | Gacha | Crystal rock gremlin VTuber | Lavender hair (`#DDD6FE`) with 2 round side buns; 3 tiny floating purple crystal diamonds (`#9333EA`) hovering `6 px` above head; dark violet capelet (`#4C1D95`); smug `>_<` eyes when rising. | **Pebble Tax**: no money effect (enemies pay nothing). |
+| 4 | **Sensei-Chan** | Gacha | Halo-wearing academy student | Straight sky-blue hair (`#7DD3FC`) with neat flat bangs; crisp white-and-navy sailor outfit (`#FFFFFF` top, `#1E3A8A` skirt, `#EF4444` red tie triangle); glowing cyan double-ring **Halo** (`#22D3EE`, `22 x 6 px` ellipse) floating `7 px` above head. | **Blue Envelope Dodge**: Starts every run with a free **Whale Shield**. |
+| 5 | **Twin-Wan** | Gacha | Chaotic twin-hound VTuber | Split-color hair: left half pink (`#F472B6`), right half ice-blue (`#60A5FA`); two floppy hound-ear polygons (left pink, right blue); white jacket with gold collar bell (`#FACC15`); fluffy wagging tail. | **Double Bark**: Hop-Boo Springs & Ziplines launch `+15%` higher. |
+| 6 | **Gnomie-Roo** | Gacha | Shark-tailed maid agent | Jet-black hair (`#1E1B2E`) with crimson tips (`#E11D48`); white frilly maid headband (3 small `#FFFFFF` circles across crown); black-and-white apron dress; chunky dark-navy shark tail (`#1E293B` + `#E11D48` fin stripe) behind. | **Flash Freeze Dash**: `+12%` max horizontal speed (`425 px/s`) and `+15%` air acceleration. |
+| 7 | **Gold-Sprint** | Gacha | Chaotic turf-racing horse-girl | Flowing silver-white hair (`#F1F5F9`); 2 tall pointed white horse ears (`#E2E8F0` outer, `#FCA5A5` inner); bright red racing ribbon (`#DC2626`) tied on right ear; crimson-and-gold jockey jacket (`#B91C1C` + `#FACC15` sash). | **Final Spurt**: **Final Spurt Shoes** & **Echo Halo** power-ups last `+25%` longer (`3.25 s` / `2.0 s`). |
+| 8 | **Shore-Echo** | Gacha | Ethereal tide-singer | Long icy-teal hair (`#99F6E4`) trailing behind; 2 small golden-teal butterfly wing pins (`#FACC15` + `#2DD4BF`); white-and-teal dress (`#ECFEFF` + `#14B8A6`) with glowing cyan diamond mark on chest. | **Echo Resonance**: Normal jump `+6%` higher (`vy = -752 px/s`, ~`161 px` apex) and Ghost Ping pads survive `2` bounces. |
 
 ### 3.5 Unlockable Cosmetics (14 Unlockable + 3 Defaults)
 Player equips 1 **Hat/Accessory** + 1 **Jump Trail** + 1 **Platform Skin** simultaneously in Wardrobe.
 
 #### Hats / Accessories (6 Unlockable + Default `None`)
 Anchor point: top of character head `(0, -40)` (or back `(-12, -16)` for Copium Tank).
-1. **Cardboard Crown** *(B-Rank -- Gacha/Shop)*: `20 x 11 px` 3-point zigzag polygon in kraft brown (`#D97706`) with a tiny pale tape strip (`#FEF3C7`).
-2. **Stream Headphones** *(B-Rank -- Gacha/Shop)*: `28 px` arched neon-pink band (`#EC4899`) with two `6 x 10 px` cyan earcups (`#22D3EE`) on head sides.
-3. **Copium Tank** *(B-Rank -- Gacha/Shop)*: `9 x 16 px` emerald canister (`#10B981`) strapped to back with white middle stripe and periodic tiny pale-green puff circles.
-4. **Red Superchat Badge** *(A-Rank -- Gacha/Shop)*: Small `22 x 12 px` crimson pill (`#E11D48`) with white `$50` label orbiting gently `18 px` to the right of head.
+1. **Cardboard Crown**: `20 x 11 px` 3-point zigzag polygon in kraft brown (`#D97706`) with a tiny pale tape strip (`#FEF3C7`).
+2. **Stream Headphones**: `28 px` arched neon-pink band (`#EC4899`) with two `6 x 10 px` cyan earcups (`#22D3EE`) on head sides.
+3. **Copium Tank**: `9 x 16 px` emerald canister (`#10B981`) strapped to back with white middle stripe and periodic tiny pale-green puff circles.
+4. **Red Superchat Badge**: Small `22 x 12 px` crimson pill (`#E11D48`) with white `$50` label orbiting gently `18 px` to the right of head.
 5. **Trashcan Lid Hat** *(Achievement: Zero Cycle)*: Tilted `24 x 6 px` silver disc (`#94A3B8`) with a small arch handle (`#475569`) on top.
 6. **Golden Whale Crown** *(Achievement: 5000m Whale Ascent)*: Gleaming `22 x 12 px` gold crown (`#FACC15`) with crimson center diamond (`#EF4444`) and twinkling sparkle dot every `0.6 s`.
 
 #### Jump Trails (4 Unlockable + Default `Ink Dust`)
 Spawns 1 particle every `0.045 s` while `vy < -150`, fading out over `0.40 s`.
 - *(Default)* **Ink Dust**: `4 px` soft graphite circles (`#94A3B8`, alpha `0.6`).
-1. **Sakura Petals** *(B-Rank -- Gacha/Shop)*: `6 x 4 px` pastel pink rotated diamonds (`#F9A8D4`) drifting sideways with gentle sine sway.
-2. **Blue Envelope Tears** *(B-Rank -- Gacha/Shop)*: `9 x 6 px` white rectangles with `#38BDF8` top flap triangle fluttering downward.
-3. **Gacha Gold Sparks** *(A-Rank -- Gacha/Shop)*: `8 px` 4-point star polygons alternating `#FACC15` and `#FEF08A` with spin.
-4. **RGB Gamer Trail** *(A-Rank -- Gacha/Shop)*: `6 x 6 px` crisp squares cycling `#EF4444 -> #F59E0B -> #22C55E -> #38BDF8 -> #A855F7`.
+1. **Sakura Petals**: `6 x 4 px` pastel pink rotated diamonds (`#F9A8D4`) drifting sideways with gentle sine sway.
+2. **Blue Envelope Tears**: `9 x 6 px` white rectangles with `#38BDF8` top flap triangle fluttering downward.
+3. **Gacha Gold Sparks**: `8 px` 4-point star polygons alternating `#FACC15` and `#FEF08A` with spin.
+4. **RGB Gamer Trail**: `6 x 6 px` crisp squares cycling `#EF4444 -> #F59E0B -> #22C55E -> #38BDF8 -> #A855F7`.
 
 #### Platform Skins (4 Unlockable + Default `Sketchbook Mint`)
 Re-skins Sketch Pad / Conveyor Slider / Ghost Ping / Copium Glass colors & trim while keeping shapes and silhouettes 100% distinct.
 - *(Default)* **Sketchbook Mint**: `#6EE7B7` / `#38BDF8` / `#C084FC` / `#F59E0B`.
-1. **Outpost Industrial** *(B-Rank -- Gacha/Shop; id `endfield_industrial`, `// nod: Arknights: Endfield`)*: Steel grey `#64748B` normal with `#FACC15` corner brackets; dark steel `#334155` moving with `#38BDF8` LED bar; holographic `#818CF8` ghost; rusted `#B45309` breakable.
-2. **Idol Stage Pastel** *(B-Rank -- Gacha/Shop)*: Strawberry `#FBCFE8` normal with gold center star; sky `#BAE6FD` moving; buttercream `#FDE68A` ghost; cocoa `#D6B4A1` breakable.
-3. **Hollow CRT Neon** *(A-Rank -- Gacha/Shop)*: Charcoal `#1E293B` bodies with thick glowing borders: `#A3E635` lime normal, `#22D3EE` cyan moving, `#EC4899` hot-pink ghost, `#FB923C` orange cracked breakable.
+1. **Outpost Industrial** *(id `endfield_industrial`, `// nod: Arknights: Endfield`)*: Steel grey `#64748B` normal with `#FACC15` corner brackets; dark steel `#334155` moving with `#38BDF8` LED bar; holographic `#818CF8` ghost; rusted `#B45309` breakable.
+2. **Idol Stage Pastel**: Strawberry `#FBCFE8` normal with gold center star; sky `#BAE6FD` moving; buttercream `#FDE68A` ghost; cocoa `#D6B4A1` breakable.
+3. **Hollow CRT Neon**: Charcoal `#1E293B` bodies with thick glowing borders: `#A3E635` lime normal, `#22D3EE` cyan moving, `#EC4899` hot-pink ghost, `#FB923C` orange cracked breakable.
 4. **Blue Envelope Stack** *(Achievement: Gacha Addict -- 30 Pulls)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
 
 ### 3.6 Milestones (Achievements)
@@ -225,7 +211,7 @@ Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast bann
 
 ---
 
-## 4. BGMs (10 Tracks: 7 Original Chiptune + 3 Owner-Supplied MIDI)
+## 4. BGMs (11 Tracks: 7 Original Chiptune + 3 Owner-Supplied MIDI + 1 Recorded)
 
 Tracks 1-7 below are synthesized from the note tables. Tracks 3 and 5 are also slots that owner-supplied MIDI arrangements replace when present (§14); their fallback titles and moods below show only when the MIDI file is missing. Tracks 8-10 are bundled owner MIDI files (§4.8). In the "Mood" lines, the text before any parenthesis is UI copy; franchise nods are `// nod: X` code comments only.
 
@@ -250,7 +236,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
   - Bar 4: `G2:4 D3:4 G2:2 A2:2 B2:4`
 - **Perc (per bar)**: `K - H - S - H - K - H K S - H -`
 
-### Track 2: `50/50 Heartbreak` *(B-Rank -- Gacha/Shop)*
+### Track 2: `50/50 Heartbreak`
 - **Mood / Parody Nod**: Dramatic upbeat anime-gacha pull anthem.
 - **Tempo / Key**: `142 BPM`, A Minor, 4-bar loop.
 - **Lead (Square 50%)**:
@@ -265,7 +251,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
   - Bar 4: `E2:4 E3:4 A2:4 E2:4`
 - **Perc (per bar)**: `K H H - S H K - K H H K S - H S`
 
-### Track 3: `Club Room Coffee Break` *(B-Rank -- Gacha/Shop; id `schale_coffee_break`, `// nod: Blue Archive`)*
+### Track 3: `Club Room Coffee Break` *(id `schale_coffee_break`, `// nod: Blue Archive`)*
 - Fallback title only: with the owner's MIDI present, the slot displays the sidecar title (`RE Aoharu`) and its attribution credit.
 - **Mood**: Breezy sunny club-room future-chiptune.
 - **Tempo / Key**: `126 BPM`, F Major, 4-bar loop.
@@ -281,7 +267,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
   - Bar 4: `C2:4 G2:4 C3:2 Bb2:2 A2:2 G2:2`
 - **Perc (per bar)**: `K - - H S - H - - H K - S - H -`
 
-### Track 4: `Hollow Cassette` *(A-Rank -- Gacha/Shop)*
+### Track 4: `Hollow Cassette`
 - **Mood**: Funky late-night CRT city groove. (`// nod: Zenless Zone Zero`)
 - **Tempo / Key**: `118 BPM`, D Dorian, 4-bar loop.
 - **Lead (Square 50%, staccato)**:
@@ -296,7 +282,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
   - Bar 4: `G2:2 G2:2 A2:2 C3:2 D3:2 C3:2 A2:2 G2:2`
 - **Perc (per bar)**: `K - H K S - H - K H - K S - H H`
 
-### Track 5: `Turf Final Spurt` *(A-Rank -- Gacha/Shop)*
+### Track 5: `Turf Final Spurt`
 - **Mood**: High-energy gallop race fanfare. (`// nod: Umamusume`; slot for the owner's Umapyoi Densetsu MIDI, §14)
 - **Tempo / Key**: `164 BPM`, G Major, 4-bar loop.
 - **Lead (Square 25%)**:
@@ -311,7 +297,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
   - Bar 4: `D3:2 D3:1 D3:1 A3:2 D3:2 G2:4 D2:4`
 - **Perc (per bar)**: `K H K K S H K K K H K K S H S H`
 
-### Track 6: `Outpost Conveyor` *(A-Rank -- Gacha/Shop; id `endfield_conveyor`, `// nod: Arknights: Endfield`)*
+### Track 6: `Outpost Conveyor` *(id `endfield_conveyor`, `// nod: Arknights: Endfield`)*
 - **Mood**: Punchy frontier-factory synth arpeggio.
 - **Tempo / Key**: `136 BPM`, E Minor, 4-bar loop.
 - **Lead (Square 50% driving 8ths)**:
@@ -342,7 +328,7 @@ Tracks 1-7 are **100% original compositions** synthesized in code via a 3-channe
 - **Perc (gentle lo-fi per bar)**: `K - - - S - - H - - K - S - H -`
 
 ### 4.8 Tracks 8-10: Owner-Supplied MIDI (Bundled)
-Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner supplies the files, agents never transcribe or compose them. All three: **gacha pool**, Jukebox group `BUNDLED`, credit shown as `by <credit>`.
+Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner supplies the files, agents never transcribe or compose them. All three: **gacha BGM banner**, Jukebox group `BUNDLED`, credit shown as `by <credit>`. They are classified PARODY (display only, §3.2).
 
 | # | id | Title (UI) | Mood (UI, 1 line) | Credit (sidecar, verbatim) | Loop |
 |---|---|---|---|---|---|
@@ -352,6 +338,16 @@ Played through the MIDI -> chiptune pipeline (§14). No note tables: the owner s
 
 - `Kunai Commute` is an original title (same "place/thing + mundane activity" pattern as `Turf Final Spurt`); the id stays `ninja` and the file stays `ninja.mid`.
 - If a file is missing or broken, its entry is hidden from the Jukebox, gacha and shop (logged), never shown as a broken row (§14.6).
+
+### 4.9 Track 11: Owner-Supplied Recorded (`30k`)
+A recorded song, not a MIDI arrangement: the owner supplies the audio file and `build.rs` transcodes it to Ogg Vorbis (§14.1). No note tables.
+
+| # | id | File | Title (UI) | Mood (UI, 1 line) | Credit (sidecar, verbatim) | Loop |
+|---|---|---|---|---|---|---|
+| 11 | `30k` | `assets/bgm/30k.webm` | `30K` | `Chat begging loop for the 30K gacha bit: can I have 30K?` | `Simi and Chapchap (Remixed by Efra_EMX) - Can You Send Me 30K? https://www.youtube.com/watch?v=SLCK4tWldNw` | Whole song loops (`loop_start`/`loop_end` in seconds when set) |
+
+- Icon `coin`; unlock `gacha`. The title is the song's own name and the credit is attribution, not a nod.
+- The file's `2` stereo channels are downmixed to mono at build time, like every synth-rendered BGM.
 
 ---
 
@@ -366,7 +362,7 @@ TITLE SCREEN --(Tap / Any Key)--> MAIN MENU
                               |                      |--(Fall/Hit)--> GAME OVER --(Run It Back)--> GAMEPLAY
                               |                                                 --(Pull Gacha)--> GACHA & SHOP
                               |-- CHARACTERS ----> CHARACTER SELECT
-                              |-- GACHA & SHOP --> BANNER TAB <-> SPARK SHOP TAB
+                              |-- GACHA --> BANNER TABS (OSHI / STAGE / BGM)
                               |                      `--(Pull)--> PULL ANIMATION OVERLAY
                               |-- WARDROBE ------> COSMETICS (Hats / Trails / Platforms / Backgrounds)
                               |-- JUKEBOX -------> BGM SELECTOR & PREVIEW
@@ -445,26 +441,23 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 +------------------------------------------+
 ```
 
-#### Gacha & Spark Shop Screen
+#### Gacha Banner Screen
 ```
 +------------------------------------------+
-| [(<-) BACK] MONEY: 520   SPARKS: 35     |  (BACK = icon: back arrow + word, 98x48)
-| [ STANDARD BANNER ]  |  [ SPARK SHOP ]   |  (Two 226x48 tabs; Q/E or tap)
-+------------------------------------------+
-|  +------------------------------------+  |
-|  |       STANDARD OSHI BANNER         |  |
-|  |                                    |  |
-|  | [(ch L)] [ 2x Target Chibi ] [(ch R)]| |  (icon_button chevrons, 52x52; switch Target)
-|  |       TARGET: TWIN-WAN (rank S)    |  |  ((rank S) = icon: rank badge S, 18 px)
-|  |   "Split-color twin hound..."      |  |  (item blurb; no perk line)
-|  |                                    |  |
-|  |  S-PITY: 14/25  |  NEXT S: 50/50   |  |  (Gold "GUARANTEED!" if active)
-|  |  A-PITY:  4/10                     |  |
-|  +------------------------------------+  |
-|                                          |
-|  [ 1x PULL: 50 ]     [ 10x PULL: 450 ]   |  (Two 212x58 buttons; gold trim)
-|                                          |
-|  Rates: S 4% (Soft@15, Hard@25) | A 22%  |
+| [(<-) BACK]               MONEY: 520    |  (BACK = back arrow + word, 98x48)
+| [OSHI BANNER][STAGE BANNER][BGM BANNER] |  (three 148x48 tabs; Q/E or tap)
+|         STANDARD OSHI BANNER            |
+|   TARGET: TWIN-WAN - 3 / 17 OWNED       |  (or UNIFORM ODDS - n / m OWNED)
+|  +--------+  +--------+  +--------+     |
+|  | card   |  | card   |  | card   |     |  (3 x 4 grid, 140x74 cards, 10/8 px gaps)
+|  | ORIGIN |  | ORIGIN |  | OWNED  |     |  (origin pill, greyed when owned)
+|  +--------+  +--------+  +--------+     |
+|  ... two more rows ...                  |
+|        [(ch L)]   2 / 2   [(ch R)]      |  (page arrows 52x36; hidden effect at ends)
+|        50/50 IN 4 PULLS                 |  (or GUARANTEED IN n PULLS / no target)
+|  [ MARK AS PITY TARGET ]                |  (oshi banner only)
+|  [ 1x PULL: 100 ]   [ 10x PULL: 900 ]   |  (Two 212x58 buttons; gold trim)
+|  Duplicates: characters level up...     |
 +------------------------------------------+
 ```
 
@@ -472,7 +465,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arrow `18 px` at left + word `BACK` 16 px Bold) at top-left `(10, 8)`.
 - **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + archetype line) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin, over the highlighted Background). Middle tab row of 4 tabs `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` (`105 x 48 px` each, `8 px` gaps, labels 13 px Bold, `Q/E` or tap; details in `.agent/DESIGN-BACKGROUNDS.md`). Bottom drag-scrollable list of `444 x 56 px` rows whose right side shows a word tag in a drawn rounded pill: `EQUIPPED` (mint `#34D399` pill, icon: check 12 px before the word), `OWNED` (white pill), or (icon: padlock 12 px) + `LOCKED - GACHA` / `LOCKED - MILESTONE` (slate `#E2E8F0` pill). No bracket characters.
-- **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 10 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
+- **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 11 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
 - **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
 
 ---
@@ -493,9 +486,9 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 | UI Card BG | `#FFFFFF` | Panel fill (`2 px` `#24222E` border + `4 px` `#CBD5E1` drop shadow offset) |
 | Primary Accent (Mint) | `#34D399` | Play button, focus highlight (`#6EE7B7` hover/selected) |
 | Money Accent (Pink-Gold) | `#F472B6` | Currency highlights, badges |
-| Rarity B-Rank (3-Star) | `#38BDF8` | Cyan border & meteor |
-| Rarity A-Rank (4-Star) | `#A855F7` | Purple border & meteor |
-| Rarity S-Rank (5-Star) | `#FACC15` | Gold border, meteor & flash |
+| Origin Original | `#0F9F6E` | Border/pill for original items |
+| Origin Parody | `#A855F7` | Border/pill for parody items |
+| 50/50 Gold | `#FACC15` | Won/guaranteed 50/50 meteor, card & flash |
 | Danger / Live Dot | `#F43F5E` | Live indicator, Lag Spike, errors |
 
 *Readability rule*: When background transitions to dark Night/Cosmic above `3000 m`, HUD top bar stays light translucent `#FAF7F0` (88% alpha) so HUD text remains high-contrast, and character/platform bright fills keep instant figure-ground contrast against `#1A1D2E`.
@@ -507,7 +500,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
   - Menu Buttons / Item Names: `16 px` Bold
   - Danmaku Chat Comments: `15 px` / `17 px` / `20 px` Bold with `1.8 px` dark outline (see §7.3)
   - Body / Blurbs / Quips: `13 px` Regular
-  - Badges / Pity Counters / Key Hints: `11 px` Bold
+  - Badges / Pity Countdown / Key Hints: `11 px` Bold
 - **Logo (Vket/VTuber sticker wordmark, owner request 2026-12-15)**: drawn in `src/render/logo.rs`,
   used on the Title screen (`46 px` letters, scale 1.0) and Main Menu (scale 0.78). Per-letter
   tilt/bob of `OSHI HOP` (mint first word, pink second) with a thick white sticker outline +
@@ -522,13 +515,13 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 - **Screen Shake**:
   - Hop-Boo Spring / Zipline: `3 px`, `0.10 s`
   - Enemy Stomp / Whale Shield Break: `4 px`, `0.14 s`
-  - S-Rank Gacha Reveal: `6 px`, `0.22 s`
+  - 50/50 Gacha Reveal (the oshi banner's 10th pull): `6 px`, `0.22 s`
 - **Floating Score/Combat Popups**: `12 px` Bold text drifting up `24 px` over `0.55 s` (`+3`, `+8`, `BOING!`, `SHIELD!`, `50/50 WON!`).
 - **Gacha Pull Animation**:
   1. Dark indigo sky (`#0F1020`) fades in (`0.18 s`).
-  2. Meteor streaks from `(40, 80)` to `(240, 380)` over `0.65 s` leaving a 20-particle colored tail matching the **highest rarity** in the pull (Cyan / Purple / Gold).
-  3. Fullscreen white/rarity flash (`0.12 s`) + reveal chord SFX.
-  4. Single pull displays 1 large centered card (`260 x 320 px`); 10-pull displays a `2 x 5` grid of `84 x 116 px` cards flipping open with `0.07 s` stagger. A card not yet flipped shows (icon: sealed card) centered at `0.55x` the card height, tinted with the pull's highest rarity color; never a `?` character. `Space/Enter` or tapping anywhere skips the meteor or closes results.
+  2. **The 50/50 gets the drama**: when the pull batch contains the oshi banner's 10th-pull 50/50, a gold meteor streaks from `(40, 80)` to `(240, 380)` over `0.65 s` with a 20-particle gold tail and a gold flash; a lost 50/50 uses a deflated violet variant. Every other card uses the normal short meteor (no rarity tint, ink/neutral). A guaranteed 50/50 is always gold.
+  3. Fullscreen flash (`0.12 s`) + reveal chord SFX.
+  4. Single pull displays 1 large centered card (`260 x 320 px`); 10-pull displays a `2 x 5` grid of `84 x 116 px` cards flipping open with `0.07 s` stagger. Each card shows its ORIGINAL / PARODY tag where the old rank letter was; cards not yet flipped show (icon: sealed card) centered at `0.55x` the card height; never a `?` character. `Space/Enter` or tapping anywhere skips the meteor or closes results.
 
 ---
 
@@ -536,15 +529,15 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 
 ### 7.1 Title & Menu Labels
 - Title: `OSHI HOP: 50/50`
-- Subtitle: `A Pity-Fueled Vertical Ascent`
+- Subtitle: `A Pity-Fueled Vertical Ascent` (a 50/50-pity nod; there is no rarity pity anymore)
 - Title Prompt: `TAP OR PRESS START TO GO LIVE`
 - Menu Items: `PLAY`, `CHARACTERS`, `GACHA & SHOP`, `WARDROBE`, `JUKEBOX`, `MILESTONES`, `SETTINGS`, `QUIT`
 - Pause Menu: `STREAM PAUSED` / `RESUME`, `RESTART`, `SETTINGS`, `MAIN MENU`
 - Empty/Locked States:
-  - Locked Character: `LOCKED - Pull on Banner or Spark for 150` (or `75` for A-Rank)
-  - Locked Cosmetic/BGM: `LOCKED - Pull on Banner or Buy in Spark Shop` / `LOCKED - Complete Milestone`
+  - Locked Character: `LOCKED - Pull on the Oshi Banner`
+  - Locked Cosmetic/BGM: `LOCKED - Pull on the Stage or BGM Banner` / `LOCKED - Complete Milestone`
   - Not Enough money: `NOT ENOUGH MONEY! CLIMB HIGHER!`
-  - All Owned in Spark Shop: `WHALE STATUS ACHIEVED! EVERYTHING OWNED.`
+  - All owned on a banner: `WHALE STATUS ACHIEVED! EVERYTHING OWNED.`
 
 ### 7.2 Game Over Quips (16 Randomized Lines)
 1. `"Lost the 50/50 to gravity."`
@@ -782,15 +775,19 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 `GLASS GLASS GLASS` | `SHE KEEPS DOING IT` | `GLASS KILLER` | `MONEY EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` | `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF MONEY` | `MY HEART EVERY TIME`
 
 ### 7.4 Gacha Pull Result Lines
-- **S-Rank Won 50/50**: `"50/50 WON!! GOLD METEOR CAME HOME!"`
-- **S-Rank Guaranteed**: `"GUARANTEED PITY PAID OFF! WELCOME HOME!"`
-- **S-Rank Lost 50/50**: `"LOST THE 50/50... NEXT S-RANK IS GUARANTEED!"`
-- **A-Rank Best**: `"PURPLE GLOW! SOLID PULL!"`
-- **B-Rank Only (1-Pull)**: `"Blue envelope pain. Stay strong, Sensei."`
-- **Duplicate Converted**: `"Duplicate! Converted into Spark Tokens."`
+The pull result and toast lines live in `assets/gacha_lines.md` (one `key: text` per line, loaded once; keys checked by a test against the code). Copy is owner tone, pure ASCII:
+- `won_5050`: `50/50 WON! Chat is spamming the clip button.`
+- `lost_5050`: `Lost the 50/50. Chat saw it. Next one is guaranteed.`
+- `guaranteed`: `Pity paid out. Your oshi is live!`
+- `result_new`: `New unlocks! Chat says it was rigged.`
+- `result_dupes_only`: `All dupes. Chat is typing F.`
+- `duplicate`: `Duplicate. Already in the collection.` / `duplicate_level`: `Duplicate oshi! Level up.`
+- `new_background`: `NEW STREAM SET! Chat says it looks expensive.`
+- `not_enough_money`: `NOT ENOUGH MONEY! STREAM LONGER!` / `all_owned`: `WHALE STATUS ACHIEVED! EVERYTHING OWNED.`
+- `locked_oshi`: `LOCKED - Pull on the Oshi Banner` / `locked_cosmetic`: `LOCKED - Pull on the Stage or BGM Banner`
 
 ### 7.5 Franchise-Name Renames (UI strings only; ids never change)
-Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/midi/*.ini` stay verbatim.
+Put the nod as a `// nod: X` comment on the entry. Owner-supplied MIDI attribution credits in `assets/bgm/*.ini` stay verbatim.
 
 | Where | id / location | Old (UI) | New (UI) | `// nod:` comment |
 |---|---|---|---|---|
@@ -836,26 +833,15 @@ Clear first, tone second. Copy lives in `copy.rs`; icons from §15.
 
 **Behavior**: picks the variant by the last input type used (touch vs keyboard/mouse) and switches live. Timeline uses run time (pause freezes it): fade in `0.0 .. 0.25 s`, hold, fade out `9.5 .. 10.0 s`. Never blocks input. Settings toggle `CONTROLS HINT: ON/OFF` (default `ON`) only if trivial.
 
-### 7.7 Preview Copy (Jukebox and Spark Exchange Shop)
+### 7.7 Preview Copy (Jukebox)
 **Jukebox, locked track previewing** (§5.2):
 - Deck card, under the title: a pill `(icon: padlock 10 px) PREVIEW - not owned` (10 px Bold, `#64748B` text on `#E2E8F0`, radius `8 px`). Owned tracks show nothing extra.
 - Locked row sub-line stays `LOCKED - GACHA` / `LOCKED - <milestone name>`; the title is normal ink. MIDI credits are shown on locked rows too (`by <credit>`).
-- Tapping `USE` on a locked row: `ui_denied` + toast `Not owned yet. Pull for it or buy it in the Spark Shop.`
-
-**Spark Exchange Shop preview panel** (stage above the list, `444 x 188 px`, same card style as the Wardrobe stage):
-- Top-left tag: `PREVIEW` (10 px Bold, `#FFFFFF` on `#F472B6`). Top-right: category word, 10 px Bold `#64748B`: `CHARACTER` / `HAT` / `TRAIL` / `PLATFORM SKIN` / `BACKGROUND` / `BGM`.
-- Name line: item name 16 px Bold + (icon: rank badge, 18 px) after it.
-- Character: animated chibi at full opacity; item blurb 13 px Regular `#64748B` (perks removed pending a rework, owner 2026-12-16).
-- Hat / Trail / Platform skin: equipped character wearing or using it; caption `on <equipped character name>` 11 px `#64748B`.
-- Background: background rendered in the panel; mood line 11 px `#64748B`.
-- BGM: (icon: equalizer, 8 bars, 40 px) animating while it plays; title; mood (or `by <credit>` for MIDI tracks); hint `tap again to stop` while playing, `tap to listen` when stopped (desktop with keyboard: `SPACE to listen` / `SPACE to stop`).
-- Empty state (nothing focused): centered `Tap an item to preview it.` / `Tap a price to buy.` (12 px, `#64748B`).
-- After buying the focused item: the row's price pills become an `OWNED` pill with (icon: check), and a toast: BGM `Added to your Jukebox!`; character `Unlocked! Pick them in Characters.`; cosmetic or background `Unlocked! Equip it in the Wardrobe.`
-- Banner TARGET chibi: tapping it opens the same preview; hint under the target name `tap to preview` (10 px, `#64748B`).
+- Tapping `USE` on a locked row: `ui_denied` + toast `Not owned yet. Pull for it on the BGM Banner.`
 
 ### 7.8 Unlockable Backgrounds and the 30 New Characters (pointer)
 - Unlockable backgrounds (names, recipes, unlocks, contrast rules): `.agent/DESIGN-BACKGROUNDS.md`. The Wardrobe gets a 4th tab `BACKGROUNDS` (§5.2); locked backgrounds show in full in the stage with `LOCKED` and can't be equipped.
-- The 30 new characters (38 total) with recipes, ranks and perks: `.agent/DESIGN-ROSTER.md` (extends §3.4).
+- The 30 new characters (38 total) with recipes and perks: `.agent/DESIGN-ROSTER.md` (extends §3.3).
 - Both files follow the project-wide rules at the top of this document.
 
 ---
@@ -880,17 +866,17 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `ui_confirm` | Menu select/equip | Clean two-step blip `520 Hz -> 780 Hz`, `70 ms`. |
 | `ui_denied` | Locked/insufficient | Low square buzz `160 Hz -> 120 Hz`, `110 ms`. |
 | `gacha_meteor` | Pull streak | Filtered noise whoosh + rising triangle sine `220 Hz -> 880 Hz`, `600 ms`. |
-| `gacha_b` | B-Rank reveal | Single clean cyan ping `E5 + B5`, `180 ms`. |
-| `gacha_a` | A-Rank reveal | Sparkling purple triad `F5 -> A5 -> C6`, `320 ms`. |
-| `gacha_s` | S-Rank reveal | Triumphant gold arpeggio + sustained chord `C5 -> E5 -> G5 -> B5 -> C6 -> E6`, `650 ms`. |
+| `gacha_b` | Normal card reveal | Single clean cyan ping `E5 + B5`, `180 ms`. |
+| `gacha_a` | Lost 50/50 reveal | Sparkling purple triad `F5 -> A5 -> C6`, `320 ms`. |
+| `gacha_s` | Won/guaranteed 50/50 reveal | Triumphant gold arpeggio + sustained chord `C5 -> E5 -> G5 -> B5 -> C6 -> E6`, `650 ms`. |
 
 ---
 
 ## 9. Persistence (`save.json`)
-Saved automatically on: run end, gacha pull, shop purchase, equipment change, achievement unlock, and settings change.
+Saved automatically on: run end, gacha pull, equipment change, achievement unlock, and settings change.
 Data persisted:
-- `money`, `sparks`, `best_height_m`, `total_enemies_defeated`, `total_springs_hit`, `total_pulls`
-- `pity_s`, `pity_a`, `guaranteed_target`, `target_s_character`
+- `money`, `best_height_m`, `total_enemies_defeated`, `total_springs_hit`, `total_pulls`
+- `oshi_pity` (`0..=9`, the oshi banner's 50/50 cycle counter), `guaranteed_target`, `target_oshi` ("" = no target)
 - `unlocked_characters`, `character_levels` (id -> level 1..=5), `character_outfits` (id -> selected outfit), `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
 - `equipped_character`, `equipped_hat`, `equipped_trail`, `equipped_platform`, `equipped_bgm`, `bgm_shuffle`
 - `master_volume`, `bgm_volume`, `sfx_volume`, `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
@@ -930,13 +916,12 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 ### Resolved
 1. **Window Scaling**: Resizable aspect-locked letterboxed `480 x 800` SFML `View` (all rendering and pointer coordinates map cleanly into `0..480 x 0..800`).
 2. **Typography**: Embedded **Liberation Sans Regular & Bold** TTFs (no OS font search paths required).
-3. **BGM Audio**: Pre-rendered looping buffers at `44100 Hz` mono for all 10 tracks (7 chiptune note tables + 3 owner MIDI via the MIDI pipeline; `unpaid_overtime` plays its intro once, then loops).
+3. **BGM Audio**: Pre-rendered looping buffers at `44100 Hz` mono for all 11 tracks (7 chiptune note tables + 3 owner MIDI via the MIDI pipeline + 1 owner-supplied recording; tracks with loop markers play their intro once, then loop).
 
 ### Open Questions
 1. **Android Accelerometer Sensor**: Confirm whether `sf::Sensor::is_available(Accelerometer)` works reliably on the target Android build/NDK setup. The design treats touch (`ZONES` / `DRAG`) as primary and hides/greys out `TILT` automatically if the sensor reports unavailable.
 2. **Android Storage Path**: Confirm the writable app-internal directory for `save.json` on Android so persistence survives app restarts cleanly.
 3. **Glass death cause (§7.3.4)**: is "last platform touched was a Copium Glass decoy within 3.0 s before the fall" cheap to expose from `Game`? If not, treat it as `Fell`.
-4. **Rank badge letter (§15)**: the badge draws the rank letter (B/A/S) as Bold text inside a drawn hexagon; design treats the letter as the rank's name, not a glyph icon. If that is judged to break rule §10.9, switch to pips inside the hexagon (B = 1, A = 2, S = 3 dots).
 5. **Missing owner MIDI (§4.8)**: design hides the track everywhere if its file is absent. Confirm that hiding does not drop it from a save that already owns it (it should reappear when the file returns).
 
 ---
@@ -982,15 +967,14 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 ### 13.5 Menu Tap Navigation Rules (All Screens)
 - **Minimum Target Size**: Every tappable button, tab, arrow, slider step, and list row is **`>= 48 x 48` logical px**, with at least `8 px` spacing between adjacent destructive/currency buttons.
 - **Press Feedback**: Tapped controls briefly shift fill lightness / offset `+2 px` vertically while finger is held, and trigger on release (`TouchEnded` inside the control's bounds) unless noted as immediate (like steering).
-- **Vertical Drag-to-Scroll**: Scrollable lists (Spark Shop, Wardrobe, Jukebox, Milestones) scroll smoothly when dragging vertically (`> 12 px` drag threshold cancels the row tap so scrolling never accidentally buys or equips an item!). Desktop mouse wheel also scrolls these lists.
+- **Vertical Drag-to-Scroll**: Scrollable lists (Wardrobe, Jukebox, Milestones) scroll smoothly when dragging vertically (`> 12 px` drag threshold cancels the row tap so scrolling never accidentally buys or equips an item!). Desktop mouse wheel also scrolls these lists.
 - **Universal Back Button**: Every sub-screen places a **BACK** button (icon: back arrow + word `BACK`, `98 x 48 px`) at top-left `x = 10..108, y = 8..56`.
 - **Screen-by-Screen Tap Behavior**:
   - **Title Screen**: Tap anywhere to go live -> Main Menu.
   - **Main Menu**: Single tap on `PLAY` (`360 x 58`), any of the `2 x 3` grid tiles (`212 x 56`), or `QUIT` (`212 x 48`) opens that screen directly.
   - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character, plays `ui_denied`, shows `LOCKED` + lock source.
-  - **Gacha Banner**: Tap `STANDARD BANNER` / `SPARK SHOP` tabs (`226 x 48`); tap the chevron icon buttons (`52 x 52`) to cycle Target S-Rank Oshi; tap the target chibi to preview it (§7.7); tap `1x PULL: 50` or `10x PULL: 450` (`212 x 58`).
+  - **Gacha Banner**: Tap the `OSHI BANNER` / `STAGE BANNER` / `BGM BANNER` tabs (`148 x 48`); tap a grid card to select it (oshi banner: it becomes the pity-target pick), tap the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` button to set it, and the chevron buttons (`52 x 36`) to change grid pages; tap `1x PULL: 100` or `10x PULL: 900` (`212 x 58`).
   - **Gacha Pull Animation Overlay**: Tap **anywhere** during meteor streak to skip directly to the flash/reveal; once cards finish flipping, tap **anywhere** (or the bottom `CONTINUE` `220 x 50` button) to close.
-  - **Spark Shop**: Preview panel above a drag-scrollable list of `444 x 60` rows (§7.7). Tapping a row body focuses and previews the item (tapping the same BGM row again stops it); unowned rows display explicit right-side currency pills (`30 SPK` and, for B/A-Rank, `120 SHD` / `320 SHD`, each `84 x 48 px`) so tapping a pill directly buys with that currency -- zero extra confirmation popup needed (insufficient funds flashes red + plays `ui_denied`). Drags never preview or buy.
   - **Wardrobe**: Tap `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` tabs (`105 x 48`). Tap any unlocked `444 x 56` row to equip immediately; tap a locked row to preview it live on the stage without equipping.
   - **Jukebox**: Tap `SHUFFLE: ON/OFF` (`156 x 48`) on the cassette deck; tap the left body of any `444 x 56` track row (owned or locked) to preview it live, and tap its right-side `USE` pill (`92 x 48`, greyed and refusing on locked rows) to set it as active Gameplay BGM. Leaving the Jukebox while a locked track previews switches back to the equipped/menu BGM.
   - **Milestones**: Drag-scrollable `444 x 72` progress cards (read-only).
@@ -1010,31 +994,32 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 
 ---
 
-## 14. MIDI Tracks (Bundled + Custom) -- Taste/UX Only
+## 14. BGM Tracks (Bundled + Custom) -- Taste/UX Only
 
-Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only MIDI the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`) and three new tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`), 10 BGMs total. Credit always goes to the arranger/composer the `.ini` sidecar or file names.
+Principle: the 7 built-in BGMs stay the heart of the game; bundled tracks are a quiet bonus shelf. Custom MIDI is never advertised in menus except in the Jukebox. The game bundles only sources the owner supplied: two slot overrides (`schale_coffee_break` -> `RE Aoharu`, `turf_final_spurt` -> `Umapyoi Densetsu`), three new MIDI tracks (§4.8: `Hologram Tubers`, `Unpaid Overtime`, `Kunai Commute`) and one recorded track (§4.9: `Can You Send Me 30K?`), 11 BGMs total. Credit always goes to the arranger/composer the `.ini` sidecar or file names.
 
 ### 14.1 Credit Text (all sources)
 - Built-in 7 BGMs: credit line is `OSHI HOP Studio` (shown identically on deck card, toast and rows below; no special-casing needed).
 - Credit resolution order: sidecar `credits` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
-- Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without `.mid`, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
+- Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without its extension, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
 - Credit display format everywhere: `by <credit>` (e.g. `by Unknown arranger`). Truncate with `...` to fit; never wrap.
-- Sidecar: same-name `<stem>.ini` next to the `.mid` (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `id`, `unlock`, `order`, `bpm_scale`, `channel.<n>`, `loop_start`, `loop_end`, `start_bar`. Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Sidecar: same-name `<stem>.ini` next to the source (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `unlock`; the id is always the file name and there is no `order` key. MIDI-only keys: `bpm_scale`, `channel.<n>`, `start_bar`, `loop_start`/`loop_end` in MIDI ticks. Audio-only keys on recorded sources: `loop_start`/`loop_end` in seconds (default: the whole file loops) and `volume` (gain `0..=2`, default `1`). Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Recorded sources (`*.webm`, `*.mp3`, `*.opus`, `*.ogg`) are transcoded to mono 44.1 kHz Ogg Vorbis at build time, so playback, looping, the visualizers and the Jukebox treat them exactly like MIDI tracks.
 - Icon: `icon = music_note|heart|shield|sparkle|check` (drawn from `src/render/icons.rs`). Absent or unknown -> `music_note`; built-in BGMs always show `music_note`.
 
 ### 14.2 Jukebox
-- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (sidecar `order`, then file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
-- **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Bundled B/A/S tracks also show the normal rarity border/pip like built-ins.
+- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (by file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
+- **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Every row (built-in, bundled, custom) carries its ORIGINAL / PARODY border and pill.
 - **Row sub-line** (11 px Regular, `#64748B`): built-in = existing mood text; bundled/custom = source pill, then `by <credit>  |  <bpm> BPM`. Locked bundled: (icon: padlock 10 px) `LOCKED - GACHA` or `LOCKED - <achievement name>` (same style as other locked rows), followed by `by <credit>`; the credit is attribution and is never hidden.
 - **Section dividers**: thin non-tappable `24 px` header rows with the words `BUNDLED` and `YOUR MIDI FILES` (10 px Bold, `#64748B`, centered) between two drawn `1 px` `#CBD5E1` lines (`40 px` long, `8 px` from the word), only when that group has at least one track. No dash characters.
 - **Deck card**: title (existing), then second line mood for built-ins or `by <credit>` for MIDI tracks (same slot, 12 px). Equalizer bars use the track's bpm after `bpm_scale`.
-- Custom tracks are always unlocked, never cost anything, never appear in Spark Shop or gacha, and can be set with `[ USE ]` like any other. Shuffle includes them (only unlocked tracks).
+- Custom tracks are always unlocked, never cost anything, never appear in gacha, and can be set with `[ USE ]` like any other. Shuffle includes them (only unlocked tracks).
 
 ### 14.3 In-Run OST Name
 - The playing track's name is always displayed in the bottom-left now-playing chip (spec in §13.4): every track (built-in, bundled, custom), during the whole run and on the main menu; the chip doubles as the mute toggle. This replaces the earlier temporary `NOW PLAYING:` toast; the `by <credit>` attribution stays in the Jukebox rows and deck card only.
 
-### 14.4 Gacha / Pity
-- Bundled tracks with unlock `gacha` join the pool exactly like built-in BGMs of the same tier: uniform within the tier, counted in pool totals, covered by pity and duplicate Spark payouts. Rates text on the banner is unchanged; no special banner for MIDI.
+### 14.4 Gacha
+- Bundled tracks with unlock `gacha` join the BGM banner pool exactly like built-in BGMs: uniform odds, counted in pool totals, covered by the oshi banner's 50/50 only via its own banner (bundled tracks never appear on the oshi banner). No special banner for MIDI.
 - Reveal card for a bundled track: normal BGM card plus a third line `by <credit>` (10 px Regular). New-unlock tag text is the normal `NEW!`.
 - Unlock `default` = owned from the start (listed as unlocked, not in gacha). Unlock = achievement id: not in gacha, shown as locked with that achievement's name until earned, then toast as usual.
 - Pool counts in Section 3.2 grow only when bundled files exist; with the empty repo nothing changes.
@@ -1069,21 +1054,20 @@ Principle: the 7 built-in BGMs stay the heart of the game; MIDI tracks are a qui
 
 ## 15. Procedural Icon Set (`src/render/icons.rs`)
 
-Every symbol that is not a real word is drawn from this set (rule §10.9). Each icon takes **center, size `s` (edge of its bounding square, px) and color**. Geometry below is in units of `s`, relative to the center (`x` right, `y` down), so it stays crisp at any scale. Style: same hand-drawn look as the rest, **`2 px` `#24222E` ink outline** (`1.5 px` when `s < 14`; outline width does not scale). "Color" = the main fill; where a default is given, callers normally pass it. No font glyphs, emoji or bitmaps, except the rank letter and the SPACE word (real words).
+Every symbol that is not a real word is drawn from this set (rule §10.9). Each icon takes **center, size `s` (edge of its bounding square, px) and color**. Geometry below is in units of `s`, relative to the center (`x` right, `y` down), so it stays crisp at any scale. Style: same hand-drawn look as the rest, **`2 px` `#24222E` ink outline** (`1.5 px` when `s < 14`; outline width does not scale). "Color" = the main fill; where a default is given, callers normally pass it. No font glyphs, emoji or bitmaps, except the SPACE word (a real word).
 
 | Icon | Default color | Recipe | Used for (replaces) |
 |---|---|---|---|
 | `padlock` | `#94A3B8` | Body rounded rect `x -0.36..0.36, y -0.04..0.46`, radius `0.08`. Shackle: top half-ring centered `(0, -0.04)`, outer radius `0.26`, thickness `0.10`, fill `#CBD5E1`, legs down to `y -0.04`. Keyhole: ink dot r `0.06` at `(0, 0.16)` + ink triangle `(-0.04,0.18) (0.04,0.18) (0,0.32)`. | Every LOCKED state: char-select cards (16 px), Wardrobe/Jukebox rows (10-12 px), preview pills |
 | `back_arrow` | `#24222E` | Head triangle `(-0.45,0) (-0.05,-0.36) (-0.05,0.36)` + shaft rect `x -0.08..0.45, y -0.13..0.13`, one merged shape. Ink color needs no extra outline. | BACK button, 18 px, left of the word (`< BACK`) |
 | `chevron_left` / `chevron_right` | `#24222E` | Polyline `(0.18,-0.36) -> (-0.18,0) -> (0.18,0.36)` (mirrored for right), stroke `0.16 s`, round joins and caps. If color is not ink, draw an ink stroke `4 px` wider underneath. | Banner target buttons (24 px in 52x52), touch zone cue (22 px), char-select/scroll arrows (`<`, `>`) |
-| `rank_badge(B/A/S)` | rarity: B `#38BDF8`, A `#A855F7`, S `#FACC15` | Flat-top hexagon, radius `0.5`, rarity fill, ink outline; inner hexagon line at radius `0.36`, `#FFFFFF` 40% alpha, 1 px. Rank letter Liberation Sans Bold at `0.62 s` tall, centered: white with 1.5 px ink outline for B/A, ink `#24222E` for S. S only: `sparkle` at `0.3 s` on the top-right vertex, twinkling every `1.2 s`. | Banner `TARGET: NAME` (18 px), char-select stage, shop preview name line, any rank display (`[S]`) |
-| `notification_dot` | `#F43F5E` | Circle r `0.5`, `2 px` `#FFFFFF` ring inside the ink outline. Pulse: scale `1.0 -> 1.15 -> 1.0` over `1.2 s`. Badge variant with a count: pill height `s`, width `max(s, text + 8)`, number 10 px Bold white. Default `s = 12`. | Main menu GACHA & SHOP corner (`[!]`) |
-| `equalizer(n, bpm, playing)` | cycles `#34D399`, `#F472B6`, `#38BDF8` | `n` bars side by side across width `s`, bar width `s / (1.5 n)`, bottom-aligned at `y = 0.5`. Height `= (0.2 + 0.8 * abs(sin(t * bpm / 360 * PI * (1 + 0.37 i) + 1.3 i))) * s` (slowed 6x vs the raw beat rate so it pulses instead of strobing). Ink outline 1.5 px. Not playing: all bars `0.2 s`, static. | Jukebox deck (12 bars), now-playing row (4 bars, 16 px, replaces `> title`), shop BGM preview (8 bars, 40 px) |
+| `notification_dot` | `#F43F5E` | Circle r `0.5`, `2 px` `#FFFFFF` ring inside the ink outline. Pulse: scale `1.0 -> 1.15 -> 1.0` over `1.2 s`. Badge variant with a count: pill height `s`, width `max(s, text + 8)`, number 10 px Bold white. Default `s = 12`. | Main menu GACHA corner (`[!]`) |
+| `equalizer(n, bpm, playing)` | cycles `#34D399`, `#F472B6`, `#38BDF8` | `n` bars side by side across width `s`, bar width `s / (1.5 n)`, bottom-aligned at `y = 0.5`. Height `= (0.2 + 0.8 * abs(sin(t * bpm / 360 * PI * (1 + 0.37 i) + 1.3 i))) * s` (slowed 6x vs the raw beat rate so it pulses instead of strobing). Ink outline 1.5 px. Not playing: all bars `0.2 s`, static. | Jukebox deck (12 bars), now-playing row (4 bars, 16 px, replaces `> title`) |
 | `music_note` | `#24222E` | Head ellipse `0.34 x 0.26` rotated `-20 deg` at `(-0.14, 0.28)`; stem rect `x 0.02..0.12, y -0.42..0.28`; flag polygon `(0.12,-0.42) (0.40,-0.20) (0.30,-0.08) (0.12,-0.22)`. | BGM rows/cards where no equalizer fits (gacha BGM reveal card, shop BGM rows) |
 | `minus` | `#24222E` | Rounded rect `x -0.32..0.32, y -0.09..0.09`, radius `0.09`. | Settings volume down (`-`), 22 px in 48x48 |
 | `plus` | `#24222E` | `minus` + vertical rounded rect `x -0.09..0.09, y -0.32..0.32`. | Settings volume up (`+`) |
-| `sparkle` | `#FACC15` | 4-point star polygon `(0,-0.5) (0.12,-0.12) (0.5,0) (0.12,0.12) (0,0.5) (-0.12,0.12) (-0.5,0) (-0.12,-0.12)` + a second one at scale `0.35` centered `(0.34,-0.34)`. Twinkle: scale `0.85..1.0` at `1.5 Hz`. | Rank S badge accent, gacha flourishes (text `*` / stars) |
-| `sealed_card` | rarity color of the pull | Card rounded rect `0.62 x 0.88`, radius `0.07`, fill `#2A2F4A`, ink outline; inner border inset `0.05` in the rarity color, 2 px. Wax seal: circle r `0.16` at center, rarity fill, ink outline, with a white `sparkle` of `0.22 s` inside. Gentle glow: seal alpha `0.8..1.0` at `1 Hz`. | Unrevealed gacha card (`?` in gacha/pull.rs) |
+| `sparkle` | `#FACC15` | 4-point star polygon `(0,-0.5) (0.12,-0.12) (0.5,0) (0.12,0.12) (0,0.5) (-0.12,0.12) (-0.5,0) (-0.12,-0.12)` + a second one at scale `0.35` centered `(0.34,-0.34)`. Twinkle: scale `0.85..1.0` at `1.5 Hz`. | Gacha flourishes (text `*` / stars), logo |
+| `sealed_card` | origin/50-50 accent of the pull | Card rounded rect `0.62 x 0.88`, radius `0.07`, fill `#2A2F4A`, ink outline; inner border inset `0.05` in the accent color, 2 px. Wax seal: circle r `0.16` at center, accent fill, ink outline, with a white `sparkle` of `0.22 s` inside. Gentle glow: seal alpha `0.8..1.0` at `1 Hz`. | Unrevealed gacha card (`?` in gacha/pull.rs) |
 | `keycap(Left/Right/Up/Down)` | face `#FFFFFF` | Lip: rounded rect `30 x 30` (scaled by `s/30`), radius `6`, fill `#CBD5E1`, offset `+3 px` down, drawn first. Face: same rect, ink outline. Arrow inside: ink triangle head + shaft, total length `0.5 s`, pointing the key's direction. | Controls hint (§7.6) |
 | `keycap(Space)` | face `#FFFFFF` | Same as `keycap` but `72 x 30` (width `2.4 s`); word `SPACE` 11 px Bold ink centered instead of an arrow. | Controls hint |
 | `tap_ripple` | `#24222E` | Dot r `0.14`; ring r `0.30` (2 px, 60% alpha); ring r `0.46` (2 px, 30% alpha). Rings expand by `+0.08` and fade over a `1.2 s` loop. | Touch hint (DRAG / TILT) |

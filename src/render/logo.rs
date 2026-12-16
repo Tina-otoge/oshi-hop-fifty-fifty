@@ -154,7 +154,7 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     icons::sparkle(
         v2(c.x + total / 2.0 + s * 0.88, top - s * 0.40),
         s * 0.30,
-        pal::RARITY_S,
+        pal::GOLD,
         t,
     );
     icons::sparkle(
@@ -175,7 +175,7 @@ fn draw_mascot(c: Vec2, s: f32, t: f32) {
     // Halo (behind everything): gold ring, tilted like a sticker.
     let hy = c.y - s * 0.78;
     let halo = ellipse_pts(v2(c.x, hy), s * 0.42, s * 0.13, -8.0, 28);
-    m.poly(&halo, pal::RARITY_S);
+    m.poly(&halo, pal::GOLD);
     m.stroke(&halo, 1.6, pal::INK, true);
     // Bunny ears: two tall rounded ears with pink inner, flopped outward.
     for side in [-1.0f32, 1.0] {

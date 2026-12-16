@@ -1,47 +1,9 @@
-//! S-rank recipes: Twin-Wan, Gnomie-Roo, Gold-Sprint, Shore-Echo (DESIGN §3.4).
-
-use std::f32::consts::PI;
-
-use macroquad::math::Vec2;
+//! Early-batch recipes: Gnomie-Roo, Gold-Sprint, Shore-Echo (DESIGN §3.3).
 
 use super::super::palette::{self as pal, rgb};
 use super::super::shapes::{arc_pts, v2};
 use super::super::sketch::{Sketch, mirror, pts};
-use super::{Ctx, Eyes, SHOE, bangs, body, face, hair_cap, head, oval, side_locks};
-
-pub(crate) fn twin_wan(sk: &mut Sketch, cx: &Ctx) {
-    let pink = rgb(0xF472B6);
-    let blue = rgb(0x60A5FA);
-    let b = cx.back();
-    let wag = (cx.t * 14.0).sin() * 14.0;
-    let rot = if b > 0.0 { -55.0 } else { -125.0 } + wag;
-    let c = v2(b * 12.5, -11.0);
-    let dir = Vec2::from_angle(f32::to_radians(rot));
-    sk.sil_ellipse(c, 8.0, 5.0, rot, rgb(0xFBCFE8));
-    sk.ellipse(c + dir * 5.0, 3.2, 3.4, rot, blue);
-    body(sk, cx, pal::WHITE, pal::WHITE, SHOE);
-    sk.line(
-        pts(&[(-6.5, -17.5), (0.0, -15.0), (6.5, -17.5)]),
-        1.6,
-        pal::GOLD,
-    );
-    sk.sil_circle(v2(0.0, -14.0), 2.4, pal::GOLD);
-    sk.line(pts(&[(0.0, -13.6), (0.0, -12.2)]), 0.8, pal::INK);
-    head(sk, 12.0);
-    face(sk, cx, Eyes::Normal);
-    let c = v2(0.0, -28.0);
-    let mut left = arc_pts(c, 13.0, 13.0, 198f32.to_radians(), 1.5 * PI, 8);
-    left.push(v2(0.0, -32.0));
-    let mut right = arc_pts(c, 13.0, 13.0, 1.5 * PI, 342f32.to_radians(), 8);
-    right.push(v2(0.0, -32.0));
-    sk.sil(left, pink);
-    sk.sil(right, blue);
-    bangs(sk, pink, -11.0, 0.0, -32.5, 2, 3.5);
-    bangs(sk, blue, 0.0, 11.0, -32.5, 2, 3.5);
-    let flop = (cx.t * 5.0).sin() * 4.0;
-    sk.sil_front(oval(v2(-13.0, -29.5), 3.8, 8.0, 22.0 + flop), pink);
-    sk.sil_front(oval(v2(13.0, -29.5), 3.8, 8.0, -22.0 - flop), blue);
-}
+use super::{Ctx, Eyes, bangs, body, face, hair_cap, head, oval, side_locks};
 
 pub(crate) fn gnomie_roo(sk: &mut Sketch, cx: &Ctx) {
     let black = rgb(0x1E1B2E);

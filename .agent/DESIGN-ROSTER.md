@@ -1,6 +1,6 @@
-# OSHI HOP: 50/50 -- Roster Expansion (DESIGN §3.4, part 2)
+# OSHI HOP: 50/50 -- Roster Expansion (DESIGN §3.3, part 2)
 
-30 new playable characters, 38 in total. This file extends DESIGN §3.4; the shared chibi base,
+30 new playable characters, 38 in total. This file extends DESIGN §3.3; the shared chibi base,
 the original 8 and their perks are unchanged.
 
 > **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
@@ -989,59 +989,24 @@ Snack about +5, Stuffed Cheeks +2 on average).
 
 ---
 
-## 4. Gacha, pity and shop re-check
+## 4. Gacha re-check (rarity removed; superseded by DESIGN §3.2)
 
-### 4.1 Pool sizes after the expansion
-- **S**: 4 + 7 = **11** characters (S rolls are always characters, see `s_targets`).
-- **A**: today 3 characters + 3 BGM + 1 hat + 2 trails + 1 skin + 2 MIDI A tracks (`hologram_tubers`,
-  `ninja`) = 12. Adding 11 characters gives **23**.
-- **B**: today 2 BGM + 3 hats + 2 trails + 2 skins = 9. Adding 12 characters gives **21**.
-- Any unlockable backgrounds from DESIGN-BACKGROUNDS that join the gacha add to A/B. The
-  numbers below still hold within ±10%.
+The old per-tier pools, S/A/B rates, soft/hard pity, A-pity and the Spark Shop are gone. Current
+rules, in brief:
+- **No rarity.** Every banner item has equal odds; owned items stay in the pool. There is no per-tier
+  pool, so roster size only changes the oshi-banner pool (uniform over every gacha character).
+- **Oshi banner**: pick any gacha oshi as the pity target. Every pull advances a 10-pull cycle; the
+  10th is a 50/50 (win -> target, lose -> a random other oshi) and a loss guarantees the target on the
+  next cycle's 10th. No target -> plain random, counter frozen.
+- **Stage and BGM banners**: uniform random, no pity.
+- **Pull prices**: `100` single, `900` for 10. Duplicates: characters level up, other dupes are just
+  duplicates. There is no Exchange Shop.
+- **ORIGINAL / PARODY** tags (display only) mark which items reference an existing work (§3.2 of DESIGN).
 
-### 4.2 S-rank: keep the rates, change who you get when you lose
-Current: base 4%, soft pity from `pity_s >= 15` (+8% per pull), hard pity at 25, and a 50/50
-with a guarantee.
-- Expected pulls per S is about **13.5** (computed from the curve above).
-- Because a loss guarantees the next S, a **specific target** always costs 1.5 S on average,
-  about **20 pulls (900 to 1000 money)**, and at most 50 pulls. That does not depend on the
-  pool size, so going from 4 to 11 S-ranks changes nothing for "I want *her*".
-- What changes: on a loss, each specific other S is 1/10 instead of 1/3, so finishing the S
-  collection goes from about 5 S drops to about 15. That is the part to fix.
-
-**Proposal**:
-1. **Keep** `S_RATE 4%`, `SOFT_PITY_START 15`, `SOFT_PITY_STEP 8%`, `HARD_PITY 25`.
-2. **New: "lost 50/50 favors new faces."** On a loss, pick uniformly among the non-target S
-   characters the player does not own. If they own all of them, pick among all non-target S
-   (as today). Same banner copy (`LOST THE 50/50...`). Result: every S drop is a new
-   character until the S collection is complete, so the full 11 cost about 11 S drops, about
-   150 pulls or 6,700 money, instead of about 200 pulls. The drama is unchanged.
-3. **Default target**: on a fresh save and whenever the current target becomes owned, the
-   target switches to the first unowned S in roster order (§5). The player can still pick any
-   S. Toast when it auto-switches: `Target Oshi moved to <Name> (you already have <Old>).`
-4. **Target picker**: with 11 S, the Banner's target row becomes a horizontal strip of 4
-   visible portrait chips, 64 x 72 each with a 10 px gap, scrolled by drag or by left/right
-   arrow buttons drawn with `icons.rs` chevrons (no text glyphs). Owned chips show a small
-   mint `OWNED` tag. The selected chip gets the gold focus ring.
-
-### 4.3 A and B rates
-- Proposal: **A 22% to 24%, B 74% to 72%.** The A pool doubles (12 to 23), and the A rank is
-  where most character perks live.
-- With A-pity 10, the effective A rate goes from about 24% to about 25.6%. A specific A item
-  per pull goes from about 2.0% (12 items) to about 1.1% (23 items). The Exchange Shop is the
-  intended route to a specific A: 320 money is about 6.4 pulls.
-- A specific B item per pull goes from about 8.2% to about 3.4%. That is fine: B is the
-  filler tier, and B dupes keep paying Sparks.
-- Pull prices, A-pity 10, and dupe Sparks (B 10 / 15, A 25, S 60) are unchanged.
-
-### 4.4 Exchange Shop (characters use their rank's price)
-| Tier | Sparks | money | Notes |
-|---|---|---|---|
-| B character / item | 30 | 120 | unchanged |
-| A character / item | 75 | 320 | unchanged |
-| S character | 150 | not for money | unchanged; still the "spark your oshi" moment |
-
-Order inside each shop tab: characters first, then the rest, then by roster order.
+With the full 30-character expansion the oshi pool is every gacha character, so a specific target
+costs at most 15 pulls (one guaranteed 50/50 cycle plus a worst-case cycle before it) and 1.25
+cycles on average. A single new oshi is therefore a large fraction of the pool; finishing the whole
+collection needs many pulls, which is intended (owned items stay in the pool).
 
 ### 4.5 Optional milestones (cheap, they make the roster feel like a goal)
 | Name | Condition | Reward |
@@ -1053,15 +1018,45 @@ Order inside each shop tab: characters first, then the rest, then by roster orde
 
 ## 5. Roster order and character select
 
-**Roster order** (`CHARACTERS` order, char select, target picker): Starter, then S, then A,
-then B; within a rank, the original characters first, then batch order below.
+**Roster order** (`characters::ORDER`, char select, target picker): the starter first, then batch order
+below. Each oshi's copy and nod live in `assets/characters/<id>.ini` (see PLAN "Character text").
 
-**Character select with 38 cards** (UX for task 8):
-- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). The rarity tag,
-  archetype line and lock text stay in place (no perk text; perks removed pending a rework).
-- Above the grid, at y 252, a row of filter chips: `ALL`, `OWNED`, `S`, `A`, `B` (words and
-  letters, not icons). Each is 56 x 28 with an 8 px gap, the active one filled mint. A counter
-  on the right shows `OWNED 12/38`.
+**Shipped roster (21 characters).** The 11 reworks and 3 new oshis in `docs/roster-rework.md` are the
+current names; the ids never change:
+
+| Order | id | Name | Source |
+|---|---|---|---|
+| 1 | `mochi_tan` | Mochi-tan | Starter |
+| 2 | `twin_wan` | Fifty-Fifi | Gacha |
+| 3 | `gnomie_roo` | Gnomie-Roo | Gacha |
+| 4 | `gold_sprint` | Gold-Sprint | Gacha |
+| 5 | `shore_echo` | Shore-Echo | Gacha |
+| 6 | `kuji_ra` | Koko-Nocrit | Gacha |
+| 7 | `hazel_hex` | Kaboomin | Gacha |
+| 8 | `racco` | Racco | Gacha |
+| 9 | `pebbo` | Pebbo | Gacha |
+| 10 | `sensei_chan` | Sensei-Chan | Gacha |
+| 11 | `beep_ko` | Glam-Bot | Gacha |
+| 12 | `oni_giri` | Oni-Giri | Gacha |
+| 13 | `lotl_lulu` | Lulla-Puff | Gacha |
+| 14 | `momo_lop` | CEO-Pyon | Gacha |
+| 15 | `shroomi` | Gloomi | Gacha |
+| 16 | `pump_kin` | Pump-Kin | Gacha |
+| 17 | `honey_bun` | Silk-Bee | Gacha |
+| 18 | `overtime_oto` | Coco-Goat | Gacha |
+| 19 | `vamp_pip` | Vamp-Pip | Gacha (new) |
+| 20 | `peli_can` | Peli-Can | Gacha (new) |
+| 21 | `chen_ching` | Chen-Ching | Gacha (new) |
+
+All gacha oshis share equal odds (no rarity), so the 3 new ones simply join the oshi banner pool.
+The sections below still describe the wider pre-rework design; `docs/roster-rework.md` is the FINAL
+spec for the 14 above.
+
+**Character select grid** (UX for task 8):
+- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). Origin is shown by color and
+  flavor text only, never an ORIGINAL/PARODY word (owner 2026-12-16); the archetype line and lock
+  text stay in place (no perk text; perks removed pending a rework).
+- Above the grid, at y 252, the roster counter `OWNED n/21` (rarity filters removed).
 - Grid: 4 columns of 104 x 104 cards at the current x positions and a 12 px gap, in a
   scrollable viewport from y 288 down to the top of the back button.
   - Drag scrolls with inertia (friction 6/s), rubber-bands 40 px at the ends, and a drag of
@@ -1077,7 +1072,7 @@ then B; within a rank, the original characters first, then batch order below.
 
 ---
 
-## 6. Implementation batches (simplest to draw first, mixed ranks)
+## 6. Implementation batches (simplest to draw first)
 
 | Batch | B | A | S |
 |---|---|---|---|

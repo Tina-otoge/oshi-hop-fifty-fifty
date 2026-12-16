@@ -206,8 +206,16 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
     for (track_index, track) in smf.tracks.iter().enumerate() {
         let mut tick = 0u64;
         let mut pending: Vec<PendingNote> = Vec::new();
+        // Some exporters (onlinesequencer.net) write a fast run's NoteOff before its
+        // NoteOn on the same tick. Without this, those notes never close and ring
+        // until the end of the track.
+        let mut early_offs: Vec<(u8, u8)> = Vec::new();
         for event in track {
-            tick = tick.saturating_add(u64::from(event.delta.as_int()));
+            let delta = u64::from(event.delta.as_int());
+            if delta > 0 {
+                early_offs.clear();
+            }
+            tick = tick.saturating_add(delta);
             match event.kind {
                 TrackEventKind::Midi { channel, message } => {
                     let channel = channel.as_int();
@@ -216,6 +224,17 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                             let key = key.as_int();
                             if vel.as_int() == 0 {
                                 close_note(&mut pending, &mut notes, channel, key, tick);
+                            } else if let Some(i) =
+                                early_offs.iter().position(|&o| o == (channel, key))
+                            {
+                                early_offs.swap_remove(i);
+                                notes.push(RawNote {
+                                    channel,
+                                    key,
+                                    vel: vel.as_int(),
+                                    start: tick,
+                                    end: tick + u64::from(ticks_per_beat) / 4,
+                                });
                             } else {
                                 pending.push(PendingNote {
                                     channel,
@@ -226,7 +245,10 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                             }
                         }
                         MidiMessage::NoteOff { key, .. } => {
-                            close_note(&mut pending, &mut notes, channel, key.as_int(), tick);
+                            let key = key.as_int();
+                            if !close_note(&mut pending, &mut notes, channel, key, tick) {
+                                early_offs.push((channel, key));
+                            }
                         }
                         _ => {}
                     }
@@ -259,13 +281,16 @@ pub fn import(bytes: &[u8], opts: &MidiOptions) -> Result<ImportedSong, MidiErro
                 _ => {}
             }
         }
+        // A note never released is a broken export, not a drone: cap it at one bar.
         for note in pending.drain(..) {
             notes.push(RawNote {
                 channel: note.channel,
                 key: note.key,
                 vel: note.vel,
                 start: note.start,
-                end: tick.max(note.start),
+                end: tick
+                    .min(note.start + 4 * u64::from(ticks_per_beat))
+                    .max(note.start),
             });
         }
     }
@@ -402,12 +427,12 @@ fn close_note(
     channel: u8,
     key: u8,
     tick: u64,
-) {
+) -> bool {
     let Some(index) = pending
         .iter()
         .rposition(|n| n.channel == channel && n.key == key)
     else {
-        return;
+        return false;
     };
     let note = pending.remove(index);
     notes.push(RawNote {
@@ -417,6 +442,7 @@ fn close_note(
         start: note.start,
         end: tick.max(note.start),
     });
+    true
 }
 
 fn reduce(notes: &[Quantized], opts: &MidiOptions, total_steps: u32) -> Vec<Channel> {
@@ -753,12 +779,6 @@ pub fn credit_fallback(meta: &MidiMeta) -> Option<String> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
-pub fn title_fallback(meta: &MidiMeta) -> Option<String> {
-    let name = meta.track_name.as_deref()?.trim();
-    let generic = name.eq_ignore_ascii_case("track 1") || name.eq_ignore_ascii_case("untitled");
-    (!name.is_empty() && !generic).then(|| name.to_owned())
-}
-
 fn ellipsize(text: &str, max_chars: usize) -> String {
     if text.chars().count() <= max_chars {
         return text.to_owned();
@@ -855,6 +875,54 @@ mod tests {
 
     fn pitches(channel: &Channel) -> Vec<Pitch> {
         channel.notes.iter().map(|n| n.pitch).collect()
+    }
+
+    #[test]
+    fn note_off_written_before_its_note_on_is_a_short_note() {
+        let track = vec![
+            note_on(0, 60, 90, 0),
+            note_off(0, 60, 96),
+            note_off(0, 84, 0),
+            note_on(0, 84, 90, 0),
+            note_off(0, 83, 24),
+            note_on(0, 83, 90, 0),
+            note_on(0, 60, 90, 24),
+            note_off(0, 60, 96 * 16),
+            end(),
+        ];
+        let imported = import(&file(96, vec![track]), &MidiOptions::default()).unwrap();
+        let notes: Vec<_> = imported
+            .song
+            .channels
+            .iter()
+            .flat_map(|c| &c.notes)
+            .collect();
+        let high: Vec<_> = notes.iter().filter(|n| n.pitch != notes[0].pitch).collect();
+        assert_eq!(high.len(), 2);
+        assert!(high.iter().all(|n| n.len == 1), "{high:?}");
+    }
+
+    #[test]
+    fn unreleased_note_is_capped_at_one_bar() {
+        let track = vec![
+            note_on(0, 90, 90, 0),
+            note_on(0, 60, 90, 0),
+            note_off(0, 60, 96 * 16),
+            end(),
+        ];
+        let imported = import(&file(96, vec![track]), &MidiOptions::default()).unwrap();
+        let notes: Vec<_> = imported
+            .song
+            .channels
+            .iter()
+            .flat_map(|c| &c.notes)
+            .collect();
+        let hung: Vec<_> = notes
+            .iter()
+            .filter(|n| n.pitch == Pitch::Midi(90))
+            .collect();
+        assert_eq!(hung.len(), 1);
+        assert_eq!(hung[0].len, 16);
     }
 
     #[test]
@@ -1244,14 +1312,12 @@ mod tests {
             credit_fallback(&imported.meta).as_deref(),
             Some("(c) Somebody")
         );
-        assert_eq!(title_fallback(&imported.meta).as_deref(), Some("Cool Tune"));
 
         let generic = MidiMeta {
             track_name: Some("Track 1".to_owned()),
             copyright: None,
             text: None,
         };
-        assert_eq!(title_fallback(&generic), None);
         assert_eq!(credit_fallback(&generic), None);
 
         let long = MidiMeta {
@@ -1261,7 +1327,6 @@ mod tests {
         };
         let credit = credit_fallback(&long).unwrap();
         assert_eq!(credit.chars().count(), 40);
-        assert_eq!(title_fallback(&long), None);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use super::platforms::{PLATFORM_W, PlatformLook, draw_platform, sample_looks};
 use super::{Align, Fonts, begin_logical, draw_background, draw_text, panel, v2};
 
 /// Roster order, shown `PER_PAGE` at a time.
-pub const CHARACTER_IDS: [&str; 18] = [
+pub const CHARACTER_IDS: [&str; 21] = [
     "mochi_tan",
     "twin_wan",
     "gnomie_roo",
@@ -32,6 +32,9 @@ pub const CHARACTER_IDS: [&str; 18] = [
     "pump_kin",
     "honey_bun",
     "overtime_oto",
+    "vamp_pip",
+    "peli_can",
+    "chen_ching",
 ];
 
 pub const PER_PAGE: usize = 8;
@@ -287,7 +290,7 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, pa
         "NEW BEST!",
         22.0,
         v2(450.0, 708.0),
-        pal::RARITY_S,
+        pal::GOLD,
         Align::Right,
         Some((pal::INK, 2.0)),
     );
@@ -312,7 +315,7 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, pa
     );
     draw_text(
         &fonts.bold,
-        "S-PITY 14/25",
+        "50/50 IN 3 PULLS",
         11.0,
         v2(450.0, 750.0),
         pal::MONEY,

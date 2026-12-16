@@ -3,6 +3,7 @@
 //! failure is logged once and the system goes silent instead of panicking.
 
 pub mod midi;
+pub mod recorded;
 pub mod sfx;
 pub mod songs;
 pub mod spectrum;
@@ -10,6 +11,7 @@ pub mod synth;
 pub mod wav;
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use macroquad::audio::{PlaySoundParams, Sound};
@@ -18,6 +20,18 @@ use macroquad::audio::{PlaySoundParams, Sound};
 use macroquad::experimental::coroutines::start_coroutine;
 
 use crate::content::tracks;
+
+static MASTER_OVERRIDE: OnceLock<f32> = OnceLock::new();
+
+/// Pins the master volume for this process (`--volume`), above the saved setting.
+/// Not persisted, so a muted test run never changes the player's save.
+pub fn override_master_volume(volume: f32) {
+    let _ = MASTER_OVERRIDE.set(volume.clamp(0.0, 1.0));
+}
+
+fn master_or_override(master: f32) -> f32 {
+    MASTER_OVERRIDE.get().copied().unwrap_or(master)
+}
 
 pub use sfx::Sfx;
 
@@ -202,11 +216,13 @@ impl AudioSystem {
         };
         #[cfg(not(target_arch = "wasm32"))]
         let ids = all_ids;
-        // DESIGN §14.6 counts MIDI tracks only; built-in synth songs are not
-        // part of the "Rendering MIDI tracks... n/total" line.
+        // DESIGN §14.6 counts the bundled/recorded tracks; built-in synth songs
+        // are not part of the "Rendering BGM tracks... n/total" line.
         #[cfg(not(target_arch = "wasm32"))]
-        let total = ids.iter().filter(|id| tracks::song(id).is_some()).count();
-        #[cfg(not(target_arch = "wasm32"))]
+        let total = ids
+            .iter()
+            .filter(|id| tracks::song(id).is_some() || tracks::recorded(id).is_some())
+            .count();
         let mut done = 0usize;
         #[cfg(not(target_arch = "wasm32"))]
         if total > 0 {
@@ -215,18 +231,25 @@ impl AudioSystem {
         }
         for id in ids {
             #[cfg(not(target_arch = "wasm32"))]
-            let is_midi = tracks::song(id).is_some();
-            let song = tracks::song(id)
-                .cloned()
-                .or_else(|| songs::song(id))
-                .unwrap_or_else(empty_song);
-            let bgm = match sys.upload_song(&song).await {
-                Some(bgm) => bgm,
-                None => return sys,
+            let is_bundled = tracks::song(id).is_some() || tracks::recorded(id).is_some();
+            let bgm = if let Some(recorded) = tracks::recorded(id) {
+                match sys.upload_recorded(recorded).await {
+                    Some(bgm) => bgm,
+                    None => return sys,
+                }
+            } else {
+                let song = tracks::song(id)
+                    .cloned()
+                    .or_else(|| songs::song(id))
+                    .unwrap_or_else(empty_song);
+                match sys.upload_song(&song).await {
+                    Some(bgm) => bgm,
+                    None => return sys,
+                }
             };
             sys.bgms.insert(id.to_owned(), bgm);
             #[cfg(not(target_arch = "wasm32"))]
-            if is_midi {
+            if is_bundled {
                 done += 1;
                 on_progress(LoadProgress { done, total });
                 macroquad::window::next_frame().await;
@@ -252,7 +275,7 @@ impl AudioSystem {
             intro_deadline: None,
             bgm_start: None,
             body_start: None,
-            master: 1.0,
+            master: master_or_override(1.0),
             bgm_vol: 1.0,
             sfx_vol: 1.0,
             #[cfg(target_arch = "wasm32")]
@@ -280,6 +303,21 @@ impl AudioSystem {
             return None;
         }
         match build_bgm(song).await {
+            Ok(bgm) => Some(bgm),
+            Err(e) => {
+                self.fail(&e);
+                None
+            }
+        }
+    }
+
+    /// Uploads a decoded recorded track, splitting it at its loop point the
+    /// same way [`AudioSystem::upload_song`] splits a marked synth song.
+    async fn upload_recorded(&mut self, recorded: &recorded::Recorded) -> Option<Bgm> {
+        if !self.enabled {
+            return None;
+        }
+        match build_recorded_bgm(recorded.intro(), recorded.body()).await {
             Ok(bgm) => Some(bgm),
             Err(e) => {
                 self.fail(&e);
@@ -480,7 +518,7 @@ impl AudioSystem {
 
     /// Volumes in 0..=1; the BGM volume is applied live to the current track.
     pub fn set_volumes(&mut self, master: f32, bgm: f32, sfx: f32) {
-        self.master = master.clamp(0.0, 1.0);
+        self.master = master_or_override(master.clamp(0.0, 1.0));
         self.bgm_vol = bgm.clamp(0.0, 1.0);
         self.sfx_vol = sfx.clamp(0.0, 1.0);
         if let Some(bgm) = self.playing_bgm() {
@@ -619,16 +657,45 @@ async fn build_bgm(song: &synth::Song) -> Result<Bgm, String> {
     })
 }
 
+/// Uploads a decoded recorded track, splitting it at its loop point the same
+/// way [`build_bgm`] splits a marked synth song.
+async fn build_recorded_bgm(
+    intro_pcm: Vec<i16>,
+    body_pcm: Option<Vec<i16>>,
+) -> Result<Bgm, String> {
+    let envelope = |pcm: &[i16]| spectrum::analyze(pcm, synth::SAMPLE_RATE);
+    let intro_spectrum = envelope(&intro_pcm);
+    let body_spectrum = body_pcm.as_deref().map(envelope);
+    let intro = upload_pcm(&intro_pcm).await?;
+    let body = match &body_pcm {
+        Some(pcm) => Some(upload_pcm(pcm).await?),
+        None => None,
+    };
+    Ok(Bgm {
+        intro,
+        body,
+        intro_len: samples_duration(intro_pcm.len()),
+        spectrum: BgmSpectrum {
+            intro: Some(intro_spectrum),
+            body: body_spectrum,
+        },
+    })
+}
+
 /// Renders one BGM id and builds it, returning `(id, bgm, render_secs)`. Runs
 /// as a macroquad coroutine so `next_frame`/`decodeAudioData` can yield.
 #[cfg(target_arch = "wasm32")]
 async fn render_bgm_job(id: String) -> (String, Result<Bgm, String>, f64) {
     let started = macroquad::time::get_time();
-    let song = tracks::song(&id)
-        .cloned()
-        .or_else(|| songs::song(&id))
-        .unwrap_or_else(empty_song);
-    let bgm = build_bgm(&song).await;
+    let bgm = if let Some(recorded) = tracks::recorded(&id) {
+        build_recorded_bgm(recorded.intro(), recorded.body()).await
+    } else {
+        let song = tracks::song(&id)
+            .cloned()
+            .or_else(|| songs::song(&id))
+            .unwrap_or_else(empty_song);
+        build_bgm(&song).await
+    };
     (id, bgm, macroquad::time::get_time() - started)
 }
 
@@ -683,6 +750,20 @@ pub fn render_and_analyze_for_smoke() -> (usize, usize) {
         {
             if let Some(song) = tracks::song(b.id) {
                 take(song);
+            }
+        }
+    }
+    if let Some(reg) = tracks::registry() {
+        for b in reg.all_bgms() {
+            let Some(recorded) = tracks::recorded(b.id) else {
+                continue;
+            };
+            let intro = recorded.intro();
+            let body = recorded.body();
+            music += intro.len() + body.as_ref().map_or(0, Vec::len);
+            analyzed += spectrum::analyze(&intro, synth::SAMPLE_RATE).bytes();
+            if let Some(body) = &body {
+                analyzed += spectrum::analyze(body, synth::SAMPLE_RATE).bytes();
             }
         }
     }
