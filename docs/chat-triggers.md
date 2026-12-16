@@ -35,7 +35,7 @@ window_s: 10.0            # optional, for rate triggers (money rush): rolling wi
 threshold: 10             # optional, value that fires the trigger inside the window
 ---
 
-One comment per line, as-is (no list markers), pure ASCII, 28 characters max. Blank lines are ignored.
+One comment per line, as-is (no list markers), 28 characters max. Lines are ASCII or kaomoji: a non-ASCII character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn with the embedded Noto Sans JP subset font). Blank lines are ignored.
 
 BONKED
 the slime got you
@@ -216,7 +216,7 @@ holds the `Waiting` pool back for the first 10 s: without it the mix is ~62% `En
 and the rest split between `Lament` and the cause pool; below 1,000 m it is encouragement
 only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
-## New pools (pure ASCII, 28 characters max)
+## New pools (ASCII or kaomoji, 28 characters max)
 
 **Too Few Viewers**: `where is everyone` | `its so quiet in here` | `just us today?` |
 `empty stream arc` | `hello? anyone?` | `crickets` | `viewers: 20 lmao` |
