@@ -896,6 +896,30 @@ trim, black cape with crimson lining, dark wood staff with a red orb.
 
 ---
 
+## 2b. Signature cues that are now hats (owner, 2026-12-16)
+
+Thirteen oshis used to draw one signature accessory as part of their sprite. The owner moved each
+one into the gacha as a hat anyone can wear (`src/render/hats.rs`, Stage Banner). The sprite no
+longer draws it, so an oshi's old look is reproduced by equipping the hat. The recipes above still
+describe the original drawings; where they mention one of these cues, the cue now lives in the hat:
+
+| id | Hat | oshi | id | Hat | oshi |
+|---|---|---|---|---|---|
+| `twin_wan` | `x_hair_clip` X Clip | Fifty-Fifi | `beep_ko` | `stage_lamp` Stage Lamp | Glam-Bot |
+| `gnomie_roo` | `shark_tail` Shark Tail | Gnomie-Roo | `oni_giri` | `travel_box` Travel Box | Oni-Giri |
+| `gold_sprint` | `victory_ribbon` Victory Ribbon | Gold-Sprint | `lotl_lulu` | `pastel_mic` Pastel Mic | Lulla-Puff |
+| `shore_echo` | `echo_butterflies` Echo Butterflies | Shore-Echo | `shroomi` | `bass_guitar` Bass Guitar | Gloomi |
+| `kuji_ra` | `pet_jellyfish` Pet Jellyfish | Koko-Nocrit | `vamp_pip` | `pocket_bat` Pocket Bat | Vamp-Pip |
+| `hazel_hex` | `boom_staff` Boom Staff | Kaboomin | `pebbo` | `lucky_gems` Lucky Gems | Pebbo |
+| `sensei_chan` | `student_halo` Student Halo | Sensei-Chan | | | |
+
+Racco's trashcan lid was already an achievement hat (`trashcan_lid_hat`) and is unchanged. Hat
+bodies draw at the same local coordinates the sprite used: head items offset from `hat_anchor`,
+back items in `draw_back`, hand items at the `body` arm nub (`hand()`), companions beside the head.
+Details and colors are in DESIGN §3.5.
+
+---
+
 ## 3. Perk balance sheet
 
 > Perks are removed from the game pending a rework (owner, 2026-12-16); this sheet is kept

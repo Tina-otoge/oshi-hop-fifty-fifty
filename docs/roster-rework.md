@@ -24,6 +24,11 @@ design, and no franchise name in player-visible text. Mochi-tan stays the origin
 - **Reveal lines** are rewritten for every character in this doc, in streaming-culture tone (clips,
   chat, VODs, raids, mods). The drafts below are for owner review before they ship.
 - The Star-Bun face-variant question is moot (not picked) and is removed.
+- **Signature accessories are hats (2026-12-16).** The props below that read as a wearable or a
+  companion (the X clip, shark tail, ribbon, butterflies, jellyfish, staff, gems, halo, lamp, box,
+  mic, guitar and bat) are no longer drawn by the sprite. Each is a Stage Banner hat that any oshi
+  can wear; the recipes keep their old drawing notes so the hat can reproduce the look exactly.
+  The hat ids and the oshi mapping are in `.agent/DESIGN-ROSTER.md` §2b and DESIGN §3.5.
 
 ---
 

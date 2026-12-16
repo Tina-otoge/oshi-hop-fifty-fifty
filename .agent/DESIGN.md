@@ -19,7 +19,7 @@
 - **Genre**: Endless vertical arcade jumper (Doodle Jump clone) with gacha collection & cosmetics.
 - **Target Platform**: Desktop (Linux/Windows/macOS) & Android (portrait phone, touch-first), Rust + SFML (`rust-sfml`), `480 x 800` logical portrait resolution rendered through a resizable aspect-locked letterboxed SFML `View`.
 - **Tone**: Playful, affectionate, self-aware 2024-2026 internet weeb/gacha/VTuber humor -- lively late-night Discord call energy, never mean-spirited and never wall-of-text cringe. All user-facing copy outside danmaku chat is **pure ASCII/Latin** (rendered with the embedded **Liberation Sans Regular/Bold** TTF font; no Japanese glyphs, no emoji). Chat lines may use kaomoji from the embedded **Noto Sans JP** subset (`assets/fonts/kaomoji-glyphs.txt`; see §7.3).
-- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, and hard pity on your chosen target -- unlocking the oshi roster (`.agent/DESIGN-ROSTER.md`), BGMs (7 original chiptune tracks plus the owner-supplied MIDI and recorded tracks in `assets/bgm/`), 14 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
+- **One-Paragraph Pitch**: Climb an endless sketchbook stream-tower as chibi parody-archetype VTubers and gacha protagonists, bouncing off Echo Pads, Zipline Pylons, and Hop-Boo Springs while dodging Salt Clouds and Flat-DEF Slimes. Every meter climbed grows your live stream viewer count -- and the bigger the audience, the more **Superchats** land in chat, each paying out **Moneys** to pull on the **Standard Oshi Banner** -- complete with glowing meteor reveals, 50/50 drama, and hard pity on your chosen target -- unlocking the oshi roster (`.agent/DESIGN-ROSTER.md`), BGMs (7 original chiptune tracks plus the owner-supplied MIDI and recorded tracks in `assets/bgm/`), 27 procedural cosmetics, and unlockable backgrounds (`.agent/DESIGN-BACKGROUNDS.md`).
 
 ---
 
@@ -157,6 +157,11 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 
 **Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n`.
 
+> Since 2026-12-16, 13 signature accessories that used to be part of a sprite are Stage Banner hats
+> (X Clip, Shark Tail, Victory Ribbon, Echo Butterflies, Pet Jellyfish, Boom Staff, Lucky Gems,
+> Student Halo, Stage Lamp, Travel Box, Pastel Mic, Bass Guitar, Pocket Bat; §3.5). The rows below
+> still mention them as part of the original look.
+
 | # | Name | Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
 | 1 | **Mochi-tan** | Starter (Free) | Indie PNGtuber cat-hoodie | Pastel pink bob hair (`#F9A8D4` arc + side bangs); white cat-ear hoodie (`#FFFFFF` body/ears, `#F472B6` inner ear triangles); mint scarf (`#6EE7B7`); tiny charcoal clip mic dot on chest. | **Comfy Vibes**: cozy vibes, no money effect. |
@@ -168,10 +173,10 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 | 7 | **Gold-Sprint** | Gacha | Chaotic turf-racing horse-girl | Flowing silver-white hair (`#F1F5F9`); 2 tall pointed white horse ears (`#E2E8F0` outer, `#FCA5A5` inner); bright red racing ribbon (`#DC2626`) tied on right ear; crimson-and-gold jockey jacket (`#B91C1C` + `#FACC15` sash). | **Final Spurt**: **Final Spurt Shoes** & **Echo Halo** power-ups last `+25%` longer (`3.25 s` / `2.0 s`). |
 | 8 | **Shore-Echo** | Gacha | Ethereal tide-singer | Long icy-teal hair (`#99F6E4`) trailing behind; 2 small golden-teal butterfly wing pins (`#FACC15` + `#2DD4BF`); white-and-teal dress (`#ECFEFF` + `#14B8A6`) with glowing cyan diamond mark on chest. | **Echo Resonance**: Normal jump `+6%` higher (`vy = -752 px/s`, ~`161 px` apex) and Ghost Ping pads survive `2` bounces. |
 
-### 3.5 Unlockable Cosmetics (14 Unlockable + 3 Defaults)
+### 3.5 Unlockable Cosmetics (27 Unlockable + 3 Defaults)
 Player equips 1 **Hat/Accessory** + 1 **Jump Trail** + 1 **Platform Skin** simultaneously in Wardrobe.
 
-#### Hats / Accessories (6 Unlockable + Default `None`)
+#### Hats / Accessories (19 Unlockable + Default `None`)
 Anchor point: top of character head `(0, -40)` (or back `(-12, -16)` for Copium Tank).
 1. **Cardboard Crown**: `20 x 11 px` 3-point zigzag polygon in kraft brown (`#D97706`) with a tiny pale tape strip (`#FEF3C7`).
 2. **Stream Headphones**: `28 px` arched neon-pink band (`#EC4899`) with two `6 x 10 px` cyan earcups (`#22D3EE`) on head sides.
@@ -179,6 +184,24 @@ Anchor point: top of character head `(0, -40)` (or back `(-12, -16)` for Copium 
 4. **Red Superchat Badge**: Small `22 x 12 px` crimson pill (`#E11D48`) with white `$50` label orbiting gently `18 px` to the right of head.
 5. **Trashcan Lid Hat** *(Achievement: Zero Cycle)*: Tilted `24 x 6 px` silver disc (`#94A3B8`) with a small arch handle (`#475569`) on top.
 6. **Golden Whale Crown** *(Achievement: 5000m Whale Ascent)*: Gleaming `22 x 12 px` gold crown (`#FACC15`) with crimson center diamond (`#EF4444`) and twinkling sparkle dot every `0.6 s`.
+
+Signature accessories, moved off their oshi's sprite into the Stage Banner on 2026-12-16 (owner). Each
+draws exactly as the sprite used to, so its original oshi looks unchanged wearing it. All are
+`Source::Gacha` and classify as **Parody** (they echo a character's design):
+
+7. **X Clip** (`x_hair_clip`, nod Re:Zero): two crossed white `#F8FAFC` lines, `3 px`, width `1.2`, on the front-side hair (`f*7, -35`).
+8. **Shark Tail** (`shark_tail`, nod Zenless Zone Zero): navy `#1E293B` tail ellipse plus fin behind the body, crimson stripe, swaying.
+9. **Victory Ribbon** (`victory_ribbon`, nod Umamusume): red `#DC2626` bow plus hanging tie at the front ear (`f*10.2, -43`).
+10. **Echo Butterflies** (`echo_butterflies`, nod Wuthering Waves): two gold `#FACC15` / teal `#2DD4BF` wing pins beside the head, fluttering.
+11. **Pet Jellyfish** (`pet_jellyfish`, nod Genshin Impact): cream bell plus 3 wavy tentacles, bobbing 2 px behind the head.
+12. **Boom Staff** (`boom_staff`, nod KonoSuba): dark wood `#5B3A29` staff with a red `#B91C1C` orb, behind the shoulder.
+13. **Lucky Gems** (`lucky_gems`): three purple `#9333EA` crystal diamonds floating above the head.
+14. **Student Halo** (`student_halo`, nod Blue Archive): double cyan ring, bobbing, above the head.
+15. **Stage Lamp** (`stage_lamp`, nod Undertale): red ON AIR lamp on a pole, tilted away from facing.
+16. **Travel Box** (`travel_box`, nod Demon Slayer): wooden box behind the back.
+17. **Pastel Mic** (`pastel_mic`, nod Pokemon): marker-pen mic in the front hand, angled on rise.
+18. **Bass Guitar** (`bass_guitar`, nod Bocchi the Rock!): bass neck and headstock over the back shoulder.
+19. **Pocket Bat** (`pocket_bat`, nod Shadowverse): tiny bat with flapping red wings beside the head.
 
 #### Jump Trails (4 Unlockable + Default `Ink Dust`)
 Spawns 1 particle every `0.045 s` while `vy < -150`, fading out over `0.40 s`.
