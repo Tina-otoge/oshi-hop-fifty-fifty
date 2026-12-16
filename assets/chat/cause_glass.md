@@ -19,3 +19,18 @@ shattered like my 50/50
 the shiny pad lied
 shiny is suspicious
 trap card activated
+glass again??
+shiny pad strikes again
+she believed in the glass
+the decoy got another
+glass diff
+baited live on stream
+never trust the sparkle
+it was never a pad
+copium glass 2 oshi 0
+chat SAW the shine
+the glass looked real
+bait received
+fake pad real pain
+glass is a lie
+shatter speedrun

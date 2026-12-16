@@ -24,3 +24,18 @@ cursed run
 coin flip lost
 the coin is rigged
 the game is rigged
+slime diff
+cloud diff
+the slime was waiting
+jump ON it not INTO it
+slime 1 oshi 0
+that cloud had aura
+she hugged the slime
+enemy had main char energy
+stomp diff
+who placed that slime
+cloud said no
+the slime is farming us
+rip to the hitbox
+mods ban the slime
+cloud jumpscare
