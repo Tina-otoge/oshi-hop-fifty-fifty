@@ -3,7 +3,7 @@
 use macroquad::color::Color;
 use macroquad::math::Rect;
 
-use super::{combo_crack_allowance, COMBO_MAX, COMBO_MIN_SHOW, GameState, HYPE_WINDOW_S};
+use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState, HYPE_WINDOW_S, combo_crack_allowance};
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::v2;
 use crate::render::{self, Align, Fonts};

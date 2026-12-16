@@ -181,22 +181,19 @@ pub fn tabs(cx: &Ctx, rects: &[Rect], labels: &[&str], active: usize) -> Option<
     hit
 }
 
-/// `MONEY: n   SPARKS: n` right-aligned from `right_x` at `y` (cap top).
+/// `MONEY: n` right-aligned from `right_x` at `y` (cap top).
 pub fn currency(cx: &Ctx, right_x: f32, y: f32) {
     let f = &cx.fonts.bold;
-    let sparks = format!("SPARKS: {}", fmt_thousands(cx.save.sparks));
-    let r = render::draw_text(
+    let money = format!("MONEY: {}", fmt_thousands(cx.save.money));
+    let r2 = render::draw_text(
         f,
-        &sparks,
+        &money,
         16.0,
         v2(right_x, y),
-        pal::RARITY_A,
+        pal::MONEY,
         Align::Right,
         None,
     );
-    let money = format!("MONEY: {}", fmt_thousands(cx.save.money));
-    let sx = r.x - 18.0;
-    let r2 = render::draw_text(f, &money, 16.0, v2(sx, y), pal::MONEY, Align::Right, None);
     render::money_icon(f, v2(r2.x - 12.0, y + 6.0), 16.0, pal::MONEY);
 }
 

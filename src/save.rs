@@ -29,7 +29,6 @@ pub struct SaveData {
     /// Serialized as `"money"`; `"shards"` is accepted from older saves.
     #[serde(default, alias = "shards")]
     pub money: u32,
-    pub sparks: u32,
     pub best_height_m: u32,
     pub total_enemies_defeated: u32,
     pub total_springs_hit: u32,
@@ -41,6 +40,12 @@ pub struct SaveData {
     pub target_s_character: String,
 
     pub unlocked_characters: Vec<String>,
+    /// Duplicate-pull levels per character id (absent = level 1).
+    #[serde(default)]
+    pub character_levels: std::collections::BTreeMap<String, u32>,
+    /// Selected outfit per character id (0 = default; absent = 0).
+    #[serde(default)]
+    pub character_outfits: std::collections::BTreeMap<String, u8>,
     pub unlocked_bgms: Vec<String>,
     pub unlocked_hats: Vec<String>,
     pub unlocked_trails: Vec<String>,
@@ -79,7 +84,6 @@ impl Default for SaveData {
     fn default() -> Self {
         Self {
             money: 0,
-            sparks: 0,
             best_height_m: 0,
             total_enemies_defeated: 0,
             total_springs_hit: 0,
@@ -89,6 +93,8 @@ impl Default for SaveData {
             guaranteed_target: false,
             target_s_character: DEFAULT_TARGET_S.to_string(),
             unlocked_characters: vec![DEFAULT_CHARACTER.to_string()],
+            character_levels: std::collections::BTreeMap::new(),
+            character_outfits: std::collections::BTreeMap::new(),
             unlocked_bgms: vec![DEFAULT_BGM.to_string()],
             unlocked_hats: vec![DEFAULT_HAT.to_string()],
             unlocked_trails: vec![DEFAULT_TRAIL.to_string()],
@@ -313,6 +319,48 @@ impl SaveData {
         unlocked_list(self, def.kind).iter().any(|u| u == id)
     }
 
+    /// Level of an owned character (DESIGN §3.4); unowned/unknown ids read as 1.
+    pub fn character_level(&self, id: &str) -> u32 {
+        self.character_levels
+            .get(id)
+            .copied()
+            .unwrap_or(1)
+            .clamp(1, content::MAX_CHARACTER_LEVEL)
+    }
+
+    /// Raise a character's level by one on a duplicate pull. Returns the new
+    /// level, or `None` when the character is already at the cap.
+    pub fn level_up_character(&mut self, id: &str) -> Option<u32> {
+        let next = self.character_level(id).checked_add(1)?;
+        if next > content::MAX_CHARACTER_LEVEL {
+            return None;
+        }
+        self.character_levels.insert(id.to_string(), next);
+        Some(next)
+    }
+
+    /// Highest outfit index this character's level unlocks (0 = default look).
+    pub fn max_outfit(&self, id: &str) -> u8 {
+        content::max_outfit(self.character_level(id))
+    }
+
+    /// Currently selected outfit, clamped to what the level unlocks.
+    pub fn character_outfit(&self, id: &str) -> u8 {
+        self.character_outfits
+            .get(id)
+            .copied()
+            .unwrap_or(0)
+            .min(self.max_outfit(id))
+    }
+
+    /// Cycle to the next unlocked outfit; returns the new index.
+    pub fn cycle_outfit(&mut self, id: &str) -> u8 {
+        let max = self.max_outfit(id);
+        let next = (self.character_outfit(id) + 1) % (max + 1);
+        self.character_outfits.insert(id.to_string(), next);
+        next
+    }
+
     /// Unlock an item. Returns true only if it was not unlocked before.
     pub fn unlock(&mut self, id: &str) -> bool {
         let Some(def) = content::item(id) else {
@@ -412,6 +460,22 @@ impl SaveData {
             self.target_s_character = DEFAULT_TARGET_S.to_string();
         }
 
+        // Levels/outfits only exist for real characters; clamp to their ranges.
+        self.character_levels.retain(|id, lvl| {
+            content::is_character(id) && (1..=content::MAX_CHARACTER_LEVEL).contains(lvl)
+        });
+        self.character_outfits
+            .retain(|id, _| content::is_character(id));
+        let levels = &self.character_levels;
+        for (id, outfit) in self.character_outfits.iter_mut() {
+            let level = levels
+                .get(id)
+                .copied()
+                .unwrap_or(1)
+                .clamp(1, content::MAX_CHARACTER_LEVEL);
+            *outfit = (*outfit).min(content::max_outfit(level));
+        }
+
         self.master_volume = self.master_volume.clamp(0.0, 1.0);
         self.bgm_volume = self.bgm_volume.clamp(0.0, 1.0);
         self.sfx_volume = self.sfx_volume.clamp(0.0, 1.0);
@@ -452,7 +516,6 @@ mod tests {
     fn default_is_starter_state() {
         let s = SaveData::default();
         assert_eq!(s.money, 0);
-        assert_eq!(s.sparks, 0);
         assert!(s.is_unlocked("mochi_tan"));
         assert!(s.is_unlocked("sketchbook_debut"));
         assert!(s.is_unlocked("none"));
@@ -543,7 +606,6 @@ mod tests {
         let path = temp_path("roundtrip");
         let mut s = SaveData {
             money: 321,
-            sparks: 44,
             pity_s: 7,
             guaranteed_target: true,
             ..SaveData::default()
@@ -597,7 +659,6 @@ mod tests {
         let s = SaveData::load(&path);
         assert_eq!(s.money, 99);
         assert_eq!(s.best_height_m, 512);
-        assert_eq!(s.sparks, 0);
         assert!(s.is_unlocked("mochi_tan"));
         assert_eq!(s.equipped_character, "mochi_tan");
     }
@@ -671,6 +732,54 @@ mod tests {
         ] {
             assert!(s.is_unlocked(id), "starter {id} should be unlocked");
         }
+    }
+
+    #[test]
+    fn character_levels_default_and_migrate() {
+        // Old save without the new fields: everyone owned reads as level 1, outfit 0.
+        let path = temp_path("levels_legacy");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, br#"{"unlocked_characters": ["mochi_tan", "racco"]}"#).unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.character_level("mochi_tan"), 1);
+        assert_eq!(s.character_level("racco"), 1);
+        assert_eq!(s.character_outfit("racco"), 0);
+
+        // Levels round-trip and clamp; unknown ids and over-cap outfits drop.
+        let mut s = SaveData::default();
+        s.unlock("racco");
+        assert_eq!(s.level_up_character("racco"), Some(2));
+        assert_eq!(s.level_up_character("racco"), Some(3));
+        for _ in 0..5 {
+            s.level_up_character("racco");
+        }
+        assert_eq!(s.level_up_character("racco"), None);
+        assert_eq!(s.character_level("racco"), content::MAX_CHARACTER_LEVEL);
+        s.character_outfits.insert("racco".into(), 2);
+        s.character_outfits.insert("ghost_char".into(), 1);
+        s.character_levels.insert("ghost_char".into(), 9);
+        s.sanitize();
+        assert!(!s.character_levels.contains_key("ghost_char"));
+        assert!(!s.character_outfits.contains_key("ghost_char"));
+        assert_eq!(s.character_outfit("racco"), 2); // lv5 allows outfit 2
+        s.character_levels.insert("mochi_tan".into(), 2);
+        s.character_outfits.insert("mochi_tan".into(), 2);
+        s.sanitize();
+        assert_eq!(s.character_outfit("mochi_tan"), 1); // lv2 clamps outfit to 1
+    }
+
+    #[test]
+    fn outfit_cycle_stays_within_unlocked() {
+        let mut s = SaveData::default();
+        assert_eq!(s.max_outfit("mochi_tan"), 0);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        s.character_levels.insert("mochi_tan".into(), 2);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        s.character_levels.insert("mochi_tan".into(), 5);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 2);
+        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
     }
 
     #[test]

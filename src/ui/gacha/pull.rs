@@ -240,13 +240,15 @@ impl PullAnim {
                 pal::WHITE,
                 Align::Center,
             );
+        } else if let Some(lv) = res.level_up {
+            let t = format!("LV {lv}");
+            widgets::tag(cx, &t, v2(cxp, tag_y), pal::MINT, pal::INK, Align::Center);
         } else {
-            let t = format!("+{} SPK", res.sparks_gained);
             widgets::tag(
                 cx,
-                &t,
+                "DUPE",
                 v2(cxp, tag_y),
-                pal::RARITY_A,
+                pal::MUTED,
                 pal::WHITE,
                 Align::Center,
             );
@@ -287,24 +289,28 @@ impl PullAnim {
                 Some((pal::INK, 2.0)),
             );
         }
-        let sparks: u32 = self.results.iter().map(|r| r.sparks_gained).sum();
-        if sparks > 0 {
+        let levels: u32 = self.results.iter().filter(|r| r.level_up.is_some()).count() as u32;
+        if levels > 0 {
             render::draw_text(
                 &f.regular,
-                copy::PULL_DUPLICATE,
+                copy::PULL_DUPLICATE_LEVEL,
                 13.0,
                 v2(240.0, y + 56.0),
                 pal::CARD_SHADOW,
                 Align::Center,
                 None,
             );
-            let t = format!("+{sparks} SPARKS");
+            let t = if levels == 1 {
+                "+1 LEVEL".to_string()
+            } else {
+                format!("+{levels} LEVELS")
+            };
             render::draw_text(
                 &f.bold,
                 &t,
                 16.0,
                 v2(240.0, y + 78.0),
-                pal::RARITY_A,
+                pal::MINT,
                 Align::Center,
                 Some((pal::WHITE, 1.0)),
             );

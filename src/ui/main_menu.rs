@@ -98,17 +98,6 @@ impl MainMenu {
             Align::Left,
             None,
         );
-        let sparks = format!("SPARKS: {}", fmt_thousands(s.sparks));
-        render::draw_text(
-            &f.bold,
-            &sparks,
-            16.0,
-            v2(466.0, 12.0),
-            pal::RARITY_A,
-            Align::Right,
-            None,
-        );
-
         logo::draw_logo(&f.bold, v2(240.0, 62.0), 0.78, cx.time);
         render::draw_text(
             &f.regular,

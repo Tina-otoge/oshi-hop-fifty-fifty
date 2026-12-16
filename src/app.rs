@@ -203,7 +203,7 @@ impl App {
                 self.go(cx, Dest::Gacha);
                 cx.save.money = cx.save.money.max(economy::TEN_PULL_PRICE);
                 if let Screen::Gacha(g) = &mut self.screen {
-                    g.do_pull(cx, 10);
+                    g.do_pull(cx, economy::Banner::Oshi, 10);
                 }
             }
             "wardrobe" => self.go(cx, Dest::Wardrobe),
