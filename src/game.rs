@@ -73,6 +73,65 @@ pub const DOOMED_FADE_S: f32 = 0.3;
 /// Small horizontal slack for a doomed-check rescue, in px. `max_speed * fall_time` is
 /// already an upper bound on horizontal travel, so this only forgives edge cases.
 const RESCUE_SLACK: f32 = 8.0;
+/// Vertical margin on the soft-lock jump reach, in px: a pad that needs the exact apex
+/// does not count as reachable.
+const SOFT_LOCK_MARGIN: f32 = 4.0;
+/// Horizontal slack on a soft-lock hop, in px: the reach is already an upper bound, so
+/// this only forgives edge cases (the fall check's `RESCUE_SLACK`).
+const SOFT_LOCK_X_SLACK: f32 = 8.0;
+/// Soft-lock frontier band: the run is still savable when a reachable surface is within
+/// one screen (800 px) of the highest generated pad — the generator keeps the guaranteed
+/// path ahead of the camera, so getting back up there lets the climb continue.
+const SOFT_LOCK_PROGRESS_PX: f32 = 800.0;
+/// The world holds a few dozen pads plus enemies; this cap keeps the BFS on the stack
+/// with no per-step allocation (Android). Anything beyond it is simply not a node.
+const MAX_LANDABLES: usize = 128;
+/// Doomed checks step the BFS once every this many fixed steps: surfaces barely move
+/// between checks, and the per-step fall test still runs every frame.
+const SOFT_LOCK_CHECK_STEPS: u32 = 6;
+/// Seconds a soft-lock must hold before the camera starts rising, so the dim and the
+/// `Doomed` chat land first.
+const SOFT_LOCK_GRACE_S: f32 = 1.0;
+/// Px/s the camera rises (cam_top drops) while a run is soft-locked. A player bouncing a
+/// screen below the top has 170-320 px to be caught, so the run ends ~4-6 s after onset.
+const SOFT_LOCK_RISE_SPEED: f32 = 40.0;
+
+/// One node of the soft-lock bounce graph: a landable top, its horizontal span (a moving
+/// surface covers its whole travel range) and the launch speed a bounce off it gets.
+#[derive(Clone, Copy)]
+struct Landable {
+    top: f32,
+    x_lo: f32,
+    x_hi: f32,
+    launch_vy: f32,
+}
+
+impl Landable {
+    const EMPTY: Landable = Landable {
+        top: 0.0,
+        x_lo: 0.0,
+        x_hi: 0.0,
+        launch_vy: 0.0,
+    };
+}
+
+/// Seconds until a flight launched at `vy` (negative = up, y grows down) is back at
+/// `rise` px above its start (`rise` negative for a drop). The return crossing is used,
+/// matching the generator's `max_reach_dx` model, so a jump that only just clears a gap
+/// still counts. `None` when the apex is short of that height.
+fn airtime(rise: f32, vy: f32) -> Option<f32> {
+    let up = (-vy).max(0.0);
+    let disc = up * up - 2.0 * GRAVITY * rise;
+    if disc < 0.0 {
+        return None;
+    }
+    Some((up + disc.sqrt()) / GRAVITY)
+}
+
+/// Horizontal gap between spans `a` and `b` on a wrapped 512 px ring.
+fn span_gap(a_lo: f32, a_hi: f32, b_lo: f32, b_hi: f32) -> f32 {
+    (b_lo - a_hi).max(a_lo - b_hi).max(0.0)
+}
 
 /// Seconds to fall `d` px starting at downward speed `vy` under GRAVITY, capped at
 /// TERMINAL_VY (exact constant-acceleration integration).
@@ -235,6 +294,14 @@ pub struct GameState {
     /// tracks the current condition with a fade (see `doomed_alpha`).
     doomed: bool,
     doomed_t: f32,
+    /// The current doomed verdict was a soft-lock (reachable set closed below the
+    /// frontier) rather than an unreachable fall; only this case raises the camera. Held
+    /// between slow BFS checks.
+    soft_locked: bool,
+    /// Fixed steps left before the soft-lock BFS runs again (see `SOFT_LOCK_CHECK_STEPS`).
+    soft_lock_steps: u32,
+    /// Seconds the camera has been rising under a soft-lock (starts after the grace).
+    rise_t: f32,
 }
 
 impl GameState {
@@ -292,6 +359,9 @@ impl GameState {
             hype: None,
             doomed: false,
             doomed_t: 0.0,
+            soft_locked: false,
+            soft_lock_steps: 0,
+            rise_t: 0.0,
         };
         g.generate();
         crate::render::background::begin_run(loadout.background, g.cam_top);
@@ -984,33 +1054,66 @@ impl GameState {
     /// fade so the screen darkening lifts again if a rescue comes into reach (e.g. a
     /// moving pad swinging over).
     fn update_doomed(&mut self) {
-        let now = self.doomed_now();
+        let (now, soft_lock) = self.doomed_now();
         if now && !self.doomed {
             self.doomed = true;
         }
+        self.soft_locked = now && soft_lock;
         if now {
             self.doomed_t = (self.doomed_t + DT).min(DOOMED_FADE_S);
         } else {
             self.doomed_t = (self.doomed_t - DT).max(0.0);
         }
+        self.raise_camera_on_soft_lock();
     }
 
-    /// The current doomed condition: falling with no flight power-up, no reachable
-    /// rescue between the feet and the fall line, and nothing else that can save the
-    /// run — a Whale Shield never applies to falls, an unused Safe Mode means not doomed.
-    /// Rescues are solid pads (glass decoys excluded, ghost pads only while bounces
-    /// remain), springs and stompable enemies.
-    fn doomed_now(&self) -> bool {
-        if self.over
-            || self.player.vel.y <= 0.0
-            || self.player.power.is_some()
-            || (self.perk == Perk::SafeMode && !self.safe_mode_used)
-        {
-            return false;
+    /// Rising-lava style ending for a soft-lock (owner decision): once the dim has had its
+    /// grace, the camera climbs at [`SOFT_LOCK_RISE_SPEED`] until the fall line catches
+    /// the player and the normal `Fell` game over fires. Stops as soon as the run is
+    /// savable again; the camera never moves back down. `max_climb` is untouched, so the
+    /// HUD meter does not jump.
+    fn raise_camera_on_soft_lock(&mut self) {
+        if !self.soft_locked {
+            self.rise_t = 0.0;
+            return;
+        }
+        self.rise_t += DT;
+        if self.rise_t >= SOFT_LOCK_GRACE_S {
+            self.cam_top -= SOFT_LOCK_RISE_SPEED * DT;
+        }
+    }
+
+    /// The current doomed verdict as `(doomed, soft_lock)`. Doomed with a flight power-up
+    /// never applies, and an unused Safe Mode means the run is still savable.
+    ///
+    /// Falling: no rescue between the feet and the fall line is reachable in time (the
+    /// "unreachable fall" case). Otherwise the bounce graph answers whether the surfaces
+    /// in reach form a closed set below the generator frontier (the soft-lock case).
+    fn doomed_now(&mut self) -> (bool, bool) {
+        if self.over || self.player.power.is_some() {
+            return (false, false);
+        }
+        if self.perk == Perk::SafeMode && !self.safe_mode_used {
+            return (false, false);
         }
         if self.player.tumble.is_some() {
-            return true;
+            return (true, false);
         }
+        if self.player.vel.y > 0.0 && !self.rescue_below_fall_line() {
+            return (true, false);
+        }
+        if self.soft_lock_steps == 0 {
+            self.soft_locked = !self.chain_reaches_frontier();
+            self.soft_lock_steps = SOFT_LOCK_CHECK_STEPS;
+        }
+        self.soft_lock_steps -= 1;
+        (self.soft_locked, self.soft_locked)
+    }
+
+    /// Is any surface reachable between the feet and the fall line while falling? Rescues
+    /// are solid pads (glass decoys excluded, ghost pads only while bounces remain),
+    /// springs and stompable enemies.
+    fn rescue_below_fall_line(&self) -> bool {
         let feet = self.player.pos.y;
         // The run ends when the player's *top* passes the fall line, so a rescue below
         // the fall line is still landable until the feet pass `fall_y + HITBOX_H`.
@@ -1021,7 +1124,7 @@ impl GameState {
             }
             let half = platforms::PAD_W / 2.0;
             if self.rescue_in_band(p.y, feet, fall_y, p.x - half, p.x + half, p.speed) {
-                return false;
+                return true;
             }
             if let Some(sx) = p.spring_x() {
                 let top = p.y - SPRING_H;
@@ -1033,7 +1136,7 @@ impl GameState {
                     sx + SPRING_HALF_W,
                     0.0,
                 ) {
-                    return false;
+                    return true;
                 }
             }
         }
@@ -1043,10 +1146,188 @@ impl GameState {
             }
             let r = e.hit_rect();
             if self.rescue_in_band(r.y, feet, fall_y, r.x, r.x + r.w, 0.0) {
-                return false;
+                return true;
             }
         }
-        true
+        false
+    }
+
+    /// Can the climb continue? A BFS over the landable surfaces currently in the world,
+    /// starting from what the current motion can still touch, must reach a surface within
+    /// [`SOFT_LOCK_PROGRESS_PX`] of the highest generated pad. The generator keeps a
+    /// guaranteed reachable chain ahead of the camera, so a reachable surface near that
+    /// frontier means the path up is still open; a reachable set that stays a screen or
+    /// more below it can only loop on itself. Runs on a slow timer (see
+    /// [`SOFT_LOCK_CHECK_STEPS`]), with stack buffers only.
+    fn chain_reaches_frontier(&self) -> bool {
+        let mut nodes = [Landable::EMPTY; MAX_LANDABLES];
+        let count = self.fill_landables(&mut nodes);
+        let nodes = &nodes[..count];
+        let Some(top) = nodes.iter().map(|n| n.top).reduce(f32::min) else {
+            return false;
+        };
+        let goal_y = top + SOFT_LOCK_PROGRESS_PX;
+        let fall_y = self.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
+
+        let mut reached = [false; MAX_LANDABLES];
+        let mut queue = [0usize; MAX_LANDABLES];
+        let mut head = 0;
+        let mut tail = 0;
+        for (i, n) in nodes.iter().enumerate() {
+            if self.touchable(n, fall_y) {
+                reached[i] = true;
+                queue[tail] = i;
+                tail += 1;
+            }
+        }
+        while head < tail {
+            let a = nodes[queue[head]];
+            head += 1;
+            if a.top <= goal_y {
+                return true;
+            }
+            for (j, b) in nodes.iter().enumerate() {
+                if !reached[j] && self.nodes_link(&a, b, fall_y) {
+                    reached[j] = true;
+                    queue[tail] = j;
+                    tail += 1;
+                }
+            }
+        }
+        false
+    }
+
+    /// Fill `out` with every surface the player can launch from right now. Moving pads
+    /// and clouds get their whole travel range as their span.
+    fn fill_landables(&self, out: &mut [Landable; MAX_LANDABLES]) -> usize {
+        let pad_half = platforms::PAD_W / 2.0;
+        let mut n = 0;
+        let mut push = |node: Landable| {
+            if n < MAX_LANDABLES {
+                out[n] = node;
+                n += 1;
+            }
+        };
+        for p in &self.platforms {
+            if !p.solid() {
+                continue;
+            }
+            let launch_vy = match p.kind {
+                // Glass Gauntlet pads bounce once before shattering, so they still carry
+                // the guaranteed path upward; ordinary decoys do not.
+                PlatformKind::Breakable if p.bounce_then_break => self.tune.jump_vy,
+                PlatformKind::Breakable => continue,
+                PlatformKind::Zipline => self.tune.zipline_vy,
+                PlatformKind::Ghost if p.bounces_left == 0 => continue,
+                _ => self.tune.jump_vy,
+            };
+            let moving = p.kind == PlatformKind::Moving;
+            let (x_lo, x_hi) = if moving {
+                (
+                    platforms::MOVE_MIN_X - pad_half,
+                    platforms::MOVE_MAX_X + pad_half,
+                )
+            } else {
+                (p.x - pad_half, p.x + pad_half)
+            };
+            push(Landable {
+                top: p.y,
+                x_lo,
+                x_hi,
+                launch_vy,
+            });
+            if let Some(sx) = p.spring_x() {
+                let (lo, hi) = if moving {
+                    (
+                        platforms::MOVE_MIN_X - SPRING_HALF_W,
+                        platforms::MOVE_MAX_X + SPRING_HALF_W,
+                    )
+                } else {
+                    (sx - SPRING_HALF_W, sx + SPRING_HALF_W)
+                };
+                push(Landable {
+                    top: p.y - SPRING_H,
+                    x_lo: lo,
+                    x_hi: hi,
+                    launch_vy: self.tune.spring_vy,
+                });
+            }
+        }
+        for e in &self.enemies {
+            if e.dead || !e.collidable() || !e.kind.stompable() {
+                continue;
+            }
+            let r = e.hit_rect();
+            let (lo, hi) = if e.kind == EnemyKind::Cloud {
+                (
+                    entities::CLOUD_MIN_X - r.w / 2.0,
+                    entities::CLOUD_MAX_X + r.w / 2.0,
+                )
+            } else {
+                (r.x, r.x + r.w)
+            };
+            push(Landable {
+                top: r.y,
+                x_lo: lo,
+                x_hi: hi,
+                launch_vy: self.tune.stomp_vy,
+            });
+        }
+        n
+    }
+
+    /// First hop: can the player still touch `n` from where they are now? The remaining
+    /// rise is limited by the current upward speed, and the horizontal reach by the time
+    /// until the flight comes back down to that height.
+    fn touchable(&self, n: &Landable, fall_y: f32) -> bool {
+        if n.top >= fall_y {
+            return false;
+        }
+        let rise = self.player.pos.y - n.top;
+        if rise > self.apex(self.player.vel.y) - SOFT_LOCK_MARGIN {
+            return false;
+        }
+        let Some(t) = airtime(rise, self.player.vel.y) else {
+            return false;
+        };
+        let reach = self.tune.max_speed * t + SOFT_LOCK_X_SLACK;
+        let x = self.player.pos.x;
+        [0.0, 480.0, -480.0].iter().any(|off| {
+            span_gap(
+                x - HITBOX_W / 2.0 + off,
+                x + HITBOX_W / 2.0 + off,
+                n.x_lo,
+                n.x_hi,
+            ) <= reach
+        })
+    }
+
+    /// One hop: from `a`'s launch, `b` must sit at most the apex above `a` (minus the
+    /// margin) and above the fall line, and its span must be within the horizontal reach
+    /// during the flight, wrap included.
+    fn nodes_link(&self, a: &Landable, b: &Landable, fall_y: f32) -> bool {
+        if b.top >= fall_y {
+            return false;
+        }
+        let rise = a.top - b.top;
+        if rise > self.apex(a.launch_vy) - SOFT_LOCK_MARGIN {
+            return false;
+        }
+        // Jumping up to `b`, the flight reaches its height on the way up; dropping to it,
+        // on the way down.
+        let t = match airtime(rise, a.launch_vy) {
+            Some(t) => t,
+            None => return false,
+        };
+        let reach = self.tune.max_speed * t + SOFT_LOCK_X_SLACK;
+        [0.0, 480.0, -480.0]
+            .iter()
+            .any(|off| span_gap(a.x_lo + off, a.x_hi + off, b.x_lo, b.x_hi) <= reach)
+    }
+
+    fn apex(&self, vy: f32) -> f32 {
+        let vy = vy.abs();
+        vy * vy / (2.0 * GRAVITY)
     }
 
     /// Is a rescue with top surface `top` and horizontal span `lo..hi` between `feet` and
