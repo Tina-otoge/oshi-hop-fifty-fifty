@@ -1,7 +1,7 @@
 //! Hats / accessories (DESIGN §3.5). Drawn as separate stickers in the character's local
 //! space so they keep a full outline. `anchor` is the top of the head (`(0, -40)`-ish).
 
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 use macroquad::math::{Rect, Vec2};
 
@@ -10,38 +10,97 @@ use super::palette::{self as pal, rgb};
 use super::shapes::{arc_pts, rounded_rect_pts, star_pts, v2};
 use super::sketch::{Sketch, pts};
 
-/// Parts that go behind the character (Copium Tank canister).
-pub(crate) fn draw_back(sk: &mut Sketch, hat_id: &str, cx: &Ctx, _anchor: Vec2) {
-    if hat_id != "copium_tank" {
-        return;
+/// Front hand position, matching the arm nubs `body` draws.
+fn hand(cx: &Ctx) -> Vec2 {
+    if cx.rising {
+        v2(cx.f * 11.0, -17.0)
+    } else {
+        v2(cx.f * 10.0, -10.5)
     }
+}
+
+/// Parts that go behind the character.
+pub(crate) fn draw_back(sk: &mut Sketch, hat_id: &str, cx: &Ctx, _anchor: Vec2) {
     let b = cx.back();
-    let x = b * 12.0;
-    let green = rgb(0x10B981);
-    sk.sil(
-        rounded_rect_pts(Rect::new(x - 4.5, -24.0, 9.0, 16.0), 3.5),
-        green,
-    );
-    sk.sil(
-        rounded_rect_pts(Rect::new(x - 2.0, -27.0, 4.0, 3.5), 1.0),
-        rgb(0x94A3B8),
-    );
-    sk.detail(
-        rounded_rect_pts(Rect::new(x - 4.5, -17.5, 9.0, 3.0), 0.5),
-        pal::WHITE,
-    );
-    sk.line(
-        pts(&[(x - 2.6, -21.5), (x - 2.6, -19.5)]),
-        1.0,
-        rgb(0x6EE7B7),
-    );
-    let phase = (cx.t % 1.2) / 1.2;
-    let puff = pal::with_alpha(rgb(0xBBF7D0), 1.0 - phase);
-    sk.circle(
-        v2(x + b * phase * 3.0, -28.0 - phase * 9.0),
-        1.2 + phase * 1.8,
-        puff,
-    );
+    match hat_id {
+        "copium_tank" => {
+            let x = b * 12.0;
+            let green = rgb(0x10B981);
+            sk.sil(
+                rounded_rect_pts(Rect::new(x - 4.5, -24.0, 9.0, 16.0), 3.5),
+                green,
+            );
+            sk.sil(
+                rounded_rect_pts(Rect::new(x - 2.0, -27.0, 4.0, 3.5), 1.0),
+                rgb(0x94A3B8),
+            );
+            sk.detail(
+                rounded_rect_pts(Rect::new(x - 4.5, -17.5, 9.0, 3.0), 0.5),
+                pal::WHITE,
+            );
+            sk.line(
+                pts(&[(x - 2.6, -21.5), (x - 2.6, -19.5)]),
+                1.0,
+                rgb(0x6EE7B7),
+            );
+            let phase = (cx.t % 1.2) / 1.2;
+            let puff = pal::with_alpha(rgb(0xBBF7D0), 1.0 - phase);
+            sk.circle(
+                v2(x + b * phase * 3.0, -28.0 - phase * 9.0),
+                1.2 + phase * 1.8,
+                puff,
+            );
+        }
+        "shark_tail" => {
+            let navy = rgb(0x1E293B);
+            let sway = (cx.t * 5.0).sin() * 1.5;
+            sk.sil_ellipse(v2(b * 11.0, -8.0 + sway * 0.3), 7.0, 3.8, b * 18.0, navy);
+            let fin = vec![
+                v2(b * 10.0, -8.5),
+                v2(b * 21.0, -17.0 + sway),
+                v2(b * 17.0, -8.0),
+                v2(b * 20.5, -1.0 + sway),
+            ];
+            sk.sil(fin, navy);
+            sk.line(
+                pts(&[(b * 8.0, -9.6), (b * 15.0, -10.2)]),
+                1.6,
+                pal::CRIMSON,
+            );
+        }
+        "travel_box" => {
+            sk.sil(
+                rounded_rect_pts(Rect::new(b * 12.0 - 6.0, -21.0, 12.0, 15.0), 1.6),
+                rgb(0x92400E),
+            );
+        }
+        "bass_guitar" => {
+            sk.sil_line(
+                pts(&[(b * 8.0, -20.0), (b * 11.0, -36.0), (b * 12.0, -48.0)]),
+                2.6,
+                rgb(0x78350F),
+            );
+            sk.sil(
+                pts(&[
+                    (b * 9.5, -48.0),
+                    (b * 14.5, -48.5),
+                    (b * 17.0, -54.0),
+                    (b * 12.0, -53.0),
+                ]),
+                rgb(0x1C1917),
+            );
+            sk.circle(v2(b * 11.5, -50.5), 0.9, pal::SILVER);
+            sk.circle(v2(b * 14.0, -51.5), 0.9, pal::SILVER);
+        }
+        // Planted behind the shoulder like the original pose: a front-hand staff
+        // would cut across the head on every oshi.
+        "boom_staff" => {
+            let x = b * 13.0;
+            sk.sil_line(pts(&[(x, -4.0), (x, -45.0)]), 2.2, rgb(0x5B3A29));
+            sk.sil_circle(v2(x, -49.5), 4.5, rgb(0xB91C1C));
+        }
+        _ => {}
+    }
 }
 
 /// Parts that go in front of the character.
@@ -149,6 +208,148 @@ pub(crate) fn draw_front(sk: &mut Sketch, hat_id: &str, cx: &Ctx, a: Vec2) {
             if s > 0.3 {
                 sk.detail(star_pts(v2(8.0, y - 8.5), s, s * 0.3, 4, 0.0), pal::WHITE);
             }
+        }
+        "x_hair_clip" => {
+            let c = v2(cx.f * 7.0, -35.0 + dy);
+            let white = rgb(0xF8FAFC);
+            sk.line(
+                pts(&[(c.x - 1.5, c.y - 1.5), (c.x + 1.5, c.y + 1.5)]),
+                1.2,
+                white,
+            );
+            sk.line(
+                pts(&[(c.x - 1.5, c.y + 1.5), (c.x + 1.5, c.y - 1.5)]),
+                1.2,
+                white,
+            );
+        }
+        "victory_ribbon" => {
+            let red = rgb(0xDC2626);
+            let k = v2(cx.f * 10.2, -43.0 + dy);
+            let s = cx.f;
+            sk.sil(
+                pts(&[
+                    (k.x, k.y),
+                    (k.x + s * 5.0, k.y - 3.5),
+                    (k.x + s * 5.0, k.y + 2.5),
+                ]),
+                red,
+            );
+            sk.sil(
+                pts(&[
+                    (k.x, k.y),
+                    (k.x - s * 2.5, k.y - 4.5),
+                    (k.x - s * 3.5, k.y + 1.0),
+                ]),
+                red,
+            );
+            sk.line(pts(&[(k.x, k.y), (k.x + s * 2.0, k.y + 6.0)]), 1.5, red);
+            sk.circle(k, 1.4, rgb(0x991B1B));
+        }
+        "lucky_gems" => {
+            let crystal = rgb(0x9333EA);
+            for (i, x) in [-8.5f32, 0.0, 8.5].into_iter().enumerate() {
+                let bob = (cx.t * 3.0 + i as f32 * 2.1).sin() * 1.4;
+                let y = -49.0 + bob + dy - if i == 1 { 2.5 } else { 0.0 };
+                sk.sil(
+                    pts(&[(x, y - 4.0), (x + 2.6, y), (x, y + 4.0), (x - 2.6, y)]),
+                    crystal,
+                );
+                sk.detail(
+                    pts(&[(x, y - 3.0), (x, y + 1.0), (x - 1.8, y)]),
+                    rgb(0xC4B5FD),
+                );
+            }
+        }
+        "student_halo" => {
+            let bob = (cx.t * 2.0).sin() * 0.8;
+            let c = v2(0.0, -47.5 + bob + dy);
+            sk.detail(oval(c, 13.5, 4.8, 0.0), pal::with_alpha(pal::CYAN, 0.22));
+            sk.ring(oval(c, 11.0, 3.0, 0.0), 2.0, pal::CYAN);
+            sk.ring(oval(c, 7.0, 1.7, 0.0), 1.2, pal::CYAN_LIGHT);
+        }
+        "stage_lamp" => {
+            let joint = rgb(0x64748B);
+            let lamp = cx.f * -2.0;
+            let base = a.y + 0.5;
+            let top = base - 4.0;
+            sk.sil_line(pts(&[(0.0, base), (lamp, top)]), 1.4, joint);
+            sk.sil(
+                pts(&[
+                    (lamp - 3.2, top),
+                    (lamp + 3.2, top),
+                    (lamp + 2.0, top - 4.5),
+                    (lamp - 2.0, top - 4.5),
+                ]),
+                rgb(0x991B1B),
+            );
+            sk.detail(
+                pts(&[
+                    (lamp - 2.6, top - 0.8),
+                    (lamp + 2.6, top - 0.8),
+                    (lamp + 1.7, top - 3.6),
+                    (lamp - 1.7, top - 3.6),
+                ]),
+                rgb(0xDC2626),
+            );
+        }
+        "echo_butterflies" => {
+            let gold_teal = rgb(0x2DD4BF);
+            for (x, s) in [(-9.5f32, -1.0f32), (9.5, 1.0)] {
+                let y = -37.0 + dy;
+                let flap = 1.0 + (cx.t * 6.0 + x).sin() * 0.15;
+                sk.sil_front(
+                    oval(v2(x + s * 2.0, y - 1.5), 2.6 * flap, 1.8, s * -30.0),
+                    pal::GOLD,
+                );
+                sk.sil_front(
+                    oval(v2(x + s * 1.6, y + 1.6), 2.0 * flap, 1.5, s * 30.0),
+                    gold_teal,
+                );
+                sk.circle(v2(x, y), 0.9, pal::INK);
+            }
+        }
+        "pet_jellyfish" => {
+            let bob = (cx.t * 2.2).sin() * 1.8;
+            let j = v2(cx.back() * 16.0, -37.0 + bob + dy);
+            sk.sil_circle(j, 4.0, rgb(0xEEF2FF));
+            for k in 0..3 {
+                let x = j.x + (k as f32 - 1.0) * 2.2;
+                let wig = (cx.t * 3.0 + k as f32).sin() * 0.8;
+                sk.line(
+                    pts(&[(x, j.y + 3.2), (x + wig, j.y + 5.4), (x - wig, j.y + 7.4)]),
+                    1.0,
+                    rgb(0xA5B4FC),
+                );
+            }
+        }
+        "pocket_bat" => {
+            let bat = v2(cx.back() * 16.0, -45.0 + dy + (cx.t * 4.0).sin() * 2.0);
+            let flap = (cx.t * TAU / 0.4).sin() * 1.5;
+            sk.sil_circle(bat, 2.6, rgb(0x6D1F4F));
+            for s in [-1.0f32, 1.0] {
+                sk.sil(
+                    pts(&[
+                        (bat.x + s * 1.4, bat.y - 0.6),
+                        (bat.x + s * 5.2, bat.y - 2.2 + flap),
+                        (bat.x + s * 2.2, bat.y + 1.4),
+                    ]),
+                    rgb(0xF43F5E),
+                );
+                sk.circle(v2(bat.x + s * 0.9, bat.y - 0.6), 0.5, pal::WHITE);
+            }
+        }
+        "pastel_mic" => {
+            let h = hand(cx);
+            let dir = if cx.rising {
+                v2(cx.f * 2.6, -6.5)
+            } else {
+                v2(cx.f * 3.0, -6.0)
+            };
+            let tip = h + dir;
+            sk.sil_line(pts(&[(h.x, h.y), (tip.x, tip.y)]), 1.8, rgb(0x374151));
+            sk.sil_circle(tip, 1.7, rgb(0xF472B6));
+            sk.circle(tip + v2(cx.f * 0.9, -0.9), 0.6, rgb(0x374151));
         }
         _ => {}
     }
