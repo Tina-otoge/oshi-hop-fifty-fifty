@@ -279,17 +279,6 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
                 m.poly(&tear, rgb(0x38BDF8));
             }
         }
-        EnemyKind::Lag => {
-            let col = pal::DANGER;
-            let rot = e.spin().to_radians();
-            for i in 0..3 {
-                let a0 = rot + i as f32 * 2.0 * PI / 3.0;
-                let arc = arc_pts(c, 14.0, 14.0, a0, a0 + 1.45, 10);
-                m.stroke(&arc, 8.0, pal::INK, false);
-                m.stroke(&arc, 5.0, col, false);
-            }
-            m.disc(c, 4.0, pal::EYE);
-        }
     }
     if e.knock.is_some() {
         let xf = Affine::rotate_about(e.spin(), c);

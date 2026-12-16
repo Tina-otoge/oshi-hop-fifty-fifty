@@ -775,7 +775,6 @@ impl GameState {
         let color = match kind {
             EnemyKind::Slime => rgb(0xA78BFA),
             EnemyKind::Cloud => rgb(0x94A3B8),
-            EnemyKind::Lag => pal::DANGER,
         };
         let seed = self.seed();
         self.particles
@@ -790,7 +789,7 @@ impl GameState {
                 continue;
             }
             let c = e.center();
-            if e.kind.stompable() && self.player.vel.y > 0.0 && prev_feet <= c.y {
+            if self.player.vel.y > 0.0 && prev_feet <= c.y {
                 self.player.bounce(player::STOMP_VY);
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 self.stats.enemies_stomped += 1;
@@ -1039,7 +1038,7 @@ impl GameState {
             }
         }
         for e in &self.enemies {
-            if e.dead || !e.collidable() || !e.kind.stompable() {
+            if e.dead || !e.collidable() {
                 continue;
             }
             let r = e.hit_rect();
@@ -1151,7 +1150,7 @@ impl GameState {
             }
         }
         for e in &self.enemies {
-            if e.dead || !e.collidable() || !e.kind.stompable() {
+            if e.dead || !e.collidable() {
                 continue;
             }
             let r = e.hit_rect();
@@ -1285,7 +1284,6 @@ impl GameState {
         match self.context().cause {
             DeathCause::Enemy => match self.killer {
                 Some(EnemyKind::Cloud) => "enemy_cloud",
-                Some(EnemyKind::Lag) => "enemy_lag",
                 _ => "enemy_slime",
             },
             _ if self.soft_locked => "soft_lock",
@@ -2006,7 +2004,7 @@ mod tests {
         g.player.pos = Vec2::new(240.0, 450.0);
         g.player.vel = Vec2::new(0.0, -300.0);
         g.enemies.push(Enemy::new(
-            EnemyKind::Lag,
+            EnemyKind::Slime,
             Vec2::new(240.0, 420.0),
             0.0,
             1.0,
@@ -2166,7 +2164,7 @@ mod tests {
         g.player.pos = Vec2::new(240.0, 450.0);
         g.player.vel = Vec2::new(0.0, -300.0);
         g.enemies.push(Enemy::new(
-            EnemyKind::Lag,
+            EnemyKind::Slime,
             Vec2::new(240.0, 420.0),
             0.0,
             1.0,
@@ -2202,7 +2200,7 @@ mod tests {
         g.player.pos = Vec2::new(240.0, 450.0);
         g.player.vel = Vec2::new(0.0, -300.0);
         g.enemies.push(Enemy::new(
-            EnemyKind::Lag,
+            EnemyKind::Slime,
             Vec2::new(240.0, 420.0),
             0.0,
             1.0,
@@ -2240,7 +2238,7 @@ mod tests {
             g.player.pos = Vec2::new(240.0, 450.0);
             g.player.vel = Vec2::new(0.0, -300.0);
             g.enemies.push(Enemy::new(
-                EnemyKind::Lag,
+                EnemyKind::Slime,
                 Vec2::new(240.0, 420.0),
                 0.0,
                 1.0,
@@ -2268,7 +2266,7 @@ mod tests {
         g.player.pos = Vec2::new(240.0, 450.0);
         g.player.vel = Vec2::new(0.0, -300.0);
         g.enemies.push(Enemy::new(
-            EnemyKind::Lag,
+            EnemyKind::Slime,
             Vec2::new(240.0, 420.0),
             0.0,
             1.0,
@@ -2392,14 +2390,7 @@ mod tests {
         g.enemy_death = true;
         g.killer = Some(EnemyKind::Cloud);
         assert_eq!(g.death_cause_key(), "enemy_cloud");
-        for key in [
-            "fell",
-            "soft_lock",
-            "glass",
-            "enemy_slime",
-            "enemy_cloud",
-            "enemy_lag",
-        ] {
+        for key in ["fell", "soft_lock", "glass", "enemy_slime", "enemy_cloud"] {
             assert!(!crate::content::copy::death_cause(key).is_empty(), "{key}");
         }
     }

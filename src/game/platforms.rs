@@ -33,12 +33,6 @@ pub const SHATTER_TIME: f32 = 0.6;
 pub const GEN_AHEAD: f32 = 620.0;
 pub const ENEMY_MIN_M: f32 = 350.0;
 pub const ENEMY_BAND: f32 = 420.0;
-pub const LAG_MIN_M: f32 = 1200.0;
-/// DESIGN §2.5: a Lag Spike keeps this much horizontal clearance from the pads it sits
-/// between, so the guaranteed path is always dodgeable.
-pub const LAG_CLEAR_X: f32 = 56.0;
-/// Vertical reach of that check: `MAX_GAP` plus a Lag Spike's and a pad's half heights.
-pub const LAG_CLEAR_Y: f32 = 160.0;
 /// Horizontal span of one full wrap (player wraps -16 <-> 496).
 pub const WRAP_SPAN: f32 = 512.0;
 /// Wrap Loop event: path gaps are forced at least this large so the horizontal reach
@@ -511,8 +505,7 @@ impl Generator {
                     self.rng.range_f32(50.0, 430.0),
                     self.rng.range_f32(bottom - ENEMY_BAND, bottom),
                 );
-                let fair = kind != EnemyKind::Lag || self.lag_clear_of_chain(pos, out.platforms);
-                if fair && self.clear_of_path(pos, half) {
+                if self.clear_of_path(pos, half) {
                     let phase = self.rng.range_f32(0.0, 3.0);
                     let dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
                     out.enemies.push(Enemy::new(kind, pos, phase, dir));
@@ -526,25 +519,11 @@ impl Generator {
         if m < 800.0 {
             return EnemyKind::Slime;
         }
-        let r = self.rng.next_f32();
-        let lag_ok = m >= LAG_MIN_M;
-        if lag_ok && r < 0.22 {
-            EnemyKind::Lag
-        } else if r < 0.61 {
+        if self.rng.next_f32() < 0.61 {
             EnemyKind::Cloud
         } else {
             EnemyKind::Slime
         }
-    }
-
-    /// A Lag Spike may not sit within `LAG_CLEAR_X` of the guaranteed chain at its height.
-    /// `fill` has already generated every pad from the floor up past the band, so the live
-    /// platform list is the complete chain here.
-    fn lag_clear_of_chain(&self, pos: Vec2, platforms: &[Platform]) -> bool {
-        platforms.iter().filter(|p| p.guaranteed).all(|p| {
-            let c = p.center();
-            (pos.y - c.y).abs() > LAG_CLEAR_Y || (pos.x - c.x).abs() >= LAG_CLEAR_X
-        })
     }
 
     /// Keeps at least 30 px between an enemy and every guaranteed pad.
@@ -641,9 +620,6 @@ mod tests {
                 let far_y = (e.pos.y - c.y).abs() >= PAD_H / 2.0 + half.y + 30.0;
                 assert!(far_x || far_y);
             }
-            if e.kind == EnemyKind::Lag {
-                assert!(height_m_at(e.pos.y) >= 800.0);
-            }
         }
     }
 
@@ -679,29 +655,6 @@ mod tests {
             total += enemies.len();
         }
         assert!(total > 20, "expected enemies over 16 seeds, got {total}");
-    }
-
-    #[test]
-    fn lag_spikes_keep_clear_of_the_reachable_chain() {
-        let mut lags = 0;
-        for seed in 0..64u64 {
-            let (platforms, enemies) = generate_to(seed, 12_000.0);
-            let chain: Vec<&Platform> = platforms.iter().filter(|p| p.guaranteed).collect();
-            for e in enemies.iter().filter(|e| e.kind == EnemyKind::Lag) {
-                lags += 1;
-                for p in &chain {
-                    let c = p.center();
-                    if (e.pos.y - c.y).abs() <= LAG_CLEAR_Y {
-                        assert!(
-                            (e.pos.x - c.x).abs() >= LAG_CLEAR_X,
-                            "seed {seed}: lag at {e:?} is {} px from pad {p:?}",
-                            (e.pos.x - c.x).abs()
-                        );
-                    }
-                }
-            }
-        }
-        assert!(lags > 0, "no Lag Spikes generated over 64 seeds");
     }
 
     fn generate_event_to(

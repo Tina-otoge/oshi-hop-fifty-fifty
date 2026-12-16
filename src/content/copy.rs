@@ -358,14 +358,7 @@ mod tests {
 
     #[test]
     fn quips_and_chat_are_filled() {
-        for key in [
-            "fell",
-            "soft_lock",
-            "glass",
-            "enemy_slime",
-            "enemy_cloud",
-            "enemy_lag",
-        ] {
+        for key in ["fell", "soft_lock", "glass", "enemy_slime", "enemy_cloud"] {
             assert!(!death_cause(key).is_empty(), "missing death cause {key}");
         }
         assert!(!ambient().is_empty());

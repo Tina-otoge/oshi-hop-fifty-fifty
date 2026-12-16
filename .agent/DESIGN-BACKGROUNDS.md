@@ -38,9 +38,8 @@ the parallax factor (`1.0` moves with platforms, `0.0` is screen-fixed). `span =
 4. **No platform mimicry.** No opaque horizontal bars 40..100 px wide and 6..18 px tall anywhere in
    x 40..440. Horizontal background lines are <= 3 px thick and <= 0.35 alpha.
 5. **Reserved hues.** No background detail in red/coral (hue 340..20 deg, saturation > 50%): that is
-   Lag Spike `#F43F5E`, Final Spurt Shoes `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
-   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No rotating arc rings < 100 px
-   radius (Lag Spike shape). No grey 3-circle puffs (Salt Cloud). No purple domes (Slime).
+   Final Spurt Shoes `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
+   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Salt Cloud). No purple domes (Slime).
 6. **Glass decoy safety.** The decoy is a pale icy pad (skin normal lerped 45% toward `#7DD3FC`, 0.72 alpha,
    ink outline, white sheen streaks). Therefore: no background base or large shape in pale cyan/ice
    (hue 180..215 deg with luminance > 0.5), and light-regime bases are warm or neutral (hue 15..60 deg, or
@@ -261,8 +260,7 @@ Layers:
   Total D <= 60.
 
 Contrast note: dark regime from 0 m like the dome. LEDs stay in the side racks and are <= 3 px (rule 8).
-The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band, so it never reads as a Lag Spike
-(red, 34 px). The center rack is pure low-contrast fill.
+The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center rack is pure low-contrast fill.
 `// nod: gacha RNG and server-side pity jokes, no specific game`
 
 ---

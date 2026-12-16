@@ -53,7 +53,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 - **Horizontal Wrap-Around**:
   - If `player.center_x < -16.0`, wrap to `496.0`; if `player.center_x > 496.0`, wrap to `-16.0`.
   - When `center_x < 24.0` or `center_x > 456.0`, render a wrap ghost copy shifted by `+480` or `-480` px for seamless crossing.
-- **No shooting** (owner decision, 2026-12-15): the player has no attack. Enemies are stomped from above or dodged; Lag Spikes are dodge-only (except Vela-Vex's perk). Space / Up / W do nothing in play.
+- **No shooting** (owner decision, 2026-12-15): the player has no attack. Enemies are stomped from above or dodged. Space / Up / W do nothing in play.
 - **Camera**:
   - Upward-only tracking: `camera_top = min(camera_top, player_y - 340.0)`. Never scrolls downward.
 - **Scoring & Height**:
@@ -93,7 +93,6 @@ First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical ba
 |---|---|---|---|
 | **Flat-DEF Slime** | Artifact / Echo RNG | `38 x 28 px` blobby dome (`#7C3AED` fill, `#A78BFA` highlight, angry `>_<` dark eyes, tiny white `DEF` text across belly) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops. |
 | **Salt Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`). |
-| **Lag Spike** *(1200m+)* | VTuber scuff | `34 x 34 px` broken red buffering ring (3 thick `#F43F5E` arc wedges rotating at `240 deg/s`, dark center dot) | Static hazard. **NOT stompable** (hurts from any angle unless invincible). Dodge only (or bypass with flight power-ups). The generator never places one within `56 px` horizontally of the guaranteed-reachable platform chain, so a clear path always exists. |
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
 The generator maintains `highest_plat_y` and generates upward in steps until `highest_plat_y < camera_top - 250`.
@@ -103,7 +102,7 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 |---|---|---|---|---|---|---|---|---|---|
 | `0 - 300m` | `46 - 84` | 90% | 10% (`75 px/s`) | 0% | 0% | 0% | 14% | 3% | 0% |
 | `300 - 800m` | `58 - 104` | 60% | 22% (`95 px/s`) | 12% | 6% | 10% | 11% | 4% | 28% (Slime) |
-| `800 - 1800m` | `72 - 120` | 38% | 32% (`120 px/s`) | 20% | 10% | 16% | 9% | 4% | 42% (Slime/Cloud/Lag@1200m) |
+| `800 - 1800m` | `72 - 120` | 38% | 32% (`120 px/s`) | 20% | 10% | 16% | 9% | 4% | 42% (Slime/Cloud) |
 | `1800 - 3500m` | `84 - 130` | 24% | 38% (`140 px/s`) | 28% | 10% | 20% | 8% | 3.5% | 55% (All) |
 | `3500m+` | `92 - 136` | 18% | 44% (`155 px/s`) | 30% | 8% | 22% | 7% | 3.5% | 65% (All) |
 
@@ -513,7 +512,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 | Origin Original | `#0F9F6E` | Border/accent for original items (no text) |
 | Origin Parody | `#A855F7` | Border/accent for parody items (no text) |
 | 50/50 Gold | `#FACC15` | Won/guaranteed 50/50 meteor, card & flash |
-| Danger / Live Dot | `#F43F5E` | Live indicator, Lag Spike, errors |
+| Danger / Live Dot | `#F43F5E` | Live indicator, errors |
 
 *Readability rule*: When background transitions to dark Night/Cosmic above `3000 m`, HUD top bar stays light translucent `#FAF7F0` (88% alpha) so HUD text remains high-contrast, and character/platform bright fills keep instant figure-ground contrast against `#1A1D2E`.
 
@@ -737,7 +736,7 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 `missed the pad` | `the floor wins again` | `gravity check failed` | `where was the platform` | `just one more pixel` | `jumped into the void` | `pad was RIGHT there` | `wrap-around betrayal` | `the abyss says hi` | `down we go` | `landing not found` | `thats a long way down` | `air control diff` | `wanted to see the bottom`
 
 **Cause: Enemy Hit (14)**:
-`the slime got you` | `salt cloud diff` | `BONKED` | `lag spike strikes again` | `ban that enemy` | `mods do something` | `ambushed` | `shouldve shot it` | `hitbox was huge` | `flat DEF? no, flat HP` | `stomp from ABOVE oshi` | `the cloud is laughing` | `enemy diff` | `rude`
+`the slime got you` | `salt cloud diff` | `BONKED` | `ban that enemy` | `mods do something` | `ambushed` | `shouldve shot it` | `hitbox was huge` | `flat DEF? no, flat HP` | `stomp from ABOVE oshi` | `the cloud is laughing` | `enemy diff` | `rude`
 
 **Cause: Glass Decoy Pad (14)**:
 `the glass pad got you again` | `it was BAIT` | `copium glass strikes` | `trust issues unlocked` | `glass pad 1 oshi 0` | `that pad was a lie` | `never trust shiny pads` | `it looked so solid` | `glass cannon pad` | `cracked under pressure` | `it said copium on it` | `we all fell for it` | `bait spotted too late` | `shattered like my 50/50`

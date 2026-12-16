@@ -14,7 +14,6 @@ pub const SLIME_BOB: f32 = 8.0;
 pub const CLOUD_SPEED: f32 = 95.0;
 pub const CLOUD_MIN_X: f32 = 40.0;
 pub const CLOUD_MAX_X: f32 = 440.0;
-pub const LAG_SPIN: f32 = 240.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickupKind {
@@ -46,7 +45,6 @@ impl Pickup {
 pub enum EnemyKind {
     Slime,
     Cloud,
-    Lag,
 }
 
 impl EnemyKind {
@@ -54,13 +52,7 @@ impl EnemyKind {
         match self {
             EnemyKind::Slime => Vec2::new(38.0, 28.0),
             EnemyKind::Cloud => Vec2::new(48.0, 30.0),
-            EnemyKind::Lag => Vec2::new(34.0, 34.0),
         }
-    }
-
-    /// Lag Spikes are pure hazards: no stomp pops them, only dodging (or flying) clears one.
-    pub fn stompable(self) -> bool {
-        self != EnemyKind::Lag
     }
 }
 
@@ -132,11 +124,10 @@ impl Enemy {
         self.knock = Some(Vec2::new(side * 320.0, -360.0));
     }
 
-    /// Visual spin in degrees (Lag Spike wedges, knocked enemies tumbling).
+    /// Visual spin in degrees (knocked enemies tumbling).
     pub fn spin(&self) -> f32 {
         match (self.knock, self.kind) {
             (Some(_), _) => self.t * 720.0,
-            (None, EnemyKind::Lag) => self.t * LAG_SPIN,
             _ => 0.0,
         }
     }
