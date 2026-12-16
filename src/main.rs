@@ -31,7 +31,7 @@ async fn main() {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     // Captures default to silent: agents take many of them and nobody wants the BGM blasting.
-    let capture = ["--shot-screen", "--gallery-shot", "--gallery"]
+    let capture = ["--shot-screen", "--gallery-shot", "--gallery", "--logo"]
         .iter()
         .any(|flag| args.iter().any(|a| a == flag));
     match (arg_value(&args, "--volume"), capture) {
@@ -86,6 +86,14 @@ fn main() {
             window_conf(),
             render::gallery::run(Some(path), height, facing, skin, shatter, page),
         );
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--logo") {
+        let Some(path) = args.get(i + 1).cloned() else {
+            eprintln!("usage: --logo <file.png>");
+            std::process::exit(2);
+        };
+        Window::from_config(window_conf(), render::logo::run_shot(path));
         return;
     }
     if args.iter().any(|a| a == "--gallery") {

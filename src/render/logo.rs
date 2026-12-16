@@ -4,13 +4,20 @@
 //! `draw_text_rot` calls so letters can tilt/bob individually; `copy::TITLE` stays the
 //! accessible text copy.
 
+use macroquad::camera::{set_camera, set_default_camera};
+use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 use macroquad::text::Font;
+use macroquad::texture::get_screen_data;
+use macroquad::window::{clear_background, next_frame};
 
 use super::icons;
 use super::palette::{self as pal, with_alpha};
 use super::shapes::{Mesh, rounded_rect_pts, v2};
-use super::{Align, draw_text, draw_text_rot, text_width};
+use super::{
+    Align, Fonts, LOGICAL_H, LOGICAL_W, begin_logical, draw_text, draw_text_rot, logical_camera,
+    text_width,
+};
 
 /// Per-letter playful rotation (deg) for "OSHI HOP".
 const TILTS: [f32; 8] = [-5.0, 3.0, -2.5, 4.0, 6.0, -4.0, 2.5, -3.0];
@@ -157,6 +164,37 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         t + 1.7,
     );
     drawn
+}
+
+/// `--logo <png>` capture: render the wordmark alone on a transparent background, export
+/// `png` after a few fixed frames and exit.
+pub async fn run_shot(png: String) {
+    let fonts = match Fonts::load() {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("font load failed: {e}");
+            return;
+        }
+    };
+    for frame in 0..3 {
+        begin_logical(v2(0.0, 0.0));
+        // begin_logical clears opaque; re-clear through the default camera so the
+        // exported PNG keeps its alpha channel.
+        set_default_camera();
+        clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+        set_camera(&logical_camera(v2(0.0, 0.0)));
+        draw_logo(
+            &fonts.bold,
+            v2(LOGICAL_W / 2.0, LOGICAL_H * 0.40),
+            1.0,
+            1.25,
+        );
+        if frame == 2 {
+            get_screen_data().export_png(&png);
+            println!("saved {png}");
+        }
+        next_frame().await;
+    }
 }
 
 /// Streamer LIVE chip: white pill, ink border, pulsing red live dot + "LIVE" word.
