@@ -606,11 +606,11 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
   - Each comment pool maintains a session FIFO ring-buffer of recently displayed indices with capacity `floor(pool.len() / 2)` (e.g., last `5` of a 10-line pool, last `13` of the 26-line ambient pool).
   - Drawing `N` comments for a burst selects `N` **distinct** lines not currently in that pool's ring-buffer, then appends them (evicting oldest entries once full). This ensures reaching `500m` or `1000m` on consecutive runs never replays the same chat lines.
 - **Burst Staggering**: Each burst queues `N` comments spaced randomly `0.14..0.32 s` apart (total cascade `~1.0..1.8 s`), mimicking real viewers reacting in waves.
-- **Volume**: how much chat appears is set entirely by the activity curve in §7.3.3 (replaces the old fixed burst sizes and viewer-scaled ambient timers). Chat is a reward for climbing: an empty stream at 400 m, a roaring one at 5,000 m.
+- **Volume**: how much chat appears is set entirely by the activity curve in §7.3.3 (replaces the old fixed burst sizes and viewer-scaled ambient timers). Chat is a reward for climbing: a sparse stream at 400 m that builds on the way to 1,000 m, a roaring one at 5,000 m.
 - **Event triggers and cooldowns** (sizes and chances come from §7.3.3):
   | Trigger | Max Burst | Cooldown / Limit | Pool |
   |---|---|---|---|
-  | Height milestones `250/500/1000/1500/2500/3000/5000/7500m` | see §7.3.3 table | Once per run each | matching milestone pool (superchat chance x2 from `1000m`) |
+  | Height milestones `250/500/1000/1500/2500/3000/5000/7500m` | see §7.3.3 table | Once per run each; the 1,000 m one is a 3-line celebration | matching milestone pool (superchat chance x2 from `1000m`) |
   | **New Personal Best** | see §7.3.3 | Once per run (if prior best `>= 100m`) | `New PB` (superchat chance x3, gold-heavy) |
   | **Spring/Zipline Streak** | `3` | `8.0 s` cooldown (2+ hits within `4.0 s`) | `Spring Streak` |
   | **Power-Up Pickup** | `4` | `6.0 s` cooldown | `Power-Up` |
@@ -621,20 +621,27 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
 
 #### 7.3.3 Activity Curve (one function drives all chat volume)
 ```
-activity(h) = 0.0                    if h < 15
-            = 0.03                   if 15 <= h < 1000      ("quiet stream" mode, see budget below)
-            = min(h / 5000.0, 1.0)   if h >= 1000           (0.20 at 1,000 m ... 1.0 at 5,000 m+)
+activity(h) = 0.0                              if h < 15
+            = max(0.20 * (h / 1000)^2, 0.012)  if 15 <= h < 1000   (accelerating; ~0.05 at 500 m, 0.20 at 1,000 m)
+            = min(h / 5000.0, 1.0)             if h >= 1000         (0.20 at 1,000 m ... 1.0 at 5,000 m+)
 ```
+Below 1,000 m the curve accelerates quadratically so chat builds up on the way to 1,000 m instead
+of switching on there; the `0.012` floor keeps the first hundred metres sparse rather than dead.
 Chat volume uses the combo-aware curve: `min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, where
 `combo` is the fresh-pad streak (§7.6) -- a hot combo makes the stream louder even at low height.
-Derived values (for `h >= 1000`; jitter every interval by a uniform `x0.75 .. x1.25`):
-- **Ambient interval** `= max(1.6, 1.8 / activity) s` (9 s at 1,000 m -> 1.8 s at 5,000 m).
+Derived values (jitter every interval by a uniform `x0.75 .. x1.25`):
+- **Ambient interval** `= max(1.6, 1.8 / activity) s`, at every height above `15 m` (`150 s` at the
+  floor, `9 s` at 1,000 m -> `1.8 s` at 5,000 m).
 - **Event chance** `= 0.30 + 0.70 * activity` (rolled once per trigger, after its cooldown).
 - **Event burst** `= min(trigger max, max(1, round(1 + 4 * activity)))`.
 - **Lane guard**: skip an ambient comment if `>= 8` comments are on screen; the hard cap stays `14` and the lane logic still defers/drops bursts. Activity never goes above `1.0`, so chat stops growing after 5,000 m.
 
-**Quiet stream mode (`h < 1000`)**: the run has a **budget of 5 comments total** below 1,000 m, shared by everything (ambient, events, milestones, PB). When it is spent, nothing else spawns until 1,000 m.
-- Ambient: one `hello` chance only. On reaching `30 m`, roll `80%`; if it hits, spawn 1 line from the Ambient Pool's opener set (`hi youtube`, `first time chatter hi`, `comfy stream`, `W`) after `rand(6..14) s`. No other ambient below 1,000 m.
+**Quiet-stream budget (`h < 1000`)**: the run has a **budget of 5 non-ambient comments total** below
+1,000 m, shared by events, the 250/500 milestones and the PB (ambient chat does not spend it). When it
+is spent, those triggers stop spawning until 1,000 m.
+- Ambient: the run's first roll is one `hello` chance. On reaching `30 m`, roll `80%`; if it hits, spawn
+  1 line from the Ambient Pool's opener set (`hi youtube`, `first time chatter hi`, `comfy stream`, `W`)
+  after `rand(6..14) s`. After that, ambient follows the activity interval at every height.
 - Events (streak, power-up, pop, near-death): `25%` chance, `1` line.
 - `250m`: `50%` chance of `1` line. `500m`: `65%` chance of `1` line.
 - New PB: `1` line (`2` if the new best is `>= 500 m`), only while budget remains. Reserve: once 3 of the 5 are spent, only a PB may use the rest.
@@ -643,15 +650,28 @@ Derived values (for `h >= 1000`; jitter every interval by a uniform `x0.75 .. x1
 | Height | `activity` | Ambient interval | Event chance | Event burst | Milestone burst at this height | New-PB burst |
 |---|---|---|---|---|---|---|
 | `0-14 m` | `0` | none | `0%` | `0` | -- | -- |
-| `15-999 m` | `0.03` | one `hello` roll only | `25%` | `1` | `250m`: 50% x 1, `500m`: 65% x 1 | `1-2` (budget) |
-| `1,000 m` | `0.20` | `9.0 s` | `44%` | `2` | `1000m`: `4` (first real burst) | `3` |
+| `15-244 m` | `0.012` | `150 s` | `25%` | `1` | -- | `1` (budget) |
+| `500 m` | `0.05` | `36 s` | `25%` | `1` | `250m`: 50% x 1, `500m`: 65% x 1 | `1-2` (budget) |
+| `750 m` | `0.1125` | `16 s` | `25%` | `1` | -- | `1-2` (budget) |
+| `950 m` | `0.18` | `10 s` | `25%` | `1` | -- | `1-2` (budget) |
+| `1,000 m` | `0.20` | `9.0 s` | `44%` | `2` | `1000m`: `3` | `3` |
 | `1,500 m` | `0.30` | `6.0 s` | `51%` | `2` | `1500m`: `4` | `3` |
 | `2,500 m` | `0.50` | `3.6 s` | `65%` | `3` | `2500m`: `5` | `4` |
 | `3,000 m` | `0.60` | `3.0 s` | `72%` | `3` | `3000m`: `6` | `4` |
 | `4,000 m` | `0.80` | `2.25 s` | `86%` | `4` | -- | `5` |
 | `5,000 m+` | `1.00` | `1.8 s` | `100%` | `4` (burst `5`, capped by trigger max) | `5000m`: `8`, `7500m`: `9` | `6` |
 - New-PB burst for `h >= 1000` = `clamp(round(6 * activity), 3, 6)`.
-- Acceptance: a simulated `0 -> 900 m` climb with a typical event rate spawns `<= 5` comments; total comments per 60 s of climbing rise monotonically across `500 / 1,000 / 2,500 / 5,000 m`; on-screen count never exceeds `14`. The `shot_chat` debug fill for screenshots is unaffected.
+- **Nearing a big milestone** (1,000 / 2,500 / 5,000 / 7,500 m): the last 15% of the way to it, at most
+  200 m (starts at 850 / 2,275 / 4,625 / 7,300 m), chat anticipates. Entering the window queues 2 lines
+  from `Near Milestone` (ignores the quiet budget); inside it every ambient line is drawn from that pool
+  at `60%`, or `40%` when a hot combo also splits the ambient share. See docs/chat-triggers.md.
+- **Combo hot**: from a 30 fresh-pad combo, each ambient line is drawn from `Combo Hot` at
+  `0.45 + 0.4 * (combo - 30) / 70`; the combo crossing 30, then every +10, queues a 2-line (3 from 50)
+  step burst. See docs/chat-triggers.md.
+- Acceptance: a simulated `0 -> 900 m` climb with a typical event rate spends at most the 5-comment
+  trigger budget; ambient volume per minute rises monotonically across `200 / 500 / 750 / 950 m` and
+  `950 m` vs `1,050 m` differs by under 35% (no cliff); on-screen count never exceeds `14`. The
+  `shot_chat` debug fill for screenshots is unaffected.
 
 #### 7.3.4 After-Death Chat (Game Over)
 Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, in its normal band `y = 68..398`, **over** the Game Over panel and buttons (owner request; chat takes no input, so the buttons stay tappable). Uses the same lane, size, color and anti-repetition rules. `RUN IT BACK` clears it instantly; `MAIN MENU` drops it.
@@ -889,7 +909,7 @@ Corrupted/missing `save.json` gracefully initializes defaults (Mochi-tan, Sketch
 9. **Do NOT use text characters as icons or markers** -- no `[!]`, `<`, `>`, `<-`, `->`, `-`/`+` buttons, `?` for unknown/locked, `[S]`, `[||]`, `*`, `x2`-style multipliers, stars or check marks typed as text, and no bracketed tags like `[EQUIPPED]`. Draw them with the icon set in §15 (`src/render/icons.rs`). Real words (`LOCKED`, `BACK`, `USE`, `OWNED`) and numbers (`+3`, `50/50`) are fine. Chat comments are prose and exempt (`www`, `888888`).
 10. **Do NOT show franchise names in anything the player sees** -- titles, item names, archetypes, moods, perks, chat, quips, toasts, banner text, track titles, background names. Keep the nod as a `// nod: X` code comment; internal ids never change. Owner-supplied MIDI attribution credits (`Blue Archive OST (Mitsukiyo) - MIDI arrangement supplied by owner`, `Umamusume: Pretty Derby - MIDI arrangement supplied by owner`) are attribution and stay verbatim.
 11. **Do NOT copy specific characters or real people** -- broad archetypes only; no character whose name, hair, colors and outfit combine into a lookalike of an existing one; no real streamers, VTubers or people in names, chat or quips.
-12. **Do NOT let chat flood a short run** -- below 1,000 m the whole run gets at most 5 comments (§7.3.3).
+12. **Do NOT let chat flood a short run** -- below 1,000 m the run gets at most 5 non-ambient comments; ambient chat stays sparse and only accelerates toward 1,000 m (§7.3.3).
 
 ---
 

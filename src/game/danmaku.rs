@@ -8,6 +8,7 @@
 //! trigger, pool, cooldown, burst size or the activity curve must update that file too.
 
 use std::collections::VecDeque;
+use std::sync::OnceLock;
 
 use macroquad::color::Color;
 use macroquad::math::Rect;
@@ -44,7 +45,7 @@ const AMBIENT_MIN_M: u32 = 15;
 const AMBIENT_AFTER_BURST: f32 = 2.0;
 const STREAK_WINDOW: f32 = 4.0;
 const PB_MIN_PRIOR_M: u32 = 100;
-/// Full chat below this height is quiet stream mode (DESIGN §7.3.3).
+/// Below this height events, 250/500 and the PB share the quiet-stream budget.
 const QUIET_MAX_M: u32 = 1000;
 const QUIET_BUDGET: u32 = 5;
 const HELLO_M: u32 = 30;
@@ -55,9 +56,28 @@ const QUIET_EVENT_CHANCE: f32 = 0.25;
 const QUIET_M250_CHANCE: f32 = 0.50;
 const QUIET_M500_CHANCE: f32 = 0.65;
 const ACTIVITY_CAP_M: f32 = 5000.0;
+/// Height where the below-1,000 m curve reaches 0.20, matching the linear part above.
+const ACTIVITY_RAMP_M: f32 = 1000.0;
+/// Floor on the below-1,000 m curve so the first hundred metres are not dead silent:
+/// one ambient line per ~2.5 min before the curve overtakes it.
+const ACTIVITY_QUIET_FLOOR: f32 = 0.012;
 const AMBIENT_MIN_INTERVAL: f32 = 1.6;
 const AMBIENT_NUM: f32 = 1.8;
 const LANE_GUARD: usize = 8;
+/// Combo hot (docs/chat-triggers.md): from this fresh-pad combo the stream turns loud.
+const COMBO_HOT_FROM: u32 = 30;
+const COMBO_HOT_STEP: u32 = 10;
+const COMBO_HOT_MAX: u32 = 100;
+/// Step-burst sizes: two lines when the step is crossed early, three from 50 up.
+const COMBO_HOT_STEP_BURST: usize = 2;
+const COMBO_HOT_STEP_BURST_LATER: usize = 3;
+/// Big milestones that get anticipation chat, as `(window start, milestone)` in meters.
+const NEAR_MILESTONES: [(u32, u32); 4] = [(850, 1000), (2275, 2500), (4625, 5000), (7300, 7500)];
+/// Lines queued on first entering a milestone's anticipation window.
+const NEAR_MILESTONE_BURST: usize = 2;
+/// Ambient share from `NearMilestone` inside a window; `0.4` when combo hot also applies.
+const NEAR_MILESTONE_SHARE: f32 = 0.6;
+const NEAR_MILESTONE_SHARE_WITH_COMBO: f32 = 0.4;
 /// Waiting/lurker lines only once the player has sat on the game over screen this long.
 const DEATH_WAITING_AFTER: f32 = 10.0;
 /// Glass-break escalation: the reaction switches pools at these break counts.
@@ -127,6 +147,10 @@ pub enum Pool {
     GlassBreakFrenzy,
     /// Combo 67 surge lines (docs/chat-triggers.md): multiple SIX SEVEEEEN per burst.
     Combo67,
+    /// Combo hot lines: ambient draws and step bursts while the fresh-pad combo is 30+.
+    ComboHot,
+    /// Anticipation lines while a run approaches a big height milestone.
+    NearMilestone,
     /// Special-event announcements and the completion superchat surge (DESIGN §2.7).
     Event,
     /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
@@ -179,6 +203,8 @@ impl Pool {
             Pool::GlassBreakHot => copy::CHAT_GLASS_BREAK_HOT,
             Pool::GlassBreakFrenzy => copy::CHAT_GLASS_BREAK_FRENZY,
             Pool::Combo67 => copy::CHAT_COMBO_67,
+            Pool::ComboHot => copy::CHAT_COMBO_HOT,
+            Pool::NearMilestone => copy::CHAT_NEAR_MILESTONE,
             Pool::Event => copy::CHAT_EVENT,
             Pool::ShieldLost => copy::CHAT_SHIELD_LOST,
             Pool::ShieldQuickLoss => copy::CHAT_SHIELD_QUICK_LOSS,
@@ -197,6 +223,8 @@ impl Pool {
             Pool::SpringStreak | Pool::Event => 3,
             Pool::EnemyPop => 2,
             Pool::Combo67 => 8,
+            Pool::ComboHot => COMBO_HOT_STEP_BURST_LATER,
+            Pool::NearMilestone => NEAR_MILESTONE_BURST,
             Pool::ShieldLost | Pool::ShieldQuickLoss => 3,
             _ => 1,
         }
@@ -404,6 +432,12 @@ pub struct Danmaku {
     viewers: u32,
     /// Fresh-pad combo; raises chat activity on top of height (DESIGN §7.3.3).
     combo: u32,
+    /// Highest combo step (30, 40, ...) already celebrated this streak; reset below 30.
+    combo_hot_step: Option<u32>,
+    /// Index into `NEAR_MILESTONES` of the next milestone still ahead this run.
+    next_near: usize,
+    /// The milestone whose anticipation window the run is inside, if any.
+    near_window: Option<u32>,
     /// Busy Bee: +50% superchat chance.
     superchat_boost: f32,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
@@ -462,6 +496,9 @@ impl Danmaku {
             best_m: 0,
             viewers: 12,
             combo: 0,
+            combo_hot_step: None,
+            next_near: 0,
+            near_window: None,
             superchat_boost: 1.0,
             superchat_spawns: Vec::new(),
             messages: 0,
@@ -475,9 +512,65 @@ impl Danmaku {
         self.viewers = viewers;
     }
 
-    /// Fresh-pad combo for the activity curve; the game calls this every step.
+    /// Fresh-pad combo for the activity curve and combo-hot chat; the game calls this
+    /// every step (docs/chat-triggers.md "Combo hot").
     pub fn set_combo(&mut self, combo: u32) {
         self.combo = combo;
+        if combo < COMBO_HOT_FROM {
+            self.combo_hot_step = None;
+            return;
+        }
+        let step = (combo / COMBO_HOT_STEP).min(COMBO_HOT_MAX / COMBO_HOT_STEP) * COMBO_HOT_STEP;
+        let since = match self.combo_hot_step {
+            Some(last) => last + COMBO_HOT_STEP,
+            None => COMBO_HOT_FROM,
+        };
+        if step >= since && self.death.is_none() {
+            self.combo_hot_step = Some(step);
+            let n = if step >= 50 {
+                COMBO_HOT_STEP_BURST_LATER
+            } else {
+                COMBO_HOT_STEP_BURST
+            };
+            self.burst_mixed(Pool::ComboHot, n, &[]);
+        }
+    }
+
+    /// Share of ambient lines that come from `NearMilestone` inside an anticipation
+    /// window; a hot combo splits it with `ComboHot` (docs/chat-triggers.md).
+    fn near_milestone_share(&self) -> f32 {
+        if self.combo >= COMBO_HOT_FROM {
+            NEAR_MILESTONE_SHARE_WITH_COMBO
+        } else {
+            NEAR_MILESTONE_SHARE
+        }
+    }
+
+    /// Share of ambient lines that come from `ComboHot` while the combo is hot.
+    fn combo_hot_share(&self) -> f32 {
+        if self.combo < COMBO_HOT_FROM {
+            return 0.0;
+        }
+        let span = (COMBO_HOT_MAX - COMBO_HOT_FROM) as f32;
+        let t = ((self.combo - COMBO_HOT_FROM) as f32 / span).clamp(0.0, 1.0);
+        0.45 + 0.4 * t
+    }
+
+    /// Track big-milestone anticipation windows: entering one queues its opener burst.
+    fn update_near_window(&mut self, height_m: u32) {
+        while let Some(&(start, at)) = NEAR_MILESTONES.get(self.next_near) {
+            if height_m < at {
+                if height_m >= start && self.near_window != Some(at) {
+                    self.near_window = Some(at);
+                    self.burst_mixed(Pool::NearMilestone, NEAR_MILESTONE_BURST, &[]);
+                }
+                break;
+            }
+            self.next_near += 1;
+            if self.near_window == Some(at) {
+                self.near_window = None;
+            }
+        }
     }
 
     /// Chat activity actually used for volume: height curve plus the combo bonus,
@@ -541,6 +634,7 @@ impl Danmaku {
         self.height_m = height_m;
         self.best_m = prior_best_m;
         if self.death.is_none() {
+            self.update_near_window(height_m);
             while let Some(&(at, pool)) = MILESTONES.get(self.next_milestone) {
                 if height_m < at {
                     break;
@@ -575,10 +669,11 @@ impl Danmaku {
         }
     }
 
-    /// Ambient cadence: one `hello` roll at 30 m under quiet mode, else the activity curve.
+    /// Ambient cadence follows the activity curve at every height (docs/chat-triggers.md
+    /// "Ambient"); the run's first roll is the one-time `hello` opener at `HELLO_M`.
     fn ambient_tick(&mut self, dt: f32, height_m: u32) {
-        if height_m < QUIET_MAX_M {
-            if self.hello_rolled || height_m < HELLO_M {
+        if !self.hello_rolled {
+            if height_m < HELLO_M {
                 return;
             }
             self.ambient_t -= dt;
@@ -586,16 +681,13 @@ impl Danmaku {
                 return;
             }
             self.hello_rolled = true;
-            self.ambient_t = 0.0;
-            if self.quiet_allows(false) && self.rng.chance(HELLO_CHANCE) {
-                self.quiet_spend();
+            if self.rng.chance(HELLO_CHANCE) {
                 self.spawn_opener();
             }
+            let a = self.activity_total();
+            self.ambient_t = ambient_interval(a, &mut self.rng);
             return;
         }
-        self.hello_rolled = true;
-        // Crossing 1,000 m starts the real stream right away (`ambient_t` is 0 after
-        // the quiet hello roll or after the first line).
         self.ambient_t -= dt;
         if self.ambient_t > 0.0 {
             return;
@@ -744,7 +836,12 @@ impl Danmaku {
                 } else {
                     p.superchat_mult()
                 };
-                picks.push((*p, p.lines()[i], roll));
+                let text = if *p == Pool::NearMilestone {
+                    near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
+                } else {
+                    p.lines()[i]
+                };
+                picks.push((*p, text, roll));
             } else if queues.iter().all(|(_, ids)| ids.is_empty()) {
                 break;
             }
@@ -803,8 +900,52 @@ impl Danmaku {
         self.ambient_t = self.ambient_t.max(delay + AMBIENT_AFTER_BURST);
     }
 
-    /// One ambient line, skipped (and not remembered) when every lane is busy.
+    /// One ambient line: anticipation while a big milestone is in reach, combo-hot while
+    /// the streak is hot (the two split the share inside a window), else the ambient pool.
     fn ambient(&mut self) {
+        let mut roll = self.rng.next_f32();
+        if let Some(at) = self.near_window {
+            let share = self.near_milestone_share();
+            if roll < share {
+                self.near_ambient(at);
+                return;
+            }
+            roll = (roll - share) / (1.0 - share);
+        }
+        let hot = self.combo_hot_share();
+        if roll < hot {
+            self.pool_ambient(Pool::ComboHot);
+            return;
+        }
+        self.ambient_regular();
+    }
+
+    fn pool_ambient(&mut self, pool: Pool) {
+        let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
+            return;
+        };
+        let (line, attrs) = copy::split_attrs(pool.lines()[i]);
+        if self.try_spawn(line, attrs, 1.0, false) {
+            self.memory.remember(pool, i);
+        }
+    }
+
+    /// A `NearMilestone` ambient line with `{k}` filled in for `at`.
+    fn near_ambient(&mut self, at: u32) {
+        let Some(&i) = self
+            .memory
+            .choose(Pool::NearMilestone, 1, &mut self.rng)
+            .first()
+        else {
+            return;
+        };
+        let (line, attrs) = copy::split_attrs(near_line(at, i));
+        if self.try_spawn(line, attrs, 1.0, false) {
+            self.memory.remember(Pool::NearMilestone, i);
+        }
+    }
+
+    fn ambient_regular(&mut self) {
         let pool = Pool::Ambient;
         let base = pool.lines().len();
         let total = base + self.bg_ambient.len();
@@ -840,7 +981,7 @@ impl Danmaku {
         }
     }
 
-    /// The quiet stream's single greeting (DESIGN §7.3.3 opener set).
+    /// The run's one greeting roll (DESIGN §7.3.3 opener set).
     fn spawn_opener(&mut self) {
         let (line, attrs) = copy::split_attrs(self.rng.pick(copy::CHAT_OPENERS));
         self.try_spawn(line, attrs, 1.0, false);
@@ -1110,15 +1251,56 @@ fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
     pool
 }
 
-/// DESIGN §7.3.3: the single curve every chat volume knob derives from.
+/// DESIGN §7.3.3: the single curve every chat volume knob derives from. Below 1,000 m
+/// it accelerates quadratically into `0.20` (with a sparse floor), so there is no surge
+/// when the run crosses 1,000 m.
 pub fn activity(height_m: u32) -> f32 {
     if height_m < AMBIENT_MIN_M {
         0.0
     } else if height_m < QUIET_MAX_M {
-        0.03
+        let t = height_m as f32 / ACTIVITY_RAMP_M;
+        (0.20 * t * t).max(ACTIVITY_QUIET_FLOOR)
     } else {
         (height_m as f32 / ACTIVITY_CAP_M).min(1.0)
     }
+}
+
+/// Short label for a big milestone, substituted for `{k}` in anticipation lines.
+fn near_label(at: u32) -> &'static str {
+    match at {
+        1000 => "1k",
+        2500 => "2.5k",
+        5000 => "5k",
+        7500 => "7.5k",
+        _ => "",
+    }
+}
+
+/// `CHAT_NEAR_MILESTONE[i]` with `{k}` filled in for the milestone at `at`. The
+/// substituted strings are built once and leaked: they are `&'static str` like every
+/// other chat line and the table is bounded by the number of big milestones.
+fn near_line(at: u32, i: usize) -> &'static str {
+    static TABLE: OnceLock<[Vec<&'static str>; NEAR_MILESTONES.len()]> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        std::array::from_fn(|m| {
+            let label = near_label(NEAR_MILESTONES[m].1);
+            copy::CHAT_NEAR_MILESTONE
+                .iter()
+                .map(|line| {
+                    if line.contains("{k}") {
+                        Box::leak(line.replace("{k}", label).into_boxed_str())
+                    } else {
+                        *line
+                    }
+                })
+                .collect()
+        })
+    });
+    let m = NEAR_MILESTONES
+        .iter()
+        .position(|&(_, milestone)| milestone == at)
+        .unwrap_or(0);
+    table[m][i]
 }
 
 /// Combo (fresh-pad streak) feeds the same curve: each streak step adds this much
@@ -1130,8 +1312,8 @@ fn combo_bonus(combo: u32) -> f32 {
     (combo as f32 * COMBO_BONUS_PER).min(COMBO_BONUS_CAP)
 }
 
-/// `max(1.6, 1.8 / activity)`, jittered `x0.75 .. x1.25` per interval; only meaningful
-/// once the stream is past quiet mode.
+/// `max(1.6, 1.8 / activity)`, jittered `x0.75 .. x1.25` per interval; used at every
+/// height above `AMBIENT_MIN_M`.
 fn ambient_interval(activity: f32, rng: &mut Rng) -> f32 {
     let base = (AMBIENT_NUM / activity).max(AMBIENT_MIN_INTERVAL);
     base * rng.range_f32(0.75, 1.25)
@@ -1148,7 +1330,7 @@ fn milestone_size(pool: Pool, activity: f32, rng: &mut Rng) -> usize {
     match pool {
         Pool::M250 => usize::from(rng.chance(QUIET_M250_CHANCE)),
         Pool::M500 => usize::from(rng.chance(QUIET_M500_CHANCE)),
-        Pool::M1000 => 4,
+        Pool::M1000 => 3,
         Pool::M1500 => 4,
         Pool::M2500 => 5,
         Pool::M3000 => 6,
@@ -1533,22 +1715,23 @@ mod tests {
         seen
     }
 
-    fn total_distinct(d: &Danmaku) -> usize {
-        let mut out: Vec<&'static str> = Vec::new();
-        for line in lines_in_flight(d) {
-            if !out.contains(&line) {
-                out.push(line);
-            }
-        }
-        out.len()
-    }
-
     #[test]
     fn activity_matches_the_design_table() {
         assert_eq!(activity(0), 0.0);
         assert_eq!(activity(14), 0.0);
-        assert_eq!(activity(15), 0.03);
-        assert_eq!(activity(999), 0.03);
+        // The low-end floor keeps the first metres sparse but alive, then the curve
+        // accelerates into 0.20 at 1,000 m (no cliff).
+        assert!((activity(15) - ACTIVITY_QUIET_FLOOR).abs() < 1e-6);
+        assert!((activity(100) - ACTIVITY_QUIET_FLOOR).abs() < 1e-6);
+        assert!((activity(500) - 0.05).abs() < 1e-4);
+        assert!((activity(750) - 0.1125).abs() < 1e-4);
+        assert!((activity(950) - 0.1805).abs() < 1e-4);
+        let mut prev = activity(15);
+        for h in 16..1000 {
+            let a = activity(h);
+            assert!(a >= prev - 1e-6, "{h}: activity dropped");
+            prev = a;
+        }
         assert!((activity(1000) - 0.20).abs() < 1e-6);
         assert!((activity(1500) - 0.30).abs() < 1e-6);
         assert!((activity(2500) - 0.50).abs() < 1e-6);
@@ -1580,9 +1763,9 @@ mod tests {
         for (h, burst) in [(1000, 2), (1500, 2), (2500, 3), (3000, 3), (5000, 5)] {
             assert_eq!(scaled_burst(8, activity(h)), burst, "{h}");
         }
-        for (h, burst) in [(1000, 4), (1500, 4), (2500, 5), (3000, 6), (5000, 8)] {
-            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 4);
-            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 4);
+        for (h, burst) in [(1000, 3), (1500, 4), (2500, 5), (3000, 6), (5000, 8)] {
+            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 3);
+            assert_eq!(milestone_size(Pool::M1000, activity(h), &mut rng), 3);
             let pool = match h {
                 1000 => Pool::M1000,
                 1500 => Pool::M1500,
@@ -1605,14 +1788,32 @@ mod tests {
     }
 
     #[test]
-    fn quiet_climb_spawns_at_most_five_comments() {
+    fn quiet_climb_spawns_at_most_five_trigger_comments() {
+        // The quiet budget only covers the non-ambient triggers, so a short run cannot
+        // flood: events, 250/500 and the PB together stay inside the 5-line budget.
+        let trigger_pools = [
+            Pool::SpringStreak,
+            Pool::PowerUp,
+            Pool::EnemyPop,
+            Pool::NearDeath,
+            Pool::M250,
+            Pool::M500,
+            Pool::NewPb,
+        ];
         for seed in 0..200 {
             let mut d = Danmaku::new(seed);
             // 0 -> 900 m over 45 s (~20 m/s) with a spring/power-up/pop every ~1.2 s.
-            climb(&mut d, 45.0, 0, 20.0, 0.85, 50);
-            let total = total_distinct(&d);
-            assert!(total <= 5, "seed {seed}: {total} comments in a quiet run");
+            let seen = climb(&mut d, 45.0, 0, 20.0, 0.85, 50);
             assert!(d.quiet_used <= QUIET_BUDGET);
+            let triggers = seen
+                .into_iter()
+                .filter(|line| trigger_pools.iter().any(|p| p.lines().contains(line)))
+                .count();
+            // A PB burst can show 2 lines for one budget slot.
+            assert!(
+                triggers <= QUIET_BUDGET as usize + 1,
+                "seed {seed}: {triggers} trigger lines"
+            );
         }
     }
 
@@ -1629,7 +1830,252 @@ mod tests {
         };
         let (a, b, c, e) = (count(500), count(1000), count(2500), count(5000));
         assert!(a < b && b < c && c < e, "{a} {b} {c} {e}");
-        assert!(a <= 5, "500 m stays quiet: {a}");
+    }
+
+    /// Ambient lines spawned over `secs` at a fixed height with no combo or events. One
+    /// warm-up update fires (and is discarded with) the height's milestones so they do
+    /// not count as ambient.
+    fn ambient_lines(seed: u64, secs: f32, height: u32) -> usize {
+        let mut d = Danmaku::new(seed);
+        d.update(DT, height, 0);
+        d.comments.clear();
+        d.queue.clear();
+        let mut spawned = 0;
+        let mut known = d.messages as usize;
+        for _ in 0..(secs / DT) as usize {
+            d.update(DT, height, 0);
+            let now = d.messages as usize;
+            spawned += now.saturating_sub(known);
+            known = now;
+        }
+        spawned
+    }
+
+    #[test]
+    fn ambient_volume_accelerates_without_a_cliff_at_1000_m() {
+        let per_minute = |height: u32| {
+            (0..40u64)
+                .map(|seed| ambient_lines(seed, 120.0, height))
+                .sum::<usize>() as f32
+                / 40.0
+        };
+        let heights = [200, 500, 750, 950, 1050];
+        let counts: Vec<f32> = heights.iter().map(|&h| per_minute(h)).collect();
+        for w in counts.windows(2) {
+            assert!(w[0] < w[1], "{heights:?}: {counts:?}");
+        }
+        let (a, b) = (per_minute(950), per_minute(1050));
+        assert!(
+            (a - b).abs() / b.max(a) < 0.35,
+            "cliff at 1,000 m: 950 -> {a}, 1050 -> {b}"
+        );
+    }
+
+    /// `888888` is in both the ambient and combo-hot pools, so text alone cannot tell
+    /// which pool an ambient line came from.
+    fn is_combo_hot_only(text: &str) -> bool {
+        copy::CHAT_COMBO_HOT.contains(&text) && !copy::CHAT_AMBIENT.contains(&text)
+    }
+
+    #[test]
+    fn combo_hot_share_grows_with_the_combo() {
+        let share = |combo: u32| {
+            let mut d = Danmaku::new(1);
+            d.set_combo(combo);
+            d.combo_hot_share()
+        };
+        assert_eq!(share(0), 0.0);
+        assert_eq!(share(29), 0.0);
+        assert!((share(30) - 0.45).abs() < 1e-6);
+        assert!((share(100) - 0.85).abs() < 1e-6);
+        assert!(share(30) < share(50) && share(50) < share(100));
+
+        // Ambient lines are drawn from ComboHot more often the higher the combo.
+        let hot_share = |combo: u32| {
+            let mut d = Danmaku::new(7);
+            d.set_combo(combo);
+            let mut hot = 0;
+            let mut total = 0;
+            for _ in 0..600 {
+                d.comments.clear();
+                d.ambient();
+                let Some(c) = d.comments.first() else {
+                    continue;
+                };
+                total += 1;
+                if is_combo_hot_only(c.text) {
+                    hot += 1;
+                }
+            }
+            hot as f32 / total.max(1) as f32
+        };
+        assert!(hot_share(30) > 0.2, "{}", hot_share(30));
+        assert!(hot_share(30) < hot_share(100));
+    }
+
+    #[test]
+    fn no_combo_hot_while_the_combo_is_below_30() {
+        let mut d = Danmaku::new(3);
+        d.set_combo(29);
+        for _ in 0..600 {
+            d.comments.clear();
+            d.ambient();
+            if let Some(c) = d.comments.first() {
+                assert!(!is_combo_hot_only(c.text), "{}", c.text);
+            }
+        }
+        assert!(d.queue.is_empty());
+    }
+
+    #[test]
+    fn combo_hot_step_bursts_fire_once_per_step_and_reset() {
+        let mut d = Danmaku::new(4);
+        d.set_combo(30);
+        assert_eq!(d.queue.len(), 2, "first step at 30");
+        d.queue.clear();
+        d.set_combo(31);
+        assert!(d.queue.is_empty(), "staying in the step does not re-fire");
+        d.set_combo(40);
+        assert_eq!(d.queue.len(), 2, "the next step");
+        d.queue.clear();
+        d.set_combo(50);
+        assert_eq!(d.queue.len(), 3, "50+ is louder");
+        assert!(
+            d.queue
+                .iter()
+                .all(|p| copy::CHAT_COMBO_HOT.contains(&p.text))
+        );
+        d.queue.clear();
+        d.set_combo(100);
+        assert_eq!(d.queue.len(), 3, "the last step");
+        // A lost streak resets the tracking: back at 30 fires again.
+        d.queue.clear();
+        d.set_combo(0);
+        d.set_combo(30);
+        assert_eq!(d.queue.len(), 2, "step fires again after the streak cracks");
+    }
+
+    fn near_lines_for(at: u32) -> Vec<String> {
+        let label = near_label(at);
+        copy::CHAT_NEAR_MILESTONE
+            .iter()
+            .map(|line| line.replace("{k}", label))
+            .collect()
+    }
+
+    fn near_count(d: &Danmaku, at: u32) -> usize {
+        let lines = near_lines_for(at);
+        d.queue
+            .iter()
+            .map(|p| p.text)
+            .chain(d.comments.iter().map(|c| c.text))
+            .filter(|text| lines.iter().any(|l| l == text))
+            .count()
+    }
+
+    #[test]
+    fn near_milestone_windows_fire_once_and_substitute_the_label() {
+        let mut d = Danmaku::new(9);
+        d.update(DT, NEAR_MILESTONES[0].0 - 1, 0);
+        d.queue.clear();
+        assert_eq!(d.near_window, None, "not in the window yet");
+        d.update(DT, NEAR_MILESTONES[0].0, 0);
+        assert_eq!(d.near_window, Some(1000));
+        assert_eq!(near_count(&d, 1000), NEAR_MILESTONE_BURST, "entering");
+        d.queue.clear();
+        d.update(DT, NEAR_MILESTONES[0].0 + 10, 0);
+        assert!(d.queue.is_empty(), "the window fires once");
+        d.update(DT, 1000, 0);
+        assert_eq!(d.near_window, None, "passed");
+        for _ in 0..120 {
+            d.update(DT, 1100, 0);
+        }
+        assert!(d.near_window.is_none());
+
+        // Each big milestone gets its own window and label.
+        for &(start, at) in &NEAR_MILESTONES {
+            let mut d = Danmaku::new(11);
+            d.update(DT, start, 0);
+            assert_eq!(d.near_window, Some(at));
+            assert_eq!(near_count(&d, at), NEAR_MILESTONE_BURST, "{at}");
+        }
+        for &(at, _) in &NEAR_MILESTONES {
+            for (i, line) in near_lines_for(at).iter().enumerate() {
+                assert!(line.is_ascii() && !line.contains("{k}"), "{line}");
+                let _ = i;
+            }
+        }
+        assert_eq!(near_line(1000, 0), "1k soon...");
+        assert_eq!(near_line(2500, 1), "2.5k incoming");
+        assert_eq!(near_line(5000, 4), "5k 5k 5k");
+        assert_eq!(near_line(7500, 2), "almost 7.5k");
+        assert_eq!(near_line(7500, 7), "she can do it");
+    }
+
+    #[test]
+    fn near_milestone_lines_only_appear_inside_a_window() {
+        let mut d = Danmaku::new(13);
+        for height in [100, 500, 830, 1200, 2000] {
+            d.comments.clear();
+            for _ in 0..300 {
+                d.update(DT, height, 0);
+                for at in [1000, 2500, 5000, 7500] {
+                    let lines = near_lines_for(at);
+                    assert!(
+                        !d.comments.iter().any(|c| lines.iter().any(|l| l == c.text)),
+                        "{height} m: {} outside its window",
+                        d.comments.last().unwrap().text
+                    );
+                    assert!(!d.queue.iter().any(|p| lines.iter().any(|l| l == p.text)));
+                }
+            }
+        }
+        // Inside the 1,000 m window the anticipation lines do show up.
+        let mut d = Danmaku::new(17);
+        let lines = near_lines_for(1000);
+        let mut seen = false;
+        for _ in 0..3600 {
+            d.update(DT, 900, 0);
+            seen |= d.comments.iter().any(|c| lines.iter().any(|l| l == c.text));
+        }
+        assert!(seen, "no anticipation ambient line inside the window");
+    }
+
+    #[test]
+    fn near_milestone_ambient_share_splits_with_combo_hot() {
+        let near_lines = near_lines_for(1000);
+        let shares = |combo: u32| {
+            let mut d = Danmaku::new(19);
+            d.near_window = Some(1000);
+            d.set_combo(combo);
+            let mut near = 0;
+            let mut hot = 0;
+            let mut total = 0;
+            for _ in 0..800 {
+                d.comments.clear();
+                d.ambient();
+                let Some(c) = d.comments.first() else {
+                    continue;
+                };
+                total += 1;
+                if near_lines.iter().any(|l| l == c.text) {
+                    near += 1;
+                } else if is_combo_hot_only(c.text) {
+                    hot += 1;
+                }
+            }
+            let total = total.max(1) as f32;
+            (near as f32 / total, hot as f32 / total)
+        };
+        let (near, hot) = shares(0);
+        assert!((near - NEAR_MILESTONE_SHARE).abs() < 0.15, "{near}");
+        assert_eq!(hot, 0.0);
+
+        // With a hot combo the anticipation share drops and ComboHot takes the rest.
+        let (near, hot) = shares(100);
+        let want = NEAR_MILESTONE_SHARE_WITH_COMBO;
+        assert!((near - want).abs() < 0.15, "{near}");
+        assert!((hot - (1.0 - want) * 0.85).abs() < 0.15, "{hot}");
     }
 
     #[test]
@@ -1691,7 +2137,11 @@ mod tests {
         assert!(d.queue.is_empty(), "budget spent, PB not yet");
         d.pb_done = false;
         d.update(DT, 520, 300);
-        assert_eq!(lines_in_flight(&d).len(), 2, "a PB at 500 m gets 2 lines");
+        let pb: Vec<_> = lines_in_flight(&d)
+            .into_iter()
+            .filter(|line| copy::CHAT_NEW_PB.contains(line))
+            .collect();
+        assert_eq!(pb.len(), 2, "a PB at 500 m gets 2 lines: {pb:?}");
     }
 
     #[test]
