@@ -843,6 +843,22 @@ mod tests {
     }
 
     #[test]
+    fn saves_owning_removed_oshis_still_load() {
+        let path = temp_path("removed_oshis");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let json = r#"{
+            "unlocked_characters": ["mochi_tan", "pump_kin", "honey_bun"],
+            "character_levels": {"pump_kin": 3, "honey_bun": 2},
+            "equipped_character": "pump_kin"
+        }"#;
+        fs::write(&path, json).unwrap();
+        let s = SaveData::load(&path);
+        assert_eq!(s.unlocked_characters, vec!["mochi_tan".to_string()]);
+        assert_eq!(s.equipped_character, "mochi_tan");
+        assert!(s.character_levels.is_empty());
+    }
+
+    #[test]
     fn muted_flag_roundtrips() {
         let path = temp_path("muted");
         fs::create_dir_all(path.parent().unwrap()).unwrap();

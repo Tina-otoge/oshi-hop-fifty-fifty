@@ -98,14 +98,12 @@ Each row has a **unique key** that no other character (old or new) has.
 | *Shore-Echo* | S | butterfly pins | long locks | trailing hair | gem | butterflies | icy teal |
 | Momo-Lop | B | one upright ear | one lop ear | cotton tail | overalls | asymmetric ears | milk tea, cornflower |
 | Nemu-Wool | B | floppy nightcap | wool puffs + side ears | - | pillow | wool cloud + nightcap | pale lilac, butter |
-| Shroomi | B | 38 px dome cap | - | - | moss vest | widest dome hat | red + white dots |
+| Shroomi (now Gloomi) | B | full hair top (cap removed) | long side locks | - | pink track jacket | cube hair clips | pink |
 | Ribbi | B | two bulb eyes | - | - | belly | bulb eyes on hood | green, yellow |
 | Waddle-Wu | B | beak brim | - | - | egg body, flippers, no legs | egg body | slate, white, orange |
-| Honey-Bun | B | antennae | bob | wings both sides | striped dress | antennae | yellow/black, amber |
 | Doodle-Dee | B | tilted beret | - | giant pencil | paint smock | giant pencil | salmon, royal blue |
 | Chef Miso | B | tall puffy toque | - | - | ladle | toque | white, brown, red |
-| Overtime-Oto | B | huge cowlick | - | - | coffee mug, tie | cowlick + mug | slate suit, blue tie |
-| Pump-Kin | B | pumpkin + stem | long locks | - | - | pumpkin hat | orange, purple |
+| Overtime-Oto (now Coco-Goat) | B | swept-back coffee horns | - | - | coffee mug, gold bell | horns + bell | navy, ice-blue |
 | Chiko-Ham | B | round ears | puffed cheeks | - | seed | cheek pouches | ginger, white |
 | Speedrun-Sumi | B | backwards cap | headset cups | brim pointing back | boom mic | backwards brim | rose hoodie, sky cap |
 | Sir Flan | A | round helmet | - | plume | shield | knight helmet + shield | steel, custard, red |
@@ -125,13 +123,13 @@ Each row has a **unique key** that no other character (old or new) has.
 | Vela-Vex | S | - | curled ram horns | cape + spade tail | collar spikes | curled horns | indigo, bone, crimson |
 | Stella-Pop | S | bow | - | giant side ponytail | mic | side ponytail + mic | fuchsia, white |
 | Kuji-Ra | S | narwhal tusk | hood fins | fluke tail | - | tusk | periwinkle, gold |
-| Hazel-Hex | S | bent witch hat, 34 px brim | long hair | broom | - | witch hat | plum, copper |
+| Hazel-Hex (now Kaboomin) | S | black witch hat | long near-black hair | dark staff, red orb | crimson dress, gold trim | witch hat | crimson, black, gold |
 
 Family check: hoods (Mochi, Ribbi, Waddle-Wu, Chiko-Ham, Wisp-Boo, Kuji-Ra) each have a
 different top shape (cat triangles, bulbs, beak, round ears, floppy tip, tusk). Horns (Oni-Giri
 stubby pair, Jade-Hime swept back, Vela-Vex curled, Kuji-Ra single tusk) never share a shape.
-Big hats (Shroomi dome, Chef toque, Pump-Kin, Hazel cone, Professor board, Sumi cap, Doodle
-beret) differ in outline at a glance.
+Big hats (Chef toque, Hazel witch cone, Professor board, Sumi cap, Doodle beret) differ in
+outline at a glance.
 
 ---
 
@@ -212,25 +210,21 @@ Fields per character:
 - **Blurb**: `Sleepy sheep ASMR streamer. Counts herself to sleep on stream.`
 - **Reveal**: `Mm... is it morning? ...Five more pulls.`
 
-#### B3. Shroomi -- `shroomi`
-- **Archetype**: `Forest mushroom night owl`. nod: none.
-- **Palette**: hair `#FEF3C7` / skin SKIN / dress `#F5F5F4`, vest `#16A34A`, shoes `#92400E`
-  / cap `#DC2626`, spots `#FFFFFF`, gills `#FDE68A` / eye EYE.
+#### B3. Shroomi -- `shroomi` (now Gloomi)
+Owner redraw 2026-12-16: the mushroom cap is gone. She is a closet guitarist, not a mushroom.
+- **Archetype**: `Closet guitarist growing mushrooms`. nod: none.
+- **Palette**: hair `#F4A6C0` / skin SKIN / track jacket `#F9A8D4`, shoes `#92400E` / clips
+  `#FACC15` and `#3B82F6`, guitar `#78350F`, headstock `#1C1917` / eye EYE.
 - **Recipe**:
-  1. `body(sk, cx, #F5F5F4, #F5F5F4, #92400E)`. Vest panels: `detail
-     [(-7,-18.5),(-2.5,-18.5),(-3.5,-6),(-9.6,-6),(-9.2,-15)]` and its mirror, `#16A34A`.
+  1. `body(sk, cx, #F9A8D4, #F9A8D4, #92400E)`. White collar line `(-4,-18)->(0,-15.5)->(4,-18)`.
   2. `head(12)`, `face(Normal)`.
-  3. `hair_cap(#FEF3C7, 13)`, `side_locks(#FEF3C7, 7.0)`.
-  4. Mushroom cap with `sil_front`: the top half of an ellipse, `arc_pts((0,-34.5), 19, 13,
-     180, 360, 16)`, closed along y -33.0. It spans x -19..19, y -47.5..-33, `#DC2626`.
-  5. Gills: `detail [(-17,-34.5),(17,-34.5),(15,-32.8),(-15,-32.8)]` `#FDE68A`.
-  6. Spots, `circle` `#FFFFFF`: (-9,-40) r 2.6, (2,-44) r 2.2, (10.5,-39) r 2.0, (-15,-36.5)
-     r 1.4, (15.5,-36) r 1.2.
-- **Hat anchor**: `(0, -47.5)`.
-- **Perk: Compost Credit**. UI: `Shattering a Copium Glass pad gives +2 money.` Shows the
-  existing Money pickup popup at the pad. Hook: the glass shatter event (`break_pad`).
-- **Blurb**: `Forest mushroom with a cozy cap. Thrives in the dark, streams at 4 AM.`
-- **Reveal**: `I grew here overnight! Please don't put me in soup.`
+  3. `hair_cap(#F4A6C0, 13)`, a full top ellipse over it, then `bangs(..., -32.5, 4, 2.8)`.
+  4. Long side locks, inner edge `|x| >= 9.6`.
+  5. Cube clips, `detail` 2.8 x 2.8: yellow at `(-11.4, -37)`, blue at `(8.6, -37.4)`, outside
+     the eye zone.
+- **Hat anchor**: `(0, -42)` (the hair top; the cap used to carry a hat at -47.5).
+- **Blurb**: `Shreds like a pro alone in her closet. Says hi to chat, melts.`
+- **Reveal**: `H-hi chat... is it okay if I do the outro from the closet?`
 
 #### B4. Ribbi -- `ribbi`
 - **Archetype**: `Frog-hood chatterbox`. nod: none.
@@ -275,25 +269,10 @@ Fields per character:
 - **Blurb**: `Baby penguin in a hand-me-down hood. Waddles fast, stops slowly.`
 - **Reveal**: `Waddle waddle... I made it! Do I get a fish?`
 
-#### B6. Honey-Bun -- `honey_bun`
-- **Archetype**: `Busy bee idol`. nod: none.
-- **Palette**: hair `#F59E0B` / skin SKIN / dress `#FACC15` with stripes `#1C1917`, shoes
-  `#1C1917` / wings `#E0F2FE`, antenna tips `#FACC15` / eye EYE.
-- **Recipe**:
-  1. Wings: `sil_ellipse((s*11.5,-20), 3.8 * (1 + sin(t*30)*0.12), 7.0, s*-35, #E0F2FE)`.
-  2. `body(sk, cx, #FACC15, #FACC15, #1C1917)`. Stripes: `detail` bands across the body at
-     y -14.5..-12 and y -8..-5.5 (match the body edges, x about ±9.6), `#1C1917`. Stinger:
-     `sil [(b*9,-5),(b*13,-3.5),(b*9,-2)]` `#1C1917`.
-  3. Antennae: `sil_line [(s*3,-39),(s*6,-46),(s*8,-48)]` width 1.4 `#1C1917`, tips
-     `sil_circle((s*8,-48.5), 2.0, #FACC15)`.
-  4. `head(12)`, `face(Normal)`.
-  5. `hair_cap(#F59E0B, 13)`, `bangs(#F59E0B, -11, 11, -32.5, 5, 2.5)`. Bob sides:
-     `sil [(12.6,-32),(9.4,-31.8),(9.8,-22),(13.6,-21.5)]` and its mirror, `#F59E0B`.
-- **Hat anchor**: `(0, -41)`.
-- **Perk: Busy Bee**. UI: `Superchats come in pairs: +50% superchat chance.` Multiplies the
-  viewer-scaled superchat roll by `1.5`. Hook: the superchat chance roll in danmaku.
-- **Blurb**: `Busy bee idol. Pollinates the chat with good vibes.`
-- **Reveal**: `Bzz bzz! I brought honey. And chaos. Mostly honey.`
+#### B6. Honey-Bun -- `honey_bun` [REMOVED]
+Owner: unrecognizable. Removed from the game entirely (2026-12-16): sprite, dispatch, INI, content
+tables, gacha pool, gallery. Saves that own or equip the id still load; an equipped one falls back to
+the starter. No replacement for now.
 
 #### B7. Doodle-Dee -- `doodle_dee`
 - **Archetype**: `Sketchbook artist`. nod: none.
@@ -344,55 +323,32 @@ Fields per character:
 - **Blurb**: `Pocket-sized chef. Cooks with feeling, measures with vibes.`
 - **Reveal**: `Order up! One fresh chef, hot off the banner!`
 
-#### B9. Overtime-Oto -- `overtime_oto`
-- **Archetype**: `Corporate streamer on coffee four`. nod: none.
-- **Palette**: hair `#1E293B` / skin SKIN / suit `#475569`, shirt `#FFFFFF`, shoes `#1F2937`
-  / tie `#2563EB`, lanyard `#EF4444`, mug `#F8FAFC`, steam `#CBD5E1`, eye bags `#A5B4FC` /
-  eye EYE.
+#### B9. Overtime-Oto -- `overtime_oto` (now Coco-Goat)
+Owner recolor 2026-12-16: pale ice-blue hair, crimson-black horns, navy outfit with white and gold.
+- **Archetype**: `Half-goat secretary on endless overtime`. nod: none.
+- **Palette**: hair `#A7C7E7` with highlights `#DCEBFA` / skin SKIN / suit `#1F2937`, shirt and
+  mug `#F8FAFC` / tie, lanyard and bell `#D4A017`, shoes `#111827`, eye bags `#A5B4FC` / eye EYE.
 - **Recipe**:
-  1. `body(sk, cx, #475569, #475569, #1F2937)`. Shirt: `detail [(-4,-18.5),(4,-18.5),(0,-11)]`
-     `#FFFFFF`. Tie: `detail [(-1.2,-17.5),(1.2,-17.5),(1.8,-9),(0,-7.5),(-1.8,-9)]`
-     `#2563EB`. Lanyard: `line (-4.5,-18)->(-5,-10.5)` width 0.8 `#EF4444`. ID card:
-     `detail` rounded rect (-7,-10.5, 4, 5) `#FFFFFF`.
+  1. `body(sk, cx, #1F2937, #1F2937, #111827)`. Shirt: `detail [(-4,-18.5),(4,-18.5),(0,-11)]`
+     `#F8FAFC`. Tie: `detail [(-1.2,-17.5),(1.2,-17.5),(1.8,-9),(0,-7.5),(-1.8,-9)]` `#D4A017`.
+     Lanyard: `line (-4.5,-18)->(-5,-10.5)` width 0.8 `#F8FAFC`. ID card: `detail` rounded
+     rect (-7,-10.5, 4, 5) `#F8FAFC`.
   2. Mug at `H + (f*1.5, -1.5)`: `sil` rounded rect 5.5 x 6, r 1, `#F8FAFC`; handle `ring`
-     r 1.6 on the outer side. `extra` steam: `line` with 3 points, wavy, rising 4 px, alpha
-     0.7, `#CBD5E1`.
-  3. `head(12)`, `face(Normal)`. Eye bags: `line` at y -23.4 under each eye, spanning eye x
-     ±1.6, width 0.8, `#A5B4FC` at alpha 0.7. They sit below the eye zone.
-  4. `hair_cap(#1E293B, 13)`, `bangs(#1E293B, -11, 11, -32.5, 5, 2.6)`. Messy tufts:
-     `sil [(s*11.5,-35),(s*15,-36),(s*12.5,-32)]`.
-  5. Cowlick: `sil_line [(1,-40),(3,-47),(7,-49.5),(6,-46)]` width 1.8 `#1E293B`; the tip
-     wobbles by `sin(t*6)*1`.
+     r 1.6 on the outer side.
+  3. `head(12)`, `face(Normal)`. Eye bags: `line` at y -22.3 under each eye, spanning eye x
+     ±1.6, width 0.8, `#A5B4FC` at alpha 0.7 (below the eye zone).
+  4. `hair_cap(#A7C7E7, 13)`, two `line` highlight strands `#DCEBFA` across the top, then
+     `bangs(..., -32.5, 5, 2.6)`. Messy tufts: `sil [(s*11.5,-35),(s*15,-36),(s*12.5,-32)]`.
+  5. Swept-back crimson-black horns `#4A1D2B`, curled at the tip, in front of the hair.
+  6. Gold `#D4A017` bell at the collar.
 - **Hat anchor**: `(0, -41)`.
-- **Perk: Clocked In**. UI: `Paid overtime: +1 Money for every 10 s a run lasts past 2:00.`
-  `floor(max(0, run_seconds - 120) / 10)`, added to the run payout. Hook: `run_payout` (needs
-  the run duration in `RunStats`).
-- **Blurb**: `Corporate streamer on her fourth coffee. The stream is technically a meeting.`
-- **Reveal**: `Sorry, I was in a meeting. ...I am always in a meeting.`
+- **Blurb**: `Secretary on her 3000th year of overtime. Snacks on flowers.`
+- **Reveal**: `Overtime stream, hour 3000. Could a mod clock me out?`
 
-#### B10. Pump-Kin -- `pump_kin`
-- **Archetype**: `Spooky-season streamer`. nod: none.
-- **Palette**: hair `#FEF08A` / skin SKIN / dress `#3B0764`, hem and shoes `#F97316` /
-  pumpkin `#F97316`, ribs `#C2410C`, stem `#15803D`, leaf `#22C55E` / eye EYE.
-- **Recipe**:
-  1. `body(sk, cx, #3B0764, #3B0764, #F97316)`. Hem trim: `detail` band y -5..-2.5 across
-     the body, `#F97316`.
-  2. `head(12)`, `face(Normal)`.
-  3. `hair_cap(#FEF08A, 13)`, `bangs(#FEF08A, -11, 11, -32.5, 4, 2.8)`,
-     `side_locks(#FEF08A, 8.0)`.
-  4. Pumpkin, with `sil_front`: `oval((0,-40), 12.5, 7.0, 0)` `#F97316` (bottom -33). Ribs:
-     `line [(x*0.8,-46.5),(x,-40),(x*0.8,-33.8)]` for x = -6, 0, 6, width 1.1, `#C2410C`.
-     No carved face (rule 0.1.6).
-  5. Stem: `sil [(-1.5,-46),(1.5,-46),(2.5,-50.5),(-0.5,-50.5)]` `#15803D`. Leaf:
-     `sil_ellipse((f*3.5,-49), 3.0, 1.5, f*-25, #22C55E)`. Vine curl:
-     `line [(-1,-49),(-4,-51),(-5,-48.5)]` width 0.9 `#15803D`.
-- **Hat anchor**: `(0, -50)`.
-- **Perk: Costume Party** (cosmetic). UI: `Cosmetic: enemies wear tiny pumpkin hats and pop
-  into candy confetti.` Each enemy gets a 10 x 6 px pumpkin `oval` plus a stem drawn on its
-  top. On defeat, 8 confetti rects of 3 x 2 px in `#F97316 #FEF08A #A855F7 #FFFFFF`. Hook:
-  enemy render plus pop particles.
-- **Blurb**: `Spooky-season streamer. Every month is October if you believe.`
-- **Reveal**: `Trick or treat! I'm the treat. You're welcome.`
+#### B10. Pump-Kin -- `pump_kin` [REMOVED]
+Owner: unrecognizable. Removed from the game entirely (2026-12-16): sprite, dispatch, INI, content
+tables, gacha pool, gallery. Saves that own or equip the id still load; an equipped one falls back to
+the starter. No replacement for now.
 
 #### B11. Chiko-Ham -- `chiko_ham`
 - **Archetype**: `Hamster hoarder`. nod: none.
@@ -914,34 +870,29 @@ Twin-Wan's or Shore-Echo's.
 - **Blurb**: `A true whale. Has never seen pity because she never stops pulling.`
 - **Reveal**: `Did someone say ten-pull? I brought my whole wallet!`
 
-#### S7. Hazel-Hex -- `hazel_hex`
-- **Archetype**: `Copium-brewing hedge witch`. nod: none.
-- **Palette**: hair `#C2410C` / skin SKIN / robe `#7E22CE`, capelet `#581C87`, trim and clasp
-  `#FACC15`, shoes `#3B0764` / hat `#581C87`, band `#FACC15`, moon `#FEF08A`, broom handle
-  `#92400E`, bristles `#FCD34D`, binding `#B45309` / eye `#14532D`.
+#### S7. Hazel-Hex -- `hazel_hex` (now Kaboomin)
+Owner recolor 2026-12-16: near-black hair, black witch hat with a red band, crimson dress with gold
+trim, black cape with crimson lining, dark wood staff with a red orb.
+- **Archetype**: `One-spell explosion archwizard`. nod: KonoSuba (Megumin).
+- **Palette**: hair `#2B1B17` / skin SKIN / dress `#B91C1C`, trim `#D4A017`, shoes `#27272A` /
+  hat `#1C1917`, band `#B91C1C`, cape `#1C1917`, lining `#B91C1C`, staff `#5B3A29`, orb `#B91C1C`,
+  eye EYE.
 - **Recipe**:
-  1. Broom (behind): handle `sil_line (f*10,-26)->(b*12,-3)` width 2.0 `#92400E`; bristles
-     `sil [(b*10,-5),(b*14,-6),(b*19,1),(b*12,2)]` `#FCD34D`; binding `line` across the top
-     of the bristles, width 1.4, `#B45309`.
-  2. Back hair: `sil_ellipse((0,-22), 13.5, 11, 0, #C2410C)`.
-  3. `body(sk, cx, #7E22CE, #7E22CE, #3B0764)`. Capelet:
-     `sil [(-9,-19.5),(9,-19.5),(12,-12),(-12,-12)]` `#581C87`, trim `line` at y -12, width
-     1.2, `#FACC15`; clasp `circle((0,-18), 1.4, #FACC15)`.
+  1. Staff (behind): shaft `sil_line (b*13,-4)->(b*13,-45)` width 2.2 `#5B3A29`; orb
+     `sil_circle((b*13,-49.5), 4.5, #B91C1C)`.
+  2. Back hair: `sil_ellipse((0,-22), 13.5, 11, 0, #2B1B17)`.
+  3. `body(sk, cx, #B91C1C, #B91C1C, #27272A)`. Short cape with crimson lining:
+     `sil [(-8,-19.5),(8,-19.5),(12.5,-11.5),(10,-8),(-10,-8),(-12.5,-11.5)]` `#1C1917`,
+     lining `line` at y -8.4 width 1.4 `#B91C1C`. Gold trim at the hem, `line` y -5.2.
   4. `head(12)`, `face(Normal)`.
-  5. `hair_cap(#C2410C, 13)`, `bangs(#C2410C, -11, 11, -32.5, 4, 3.0)`,
-     `side_locks(#C2410C, 11.0)`.
-  6. Hat, all with `sil_front`: brim `oval((0,-35.5), 17, 3.6, f*-6)` `#581C87`; cone
+  5. `hair_cap(#2B1B17, 13)`, `bangs(..., -32.5, 3, 3.0)`, `side_locks(#2B1B17, 11.0)`.
+  6. Hat, all with `sil_front`: brim `oval((0,-35.5), 19, 3.6, f*-6)` `#1C1917`; cone
      `[(-8.5,-37),(8.5,-37),(4.5,-48),(-3.5,-48)]`; bent tip
-     `[(-3.5,-48.5),(4.5,-48.5),(b*10,-55)]` `#581C87`. Band:
-     `detail [(-8.2,-38.8),(8.2,-38.8),(7.6,-41),(-7.6,-41)]` `#FACC15`. Moon:
-     `circle((f*-3,-44), 1.8, #FEF08A)`, then `circle((f*-2.2,-44.6), 1.5, #581C87)` on top
-     to cut a crescent.
+     `[(-3.5,-48.5),(4.5,-48.5),(b*10,-55)]` `#1C1917`. Band:
+     `detail [(-8.2,-38.8),(8.2,-38.8),(7.6,-41),(-7.6,-41)]` `#B91C1C`. No eyepatch.
 - **Hat anchor**: `(0, -50)`.
-- **Perk: Glass Charm**. UI: `Copium Glass gives you one soft bounce (about 90 px) before it
-  shatters.` On landing on Copium Glass: `vy = -560`, then the pad shatters as usual. Hook:
-  the glass landing branch.
-- **Blurb**: `Hedge witch who brews copium for a living. Business is booming.`
-- **Reveal**: `Hex-cellent timing! Your luck has been... adjusted. Slightly.`
+- **Blurb**: `One spell per stream. It is always EXPLOSION. Then she lies down.`
+- **Reveal**: `Today's VOD is one spell long. EXPLOSION! ...Someone carry me off.`
 
 ---
 
@@ -1012,7 +963,7 @@ collection needs many pulls, which is intended (owned items stay in the pool).
 | Name | Condition | Reward |
 |---|---|---|
 | **Ensemble Cast** | Own 12 characters | `+250 money` |
-| **Full Roster** | Own all 38 characters | `+1000 money` |
+| **Full Roster** | Own all 19 characters | `+1000 money` |
 
 ---
 
@@ -1021,8 +972,8 @@ collection needs many pulls, which is intended (owned items stay in the pool).
 **Roster order** (`characters::ORDER`, char select, target picker): the starter first, then batch order
 below. Each oshi's copy and nod live in `assets/characters/<id>.ini` (see PLAN "Character text").
 
-**Shipped roster (21 characters).** The 11 reworks and 3 new oshis in `docs/roster-rework.md` are the
-current names; the ids never change:
+**Shipped roster (19 characters).** The 9 reworks and 3 new oshis in `docs/roster-rework.md` are the
+current names; the ids never change. `pump_kin` and `honey_bun` are removed (owner: unrecognizable):
 
 | Order | id | Name | Source |
 |---|---|---|---|
@@ -1041,12 +992,10 @@ current names; the ids never change:
 | 13 | `lotl_lulu` | Lulla-Puff | Gacha |
 | 14 | `momo_lop` | CEO-Pyon | Gacha |
 | 15 | `shroomi` | Gloomi | Gacha |
-| 16 | `pump_kin` | Pump-Kin | Gacha |
-| 17 | `honey_bun` | Silk-Bee | Gacha |
-| 18 | `overtime_oto` | Coco-Goat | Gacha |
-| 19 | `vamp_pip` | Vamp-Pip | Gacha (new) |
-| 20 | `peli_can` | Peli-Can | Gacha (new) |
-| 21 | `chen_ching` | Chen-Ching | Gacha (new) |
+| 16 | `overtime_oto` | Coco-Goat | Gacha |
+| 17 | `vamp_pip` | Vamp-Pip | Gacha (new) |
+| 18 | `peli_can` | Peli-Can | Gacha (new) |
+| 19 | `chen_ching` | Chen-Ching | Gacha (new) |
 
 All gacha oshis share equal odds (no rarity), so the 3 new ones simply join the oshi banner pool.
 The sections below still describe the wider pre-rework design; `docs/roster-rework.md` is the FINAL
@@ -1056,7 +1005,7 @@ spec for the 14 above.
 - The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). Origin is shown by color and
   flavor text only, never an ORIGINAL/PARODY word (owner 2026-12-16); the archetype line and lock
   text stay in place (no perk text; perks removed pending a rework).
-- Above the grid, at y 252, the roster counter `OWNED n/21` (rarity filters removed).
+- Above the grid, at y 252, the roster counter `OWNED n/19` (rarity filters removed).
 - Grid: 4 columns of 104 x 104 cards at the current x positions and a 12 px gap, in a
   scrollable viewport from y 288 down to the top of the back button.
   - Drag scrolls with inertia (friction 6/s), rubber-bands 40 px at the ends, and a drag of
@@ -1076,7 +1025,7 @@ spec for the 14 above.
 
 | Batch | B | A | S |
 |---|---|---|---|
-| **1** | `momo_lop` Momo-Lop, `shroomi` Shroomi, `pump_kin` Pump-Kin, `honey_bun` Honey-Bun, `overtime_oto` Overtime-Oto | `beep_ko` Beep-Ko, `oni_giri` Oni-Giri, `lotl_lulu` Lotl-Lulu | `kuji_ra` Kuji-Ra, `hazel_hex` Hazel-Hex |
+| **1** | `momo_lop` Momo-Lop, `shroomi` Shroomi, `overtime_oto` Overtime-Oto | `beep_ko` Beep-Ko, `oni_giri` Oni-Giri, `lotl_lulu` Lotl-Lulu | `kuji_ra` Kuji-Ra, `hazel_hex` Hazel-Hex |
 | **2** | `ribbi` Ribbi, `chiko_ham` Chiko-Ham, `chef_miso` Chef Miso, `speedrun_sumi` Speedrun-Sumi | `sir_flan` Sir Flan, `kunai_kiko` Kunai-Kiko, `dr_fizz` Dr. Fizz, `professor_hoo` Professor Hoo | `cosmo_pon` Cosmo-Pon, `stella_pop` Stella-Pop |
 | **3** | `waddle_wu` Waddle-Wu, `nemu_wool` Nemu-Wool, `doodle_dee` Doodle-Dee | `nocti_fang` Nocti-Fang, `wisp_boo` Wisp-Boo, `coralie` Coralie, `riff_rin` Riff-Rin | `yuzu_tail` Yuzu-Tail, `jade_hime` Jade-Hime, `vela_vex` Vela-Vex |
 
@@ -1122,6 +1071,6 @@ contrast on the NIGHT background.
 5. **Cosmetic hats on big headwear**: the anchors are given, and hats sit on top of the
    toque, pumpkin and witch hat on purpose (it looks silly in a fun way). If that reads badly
    in the gallery, the alternative is to hide the cosmetic hat for the characters whose own
-   headwear reaches y -47 or higher: Shroomi, Chef Miso, Pump-Kin, Hazel-Hex, Kuji-Ra.
+   headwear reaches y -47 or higher: Chef Miso, Hazel-Hex, Kuji-Ra.
 6. **Backgrounds**: if DESIGN-BACKGROUNDS puts backgrounds in the gacha, recount the A/B pools
    (§4.1). The rate proposal does not need to change.

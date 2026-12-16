@@ -357,18 +357,6 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Gacha,
     },
     ItemDef {
-        id: "pump_kin",
-        name: "",
-        kind: ItemKind::Character,
-        source: Source::Gacha,
-    },
-    ItemDef {
-        id: "honey_bun",
-        name: "",
-        kind: ItemKind::Character,
-        source: Source::Gacha,
-    },
-    ItemDef {
         id: "overtime_oto",
         name: "",
         kind: ItemKind::Character,
@@ -781,7 +769,7 @@ mod tests {
             pool.iter()
                 .filter(|i| i.kind == ItemKind::Character)
                 .count(),
-            20
+            18
         );
         assert_eq!(pool.iter().filter(|i| i.kind == ItemKind::Bgm).count(), 5);
         assert_eq!(
@@ -830,8 +818,6 @@ mod tests {
             "shore_echo",
             "momo_lop",
             "shroomi",
-            "pump_kin",
-            "honey_bun",
             "overtime_oto",
             "beep_ko",
             "oni_giri",
@@ -1018,7 +1004,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 21);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 19);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
     }
 

@@ -113,21 +113,22 @@ pub(crate) fn koko_nocrit(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
 
 // nod: KonoSuba (Megumin)
 pub(crate) fn kaboomin(sk: &mut Sketch, cx: &Ctx) {
-    let hair = rgb(0xC2410C);
-    let robe = rgb(0x7E22CE);
-    let hat = rgb(0x581C87);
-    let red = rgb(0xDC2626);
-    let dark = rgb(0x1C1917);
+    let hair = rgb(0x2B1B17);
+    let dress = rgb(0xB91C1C);
+    let gold = rgb(0xD4A017);
+    let hat = rgb(0x1C1917);
+    let band = rgb(0xB91C1C);
+    let cape = rgb(0x1C1917);
     let f = cx.f;
     let b = cx.back();
     sk.sil_line(
         pts(&[(b * 13.0, -4.0), (b * 13.0, -45.0)]),
         2.2,
-        rgb(0x92400E),
+        rgb(0x5B3A29),
     );
-    sk.sil_circle(v2(b * 13.0, -49.5), 4.5, red);
+    sk.sil_circle(v2(b * 13.0, -49.5), 4.5, dress);
     sk.sil_ellipse(v2(0.0, -22.0), 13.5, 11.0, 0.0, hair);
-    body(sk, cx, robe, robe, rgb(0x3B0764));
+    body(sk, cx, dress, dress, rgb(0x27272A));
     sk.sil(
         pts(&[
             (-8.0, -19.5),
@@ -137,9 +138,10 @@ pub(crate) fn kaboomin(sk: &mut Sketch, cx: &Ctx) {
             (-10.0, -8.0),
             (-12.5, -11.5),
         ]),
-        dark,
+        cape,
     );
-    sk.line(pts(&[(-10.2, -8.4), (10.2, -8.4)]), 1.4, red);
+    sk.line(pts(&[(-10.2, -8.4), (10.2, -8.4)]), 1.4, dress);
+    sk.line(pts(&[(-4.0, -18.0), (0.0, -13.5), (4.0, -18.0)]), 1.0, gold);
     head(sk, 12.0);
     face(sk, cx, Eyes::Normal);
     hair_cap(sk, hair, 13.0);
@@ -153,8 +155,9 @@ pub(crate) fn kaboomin(sk: &mut Sketch, cx: &Ctx) {
     sk.sil_front(pts(&[(-3.5, -48.5), (4.5, -48.5), (b * 10.0, -55.0)]), hat);
     sk.detail(
         pts(&[(-8.2, -38.8), (8.2, -38.8), (7.6, -41.0), (-7.6, -41.0)]),
-        red,
+        band,
     );
+    sk.line(pts(&[(-9.4, -5.2), (9.4, -5.2)]), 1.2, gold);
 }
 
 // nod: Undertale (Mettaton)
