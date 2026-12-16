@@ -1638,7 +1638,27 @@ mod tests {
                 ev.extend(g.update(&GameInput::default()));
             }
             assert!(ev.contains(&GameEvent::Sfx(Sfx::BreakPad)), "{character}");
-            assert_eq!(g.stats().superchat_money - before, 0, "{character}");
+            // The break itself pays nothing: every coin must come from a superchat spawn.
+            let money_events = ev
+                .iter()
+                .filter(|e| matches!(e, GameEvent::MoneyGained(_)))
+                .count();
+            let superchat_sfx = ev
+                .iter()
+                .filter(|e| matches!(e, GameEvent::Sfx(Sfx::Superchat)))
+                .count();
+            assert_eq!(
+                money_events, superchat_sfx,
+                "{character}: money without superchat"
+            );
+            let gained: u32 = ev
+                .iter()
+                .filter_map(|e| match e {
+                    GameEvent::MoneyGained(n) => Some(*n),
+                    _ => None,
+                })
+                .sum();
+            assert_eq!(g.stats().superchat_money - before, gained, "{character}");
         }
     }
 
@@ -2406,6 +2426,7 @@ mod tests {
         let mut spawns = 0;
         for _ in 0..600 {
             g.max_climb += 10.0; // the run keeps climbing through the surge
+            g.chat.clear_comments(); // keep lanes free so every surge line spawns
             g.chat.update(DT, g.height_m(), 0);
             spawns += g.chat.take_superchat_spawns().len();
         }

@@ -944,6 +944,12 @@ impl Danmaku {
         self.death = None;
     }
 
+    /// Drop only the on-screen comments, keeping the pending queue (test helper).
+    #[cfg(test)]
+    pub fn clear_comments(&mut self) {
+        self.comments.clear();
+    }
+
     fn lane_free(&self, lane: usize, speed: f32) -> bool {
         self.comments.iter().filter(|c| c.lane == lane).all(|c| {
             let right = c.right();
@@ -1734,9 +1740,10 @@ mod tests {
             }
             d.queue.clear();
         }
-        let window = Pool::GlassBreak.lines().len() / 2;
+        // The pools are large, so 12 breaks must surface far more distinct lines than
+        // the old short pool ever could (its whole size was 10).
         assert!(
-            seen.len() > window,
+            seen.len() > 30,
             "only {} distinct lines across 12 breaks",
             seen.len()
         );
