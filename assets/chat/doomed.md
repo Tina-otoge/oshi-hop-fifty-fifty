@@ -13,7 +13,6 @@ down she goes
 this is the end
 nothing left to land on
 that was the last rescue
-gravity wins today
 no save coming
 she knows it too
 we all saw it

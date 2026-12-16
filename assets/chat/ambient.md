@@ -15,19 +15,14 @@ LMAO
 clean jump
 no scuff today?!
 banger bgm
-50/50 lost again
 saving for next banner
-flat DEF energy
 wan wan!
 pebble tax paid
-build more Guts
 copium levels rising
 wait this is peak
 chat is this real
 stream lag or skill?
 locked in
-blue envelope ptsd
-0-cycle climb
 first!{superchat: false}
 whale spotted{superchat: true}
 superchat incoming{superchat: true}

@@ -19,10 +19,7 @@ proud of you oshi
 that was a good run tho
 pity builds character
 next run is free
-patience of the floor
-we were not patient
 practice makes pb
-the pads are teachers
 vod review time
 watch and learn
 good vibes only

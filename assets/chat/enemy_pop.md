@@ -4,10 +4,7 @@
 
 BONK
 kusa get popped
-banned by mods
 clean stomp
-flat DEF deleted
-no salt allowed
 clean bonk
 skill check passed
 rip bozo www
