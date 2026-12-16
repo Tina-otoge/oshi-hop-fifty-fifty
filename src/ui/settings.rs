@@ -7,6 +7,7 @@ use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, Steering, tilt_available};
 use crate::audio::Sfx;
+use crate::save::ChatFrequency;
 use crate::render::{self, Align, palette as pal, v2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +16,7 @@ enum Item {
     Steering,
     TiltSens,
     TouchHud,
+    Chat,
     Reset,
 }
 
@@ -67,6 +69,7 @@ impl Settings {
             v.push(Item::TiltSens);
         }
         v.push(Item::TouchHud);
+        v.push(Item::Chat);
         if !self.from_pause {
             v.push(Item::Reset);
         }
@@ -122,6 +125,12 @@ impl Settings {
                 cx.sfx(Sfx::UiConfirm);
                 cx.persist();
             }
+            Item::Chat => {
+                let next = ChatFrequency::from_id(&cx.save.chat_frequency).next();
+                cx.save.chat_frequency = next.id().to_string();
+                cx.sfx(Sfx::UiConfirm);
+                cx.persist();
+            }
             Item::Reset => {
                 if delta == 0 {
                     self.modal = Some(0);
@@ -171,7 +180,10 @@ impl Settings {
         }
         if keys.left || keys.right {
             let d = if keys.left { -1 } else { 1 };
-            if matches!(items[self.focus], Item::Volume(_) | Item::TiltSens) {
+            if matches!(
+                items[self.focus],
+                Item::Volume(_) | Item::TiltSens | Item::Chat
+            ) {
                 self.adjust(cx, items[self.focus], d);
             }
         }
@@ -247,6 +259,10 @@ impl Settings {
             Item::Steering => format!("TOUCH STEERING: {}", cx.steering().label()),
             Item::TiltSens => format!("TILT SENSITIVITY: {:.1}", cx.save.tilt_sensitivity),
             Item::TouchHud => format!("TOUCH HUD: {}", cx.touch_hud().label()),
+            Item::Chat => format!(
+                "CHAT: {}",
+                ChatFrequency::from_id(&cx.save.chat_frequency).label()
+            ),
             _ => String::new(),
         }
     }

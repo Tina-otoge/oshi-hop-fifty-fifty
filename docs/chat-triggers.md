@@ -62,6 +62,16 @@ background (DESIGN-BACKGROUNDS §6).
 
 ## How volume works
 
+The Settings `CHAT` row multiplies regular (non-paying) comments only: `NONE` = `0`,
+`A FEW` = `0.4`, `NORMAL` = `1` (default), `A LOT` = `1.75`, `ABUNDANT` = `2.5`. Every
+line's superchat outcome (viewer-scaled roll, `{superchat: true|false}`, event surges,
+premium death lines) is decided **before** the multiplier applies, so a superchat is
+always shown at every level, including `NONE`, and superchat money is identical at all
+five levels. Non-paying lines are kept with probability = the multiplier below `1`; above
+`1`, each whole step adds a non-paying line from the same pool (with a fractional chance
+for the remainder), forced to never pay. Extras take a lane only when no regular comment
+is scrolling in it, so the band never overflows. At `NONE` the band shows superchats only.
+
 One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst
 sizes, and the fresh-pad combo feeds the same curve: the chat uses
 `min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, so a long streak makes the stream louder
