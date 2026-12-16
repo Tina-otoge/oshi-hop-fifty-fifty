@@ -1,0 +1,222 @@
+//! Every milestone lives in `assets/milestones.ini`, one `[[item]]` block each,
+//! listed in display order. Keys: `id`, `title`, `description`, `condition`,
+//! `reward_money` and an optional `reward_item`.
+//!
+//! `condition` is one or more `stat op number` clauses joined by ` and `, e.g.
+//! `run_height >= 1000 and run_stomps == 0`. Ops: `>=`, `<=`, `==`, `>`, `<`.
+//! See [`Stat`] for the stat names.
+
+use std::sync::OnceLock;
+
+use super::ini::{self, Ini};
+
+const TEXT: &str = include_str!("../../assets/milestones.ini");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stat {
+    /// `best_height`: the best height ever, this run included.
+    BestHeight,
+    /// `total_enemies`: enemies defeated across every run.
+    TotalEnemies,
+    /// `total_springs`: springs bounced on across every run.
+    TotalSprings,
+    /// `total_pulls`: banner pulls ever.
+    TotalPulls,
+    /// `run_height`: height reached this run.
+    RunHeight,
+    /// `run_stomps`: enemies stomped this run.
+    RunStomps,
+}
+
+impl Stat {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "best_height" => Self::BestHeight,
+            "total_enemies" => Self::TotalEnemies,
+            "total_springs" => Self::TotalSprings,
+            "total_pulls" => Self::TotalPulls,
+            "run_height" => Self::RunHeight,
+            "run_stomps" => Self::RunStomps,
+            _ => return None,
+        })
+    }
+
+    /// Whether the value only exists while a run is being scored, so the
+    /// milestones screen cannot show progress toward it.
+    pub fn is_per_run(self) -> bool {
+        matches!(self, Self::RunHeight | Self::RunStomps)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cmp {
+    Ge,
+    Le,
+    Eq,
+    Gt,
+    Lt,
+}
+
+impl Cmp {
+    /// Two-character ops first so `>=` is not read as `>`.
+    const SYMBOLS: [(&'static str, Cmp); 5] = [
+        (">=", Cmp::Ge),
+        ("<=", Cmp::Le),
+        ("==", Cmp::Eq),
+        (">", Cmp::Gt),
+        ("<", Cmp::Lt),
+    ];
+
+    pub fn holds(self, value: u32, target: u32) -> bool {
+        match self {
+            Self::Ge => value >= target,
+            Self::Le => value <= target,
+            Self::Eq => value == target,
+            Self::Gt => value > target,
+            Self::Lt => value < target,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Clause {
+    pub stat: Stat,
+    pub cmp: Cmp,
+    pub target: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AchievementDef {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    /// Every clause must hold.
+    pub condition: &'static [Clause],
+    pub reward_money: u32,
+    pub reward_item: Option<&'static str>,
+}
+
+/// Milestones in file order. A malformed block is reported and skipped.
+pub fn all() -> &'static [AchievementDef] {
+    static ALL: OnceLock<Vec<AchievementDef>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut out: Vec<AchievementDef> = Vec::new();
+        for block in ini::parse_items(TEXT, "item") {
+            match parse(&block) {
+                Ok(def) if out.iter().any(|a| a.id == def.id) => {
+                    eprintln!("milestones: duplicate id `{}`", def.id);
+                }
+                Ok(def) => out.push(def),
+                Err(e) => eprintln!("milestones: {e}"),
+            }
+        }
+        out
+    })
+}
+
+fn leak(s: &str) -> &'static str {
+    Box::leak(s.to_owned().into_boxed_str())
+}
+
+/// Parsing runs once, behind `all()`'s `OnceLock`, so the leaks are bounded.
+fn parse(ini: &Ini) -> Result<AchievementDef, String> {
+    let id = ini
+        .get("id")
+        .filter(|v| !v.is_empty())
+        .ok_or("block without an `id`")?;
+    let required = |key: &str| -> Result<&str, String> {
+        ini.get(key)
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| format!("{id}: missing or empty `{key}`"))
+    };
+    let title = required("title")?;
+    let description = required("description")?;
+    for s in [title, description] {
+        if !s.is_ascii() {
+            return Err(format!("{id}: non-ASCII value {s:?}"));
+        }
+    }
+    let condition = parse_condition(required("condition")?).map_err(|e| format!("{id}: {e}"))?;
+    let reward_money = required("reward_money")?
+        .parse()
+        .map_err(|_| format!("{id}: `reward_money` is not a whole number"))?;
+    let reward_item = ini.get("reward_item").filter(|v| !v.is_empty()).map(leak);
+    Ok(AchievementDef {
+        id: leak(id),
+        title: leak(title),
+        description: leak(description),
+        condition: Box::leak(condition.into_boxed_slice()),
+        reward_money,
+        reward_item,
+    })
+}
+
+fn parse_condition(text: &str) -> Result<Vec<Clause>, String> {
+    text.split(" and ").map(parse_clause).collect()
+}
+
+fn parse_clause(text: &str) -> Result<Clause, String> {
+    let (stat, cmp, target) = Cmp::SYMBOLS
+        .iter()
+        .find_map(|&(sym, cmp)| {
+            let (lhs, rhs) = text.split_once(sym)?;
+            Some((lhs.trim(), cmp, rhs.trim()))
+        })
+        .ok_or_else(|| format!("no comparison in `{}`", text.trim()))?;
+    Ok(Clause {
+        stat: Stat::parse(stat).ok_or_else(|| format!("unknown stat `{stat}`"))?,
+        cmp,
+        target: target
+            .parse()
+            .map_err(|_| format!("`{target}` is not a whole number"))?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_block_in_the_file_loads() {
+        let blocks = ini::parse_items(TEXT, "item").len();
+        assert!(blocks > 0);
+        assert_eq!(all().len(), blocks, "a block failed to load, see stderr");
+    }
+
+    #[test]
+    fn parses_joined_clauses() {
+        let c = parse_condition("run_height >= 1000 and run_stomps == 0").unwrap();
+        assert_eq!(
+            c,
+            [
+                Clause {
+                    stat: Stat::RunHeight,
+                    cmp: Cmp::Ge,
+                    target: 1000
+                },
+                Clause {
+                    stat: Stat::RunStomps,
+                    cmp: Cmp::Eq,
+                    target: 0
+                },
+            ]
+        );
+        let lt = parse_clause("total_pulls<5").unwrap();
+        assert_eq!((lt.cmp, lt.target), (Cmp::Lt, 5));
+    }
+
+    #[test]
+    fn rejects_bad_conditions() {
+        assert!(parse_condition("height >= 10").is_err());
+        assert!(parse_condition("best_height 10").is_err());
+        assert!(parse_condition("best_height >= ten").is_err());
+        assert!(parse_condition("best_height >= 10 and").is_err());
+    }
+
+    #[test]
+    fn reports_missing_keys() {
+        let ini = Ini::parse("id = x\ntitle = X\ncondition = total_pulls >= 1\n");
+        let err = parse(&ini).unwrap_err();
+        assert!(err.contains("description"), "{err}");
+    }
+}

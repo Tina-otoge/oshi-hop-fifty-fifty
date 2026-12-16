@@ -4,7 +4,9 @@ use macroquad::math::Rect;
 
 use super::widgets;
 use super::{Ctx, Dest, Nav, Scroll, fmt_thousands};
-use crate::content::{self, ACHIEVEMENTS, AchievementDef};
+use crate::content::milestones::{Clause, Cmp, Stat};
+use crate::content::{self, AchievementDef};
+use crate::economy;
 use crate::render::{self, Align, palette as pal, v2};
 use crate::save::SaveData;
 
@@ -17,26 +19,35 @@ const VIEW: Rect = Rect {
 const CARD_H: f32 = 72.0;
 const GAP: f32 = 10.0;
 
-/// `(current, target)` progress for a milestone, from the save's cumulative stats.
-/// Zero Cycle has no cumulative counter: it shows 0/1 until unlocked.
+/// The clause a progress bar can follow: the condition's only clause, read
+/// from the save's cumulative stats. Per-run and multi-clause milestones have none.
+fn tracked_clause(a: &AchievementDef) -> Option<Clause> {
+    match a.condition {
+        [c] if !c.stat.is_per_run() => Some(*c),
+        _ => None,
+    }
+}
+
+/// `(current, target)` progress for a milestone. One without a tracked clause
+/// shows 0/1 until unlocked.
 pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
-    let done = is_done(a, save);
-    let (cur, target) = match a.id {
-        "debut_stream" => (save.best_height_m, 250),
-        "partner_verified" => (save.best_height_m, 1000),
-        "front_page_trending" => (save.best_height_m, 2500),
-        "whale_ascent_5000" => (save.best_height_m, 5000),
-        "first_blood" => (save.total_enemies_defeated, 10),
-        "bouncy_castle" => (save.total_springs_hit, 25),
-        "gacha_addict" => (save.total_pulls, 30),
-        "rate_up_regular" => (save.total_pulls, 100),
-        _ => (0, 1),
-    };
-    if done {
+    let (cur, target) = tracked_clause(a)
+        .and_then(|c| Some((economy::stat_value(c.stat, save, None)?, c.target)))
+        .unwrap_or((0, 1));
+    if is_done(a, save) {
         (target, target)
     } else {
         (cur.min(target), target)
     }
+}
+
+/// Bar label for an unfinished milestone the bar cannot track.
+fn untracked_label(a: &AchievementDef) -> &'static str {
+    let no_stomps = a
+        .condition
+        .iter()
+        .any(|c| c.stat == Stat::RunStomps && c.cmp == Cmp::Eq && c.target == 0);
+    if no_stomps { "NO STOMPS" } else { "ONE RUN" }
 }
 
 fn is_done(a: &AchievementDef, save: &SaveData) -> bool {
@@ -45,8 +56,8 @@ fn is_done(a: &AchievementDef, save: &SaveData) -> bool {
 
 /// Milestones still to do first, finished ones at the bottom, each group in table order.
 fn display_order(save: &SaveData) -> impl Iterator<Item = &'static AchievementDef> + '_ {
-    let todo = ACHIEVEMENTS.iter().filter(|a| !is_done(a, save));
-    let done = ACHIEVEMENTS.iter().filter(|a| is_done(a, save));
+    let todo = content::achievements().iter().filter(|a| !is_done(a, save));
+    let done = content::achievements().iter().filter(|a| is_done(a, save));
     todo.chain(done)
 }
 
@@ -61,7 +72,7 @@ impl Achievements {
         if keys.back {
             return Nav::To(Dest::MainMenu);
         }
-        let content_h = ACHIEVEMENTS.len() as f32 * (CARD_H + GAP) + 8.0;
+        let content_h = content::achievements().len() as f32 * (CARD_H + GAP) + 8.0;
         if keys.up {
             self.scroll.offset -= CARD_H + GAP;
         } else if keys.down {
@@ -82,7 +93,7 @@ impl Achievements {
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
         let done = cx.save.unlocked_achievements.len();
         widgets::header(cx, "MILESTONES", 22.0);
-        let sub = format!("{done}/{} UNLOCKED", ACHIEVEMENTS.len());
+        let sub = format!("{done}/{} UNLOCKED", content::achievements().len());
         render::draw_text(
             &cx.fonts.bold,
             &sub,
@@ -108,7 +119,7 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     let f = &cx.fonts;
     render::draw_text(
         &f.bold,
-        a.name,
+        a.title,
         16.0,
         v2(r.x + 14.0, r.y + 10.0),
         pal::INK,
@@ -117,7 +128,7 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     );
     render::draw_text(
         &f.regular,
-        a.desc,
+        a.description,
         13.0,
         v2(r.x + 14.0, r.y + 31.0),
         pal::MUTED,
@@ -154,8 +165,8 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     }
     let label = if done {
         "DONE!".to_string()
-    } else if a.id == "zero_cycle" {
-        "NO STOMPS".to_string()
+    } else if tracked_clause(a).is_none() {
+        untracked_label(a).to_string()
     } else {
         format!("{}/{}", fmt_thousands(cur), fmt_thousands(target))
     };
@@ -192,15 +203,15 @@ mod tests {
 
     #[test]
     fn finished_milestones_sort_last() {
-        let first = ACHIEVEMENTS[0].id;
+        let first = content::achievements()[0].id;
         let save = SaveData {
             unlocked_achievements: vec![first.to_owned()],
             ..SaveData::default()
         };
         let order: Vec<&str> = display_order(&save).map(|a| a.id).collect();
-        assert_eq!(order.len(), ACHIEVEMENTS.len());
+        assert_eq!(order.len(), content::achievements().len());
         assert_eq!(order.last(), Some(&first));
-        assert_eq!(order[0], ACHIEVEMENTS[1].id);
+        assert_eq!(order[0], content::achievements()[1].id);
     }
 
     #[test]

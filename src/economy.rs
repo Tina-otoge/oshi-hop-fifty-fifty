@@ -5,6 +5,7 @@
 //! themselves and return newly granted achievements in their result types.
 //! Callers may also call `check_achievements` directly.
 
+use crate::content::milestones::Stat;
 use crate::content::{self, AchievementDef, ItemDef};
 use crate::rng::Rng;
 use crate::save::SaveData;
@@ -308,7 +309,7 @@ pub(crate) fn grant_achievement_tracks(
     reg: &content::tracks::Registry,
 ) -> usize {
     let mut granted = 0;
-    for a in content::ACHIEVEMENTS {
+    for a in content::achievements() {
         if !save.unlocked_achievements.iter().any(|id| id == a.id) {
             continue;
         }
@@ -322,7 +323,7 @@ pub(crate) fn grant_achievement_tracks(
 /// Returns how many items were newly unlocked.
 pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
     let mut granted = 0;
-    for a in content::ACHIEVEMENTS {
+    for a in content::achievements() {
         if !save.unlocked_achievements.iter().any(|id| id == a.id) {
             continue;
         }
@@ -363,23 +364,24 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     }
 }
 
+/// The value of `stat` to compare against, `None` when it needs a run and
+/// `stats` is absent. Cumulative totals are read from the save (finish_run
+/// folds the run's stats into them before calling).
+pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Option<u32> {
+    Some(match stat {
+        Stat::BestHeight => stats.map_or(0, |s| s.height_m).max(save.best_height_m),
+        Stat::TotalEnemies => save.total_enemies_defeated,
+        Stat::TotalSprings => save.total_springs_hit,
+        Stat::TotalPulls => save.total_pulls,
+        Stat::RunHeight => stats?.height_m,
+        Stat::RunStomps => stats?.enemies_stomped,
+    })
+}
+
 fn meets(a: &AchievementDef, save: &SaveData, stats: Option<&RunStats>) -> bool {
-    // Cumulative totals are read from the save (finish_run folds the run's
-    // stats into them before calling). `stats` is only needed for per-run
-    // height and the "no stomps" condition.
-    let height = stats.map_or(0, |s| s.height_m).max(save.best_height_m);
-    match a.id {
-        "debut_stream" => height >= 250,
-        "partner_verified" => height >= 1000,
-        "front_page_trending" => height >= 2500,
-        "whale_ascent_5000" => height >= 5000,
-        "first_blood" => save.total_enemies_defeated >= 10,
-        "bouncy_castle" => save.total_springs_hit >= 25,
-        "zero_cycle" => stats.is_some_and(|s| s.height_m >= 1000 && s.enemies_stomped == 0),
-        "gacha_addict" => save.total_pulls >= 30,
-        "rate_up_regular" => save.total_pulls >= 100,
-        _ => false,
-    }
+    a.condition
+        .iter()
+        .all(|c| stat_value(c.stat, save, stats).is_some_and(|v| c.cmp.holds(v, c.target)))
 }
 
 /// Grant every newly met achievement once (money + item unlock), returning
@@ -390,7 +392,7 @@ pub fn check_achievements(
     stats: Option<&RunStats>,
 ) -> Vec<&'static AchievementDef> {
     let mut granted = Vec::new();
-    for a in content::ACHIEVEMENTS {
+    for a in content::achievements() {
         if save.unlocked_achievements.iter().any(|id| id == a.id) {
             continue;
         }
