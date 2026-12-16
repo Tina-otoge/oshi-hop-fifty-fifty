@@ -6,7 +6,7 @@
 use crate::game::danmaku::{
     self, COMBO_SUPERCHAT_FROM, MILESTONE_GUARANTEED_SUPERCHAT, MILESTONES, SUPERCHAT_COMBO_GAP_S,
 };
-use crate::game::expected_viewers;
+use crate::game::{HYPE_TRAIN_MAX, expected_viewers, hype_payout};
 use crate::ui::fmt_thousands;
 
 /// Heights (m) and combos the table covers.
@@ -35,8 +35,8 @@ fn milestone_burst(height_m: u32) -> Option<(f32, bool)> {
 /// and guarantees the numbers come from.
 pub fn markdown() -> String {
     let mut out = String::new();
-    out.push_str("| Combo | Height (m) | Expected viewers | Superchat chance per line | Superchat chance in milestone burst | Forced superchat | Money per superchat |\n");
-    out.push_str("| ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
+    out.push_str("| Combo | Height (m) | Expected viewers | Superchat chance per line | Superchat chance in milestone burst | Forced superchat | Money per superchat | At HYPE x9 |\n");
+    out.push_str("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
     for &combo in &COMBOS {
         let forced = if combo > COMBO_SUPERCHAT_FROM {
             format!("every {SUPERCHAT_COMBO_GAP_S:.0} s")
@@ -61,8 +61,11 @@ pub fn markdown() -> String {
                 None => "-".to_string(),
             };
             let (lo, hi) = danmaku::superchat_money_range(h);
+            // The hype-train multiplier applies after the chat roll (owned by the game).
+            let paid = format!("{}", hype_payout(lo, HYPE_TRAIN_MAX))
+                + &format!("-{}", hype_payout(hi, HYPE_TRAIN_MAX));
             out.push_str(&format!(
-                "| {combo} | {h} | {} | {} | {burst} | {forced} | {lo}-{hi} |\n",
+                "| {combo} | {h} | {} | {} | {burst} | {forced} | {lo}-{hi} | {paid} |\n",
                 fmt_thousands(viewers),
                 pct(line),
             ));
@@ -73,6 +76,7 @@ pub fn markdown() -> String {
     out.push_str("The 500 m and 1,000 m milestone bursts guarantee at least one paying line (`min 1`), whatever the combo.\n");
     out.push_str("Combo above 40 forces a superchat at least every 3 s while climbing.\n");
     out.push_str("Money per superchat = `rand(4..=11) + floor(height / 500)`.\n");
+    out.push_str("At HYPE x9 = the same amount after the hype-train multiplier `1 + 0.03 * (level - 1)`, applied by the game after the chat roll (`1` below level 2, `x1.24` at 9).\n");
     out
 }
 
@@ -137,7 +141,7 @@ mod tests {
         let rows: Vec<&str> = md.lines().filter(|l| l.starts_with('|')).collect();
         assert_eq!(rows.len(), 2 + HEIGHTS.len() * COMBOS.len());
         // combo 0 at 0 m: 50 viewers, base roll, no milestone, no forced gap.
-        assert!(md.contains("| 0 | 0 | 50 | 6.1% | - | - | 4-11 |"));
+        assert!(md.contains("| 0 | 0 | 50 | 6.1% | - | - | 4-11 | 5-14 |"));
         // combo 100 at 5,000 m: forced every 3 s, milestone burst capped at 70%.
         assert!(md.contains("| 100 | 5000 |"));
         assert!(md.contains("70.0% (x2)"));
@@ -145,5 +149,7 @@ mod tests {
         // the 500 m and 1,000 m bursts carry the guarantee mark.
         assert!(md.contains("6.1%, min 1"));
         assert!(md.contains("(x2), min 1"));
+        assert!(md.contains("At HYPE x9"));
+        assert!(md.contains("x1.24"));
     }
 }

@@ -89,7 +89,30 @@ Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2
 |---|---|---|---|
 | **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
+| **Whale Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded starts **Superstar**, below. |
+
+#### Superstar (owner request, 2026-12-16)
+Picking up a Whale Shield while one is already active consumes the extra shield and turns the
+character into a star for **`10 s`** (`SUPERSTAR_S`). Another shield during Superstar refreshes
+the timer to full; it never stacks. Superstar and the Whale Shield coexist and the shield stays
+intact for the whole effect.
+
+- **Shine**: a pulsing golden halo behind the sprite (soft `#FACC15` / `#FEF08A` glow layers, a
+  bright double ring at `27-33 px` around the body) plus a soft gold tint on the torso only.
+  The tint stays below the eye zone (`DESIGN-ROSTER` §0.1) so the face reads. Small gold /
+  white 4-point star particles drift outward every `0.1 s`.
+- **Timer**: the flight power bar above the head filled gold, with the remaining seconds; the
+  last `2 s` (`SUPERSTAR_WARN_S`) flicker as a warning.
+- **Jumps**: every bounce (normal, moving, ghost, glass gauntlet, spring) uses the stronger of
+  the pad's own launch and the Zipline launch (`vy = -1050 px/s`), and sets the `0.35 s`
+  salto (`FLIP_TIME`). Bounces still count for the fresh-pad combo, and glass decoys still
+  shatter instead of giving a free landing.
+- **Enemies**: touching any enemy from any direction pops it (`defeat`: stats, `EnemyPop` chat,
+  particles) without hurting the player or spending the shield.
+- **Rules**: not doomed while active (like a flight power-up), ends on death or a new run, never
+  saved.
+- **Feedback**: `SUPERSTAR!` popup, the `superstar` SFX (quick rising star chime, `~0.7 s`), and a
+  3-line burst from `assets/chat/superstar.md`.
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
@@ -641,6 +664,31 @@ Replaces static chat pop-ins with Niconico-style (`danmaku`) scrolling stream co
     **superchat ticker** (below). The amount is
     `N = rand(4..10) + floor(height_m / 500)` money. After death (§7.3.4) colored comments stay
     cosmetic: no roll, no sound, no payout.
+  - **Hype-train payout multiplier** (owner request, 2026-12-16): a superchat actually pays
+    `round(N * (1 + 0.03 * (level - 1)))` where `level` is the hype-train level *before* this
+    payout is counted (so the first chip pays base, and the train tops out at about `+24%` at
+    `HYPE x9`; levels 0 and 1 pay base). The multiplied amount is what pays into `MONEY`, what
+    the `+N` pill and ticker chip show, what the amount tier (chip colour/duration, coin show,
+    SFX tier) is read from, and what `TOP SUPERCHAT` tracks. The game applies it in
+    `game.rs` *after* `danmaku` has settled the base amount, so superchat money stays
+    independent of the CHAT frequency setting (docs/chat-triggers.md).
+  - **Coin throw** (owner request, 2026-12-16): every payout throws coins toward the HUD money
+    counter (`x 366, y 22`), launched from the screen sides and arcing under gravity
+    (`1100 px/s^2`) for `~0.53..0.70 s`, then fading over `0.20 s` at the counter. Each coin is
+    a 16-gon disc drawn with the ink outline and a squashing spin (`sqrt(sin)` across the face).
+    The show sizes with the same amount tiers as the SFX: `small` (below 10) 4 coins from the
+    left, `medium` (10..=15) 8 coins from both sides, `big` (16+) 14 coins from both sides in
+    gold/mint with a gold sparkle once past mid-flight. Up to `32` coins live (`COIN_CAP`,
+    a fixed array; past it the oldest slot is recycled), so the effect never allocates.
+  - **RGB hype treatment** (owner request, 2026-12-16): the hype train tints the screen frame,
+    starting subtly at level 2 and reaching full at 9. `intensity(level)` is exactly `0` for
+    levels 0-1 and `0.15 + 0.85 * (level - 2) / 7` after that. It draws only: a rainbow-cycling
+    border band (`1.5 + 4 * intensity` px, `0.22 + 0.5 * intensity` alpha, hue wheeling once
+    per `~6.7 s`), plus a red ghost down the left edge and a blue ghost down the right edge
+    (`3 + 7 * intensity` px wide, `0.10 + 0.22 * intensity`). Nothing crosses the central
+    playfield lanes, so pads, the player and the combo keep their contrast. It never draws in
+    screenshot captures, the banner or the gallery, and the `play_superchat` capture switches
+    it on explicitly at level 9.
   - **Superchat ticker** (owner request, 2026-12-16; replaces the single pinned banner): a
     horizontal row of chips pinned at `y = 62`, one chip per superchat, newest on the left and
     older chips pushed right. Each chip is `24 px` tall with a `5 px` gap, `7 px` corner radius,
@@ -925,7 +973,7 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `enemy_pop` | Enemy stomped/shot | Noise pop (`40 ms`) + happy square chirp `440 Hz -> 880 Hz` (`90 ms`). |
 | `shield_break` | Whale Shield hit | Glassy descending arpeggio `C6 -> G5 -> E5 -> C5` + short noise crash, `240 ms`. |
 | `powerup_start` | Spurt / Echo Halo | Ascending 4-note square fanfare `C5 E5 G5 C6` (`45 ms` each, `200 ms` total). |
-| `superchat` | Superchat lands in chat | Small square fanfare: ascending major arpeggio `E6 -> G6 -> B6 -> E7` (`50 ms` steps, `60 ms` each) plus a short metallic coin ping (triangle `G6`, `80 ms`). |
+| `superchat` | Superchat lands in chat | Bright rising arpeggio + coin ka-ching shimmer + noise sparkle, in 3 tiers by paid amount (`small <10`, `medium 10..=15`, `big >=16`): small = `E6 G6 B6` then one triangle ping (`~0.33 s`), medium = 5 notes `E6..G7` then two pings (`~0.46 s`), big = 7 notes `C6..G7` then a `C7 E7 G7` square chord plus a `C8` ping (`~0.85 s`). Every tier transposes up `1.5` semitones per two hype-train levels (`0..4` steps); `big` stays under `1.2 s`. Peak-normalized like every other SFX. |
 | `game_over` | Run ended | Descending sad square notes `E4 -> Eb4 -> D4 -> C4` with slow slide, `520 ms`. |
 | `ui_move` | Menu cursor move | Tiny crisp square tick `720 Hz`, `22 ms`, low volume (`0.4`). |
 | `ui_confirm` | Menu select/equip | Clean two-step blip `520 Hz -> 780 Hz`, `70 ms`. |

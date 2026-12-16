@@ -245,6 +245,8 @@ chat_pools! {
     spring_chain => "assets/chat/spring_chain.md",
     /// A fresh-pad combo above 10 resets; `{k}` becomes the lost combo.
     combo_break => "assets/chat/combo_break.md",
+    /// A Whale Shield picked up while one is already active (Superstar).
+    superstar => "assets/chat/superstar.md",
 
     // Extra ambient lines per equipped background (DESIGN-BACKGROUNDS §6).
     /// Extra ambient lines for `shrine_stairs`.

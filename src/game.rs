@@ -11,9 +11,10 @@ pub mod platforms;
 pub mod player;
 pub mod sprites;
 
+use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
-use crate::audio::sfx::Sfx;
+use crate::audio::sfx::{self, Sfx};
 use crate::economy::RunStats;
 use crate::render::Fonts;
 use crate::render::palette::{self as pal, rgb};
@@ -95,6 +96,13 @@ pub const DOOMED_CONFIRM_S: f32 = 2.0;
 /// run about 4-7 s after the soft-lock starts.
 const SOFT_LOCK_RISE_SPEED: f32 = 50.0;
 
+/// Seconds a Superstar lasts (DESIGN §2.4); another shield refreshes it to full.
+pub const SUPERSTAR_S: f32 = 10.0;
+/// Last seconds of a Superstar that flicker as a warning.
+pub const SUPERSTAR_WARN_S: f32 = 2.0;
+/// Superstar star-particle emission cadence.
+const SUPERSTAR_FX_S: f32 = 0.1;
+
 /// One node of the soft-lock bounce graph: a landable top, its horizontal span (a moving
 /// surface covers its whole travel range) and the launch speed a bounce off it gets.
 #[derive(Clone, Copy)]
@@ -151,6 +159,37 @@ fn fall_time(d: f32, vy: f32) -> f32 {
 pub const HYPE_CHIP_MAX: usize = 6;
 /// Hype-train level cap shown beside the superchat ticker.
 pub const HYPE_TRAIN_MAX: u32 = 9;
+/// Extra payout per hype-train level above the first (DESIGN §7.3.1): about +24% at 9.
+pub const HYPE_GAIN_PER_LEVEL: f32 = 0.03;
+
+/// Hype-train money multiplier at `level` (0..=[`HYPE_TRAIN_MAX`]): `1` below the train,
+/// then `1 + 0.03 * (level - 1)`.
+pub fn hype_gain_multiplier(level: u32) -> f32 {
+    if level < 2 {
+        return 1.0;
+    }
+    1.0 + HYPE_GAIN_PER_LEVEL * (level.min(HYPE_TRAIN_MAX) - 1) as f32
+}
+
+/// A paid amount after the hype-train multiplier, rounded to the nearest coin.
+pub fn hype_payout(base: u32, level: u32) -> u32 {
+    let scaled = (base as f32 * hype_gain_multiplier(level)).round() as u32;
+    scaled.max(base)
+}
+
+/// Hype-train level where the RGB treatment starts; levels 0 and 1 stay clean.
+pub const HYPE_RGB_FROM: u32 = 2;
+
+/// Strength of the RGB hype effect at `level` (DESIGN §7.3.1): exactly `0` below level
+/// 2, then a smooth ramp from a subtle `0.15` at 2 to a full `1.0` at the cap.
+pub fn hype_rgb_intensity(level: u32) -> f32 {
+    if level < HYPE_RGB_FROM {
+        return 0.0;
+    }
+    let span = (HYPE_TRAIN_MAX - HYPE_RGB_FROM) as f32;
+    let t = ((level.min(HYPE_TRAIN_MAX) - HYPE_RGB_FROM) as f32 / span).clamp(0.0, 1.0);
+    0.15 + 0.85 * t
+}
 
 /// Lower amount bounds of ticker tiers 1..=6 (tier 0 starts at the smallest payout).
 const SUPERCHAT_TIER_MIN: [u32; 6] = [8, 10, 12, 14, 16, 18];
@@ -261,6 +300,202 @@ pub struct Hype {
     pub age: f32,
 }
 
+/// Coins thrown by a superchat donor, level flight to the ticker.
+pub const COIN_CAP: usize = 32;
+/// The money counter in the HUD bar, where the coins land.
+pub const COIN_TARGET: Vec2 = Vec2::new(366.0, 22.0);
+/// Base gravity of a thrown coin, px/s^2.
+const COIN_GRAVITY: f32 = 1100.0;
+/// Seconds a coin spends in the air before it reaches the target.
+const COIN_FLIGHT_S: f32 = 0.62;
+/// Seconds the coin lingers on the ticker while fading.
+pub const COIN_FADE_S: f32 = 0.20;
+
+/// Which side of the screen a coin is thrown from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoinSide {
+    Left,
+    Right,
+}
+
+/// One coin in flight toward the superchat chip (DESIGN §7.3.1 coin throw).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coin {
+    pub start: Vec2,
+    pub vel: Vec2,
+    pub age: f32,
+    pub flight: f32,
+    pub size: f32,
+    pub spin: f32,
+    pub color: Color,
+    pub side: CoinSide,
+    /// Big-tier coins trail a sparkle as they fade.
+    pub sparkle: bool,
+    pub alive: bool,
+}
+
+impl Coin {
+    const EMPTY: Coin = Coin {
+        start: Vec2::ZERO,
+        vel: Vec2::ZERO,
+        age: 0.0,
+        flight: 0.0,
+        size: 0.0,
+        spin: 0.0,
+        color: pal::GOLD,
+        side: CoinSide::Left,
+        sparkle: false,
+        alive: false,
+    };
+
+    /// Parabolic flight under gravity, pinned at the target once the flight is over.
+    pub fn pos(&self) -> Vec2 {
+        let t = self.age.min(self.flight);
+        self.start + self.vel * t + Vec2::new(0.0, 0.5 * COIN_GRAVITY * t * t)
+    }
+}
+
+/// Fixed-size coin pool (Android: no per-frame allocation). Past the cap the oldest
+/// coin is recycled.
+#[derive(Clone, Debug)]
+pub struct Coins {
+    items: [Coin; COIN_CAP],
+    cursor: usize,
+    live: usize,
+}
+
+impl Default for Coins {
+    fn default() -> Self {
+        Coins {
+            items: [Coin::EMPTY; COIN_CAP],
+            cursor: 0,
+            live: 0,
+        }
+    }
+}
+
+impl Coins {
+    pub fn len(&self) -> usize {
+        self.live
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.live == 0
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Coin> {
+        self.items.iter().filter(|c| c.alive)
+    }
+
+    pub fn items_mut(&mut self) -> impl Iterator<Item = &mut Coin> {
+        self.items.iter_mut().filter(|c| c.alive)
+    }
+
+    /// Add one coin, recycling the oldest slot once the pool is full.
+    pub fn push(&mut self, coin: Coin) {
+        let i = self.cursor;
+        self.items[i] = Coin {
+            alive: true,
+            ..coin
+        };
+        self.cursor = (self.cursor + 1) % COIN_CAP;
+        self.live = (self.live + 1).min(COIN_CAP);
+    }
+
+    pub fn clear(&mut self) {
+        for c in &mut self.items {
+            c.alive = false;
+        }
+        self.live = 0;
+        self.cursor = 0;
+    }
+
+    pub fn update(&mut self) {
+        let mut live = 0;
+        for c in &mut self.items {
+            if !c.alive {
+                continue;
+            }
+            c.age += DT;
+            c.spin += DT * 9.0;
+            if c.age >= c.flight + COIN_FADE_S {
+                c.alive = false;
+            } else {
+                live += 1;
+            }
+        }
+        self.live = live;
+    }
+}
+
+/// The show a payout buys (DESIGN §7.3.1): coin count, whether both sides throw, and
+/// whether the coins sparkle. Tiers share the superchat SFX and ticker thresholds:
+/// small below 10, medium 10..=15, big 16 and up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoinShow {
+    pub coins: usize,
+    pub both_sides: bool,
+    pub sparkle: bool,
+}
+
+pub fn coin_show(amount: u32) -> CoinShow {
+    if amount >= sfx::SUPERCHAT_BIG_FROM {
+        CoinShow {
+            coins: 14,
+            both_sides: true,
+            sparkle: true,
+        }
+    } else if amount >= sfx::SUPERCHAT_MEDIUM_FROM {
+        CoinShow {
+            coins: 8,
+            both_sides: true,
+            sparkle: false,
+        }
+    } else {
+        CoinShow {
+            coins: 4,
+            both_sides: false,
+            sparkle: false,
+        }
+    }
+}
+
+/// Launch one coin from `side` toward [`COIN_TARGET`], with the entrance angle and
+/// speed jittered by `seed`.
+fn launch_coin(side: CoinSide, seed: u32, sparkle: bool) -> Coin {
+    let r = |k: u32| particles::hash01(seed, k);
+    let start = match side {
+        CoinSide::Left => Vec2::new(-14.0, 300.0 + r(1) * 260.0),
+        CoinSide::Right => Vec2::new(494.0, 300.0 + r(2) * 260.0),
+    };
+    let flight = COIN_FLIGHT_S * (0.85 + r(3) * 0.3);
+    // Solve the launch velocity so the parabola lands on the chip's left edge.
+    let dx = COIN_TARGET.x - start.x;
+    let vx = dx / flight;
+    let vy = (COIN_TARGET.y - start.y - 0.5 * COIN_GRAVITY * flight * flight) / flight;
+    let color = if sparkle {
+        match seed % 3 {
+            0 => pal::GOLD,
+            1 => pal::GOLD_LIGHT,
+            _ => pal::MINT,
+        }
+    } else {
+        pal::GOLD
+    };
+    Coin {
+        start,
+        vel: Vec2::new(vx, vy),
+        age: 0.0,
+        flight,
+        size: 13.0 + r(4) * 5.0,
+        spin: r(5) * 6.0,
+        color,
+        side,
+        sparkle,
+        alive: true,
+    }
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct GameInput {
     /// -1..1 (keyboard: left/right; touch zones/drag/tilt resolved by app per DESIGN §13).
@@ -273,6 +508,11 @@ pub struct GameInput {
 pub enum GameEvent {
     Sfx(Sfx),
     MoneyGained(u32),
+    /// A superchat paid `amount` at `hype` train level; plays the tiered fanfare.
+    SuperchatPaid {
+        amount: u32,
+        hype: u32,
+    },
     Shake(f32, f32),
     Died,
 }
@@ -302,6 +542,8 @@ pub struct GameState {
     /// When the current shield was equipped; used to detect a quick loss (< 10 s)
     /// for the Shield Quick Loss chat trigger.
     shield_equipped_t: Option<f32>,
+    /// Seconds of Superstar left (DESIGN §2.4); 0 while inactive.
+    pub superstar: f32,
     best_m: u32,
     trail_t: f32,
     chat: Danmaku,
@@ -340,6 +582,14 @@ pub struct GameState {
     hype_tag: String,
     /// Biggest hype-train level reached this run (result-screen stat).
     max_hype_train: u32,
+    /// Coins in flight from superchat donors (DESIGN §7.3.1), fixed-size pool.
+    coins: Coins,
+    /// RGB hype treatment enabled (off for screenshot captures and the banner).
+    hype_rgb_on: bool,
+    /// Screenshot helper: freeze the coin pool mid-flight so the capture catches it.
+    shot_coins_frozen: bool,
+    /// Per-run seed stream for the coin throw's jitter.
+    coin_seed: u32,
     /// Hidden run-scoped combo hype multiplier (DESIGN §2.2 "Combo hype"); never drawn.
     hype: f32,
     /// The run can no longer be saved (docs/chat-triggers.md "Doomed"); latched once per
@@ -388,6 +638,7 @@ impl GameState {
             combo_cracks: 0,
             shield_hits: 0,
             shield_equipped_t: None,
+            superstar: 0.0,
             best_m: 0,
             trail_t: 0.0,
             chat: Danmaku::new(seed ^ 0xC4A7_D4A3),
@@ -410,6 +661,10 @@ impl GameState {
             hype_train: 0,
             hype_tag: String::new(),
             max_hype_train: 0,
+            coins: Coins::default(),
+            hype_rgb_on: true,
+            shot_coins_frozen: false,
+            coin_seed: (seed ^ 0xC01D_5EED) as u32,
             hype: 0.0,
             doomed: false,
             doomed_t: 0.0,
@@ -468,6 +723,20 @@ impl GameState {
         self.hype_train
     }
 
+    /// Strength of the RGB hype treatment at the current train level (0 below level 2).
+    pub fn hype_rgb_intensity(&self) -> f32 {
+        if !self.hype_rgb_on {
+            return 0.0;
+        }
+        hype_rgb_intensity(self.hype_train)
+    }
+
+    /// Screenshot captures and the banner keep the RGB treatment off; the
+    /// `play_superchat` capture turns it back on for the level-9 frame.
+    pub fn set_hype_rgb(&mut self, on: bool) {
+        self.hype_rgb_on = on;
+    }
+
     /// Cached `HYPE xN` tag drawn at the left of the ticker (empty below two chips).
     pub fn hype_tag(&self) -> &str {
         if self.hype_banner.len() >= 2 {
@@ -477,11 +746,34 @@ impl GameState {
         }
     }
 
-    /// A superchat paid out: pin a new chip at the left of the ticker and grow the
-    /// hype train. Older chips keep their own timers; past the cap the oldest drops.
+    /// The coins in flight from superchat donors (drawn over the playfield).
+    pub fn coins(&self) -> &Coins {
+        &self.coins
+    }
+
+    /// Throw the coins a superchat buys: a few from one side for the smallest payouts,
+    /// a burst from both sides, with sparkles, for the biggest (DESIGN §7.3.1).
+    fn throw_coins(&mut self, amount: u32) {
+        let show = coin_show(amount);
+        for i in 0..show.coins {
+            let side = if show.both_sides && i % 2 == 0 {
+                CoinSide::Right
+            } else {
+                CoinSide::Left
+            };
+            let seed = self.seed() ^ self.coin_seed;
+            let coin = launch_coin(side, seed, show.sparkle);
+            self.coins.push(coin);
+        }
+    }
+
+    /// A superchat paid out: pin a new chip at the left of the ticker, grow the hype
+    /// train and throw its coins. Older chips keep their own timers; past the cap the
+    /// oldest drops.
     fn note_superchat(&mut self, n: u32) {
         self.set_hype_train((self.hype_train + 1).min(HYPE_TRAIN_MAX));
         self.max_hype_train = self.max_hype_train.max(self.hype_train);
+        self.throw_coins(n);
         let duration = superchat_duration(n);
         self.hype_banner.insert(
             0,
@@ -536,6 +828,26 @@ impl GameState {
         for amount in [6, 11, 15, 19] {
             self.note_superchat(amount);
         }
+    }
+
+    /// `--screen-shot play_superchat`: pin a big payout at the hype-train cap, with its
+    /// coins advanced to mid-flight so the capture (drawn before the next update) shows
+    /// the throw in the air.
+    pub fn shot_superchat_throw(&mut self) {
+        self.set_hype_train(HYPE_TRAIN_MAX);
+        self.max_hype_train = HYPE_TRAIN_MAX;
+        self.note_superchat(10);
+        self.note_superchat(12);
+        self.note_superchat(20);
+        for c in self.coins.items_mut() {
+            c.age = c.flight * 0.45;
+        }
+        self.shot_coins_frozen = true;
+    }
+
+    /// Capture helper: set the result-screen hype-train stat directly.
+    pub fn set_max_hype_train(&mut self, level: u32) {
+        self.max_hype_train = level;
     }
 
     pub fn is_over(&self) -> bool {
@@ -603,10 +915,14 @@ impl GameState {
         let mut ev = Vec::new();
         self.time += DT;
         self.particles.update();
+        if !self.shot_coins_frozen {
+            self.coins.update();
+        }
         self.tick_hype(DT);
         if self.over {
             return ev;
         }
+        self.superstar = (self.superstar - DT).max(0.0);
         self.hint_t += DT;
         if input.steer.abs() > 0.05 || input.drag_target_x.is_some() {
             self.steered = true;
@@ -633,17 +949,23 @@ impl GameState {
             self.collect_pickups(&mut ev);
         }
         self.power_fx();
+        self.superstar_fx();
         self.update_camera();
         self.update_viewers();
         self.chat.set_viewers(self.viewers());
         self.chat.set_combo(self.fresh_streak);
         self.chat.update(DT, self.height_m(), self.best_m);
         // Superchats are the only in-run money (DESIGN §7.3.1): each one pays out on spawn.
+        // The hype-train multiplier applies here, after the chat has settled the base
+        // amount, so superchat money stays independent of the CHAT frequency setting.
         for (amount, y) in self.chat.take_superchat_spawns() {
-            let n = amount;
+            let n = hype_payout(amount, self.hype_train);
             self.stats.superchats += 1;
             self.stats.top_superchat = self.stats.top_superchat.max(n);
-            ev.push(GameEvent::Sfx(Sfx::Superchat));
+            ev.push(GameEvent::SuperchatPaid {
+                amount: n,
+                hype: self.hype_train,
+            });
             self.gain_money(n, Vec2::new(466.0, y), &mut ev);
             self.note_superchat(n);
         }
@@ -674,6 +996,7 @@ impl GameState {
                     pal::GOLD,
                 );
                 ev.push(GameEvent::Sfx(Sfx::Superchat));
+
                 return;
             }
             if active.kind == EventKind::MoneyRush {
@@ -743,6 +1066,16 @@ impl GameState {
             .any(|cx| cx + HITBOX_W / 2.0 > lo && cx - HITBOX_W / 2.0 < hi)
     }
 
+    /// Superstar (DESIGN §2.4): every jump after a bounce gets the zipline launch
+    /// and salto, never weaker than the pad's own launch.
+    fn superstar_launch(&mut self, base_vy: f32) -> f32 {
+        if self.superstar <= 0.0 {
+            return base_vy;
+        }
+        self.player.flip = FLIP_TIME;
+        base_vy.min(self.tune.zipline_vy)
+    }
+
     fn land(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
         let feet = self.player.pos.y;
         let mut hits: Vec<(f32, usize, bool)> = Vec::new();
@@ -774,7 +1107,8 @@ impl GameState {
                 self.last_bounce = Some((kind, true));
                 self.count_fresh_landing(i);
                 self.shatter_glass(i);
-                self.player.bounce(self.tune.jump_vy);
+                let vy = self.superstar_launch(self.tune.jump_vy);
+                self.player.bounce(vy);
                 ev.push(GameEvent::Sfx(Sfx::Jump));
                 ev.push(GameEvent::Sfx(Sfx::BreakPad));
                 return;
@@ -806,7 +1140,8 @@ impl GameState {
             self.last_bounce = Some((kind, false));
             self.particles.jump_dust(feet_pos, seed);
             if spring {
-                self.player.bounce(self.tune.spring_vy);
+                let vy = self.superstar_launch(self.tune.spring_vy);
+                self.player.bounce(vy);
                 if let Some(s) = &mut self.platforms[i].spring {
                     s.anim = 0.0;
                 }
@@ -826,14 +1161,16 @@ impl GameState {
             }
             match kind {
                 PlatformKind::Zipline => {
-                    self.player.bounce(self.tune.zipline_vy);
+                    let vy = self.superstar_launch(self.tune.zipline_vy);
+                    self.player.bounce(vy);
                     self.player.flip = FLIP_TIME;
                     self.chat.event(ChatEvent::Boost);
                     ev.push(GameEvent::Sfx(Sfx::Zipline));
                     ev.push(GameEvent::Shake(3.0, 0.10));
                 }
                 PlatformKind::Ghost => {
-                    self.player.bounce(self.tune.jump_vy);
+                    let vy = self.superstar_launch(self.tune.jump_vy);
+                    self.player.bounce(vy);
                     ev.push(GameEvent::Sfx(Sfx::Jump));
                     let p = &mut self.platforms[i];
                     p.bounces_left = p.bounces_left.saturating_sub(1);
@@ -844,7 +1181,8 @@ impl GameState {
                     }
                 }
                 _ => {
-                    self.player.bounce(self.tune.jump_vy);
+                    let vy = self.superstar_launch(self.tune.jump_vy);
+                    self.player.bounce(vy);
                     ev.push(GameEvent::Sfx(Sfx::Jump));
                 }
             }
@@ -931,6 +1269,10 @@ impl GameState {
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 self.stats.enemies_stomped += 1;
                 self.defeat(j, ev);
+            } else if self.superstar > 0.0 {
+                // Superstar: touching an enemy from any direction pops it, no bounce.
+                ev.push(GameEvent::Shake(2.0, 0.08));
+                self.defeat(j, ev);
             } else if self.player.invulnerable() {
                 continue;
             } else if self.player.shield {
@@ -986,7 +1328,13 @@ impl GameState {
             let at = p.center(self.time);
             match p.kind {
                 PickupKind::Shield if self.player.shield => {
-                    // Already shielded: the extra orb is simply absorbed.
+                    // Already shielded: the extra orb starts (or refreshes) Superstar.
+                    self.superstar = SUPERSTAR_S;
+                    self.chat.superstar();
+                    ev.push(GameEvent::Sfx(Sfx::Superstar));
+                    ev.push(GameEvent::Shake(2.0, 0.10));
+                    self.particles
+                        .popup(at - Vec2::new(0.0, 20.0), "SUPERSTAR!", pal::GOLD);
                 }
                 PickupKind::Shield => {
                     self.player.shield = true;
@@ -1052,6 +1400,27 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// Superstar stars: a steady stream of small gold/white 4-point stars drifting
+    /// outward from the character while the effect runs.
+    fn superstar_fx(&mut self) {
+        if self.superstar <= 0.0 {
+            return;
+        }
+        let k = (self.time / SUPERSTAR_FX_S).floor();
+        if k == ((self.time - DT) / SUPERSTAR_FX_S).floor() {
+            return;
+        }
+        let seed = self.seed();
+        let c = self.player.center();
+        let color = match seed % 3 {
+            0 => pal::GOLD,
+            1 => pal::GOLD_LIGHT,
+            _ => pal::WHITE,
+        };
+        self.particles
+            .burst(c, 2, 90.0, 6.0, color, Shape::Star, 0.6, seed);
     }
 
     fn update_camera(&mut self) {
@@ -1133,7 +1502,7 @@ impl GameState {
     /// Otherwise the bounce graph decides: if the surfaces in reach form a closed set that
     /// cannot get near the generated frontier, the run is soft-locked and doomed too.
     fn doomed_now(&mut self) -> (bool, bool) {
-        if self.over || self.player.power.is_some() {
+        if self.over || self.player.power.is_some() || self.superstar > 0.0 {
             return (false, false);
         }
         if self.player.tumble.is_some() {
@@ -1410,6 +1779,7 @@ impl GameState {
             }
             ev.push(GameEvent::Died);
             self.over = true;
+            self.superstar = 0.0;
             self.end_chat();
         }
     }
@@ -1478,6 +1848,16 @@ impl GameState {
         self.chat.shot_skip_milestones();
     }
 
+    /// `--screen-shot play_superstar`: a shield-carrying Superstar mid-climb, with the
+    /// demo stage, a fresh look at the glow, stars and timer.
+    pub fn shot_superstar(&mut self) {
+        self.shot_demo(1200);
+        self.player.shield = true;
+        self.shield_hits = self.tune.shield_hits;
+        self.shield_equipped_t = Some(self.time);
+        self.superstar = SUPERSTAR_S - 2.5;
+    }
+
     /// Key into `assets/death_causes.md` for the game over screen's cause line.
     pub fn death_cause_key(&self) -> &'static str {
         match self.context().cause {
@@ -1531,6 +1911,9 @@ impl GameState {
     pub fn draw(&self, fonts: &Fonts, show_touch_hud: bool) {
         sprites::draw_world(self, fonts);
         hud::draw_hud(self, fonts);
+        // Coins land on the money counter, so they draw over the HUD bar; the ticker
+        // chips afterwards still cover them on the way past.
+        hud::draw_coins(self.coins());
         hud::draw_hype(self, fonts);
         if show_touch_hud {
             hud::draw_touch_hud(self);
@@ -1542,6 +1925,7 @@ impl GameState {
 mod tests {
     use super::*;
     use crate::content::copy;
+    use crate::save::ChatFrequency;
 
     const LOADOUT: Loadout = Loadout {
         character: "mochi_tan",
@@ -2625,7 +3009,7 @@ mod tests {
                 .count();
             let superchat_sfx = ev
                 .iter()
-                .filter(|e| matches!(e, GameEvent::Sfx(Sfx::Superchat)))
+                .filter(|e| matches!(e, GameEvent::SuperchatPaid { .. }))
                 .count();
             assert_eq!(
                 money_events, superchat_sfx,
@@ -2721,6 +3105,145 @@ mod tests {
             assert!(!g.player.shield, "{character}: one hit breaks it");
         }
     }
+    /// Put a shield pickup on the player.
+    fn shield_pickup(g: &mut GameState) {
+        g.pickups.push(Pickup {
+            pos: g.player.center(),
+            kind: PickupKind::Shield,
+            phase: 0.0,
+        });
+    }
+
+    #[test]
+    fn a_shield_without_one_does_not_start_superstar() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        assert!(g.player.shield, "the first shield still equips");
+        assert_eq!(g.superstar, 0.0);
+    }
+
+    #[test]
+    fn a_shield_while_shielded_starts_superstar_and_keeps_the_shield() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = g.tune.shield_hits;
+        shield_pickup(&mut g);
+        let ev = g.update(&GameInput::default());
+        assert!(g.superstar > 0.0);
+        assert!(g.player.shield, "shield and superstar coexist");
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Superstar)));
+    }
+
+    #[test]
+    fn superstar_refreshes_but_does_not_stack() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.superstar = 1.0;
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        assert!((g.superstar - SUPERSTAR_S).abs() < 1e-4, "{}", g.superstar);
+    }
+
+    #[test]
+    fn superstar_expires_after_its_duration() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.superstar = SUPERSTAR_S;
+        for _ in 0..((SUPERSTAR_S / DT) as usize + 5) {
+            g.update(&GameInput::default());
+        }
+        assert_eq!(g.superstar, 0.0);
+        assert!(!g.player.shield, "superstar never equips a shield");
+    }
+
+    #[test]
+    fn superstar_jumps_use_the_bounce_launch_and_flip() {
+        for (spring, want) in [(false, Tuning::default().zipline_vy), (true, -1260.0)] {
+            let mut g = with_char("mochi_tan");
+            single_pad(&mut g, PlatformKind::Normal, spring);
+            g.superstar = SUPERSTAR_S;
+            let mut launched = None;
+            for _ in 0..30 {
+                g.update(&GameInput::default());
+                if g.player.vel.y < 0.0 {
+                    launched = Some(g.player.vel.y);
+                    break;
+                }
+            }
+            let vy = launched.expect("landed");
+            assert!((vy - want).abs() < 1e-3, "spring {spring}: {vy}");
+            let base = if spring {
+                g.tune.spring_vy
+            } else {
+                g.tune.jump_vy
+            };
+            assert!(vy <= base, "spring {spring}: never lower than the pad");
+            assert!(g.player.flip > 0.0, "spring {spring}: salto set");
+        }
+    }
+
+    #[test]
+    fn superstar_touching_an_enemy_pops_it_without_hurting_or_using_the_shield() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.player.shield = true;
+        g.shield_hits = g.tune.shield_hits;
+        g.superstar = SUPERSTAR_S;
+        g.player.pos = Vec2::new(240.0, 600.0);
+        g.player.vel = Vec2::ZERO;
+        g.enemies.push(Enemy::new(
+            EnemyKind::Slime,
+            Vec2::new(240.0, 570.0),
+            0.0,
+            1.0,
+        ));
+        let mut ev = Vec::new();
+        for _ in 0..5 {
+            ev.extend(g.update(&GameInput::default()));
+        }
+        assert!(g.enemies.iter().all(|e| e.dead), "side touch pops it");
+        assert_eq!(g.stats().enemies_defeated, 1);
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::EnemyPop)));
+        assert!(g.player.shield, "the shield stays intact");
+        assert!(g.player.tumble.is_none(), "the player is not hurt");
+    }
+
+    #[test]
+    fn superstar_glass_still_shatters_and_does_not_bounce() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Breakable, false);
+        g.superstar = SUPERSTAR_S;
+        let mut broke = false;
+        for _ in 0..30 {
+            broke |= g
+                .update(&GameInput::default())
+                .contains(&GameEvent::Sfx(Sfx::BreakPad));
+        }
+        assert!(broke);
+        assert!(g.player.vel.y > 0.0 && g.player.pos.y > FLOOR_Y);
+    }
+
+    #[test]
+    fn superstar_overrides_the_doomed_check_and_death_clears_it() {
+        let mut g = with_char("mochi_tan");
+        empty_fall(&mut g, 240.0, 700.0, 100.0);
+        g.superstar = SUPERSTAR_S;
+        g.update(&GameInput::default());
+        assert!(!g.doomed(), "not doomed while superstar is on");
+        g.superstar = 0.0;
+        g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H + 50.0);
+        g.player.vel = Vec2::new(0.0, TERMINAL_VY);
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert!(g.is_over());
+        assert_eq!(g.superstar, 0.0, "death ends it");
+    }
+
     #[test]
     fn generator_spawns_only_power_up_pickups() {
         let mut generator = Generator::new(77, 1);
@@ -2750,7 +3273,11 @@ mod tests {
             }
             let gained = g.stats().superchat_money;
             assert!(gained > 0, "{character}: no superchat paid out");
-            assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)), "{character}");
+            assert!(
+                ev.iter()
+                    .any(|e| matches!(e, GameEvent::SuperchatPaid { .. })),
+                "{character}"
+            );
             // Base amounts are >= 4 and every character pays the same.
             assert!(gained >= 4, "{character}");
             assert_eq!(g.money(), gained);
@@ -2823,6 +3350,196 @@ mod tests {
         assert!(chips.iter().all(|c| c.amount == 12));
         assert_eq!(g.hype_train(), HYPE_TRAIN_MAX, "train level is capped");
         assert_eq!(g.stats().max_hype_train, HYPE_TRAIN_MAX);
+    }
+
+    #[test]
+    fn hype_multiplier_is_off_below_two_and_caps_at_24_percent() {
+        assert_eq!(hype_gain_multiplier(0), 1.0);
+        assert_eq!(hype_gain_multiplier(1), 1.0);
+        assert!((hype_gain_multiplier(2) - 1.03).abs() < 1e-6);
+        assert!((hype_gain_multiplier(5) - 1.12).abs() < 1e-6);
+        assert!((hype_gain_multiplier(HYPE_TRAIN_MAX) - 1.24).abs() < 1e-6);
+        assert!((hype_gain_multiplier(99) - 1.24).abs() < 1e-6);
+        for level in 2..=HYPE_TRAIN_MAX {
+            assert!(hype_gain_multiplier(level) > hype_gain_multiplier(level - 1));
+        }
+        // Payouts round to the nearest coin and never shrink.
+        assert_eq!(hype_payout(10, 0), 10);
+        assert_eq!(hype_payout(10, 1), 10);
+        assert_eq!(hype_payout(100, HYPE_TRAIN_MAX), 124);
+        assert_eq!(hype_payout(4, HYPE_TRAIN_MAX), 5);
+        assert_eq!(
+            hype_payout(1, HYPE_TRAIN_MAX),
+            1,
+            "at least the base amount"
+        );
+    }
+
+    #[test]
+    fn hype_multiplier_scales_what_actually_pays_out() {
+        let mut g = with_char("mochi_tan");
+        g.set_hype_train(HYPE_TRAIN_MAX);
+        g.chat.set_viewers(25000);
+        g.chat.superchat_surge(4);
+        let mut paid = Vec::new();
+        for _ in 0..240 {
+            for e in g.update(&GameInput::default()) {
+                if let GameEvent::SuperchatPaid { amount, hype } = e {
+                    paid.push((amount, hype));
+                }
+            }
+            if !g.hype().is_empty() {
+                break;
+            }
+        }
+        assert!(!paid.is_empty(), "the surge pays out");
+        // The chip carries the paid amount, and the hype multiplier raised it over the
+        // chat's base roll (which never exceeds rand(4..=11) at the floor height).
+        for (amount, _) in &paid {
+            assert!(*amount >= 4);
+        }
+        for chip in g.hype() {
+            assert!(paid.iter().any(|(amount, _)| amount == &chip.amount));
+        }
+    }
+
+    #[test]
+    fn superchat_money_is_independent_of_the_chat_frequency() {
+        let run = |frequency: f32, hype: u32| {
+            let mut g = with_char_at_seed(11);
+            g.set_chat_frequency(frequency);
+            g.set_hype_train(hype);
+            g.chat.set_viewers(25000);
+            g.chat.superchat_surge(8);
+            for _ in 0..600 {
+                g.update(&GameInput::default());
+            }
+            (g.stats().superchat_money, g.stats().superchats)
+        };
+        for level in [
+            ChatFrequency::None,
+            ChatFrequency::Few,
+            ChatFrequency::Lot,
+            ChatFrequency::Abundant,
+        ] {
+            assert_eq!(
+                run(level.multiplier(), HYPE_TRAIN_MAX),
+                run(ChatFrequency::Normal.multiplier(), HYPE_TRAIN_MAX),
+                "{level:?}: the hype multiplier rides after the roll"
+            );
+        }
+    }
+
+    #[test]
+    fn hype_train_multiplier_raises_the_money_actually_paid() {
+        // The first payout of an identical run, before the train has grown from it.
+        let first = |hype: u32| {
+            let mut g = with_char_at_seed(5);
+            g.set_hype_train(hype);
+            // A live chip keeps `tick_hype` from resetting the train before the payout.
+            g.hype_banner.push(Hype {
+                amount: 4,
+                tier: 0,
+                label: "+4".to_string(),
+                duration: 6.0,
+                t_left: 6.0,
+                age: 0.0,
+            });
+            g.chat.set_viewers(25000);
+            g.chat.superchat_surge(8);
+            for _ in 0..600 {
+                for e in g.update(&GameInput::default()) {
+                    if let GameEvent::SuperchatPaid { amount, .. } = e {
+                        return amount;
+                    }
+                }
+            }
+            0
+        };
+        let base = first(0);
+        let hot = first(HYPE_TRAIN_MAX);
+        assert!(base > 0, "the surge paid nothing");
+        assert_eq!(hot, (base as f32 * 1.24).round() as u32);
+    }
+
+    #[test]
+    fn coin_show_grows_with_the_tier_and_recycles_the_pool() {
+        let small = coin_show(4);
+        let medium = coin_show(12);
+        let big = coin_show(20);
+        assert_eq!(
+            (small.coins, small.both_sides, small.sparkle),
+            (4, false, false)
+        );
+        assert_eq!((medium.coins, medium.both_sides), (8, true));
+        assert_eq!((big.coins, big.both_sides, big.sparkle), (14, true, true));
+        let mut coins = Coins::default();
+        let coin = |_i: u32| Coin {
+            start: Vec2::ZERO,
+            vel: Vec2::ZERO,
+            age: 0.0,
+            flight: 1.0,
+            size: 12.0,
+            spin: 0.0,
+            color: pal::GOLD,
+            side: CoinSide::Left,
+            sparkle: false,
+            alive: true,
+        };
+        for i in 0..(COIN_CAP as u32 + 10) {
+            coins.push(Coin {
+                spin: i as f32,
+                ..coin(i)
+            });
+        }
+        assert_eq!(coins.len(), COIN_CAP, "the live count is capped");
+        assert_eq!(coins.iter().count(), COIN_CAP);
+        // The oldest slots were recycled: the newest coin is the one just pushed.
+        assert!(coins.iter().any(|c| c.spin == (COIN_CAP as f32 + 9.0)));
+        // Coins expire after their flight (plus the fade), freeing their slots.
+        for _ in 0..(2.0 / DT) as u32 {
+            coins.update();
+        }
+        assert!(coins.is_empty());
+        coins.push(coin(0));
+        assert_eq!(coins.len(), 1);
+    }
+
+    #[test]
+    fn superchat_throw_launches_the_tier_coins_toward_the_chip() {
+        let mut g = with_char("mochi_tan");
+        let before = g.coins().len();
+        g.note_superchat(20);
+        assert_eq!(g.coins().len(), before + 14, "big tier throws a burst");
+        for c in g.coins().iter() {
+            let end =
+                c.pos() + c.vel * c.flight + Vec2::new(0.0, 0.5 * 1100.0 * c.flight * c.flight);
+            assert!(
+                (end.x - COIN_TARGET.x).abs() < 1.0,
+                "coins land on the chip: {} vs {}",
+                end.x,
+                COIN_TARGET.x
+            );
+            assert!((end.y - COIN_TARGET.y).abs() < 1.0);
+        }
+    }
+
+    #[test]
+    fn hype_rgb_stays_off_until_level_two_then_climbs() {
+        assert_eq!(hype_rgb_intensity(0), 0.0);
+        assert_eq!(hype_rgb_intensity(1), 0.0);
+        assert!(hype_rgb_intensity(2) > 0.0);
+        assert!(hype_rgb_intensity(2) < 0.2, "subtle at level 2");
+        assert!((hype_rgb_intensity(HYPE_TRAIN_MAX) - 1.0).abs() < 1e-6);
+        for level in 3..=HYPE_TRAIN_MAX {
+            assert!(hype_rgb_intensity(level) > hype_rgb_intensity(level - 1));
+        }
+        let mut g = with_char("mochi_tan");
+        assert_eq!(g.hype_rgb_intensity(), 0.0, "idle run: no RGB");
+        g.set_hype_train(HYPE_TRAIN_MAX);
+        assert!(g.hype_rgb_intensity() > 0.9);
+        g.set_hype_rgb(false);
+        assert_eq!(g.hype_rgb_intensity(), 0.0, "captures keep it off");
     }
 
     #[test]

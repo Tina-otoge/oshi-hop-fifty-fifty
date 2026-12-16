@@ -34,7 +34,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--screen-shot <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 21] = [
+pub const SHOT_SCREENS: [&str; 23] = [
     "title",
     "main_menu",
     "char_select",
@@ -51,7 +51,9 @@ pub const SHOT_SCREENS: [&str; 21] = [
     "settings",
     "play",
     "play_demo",
+    "play_superchat",
     "play_doomed",
+    "play_superstar",
     "game_over",
     "icons",
     "game_over_pb",
@@ -277,12 +279,18 @@ impl App {
             "achievements" => self.go(cx, Dest::Achievements),
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
-            "play" | "play_demo" | "play_doomed" | "game_over" | "game_over_pb" => {
+            "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_superstar"
+            | "game_over" | "game_over_pb" => {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
+                    // Captures (and the banner, which boots this run) keep the RGB hype
+                    // treatment off; `play_superchat` switches it on at level 9 below.
+                    play.set_hype_rgb(false);
                     // The remaining capture frames add another second of play.
                     if name == "play_demo" {
                         play.shot_demo(cx);
+                    } else if name == "play_superchat" {
+                        play.shot_superchat();
                     } else if name == "play" && skin.is_some() {
                         play.shot_glass_row();
                         play.shot_chat();
@@ -290,6 +298,8 @@ impl App {
                     } else if name == "play_doomed" {
                         play.simulate(cx, 30, false);
                         play.shot_doomed();
+                    } else if name == "play_superstar" {
+                        play.shot_superstar(cx);
                     } else if name == "play" {
                         play.simulate(cx, 90, false);
                         play.shot_chat();

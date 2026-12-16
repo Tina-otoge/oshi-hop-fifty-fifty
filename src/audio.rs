@@ -35,6 +35,16 @@ fn master_or_override(master: f32) -> f32 {
 
 pub use sfx::Sfx;
 
+/// Superchat fanfare variants: every (tier, hype-train pitch bucket) pair is rendered
+/// once at load, so gameplay never synthesizes mid-run (Android).
+pub const SUPERCHAT_VARIANTS: usize = sfx::SuperchatTier::ALL.len() * sfx::SUPERCHAT_PITCH_STEPS;
+
+/// Flat index into the superchat variant table.
+pub fn superchat_variant(amount: u32, hype_level: u32) -> usize {
+    sfx::SuperchatTier::from_amount(amount).index() * sfx::SUPERCHAT_PITCH_STEPS
+        + sfx::superchat_pitch_step(hype_level)
+}
+
 /// One uploaded BGM. Songs with a loop region have their one-shot intro and
 /// seamless body as separate buffers; the intro plays once, then the body loops.
 struct Bgm {
@@ -135,6 +145,8 @@ pub struct AudioSystem {
     enabled: bool,
     warned: bool,
     sfx: HashMap<Sfx, Sound>,
+    /// Tiered superchat fanfares, indexed by [`superchat_variant`].
+    superchat_sfx: Vec<Option<Sound>>,
     bgms: HashMap<String, Bgm>,
     current: Option<String>,
     /// Whether `current` is actually playing on the device.
@@ -191,6 +203,18 @@ impl AudioSystem {
             }
             #[cfg(target_arch = "wasm32")]
             {
+                macroquad::window::next_frame().await;
+            }
+        }
+        sys.superchat_sfx = Vec::with_capacity(SUPERCHAT_VARIANTS);
+        for tier in sfx::SuperchatTier::ALL {
+            for step in 0..sfx::SUPERCHAT_PITCH_STEPS {
+                let pcm = sfx::render_superchat_tier(tier, step, synth::SAMPLE_RATE);
+                match sys.upload(&pcm).await {
+                    Some(sound) => sys.superchat_sfx.push(Some(sound)),
+                    None => return sys,
+                }
+                #[cfg(target_arch = "wasm32")]
                 macroquad::window::next_frame().await;
             }
         }
@@ -269,6 +293,7 @@ impl AudioSystem {
             enabled: false,
             warned: false,
             sfx: HashMap::new(),
+            superchat_sfx: Vec::new(),
             bgms: HashMap::new(),
             current: None,
             bgm_playing: false,
@@ -408,6 +433,26 @@ impl AudioSystem {
             };
             macroquad::audio::play_sound(sound, params);
         }
+    }
+
+    /// Plays the tiered superchat fanfare that matches `amount` and the hype train.
+    pub fn play_superchat(&mut self, amount: u32, hype_level: u32) {
+        let volume = self.sfx_volume();
+        if !self.enabled || volume <= 0.0 {
+            return;
+        }
+        let Some(sound) = self
+            .superchat_sfx
+            .get(superchat_variant(amount, hype_level))
+            .and_then(Option::as_ref)
+        else {
+            return;
+        };
+        let params = PlaySoundParams {
+            looped: false,
+            volume,
+        };
+        macroquad::audio::play_sound(sound, params);
     }
 
     /// Plays `id`, stopping the previous track. No-op if `id` is already

@@ -197,6 +197,20 @@ impl Play {
         self.game.shot_superchats();
     }
 
+    /// Captures and the banner keep the RGB hype treatment off entirely.
+    pub fn set_hype_rgb(&mut self, on: bool) {
+        self.game.set_hype_rgb(on);
+    }
+
+    /// Debug capture (`--screen-shot play_superchat`): a superchat mid-coin-throw at
+    /// hype-train 9, so one frame shows the thrown coins and the full RGB treatment.
+    pub fn shot_superchat(&mut self) {
+        self.state = State::Running;
+        self.game.shot_height(1800);
+        self.game.set_hype_rgb(true);
+        self.game.shot_superchat_throw();
+    }
+
     /// `--banner-shot`: the playfield without the HUD bar or ticker, tilted for a
     /// wide social banner with the logo on top.
     pub fn draw_banner(&self, cx: &Ctx) {
@@ -214,6 +228,17 @@ impl Play {
         // One "just passed 1k" burst, as if the run crossed 1,000 m a moment ago.
         self.game.chat_burst(Pool::M1000);
         self.simulate(cx, 75, false);
+        self.shot_superchats();
+    }
+
+    /// Debug capture (`--screen-shot play_superstar`): the demo run with the Superstar
+    /// glow, stars and timer on.
+    pub fn shot_superstar(&mut self, cx: &mut Ctx) {
+        self.state = State::Running;
+        self.game.shot_superstar();
+        self.game.set_best_m(1450);
+        self.game.chat_burst(Pool::Superstar);
+        self.simulate(cx, 40, false);
         self.shot_superchats();
     }
 
@@ -336,6 +361,9 @@ impl Play {
         for e in self.game.update(&input) {
             match e {
                 GameEvent::Sfx(s) => cx.sfx(s),
+                GameEvent::SuperchatPaid { amount, hype } => {
+                    cx.audio.play_superchat(amount, hype);
+                }
                 GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
                 GameEvent::MoneyGained(_) | GameEvent::Died => {}
             }

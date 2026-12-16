@@ -41,6 +41,7 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     }
     g.particles.draw(g.cam_top, fonts);
     draw_power_timer(g, fonts);
+    draw_hype_rgb(g.hype_rgb_intensity(), g.time);
     // Doomed (docs/chat-triggers.md): the run can no longer be saved, so the world dims
     // a little and the event label slot reads UNRECOVERABLE. Drawn last in world space;
     // the HUD renders on top of it afterwards.
@@ -91,6 +92,47 @@ fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts, lab
     }
 }
 
+/// Hype-train RGB treatment (owner request, DESIGN §7.3.1): a rainbow-cycling border
+/// glow plus an RGB-split ghost along the screen edges, scaled by `intensity`. Drawn
+/// only as a frame and edge fringes so the pads, the player and the danmaku band keep
+/// their contrast; `intensity == 0` (levels 0-1, screenshots, the gallery) draws nothing.
+fn draw_hype_rgb(intensity: f32, time: f32) {
+    if intensity <= 0.0 {
+        return;
+    }
+    let (w, h) = (render::LOGICAL_W, render::LOGICAL_H);
+    let hue = |offset: f32| {
+        let cols = [rgb(0xFF2D55), rgb(0xFF9F0A), rgb(0x30D158), rgb(0x0A84FF)];
+        let x = time * 0.6 + offset;
+        let i = (x.floor() as usize) % cols.len();
+        pal::lerp(cols[i], cols[(i + 1) % cols.len()], x - x.floor())
+    };
+    // Border glow: two nested bevels whose thickness grows toward the cap.
+    let t = 1.5 + 4.0 * intensity;
+    let a = 0.22 + 0.5 * intensity;
+    let mut m = render::Mesh::new();
+    let f = 14.0;
+    let offsets = [
+        (0.0, 0.0, f, t, hue(0.0)),
+        (0.0, h - t, f, t, hue(0.25)),
+        (0.0, t, t, h - 2.0 * t, hue(0.5)),
+        (w - t, t, t, h - 2.0 * t, hue(0.75)),
+    ];
+    for (x, y, ww, hh, col) in offsets {
+        m.rect(Rect::new(x, y, ww, hh), pal::with_alpha(col, a));
+    }
+    m.draw();
+    // RGB split: red and blue ghosts hugging each side, never over the center playfield.
+    let fringe = 3.0 + 7.0 * intensity;
+    let fa = 0.10 + 0.22 * intensity;
+    let red = pal::with_alpha(rgb(0xFF0044), fa);
+    let blue = pal::with_alpha(rgb(0x00C8FF), fa);
+    let mut g = render::Mesh::new();
+    g.rect(Rect::new(0.0, 0.0, fringe, h), red);
+    g.rect(Rect::new(w - fringe, 0.0, fringe, h), blue);
+    g.draw();
+}
+
 /// The bottom-center status label shared by special events and the doomed state.
 fn bottom_label(fonts: &Fonts, text: &str, color: Color, alpha: f32) {
     render::draw_text(
@@ -114,34 +156,55 @@ pub fn power_bar_rect(feet: Vec2) -> Rect {
     Rect::new(x, feet.y - POWER_BAR_LIFT, POWER_BAR_W, POWER_BAR_H)
 }
 
-/// Remaining flight time rides above the character, so it reads as the player's own state
-/// instead of fixed screen furniture.
+/// Remaining flight or Superstar time rides above the character, so it reads as the
+/// player's own state instead of fixed screen furniture.
 fn draw_power_timer(g: &GameState, fonts: &Fonts) {
-    let Some(power) = g.player.power else {
-        return;
-    };
+    if g.superstar > 0.0 {
+        draw_superstar_timer(g, fonts);
+    } else if let Some(power) = g.player.power {
+        let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
+        let col = match power.kind {
+            Flight::Spurt => pal::GOLD,
+            Flight::Halo => pal::CYAN,
+        };
+        let frac = power.left / power.total;
+        draw_timer_bar(fonts, feet, frac, col, Some(power.left));
+    }
+}
+
+/// Superstar timer: the flight bar in gold, with the remaining seconds and a flicker over
+/// the last two seconds as a warning (DESIGN §2.4).
+fn draw_superstar_timer(g: &GameState, fonts: &Fonts) {
     let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
+    let warn = g.superstar <= super::SUPERSTAR_WARN_S;
+    let flicker = !warn || ((g.time * 8.0) as i32) % 2 == 0;
+    let frac = g.superstar / super::SUPERSTAR_S;
+    let alpha = if flicker { 1.0 } else { 0.35 };
+    let left = flicker.then_some(g.superstar);
+    draw_timer_bar(fonts, feet, frac, pal::with_alpha(pal::GOLD, alpha), left);
+}
+
+/// The shared power bar: a pill that empties left to right with the seconds above it.
+fn draw_timer_bar(fonts: &Fonts, feet: Vec2, frac: f32, col: Color, left: Option<f32>) {
     let bar = power_bar_rect(feet);
-    let col = match power.kind {
-        Flight::Spurt => pal::GOLD,
-        Flight::Halo => pal::CYAN,
-    };
     render::pill(bar, pal::with_alpha(pal::CARD, 0.9), Some((pal::INK, 2.0)));
-    let k = (power.left / power.total).clamp(0.0, 1.0);
+    let k = frac.clamp(0.0, 1.0);
     if k > 0.02 {
         let fill = Rect::new(bar.x + 2.0, bar.y + 2.0, (bar.w - 4.0) * k, bar.h - 4.0);
         render::pill(fill, col, None);
     }
-    let txt = format!("{:.1}s", power.left.max(0.0));
-    render::draw_text(
-        &fonts.bold,
-        &txt,
-        10.0,
-        v2(bar.x + bar.w / 2.0, bar.y - 12.0),
-        pal::INK,
-        Align::Center,
-        Some((pal::with_alpha(pal::WHITE, 0.85), 1.5)),
-    );
+    if let Some(left) = left {
+        let txt = format!("{:.1}s", left.max(0.0));
+        render::draw_text(
+            &fonts.bold,
+            &txt,
+            10.0,
+            v2(bar.x + bar.w / 2.0, bar.y - 12.0),
+            pal::INK,
+            Align::Center,
+            Some((pal::with_alpha(pal::WHITE, 0.85), 1.5)),
+        );
+    }
 }
 
 pub fn platform_look(p: &Platform) -> PlatformLook {
@@ -302,7 +365,24 @@ fn draw_player(g: &GameState, dx: f32) {
     let p = &g.player;
     let feet = v2(p.pos.x + dx, p.pos.y - g.cam_top);
     let body = feet + v2(0.0, -23.0);
+    let star = g.superstar > 0.0;
     let mut m = Mesh::new();
+    if star {
+        // Superstar halo (DESIGN §2.4): pulsing gold glow layers behind the sprite and a
+        // bright double ring well outside the shield's 24 px aura.
+        let pulse = 0.5 + 0.5 * (g.time * 6.0).sin();
+        m.disc(body, 36.0 + 4.0 * pulse, pal::with_alpha(pal::GOLD, 0.10));
+        m.disc(
+            body,
+            30.0 + 3.0 * pulse,
+            pal::with_alpha(pal::GOLD_LIGHT, 0.16),
+        );
+        m.disc(body, 25.0, pal::with_alpha(pal::WHITE, 0.10));
+        let ring = ellipse_pts(body, 31.0 + 2.0 * pulse, 31.0 + 2.0 * pulse, 0.0, 32);
+        m.stroke(&ring, 2.5, pal::with_alpha(pal::GOLD_LIGHT, 0.75), true);
+        let inner = ellipse_pts(body, 27.0, 27.0, 0.0, 32);
+        m.stroke(&inner, 1.5, pal::with_alpha(pal::WHITE, 0.55), true);
+    }
     if p.shield {
         let pulse = 1.0 + (g.time * 5.0).sin() * 0.04;
         m.disc(body, 24.0 * pulse, pal::with_alpha(pal::GOLD_LIGHT, 0.22));
@@ -325,6 +405,25 @@ fn draw_player(g: &GameState, dx: f32) {
         rotation: p.rotation(),
     };
     render::draw_character_outfit(g.loadout.character, g.loadout.hat, g.loadout.outfit, &pose);
+    if star {
+        // Tint pass: soft gold shine on the torso only, kept below the eye zone
+        // (DESIGN-ROSTER §0.1: y in -29.5..-23 relative to the feet) so the face reads.
+        let pulse = 0.5 + 0.5 * (g.time * 6.0).sin();
+        let mut shine = Mesh::new();
+        shine.ellipse(
+            feet + v2(0.0, -11.0),
+            12.0,
+            8.0,
+            pal::with_alpha(pal::GOLD_LIGHT, 0.16 + 0.10 * pulse),
+        );
+        shine.ellipse(
+            feet + v2(0.0, -35.0),
+            9.5,
+            2.5,
+            pal::with_alpha(pal::GOLD_LIGHT, 0.14),
+        );
+        shine.draw();
+    }
     let Some(power) = p.power else {
         return;
     };
