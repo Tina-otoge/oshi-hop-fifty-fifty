@@ -104,7 +104,7 @@ const COMBO_TINT_MUTE: f32 = 0.5;
 /// Fresh-pad combo, mid-screen (docs/chat-triggers.md "Fresh-pad streak rules"): a big `N`
 /// with `combo` on the next line. Drawn on the background layer (from `sprites::draw_world`)
 /// so pads and the player render on top of it. Every tier keeps the base tier's contrast
-/// (owner: the combo must never compete with the pads): tiers above 20 only add a hue matched
+/// (owner: the combo must never compete with the pads): tiers from 20 only add a hue matched
 /// to `MUTED`'s luminance, size and wobble; 100 cycles the rainbow.
 pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     let n = g.fresh_streak;
@@ -121,9 +121,9 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     // (number size, hue, wobble in degrees)
     let (size, hue, wobble) = if n >= COMBO_MAX {
         (96.0 + (t * 8.0).sin() * 10.0, rainbow(t), 10.0)
-    } else if n > 50 {
+    } else if n >= 50 {
         (84.0 + (t * 6.0).sin() * 8.0, pal::GOLD, 7.0)
-    } else if n > 20 {
+    } else if n >= 20 {
         (72.0 + (t * 5.0).sin() * 6.0, pal::MONEY, 4.0)
     } else {
         (60.0, pal::MUTED, 0.0)

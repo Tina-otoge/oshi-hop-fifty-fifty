@@ -53,9 +53,9 @@ pub const COMBO_SIX_SEVEN: u32 = 67;
 fn combo_crack_allowance(streak: u32) -> u32 {
     if streak >= COMBO_MAX {
         5
-    } else if streak > 50 {
+    } else if streak >= 50 {
         3
-    } else if streak > 20 {
+    } else if streak >= 20 {
         1
     } else {
         0
@@ -2539,27 +2539,27 @@ mod tests {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::Normal, false);
 
-        // Muted tier (<= 20): a used pad resets immediately.
-        g.fresh_streak = 20;
+        // Muted tier (< 20): a used pad resets immediately.
+        g.fresh_streak = 19;
         g.combo_cracks = 0;
         g.platforms[0].used = true;
         g.count_fresh_landing(0);
         assert_eq!(g.fresh_streak, 0, "muted combo resets on a used pad");
 
-        // Pink tier (21..50): one crack, reset on the second consecutive reuse.
-        g.fresh_streak = 21;
+        // Pink tier (20..50): one crack, reset on the second consecutive reuse.
+        g.fresh_streak = 20;
         g.combo_cracks = 0;
         g.count_fresh_landing(0);
-        assert_eq!(g.fresh_streak, 21, "pink: first reuse cracks, streak holds");
+        assert_eq!(g.fresh_streak, 20, "pink: first reuse cracks, streak holds");
         g.count_fresh_landing(0);
         assert_eq!(g.fresh_streak, 0, "pink: second consecutive reuse resets");
 
-        // Yellow tier (51..99): three cracks, reset on the fourth.
-        g.fresh_streak = 51;
+        // Yellow tier (50..99): three cracks, reset on the fourth.
+        g.fresh_streak = 50;
         g.combo_cracks = 0;
         for _ in 0..3 {
             g.count_fresh_landing(0);
-            assert_eq!(g.fresh_streak, 51, "yellow: cracks hold the streak");
+            assert_eq!(g.fresh_streak, 50, "yellow: cracks hold the streak");
         }
         g.count_fresh_landing(0);
         assert_eq!(g.fresh_streak, 0, "yellow: fourth consecutive reuse resets");
