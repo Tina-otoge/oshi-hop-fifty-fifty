@@ -28,11 +28,43 @@ fn tracked_clause(a: &AchievementDef) -> Option<Clause> {
     }
 }
 
+/// Whether the condition demands `stat == 0` (a "none of these" clause).
+fn none_of(a: &AchievementDef, stat: Stat) -> bool {
+    a.condition
+        .iter()
+        .any(|c| c.stat == stat && c.cmp == Cmp::Eq && c.target == 0)
+}
+
+/// `(current, target)` for a per-run milestone the save can still track as a
+/// best-ever: the opening combo behind MFC, the bunny-spring streak behind
+/// the bnuy milestones, and the challenge runs' meters before the first kill or
+/// escape. `None` when there is no such best, so the bar stays at 0/1.
+fn best_progress(a: &AchievementDef, save: &SaveData) -> Option<(u32, u32)> {
+    let target_of = |stat: Stat| {
+        a.condition
+            .iter()
+            .find(|c| c.stat == stat)
+            .map(|c| c.target)
+    };
+    if let Some(t) = target_of(Stat::RunOpeningCombo) {
+        Some((save.best_opening_combo, t))
+    } else if let Some(t) = target_of(Stat::RunSpringChain) {
+        Some((save.best_spring_chain, t))
+    } else if none_of(a, Stat::RunKills) {
+        target_of(Stat::RunHeight).map(|t| (save.best_height_before_kill, t))
+    } else if none_of(a, Stat::RunMissed) {
+        target_of(Stat::RunHeight).map(|t| (save.best_height_before_miss, t))
+    } else {
+        None
+    }
+}
+
 /// `(current, target)` progress for a milestone. One without a tracked clause
-/// shows 0/1 until unlocked.
+/// or a best-ever counter shows 0/1 until unlocked.
 pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
     let (cur, target) = tracked_clause(a)
         .and_then(|c| Some((economy::stat_value(c.stat, save, None)?, c.target)))
+        .or_else(|| best_progress(a, save))
         .unwrap_or((0, 1));
     if is_done(a, save) {
         (target, target)
@@ -43,11 +75,7 @@ pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
 
 /// Bar label for an unfinished milestone the bar cannot track.
 fn untracked_label(a: &AchievementDef) -> &'static str {
-    let none_of = |stat: Stat| {
-        a.condition
-            .iter()
-            .any(|c| c.stat == stat && c.cmp == Cmp::Eq && c.target == 0)
-    };
+    let none_of = |stat: Stat| none_of(a, stat);
     if none_of(Stat::RunKills) {
         "NO KILLS"
     } else if none_of(Stat::RunMissed) {
@@ -181,10 +209,10 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     }
     let label = if done {
         "DONE!".to_string()
-    } else if tracked_clause(a).is_none() {
-        untracked_label(a).to_string()
-    } else {
+    } else if tracked_clause(a).is_some() || best_progress(a, &cx.save).is_some() {
         format!("{}/{}", fmt_thousands(cur), fmt_thousands(target))
+    } else {
+        untracked_label(a).to_string()
     };
     render::draw_text(
         &f.bold,
@@ -213,9 +241,47 @@ mod tests {
         s.best_height_m = 900;
         assert_eq!(get("height_500", &s), (500, 500));
         assert_eq!(get("pulls_50", &s), (12, 50));
-        assert_eq!(get("pacifist_run", &s), (0, 1));
+        assert_eq!(get("pacifist_run", &s), (0, 2500));
         s.unlocked_achievements.push("pacifist_run".into());
-        assert_eq!(get("pacifist_run", &s), (1, 1));
+        assert_eq!(get("pacifist_run", &s), (2500, 2500));
+    }
+
+    #[test]
+    fn per_run_milestones_count_the_save_bests() {
+        let s = SaveData {
+            best_opening_combo: 120,
+            best_spring_chain: 5,
+            best_height_before_kill: 2400,
+            best_height_before_miss: 1800,
+            ..SaveData::default()
+        };
+        let get = |id: &str| progress(content::achievement(id).unwrap(), &s);
+        assert_eq!(
+            get("combo_full_573"),
+            (120, 573),
+            "MFC counts the best opening combo"
+        );
+        assert_eq!(get("spring_chain_3"), (3, 3));
+        assert_eq!(get("spring_chain_5"), (5, 5), "the biggest bunny streak");
+        assert_eq!(get("spring_chain_8"), (5, 8));
+        assert_eq!(
+            get("pacifist_run"),
+            (2400, 2500),
+            "meters before the first kill"
+        );
+        assert_eq!(
+            get("genocide_run"),
+            (1800, 2500),
+            "meters before the first escape"
+        );
+
+        let done = SaveData {
+            best_height_before_kill: 2600,
+            unlocked_achievements: vec!["pacifist_run".into()],
+            ..SaveData::default()
+        };
+        let a = content::achievement("pacifist_run").unwrap();
+        assert_eq!(progress(a, &done), (2500, 2500));
     }
 
     #[test]

@@ -871,6 +871,12 @@ impl GameState {
         s.chat_messages = self.chat.message_count();
         s.max_hype_train = self.max_hype_train;
         s.peak_viewers = self.peak_viewers;
+        if s.enemies_defeated == 0 {
+            s.height_before_first_kill = s.height_m;
+        }
+        if s.enemies_missed == 0 {
+            s.height_before_first_miss = s.height_m;
+        }
         s
     }
 
@@ -1295,6 +1301,9 @@ impl GameState {
     }
 
     fn count_kill(&mut self, kind: EnemyKind) {
+        if self.stats.enemies_defeated == 0 {
+            self.stats.height_before_first_kill = self.height_m();
+        }
         self.stats.enemies_defeated += 1;
         match kind {
             EnemyKind::Slime => self.stats.slimes_defeated += 1,
@@ -1518,6 +1527,9 @@ impl GameState {
             }
             !e.dead && !gone
         });
+        if missed > 0 && self.stats.enemies_missed == 0 {
+            self.stats.height_before_first_miss = self.height_m();
+        }
         self.stats.enemies_missed += missed;
     }
 
@@ -3257,6 +3269,50 @@ mod tests {
             .push(Enemy::new(EnemyKind::Cloud, below, 0.0, 1.0));
         g.cull();
         assert_eq!(g.stats().enemies_missed, 1, "nothing is missed after death");
+    }
+
+    #[test]
+    fn height_before_the_first_kill_and_miss_are_recorded() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        g.update(&GameInput::default());
+        assert_eq!(
+            g.stats().height_before_first_kill,
+            g.height_m(),
+            "no kills yet: the full height counts"
+        );
+        assert_eq!(
+            g.stats().height_before_first_miss,
+            g.height_m(),
+            "no escapes yet: the full height counts"
+        );
+
+        g.count_kill(EnemyKind::Slime);
+        let at_kill = g.height_m();
+        assert_eq!(g.stats().height_before_first_kill, at_kill);
+        g.count_kill(EnemyKind::Cloud);
+        assert_eq!(
+            g.stats().height_before_first_kill,
+            at_kill,
+            "only the first kill sets it"
+        );
+
+        let below = Vec2::new(240.0, g.cam_top + CULL_BELOW + 200.0);
+        g.enemies
+            .push(Enemy::new(EnemyKind::Cloud, below, 0.0, 1.0));
+        g.cull();
+        let at_miss = g.height_m();
+        assert_eq!(g.stats().enemies_missed, 1);
+        assert_eq!(g.stats().height_before_first_miss, at_miss);
+        g.enemies
+            .push(Enemy::new(EnemyKind::Cloud, below, 0.0, 1.0));
+        g.cull();
+        assert_eq!(g.stats().enemies_missed, 2);
+        assert_eq!(
+            g.stats().height_before_first_miss,
+            at_miss,
+            "only the first escape sets it"
+        );
     }
 
     #[test]

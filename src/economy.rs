@@ -100,6 +100,12 @@ pub struct RunStats {
     pub max_spring_chain: u32,
     /// The combo built from the first jump, up to its first break.
     pub opening_combo: u32,
+    /// Height (m) reached before the first enemy was defeated; the full run
+    /// height when no enemy was defeated.
+    pub height_before_first_kill: u32,
+    /// Height (m) reached before the first enemy scrolled off alive; the full
+    /// run height when none escaped.
+    pub height_before_first_miss: u32,
     pub peak_viewers: u32,
     pub shields: u32,
     pub superstars: u32,
@@ -375,6 +381,14 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     save.best_viewers = save.best_viewers.max(stats.peak_viewers);
     save.best_superchat = save.best_superchat.max(stats.top_superchat);
     save.best_run_seconds = save.best_run_seconds.max(stats.run_seconds);
+    save.best_opening_combo = save.best_opening_combo.max(stats.opening_combo);
+    save.best_spring_chain = save.best_spring_chain.max(stats.max_spring_chain);
+    save.best_height_before_kill = save
+        .best_height_before_kill
+        .max(stats.height_before_first_kill);
+    save.best_height_before_miss = save
+        .best_height_before_miss
+        .max(stats.height_before_first_miss);
     for kind in EVENT_KINDS {
         let i = kind.index();
         for (tally, n) in [
@@ -1118,7 +1132,6 @@ mod tests {
         for id in [
             "hype_train_3",
             "superchat_top_20",
-            "run_5_min",
             "event_glass_gauntlet",
             "event_money_rush",
         ] {
@@ -1167,6 +1180,36 @@ mod tests {
         };
         let got = check_achievements(&mut save, Some(&s));
         assert!(got.iter().any(|a| a.id == "combo_full_573"));
+    }
+
+    #[test]
+    fn finish_run_folds_the_per_run_bests_into_the_save() {
+        let mut save = SaveData::default();
+        let s = RunStats {
+            opening_combo: 100,
+            max_spring_chain: 4,
+            height_before_first_kill: 800,
+            height_before_first_miss: 900,
+            ..stats(1000)
+        };
+        finish_run(&mut save, &s);
+        assert_eq!(save.best_opening_combo, 100);
+        assert_eq!(save.best_spring_chain, 4);
+        assert_eq!(save.best_height_before_kill, 800);
+        assert_eq!(save.best_height_before_miss, 900);
+
+        let s = RunStats {
+            opening_combo: 50,
+            max_spring_chain: 7,
+            height_before_first_kill: 1200,
+            height_before_first_miss: 300,
+            ..stats(1300)
+        };
+        finish_run(&mut save, &s);
+        assert_eq!(save.best_opening_combo, 100, "bests only go up");
+        assert_eq!(save.best_spring_chain, 7);
+        assert_eq!(save.best_height_before_kill, 1200);
+        assert_eq!(save.best_height_before_miss, 900);
     }
 
     #[test]

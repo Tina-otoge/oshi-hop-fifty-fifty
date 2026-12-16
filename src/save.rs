@@ -108,6 +108,18 @@ pub struct SaveData {
     /// Biggest hype-train level over all runs.
     #[serde(default)]
     pub best_hype_train: u32,
+    /// Longest opening combo (first jump until the first break) over all runs.
+    #[serde(default)]
+    pub best_opening_combo: u32,
+    /// Most bunny springs bounced in a row over all runs.
+    #[serde(default)]
+    pub best_spring_chain: u32,
+    /// Most meters reached in a run before the first kill (full height if none).
+    #[serde(default)]
+    pub best_height_before_kill: u32,
+    /// Most meters reached in a run before the first enemy escape (full height if none).
+    #[serde(default)]
+    pub best_height_before_miss: u32,
     /// Peak live viewers over all runs.
     pub best_viewers: u32,
     pub total_runs: u32,
@@ -208,6 +220,10 @@ impl Default for SaveData {
             best_height_m: 0,
             best_combo: 0,
             best_hype_train: 0,
+            best_opening_combo: 0,
+            best_spring_chain: 0,
+            best_height_before_kill: 0,
+            best_height_before_miss: 0,
             best_viewers: 0,
             total_runs: 0,
             total_enemies_defeated: 0,
