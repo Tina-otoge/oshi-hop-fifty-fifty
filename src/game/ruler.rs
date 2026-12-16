@@ -12,9 +12,7 @@ use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::Mesh;
 use crate::render::{self, Align, Fonts};
 
-const TICK_EVERY_M: u32 = 100;
-const MID_EVERY_M: u32 = 50;
-const MINOR_EVERY_M: u32 = 10;
+const MINOR_EVERY_M: u32 = 5;
 const SEGMENT_W: f32 = 12.0;
 const CONFETTI_COUNT: u32 = 60;
 const CONFETTI_COLORS: [u32; 6] = [0xFF2D55, 0xFF9F0A, 0xFACC15, 0x30D158, 0x0A84FF, 0xBF5AF2];
@@ -39,15 +37,18 @@ pub fn draw(g: &GameState, fonts: &Fonts) {
     let hi = ((FLOOR_Y - g.cam_top) / PX_PER_M).ceil().max(0.0) as u32;
     let first = lo.div_ceil(MINOR_EVERY_M).max(1) * MINOR_EVERY_M;
     let mut ticks = Mesh::new();
-    let mut majors = Vec::new();
+    let mut labels = Vec::new();
     for m in (first..=hi).step_by(MINOR_EVERY_M as usize) {
-        let (len, width, alpha) = if m % TICK_EVERY_M == 0 {
-            majors.push(m);
-            (26.0, 2.5, 0.8)
-        } else if m % MID_EVERY_M == 0 {
-            (18.0, 2.0, 0.65)
+        let (len, width, alpha, text) = if m % 100 == 0 {
+            (26.0, 2.5, 0.8, Some(14.0))
+        } else if m % 50 == 0 {
+            (20.0, 2.0, 0.7, Some(12.0))
+        } else if m % 25 == 0 {
+            (15.0, 1.5, 0.55, Some(10.0))
+        } else if m % 10 == 0 {
+            (10.0, 1.5, 0.45, None)
         } else {
-            (10.0, 1.5, 0.45)
+            (6.0, 1.0, 0.35, None)
         };
         let y = screen_y(g, m);
         ticks.segment(
@@ -56,14 +57,17 @@ pub fn draw(g: &GameState, fonts: &Fonts) {
             width,
             pal::with_alpha(pal::MUTED, alpha),
         );
+        if let Some(size) = text {
+            labels.push((m, size, len));
+        }
     }
     ticks.draw();
-    for m in majors {
+    for (m, size, len) in labels {
         render::draw_text(
             &fonts.bold,
             &format!("{m}m"),
-            14.0,
-            Vec2::new(render::LOGICAL_W - 30.0, screen_y(g, m) + 5.0),
+            size,
+            Vec2::new(render::LOGICAL_W - len - 4.0, screen_y(g, m) + size * 0.35),
             pal::with_alpha(pal::MUTED, 0.9),
             Align::Right,
             None,
