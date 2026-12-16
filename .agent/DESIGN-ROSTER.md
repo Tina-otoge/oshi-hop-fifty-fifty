@@ -1001,7 +1001,8 @@ rules, in brief:
 - **Stage and BGM banners**: uniform random, no pity.
 - **Pull prices**: `100` single, `900` for 10. Duplicates: characters level up, other dupes are just
   duplicates. There is no Exchange Shop.
-- **ORIGINAL / PARODY** tags (display only) mark which items reference an existing work (§3.2 of DESIGN).
+- Items carry the **origin accent color** on their borders (display only) to mark which reference an
+  existing work (§3.2 of DESIGN); the words ORIGINAL / PARODY are never shown.
 
 With the full 30-character expansion the oshi pool is every gacha character, so a specific target
 costs at most 15 pulls (one guaranteed 50/50 cycle plus a worst-case cycle before it) and 1.25

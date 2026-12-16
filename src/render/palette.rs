@@ -22,9 +22,9 @@ pub const CARD_SHADOW: Color = hex(0xCBD5E1);
 pub const MINT: Color = hex(0x34D399);
 pub const MINT_LIGHT: Color = hex(0x6EE7B7);
 pub const MONEY: Color = hex(0xF472B6);
-/// Accent for ORIGINAL items (a deeper mint than `MINT` so it reads on white cards).
+/// Origin accent for original items (a deeper mint than `MINT` so it reads on white cards).
 pub const ORIGIN_ORIGINAL: Color = hex(0x0F9F6E);
-/// Accent for PARODY items.
+/// Origin accent for parody items.
 pub const ORIGIN_PARODY: Color = hex(0xA855F7);
 /// Sky-cyan accent (equalizer bars, blue-envelope trail).
 pub const SKY: Color = hex(0x38BDF8);

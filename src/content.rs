@@ -617,9 +617,10 @@ pub static PARODY_BGMS: &[&str] = &[
 /// Non-BGM, non-character items that reference an existing work.
 pub static PARODY_ITEMS: &[&str] = &["endfield_industrial"];
 
-/// Display-only ORIGINAL/PARODY classification (DESIGN §3): every character
-/// except the starter is a parody, as are bundled MIDI tracks and the listed
-/// built-ins. Everything else is original, player-supplied custom MIDI included.
+/// Display-only origin classification (DESIGN §3, shown as border/accent color
+/// only): every character except the starter is a parody, as are bundled MIDI
+/// tracks and the listed built-ins. Everything else is original, player-supplied
+/// custom MIDI included.
 pub fn origin(def: &ItemDef) -> Origin {
     let parody = match def.kind {
         ItemKind::Character => def.id != "mochi_tan",
