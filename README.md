@@ -76,6 +76,15 @@ intended to be read by other humans should never be written by an LLM.
 
 ![characters roster](.github/readme/characters.png)
 
+## Planned
+
+- [ ] Character skills. Unlock by obtaining multiple copies of the same
+  character. Includes stuff like double jumps, starter shields, money bonus,
+  etc.
+- [ ] More cosmetics
+- [ ] More characters
+- [ ] Google Play Store release
+
 ## Build & run
 
 ```bash
