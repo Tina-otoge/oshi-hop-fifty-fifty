@@ -138,6 +138,26 @@ impl Default for SaveData {
 }
 
 /// The list a given item kind lives in.
+/// Bundled track ids from before ids became the file name (2026-12-16).
+const RENAMED_TRACK_IDS: &[(&str, &str)] = &[
+    ("midi_turf_final_spurt", "horses_go_fast"),
+    ("midi_schale_coffee_break", "re_cyan_vault"),
+    ("can_you_send_me_30k", "30k"),
+];
+
+impl SaveData {
+    fn rename_track_ids(&mut self) {
+        let rename = |id: &mut String| {
+            if let Some((_, new)) = RENAMED_TRACK_IDS.iter().find(|(old, _)| old == id) {
+                *id = (*new).to_owned();
+            }
+        };
+        self.unlocked_bgms.iter_mut().for_each(rename);
+        self.shuffle_excluded.iter_mut().for_each(rename);
+        rename(&mut self.equipped_bgm);
+    }
+}
+
 fn unlocked_list_mut(save: &mut SaveData, kind: ItemKind) -> &mut Vec<String> {
     match kind {
         ItemKind::Character => &mut save.unlocked_characters,
@@ -491,6 +511,7 @@ impl SaveData {
     /// Drop unknown/duplicate ids, restore starter unlocks, clamp volumes and
     /// reset invalid equipped/target ids to their defaults.
     pub fn sanitize(&mut self) {
+        self.rename_track_ids();
         for kind in [
             ItemKind::Character,
             ItemKind::Bgm,
@@ -618,6 +639,20 @@ mod tests {
                 .unwrap_or(0)
         ));
         dir.join("save.json")
+    }
+
+    #[test]
+    fn old_track_ids_follow_their_files() {
+        let mut s = SaveData {
+            unlocked_bgms: vec!["midi_turf_final_spurt".to_owned()],
+            shuffle_excluded: vec!["can_you_send_me_30k".to_owned()],
+            equipped_bgm: "midi_schale_coffee_break".to_owned(),
+            ..SaveData::default()
+        };
+        s.rename_track_ids();
+        assert_eq!(s.unlocked_bgms, ["horses_go_fast"]);
+        assert_eq!(s.shuffle_excluded, ["30k"]);
+        assert_eq!(s.equipped_bgm, "re_cyan_vault");
     }
 
     #[test]

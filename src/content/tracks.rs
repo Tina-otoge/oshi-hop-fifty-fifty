@@ -95,15 +95,13 @@ pub struct RegisteredTrack {
     pub song: Option<&'static Song>,
     /// Decoded recorded audio, when this track came from a recorded source.
     pub recorded: Option<&'static Recorded>,
-    /// Listing order: bundled tracks follow the sidecar `order` key, then file
-    /// name.
-    order: usize,
+    /// Lowercased file name; both lists are listed in this order.
     sort_name: String,
 }
 
 #[derive(Default)]
 pub struct Registry {
-    /// Manifest order.
+    /// Sorted by file name.
     bundled: Vec<RegisteredTrack>,
     /// Sorted by filename, so custom tracks keep the alphabetical order.
     custom: Vec<RegisteredTrack>,
@@ -148,7 +146,7 @@ impl Registry {
         self.track(id).map(|t| t.origin)
     }
 
-    /// Bundled tracks in sidecar `order` order, then custom tracks alphabetically.
+    /// Bundled or custom tracks, each list sorted by file name.
     pub fn tracks_of_origin(&self, origin: TrackOrigin) -> &[RegisteredTrack] {
         match origin {
             TrackOrigin::Bundled => &self.bundled,
@@ -203,7 +201,6 @@ impl Registry {
             loop_end: 0,
             channels: Vec::new(),
         }));
-        let order = self.bundled.len();
         self.bundled.push(RegisteredTrack {
             def,
             item,
@@ -212,7 +209,6 @@ impl Registry {
             icon: TrackIcon::MusicNote,
             song: Some(song),
             recorded: None,
-            order,
             sort_name: id.to_owned(),
         });
         id
@@ -223,13 +219,11 @@ impl Registry {
 /// absent (fallbacks apply), not that it was empty.
 #[derive(Debug, Default, Clone)]
 struct Sidecar {
-    id: Option<String>,
     title: Option<String>,
     description: Option<String>,
     credit: Option<String>,
     icon: Option<TrackIcon>,
     unlock: Option<String>,
-    order: Option<usize>,
     bpm_scale: Option<f32>,
     channels: Vec<(u8, InstrumentPreset)>,
     /// Loop points are MIDI ticks on synth tracks and seconds on recorded
@@ -254,7 +248,9 @@ fn parse_sidecar(raw: Option<&str>, file: &str) -> Sidecar {
     for key in ini.keys() {
         let value = ini.get(key).unwrap_or("").trim();
         match key {
-            "id" => out.id = non_empty(value),
+            "id" => {
+                eprintln!("midi: {label}: ignoring id, a bundled track id is always its file name")
+            }
             "title" => out.title = non_empty(value),
             "description" => out.description = non_empty(value),
             "credits" | "credit" => out.credit = non_empty(value),
@@ -263,10 +259,6 @@ fn parse_sidecar(raw: Option<&str>, file: &str) -> Sidecar {
                 None => eprintln!("midi: {label}: unknown icon {value:?}; using music_note"),
             },
             "unlock" => out.unlock = non_empty(value),
-            "order" => match value.parse::<usize>() {
-                Ok(order) => out.order = Some(order),
-                Err(_) => eprintln!("midi: {label}: order {value:?} is not a number"),
-            },
             "bpm_scale" => match value.parse::<f32>() {
                 Ok(scale) => out.bpm_scale = Some(scale),
                 Err(_) => eprintln!("midi: {label}: bpm_scale {value:?} is not a number"),
@@ -373,14 +365,7 @@ pub fn build(bundled: &[bundled::BundledBgm], custom: Vec<CustomFile>) -> Regist
             .map(str::to_owned)
             .or(audio.meta_credit)
             .unwrap_or_else(|| UNKNOWN_ARRANGER.to_owned());
-        let base = match sidecar.id.as_deref() {
-            Some(id) => id.to_owned(),
-            None if source.kind == BgmKind::Recorded => {
-                format!("recorded_{}", snake(stem_of(file)))
-            }
-            None => format!("midi_{}", snake(stem_of(file))),
-        };
-        let id = unique_id(&base, &mut used);
+        let id = unique_id(&snake(stem_of(file)), &mut used);
         let mood = sidecar
             .description
             .as_deref()
@@ -394,7 +379,6 @@ pub fn build(bundled: &[bundled::BundledBgm], custom: Vec<CustomFile>) -> Regist
             icon: sidecar.icon.unwrap_or(TrackIcon::MusicNote),
             song: audio.song,
             recorded: audio.recorded,
-            order: sidecar.order.unwrap_or(usize::MAX),
             sort_name: file.to_ascii_lowercase(),
         });
     }
@@ -441,9 +425,6 @@ pub fn build(bundled: &[bundled::BundledBgm], custom: Vec<CustomFile>) -> Regist
                     icon: c.icon,
                     song: Some(song),
                     recorded: None,
-                    // The custom list starts alphabetically; `order` must not
-                    // disturb that.
-                    order: usize::MAX,
                     sort_name: c.file_name.to_ascii_lowercase(),
                 });
             }
@@ -456,9 +437,8 @@ pub fn build(bundled: &[bundled::BundledBgm], custom: Vec<CustomFile>) -> Regist
 
     for list in [&mut reg.bundled, &mut reg.custom] {
         list.sort_by(|a, b| {
-            a.order
-                .cmp(&b.order)
-                .then_with(|| a.sort_name.cmp(&b.sort_name))
+            a.sort_name
+                .cmp(&b.sort_name)
                 .then_with(|| a.def.id.cmp(b.def.id))
         });
     }
@@ -696,8 +676,8 @@ fn snake(stem: &str) -> String {
 
 fn stem_of(file: &str) -> &str {
     let base = file.rsplit(['/', '\\']).next().unwrap_or(file);
-    match base.get(base.len().saturating_sub(4)..) {
-        Some(ext) if ext.eq_ignore_ascii_case(".mid") => &base[..base.len() - 4],
+    match base.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
         _ => base,
     }
 }
@@ -868,16 +848,28 @@ mod tests {
     }
 
     #[test]
-    fn explicit_sidecar_id_replaces_the_derived_one() {
+    fn bundled_id_is_always_the_file_name() {
         let files = vec![
             bundled("a_tune.mid", midi(None, None), ini("id = a_song")),
             bundled("b_tune.mid", midi(None, None), None),
         ];
         let reg = build(&files, Vec::new());
         let ids: Vec<_> = reg.bundled.iter().map(|t| t.def.id).collect();
-        assert!(ids.contains(&"a_song"));
-        assert!(ids.contains(&"midi_b_tune"));
-        assert_eq!(reg.track("a_song").unwrap().item.source, Source::Gacha);
+        assert_eq!(ids, ["a_tune", "b_tune"]);
+    }
+
+    /// Ids are save keys, so a shipped file must never need a dedup suffix.
+    #[test]
+    fn shipped_tracks_use_their_file_name_as_id() {
+        let reg = build(bundled::BUNDLED, Vec::new());
+        for source in bundled::BUNDLED {
+            let stem = snake(stem_of(source.file));
+            assert!(
+                reg.track(&stem).is_some(),
+                "{} is not registered as {stem}",
+                source.file
+            );
+        }
     }
 
     #[test]
@@ -886,7 +878,7 @@ mod tests {
         for (file, id) in [
             ("hologram_tubers.mid", "hologram_tubers"),
             ("ninja.mid", "ninja"),
-            ("30k.webm", "can_you_send_me_30k"),
+            ("30k.webm", "30k"),
         ] {
             let present = bundled::BUNDLED
                 .iter()
@@ -910,7 +902,7 @@ mod tests {
     #[test]
     fn recorded_track_is_listed_in_the_jukebox() {
         let reg = build(bundled::BUNDLED, Vec::new());
-        let Some(track) = reg.track("can_you_send_me_30k") else {
+        let Some(track) = reg.track("30k") else {
             eprintln!("30k.webm was not bundled (no ffmpeg); skipping listing test");
             return;
         };
@@ -918,9 +910,9 @@ mod tests {
         assert!(track.item.source == Source::Gacha);
         assert!(track.recorded.is_some() && track.song.is_none());
         let all = reg.all_bgms();
-        assert!(all.iter().any(|b| b.id == "can_you_send_me_30k"));
+        assert!(all.iter().any(|b| b.id == "30k"));
         assert!(
-            reg.credit("can_you_send_me_30k")
+            reg.credit("30k")
                 .is_some_and(|credit| credit.starts_with("Simi and Chapchap"))
         );
     }
@@ -934,12 +926,10 @@ mod tests {
             return;
         };
         let sidecar = parse_sidecar(source.ini, "ninja.mid");
-        assert_eq!(sidecar.id.as_deref(), Some("ninja"));
         assert_eq!(sidecar.title.as_deref(), Some("Kunai Commute"));
         assert_eq!(sidecar.credit.as_deref(), Some("Naruto"));
         assert_eq!(sidecar.start_bar, Some(16));
         assert_eq!(sidecar.unlock.as_deref(), Some("gacha"));
-        assert!(sidecar.order.is_some());
     }
 
     #[test]
@@ -950,7 +940,7 @@ mod tests {
         ];
         let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 1);
-        assert!(reg.bundled[0].def.id.starts_with("midi_good"));
+        assert_eq!(reg.bundled[0].def.id, "good");
         assert!(reg.broken.is_empty());
     }
 
@@ -993,28 +983,16 @@ mod tests {
     }
 
     #[test]
-    fn bundled_tracks_follow_order_keys_after_built_ins() {
+    fn bundled_tracks_sort_by_file_name_after_built_ins() {
         let files = vec![
-            bundled("z.mid", midi(None, None), ini("title = Zeta\norder = 2")),
-            bundled("a.mid", midi(None, None), ini("title = Alpha\norder = 1")),
+            bundled("z.mid", midi(None, None), ini("title = Alpha")),
+            bundled("a.mid", midi(None, None), ini("title = Zeta\norder = 0")),
         ];
         let reg = build(&files, Vec::new());
         let all = reg.all_bgms();
         assert_eq!(all[0].id, content::BGMS[0].id);
         let tail: Vec<&str> = all[content::BGMS.len()..].iter().map(|b| b.title).collect();
-        assert_eq!(tail, vec!["Alpha", "Zeta"]);
-    }
-
-    #[test]
-    fn bundled_tracks_without_order_sort_by_file_name_last() {
-        let files = vec![
-            bundled("z.mid", midi(None, None), ini("title = Zeta")),
-            bundled("a.mid", midi(None, None), ini("title = Alpha")),
-            bundled("m.mid", midi(None, None), ini("title = Middle\norder = 0")),
-        ];
-        let reg = build(&files, Vec::new());
-        let tail: Vec<&str> = reg.bundled.iter().map(|t| t.def.title).collect();
-        assert_eq!(tail, vec!["Middle", "Alpha", "Zeta"]);
+        assert_eq!(tail, vec!["Zeta", "Alpha"]);
     }
 
     #[test]
@@ -1269,8 +1247,8 @@ mod tests {
         let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled.len(), 2);
         let ids: Vec<&str> = reg.bundled.iter().map(|t| t.def.id).collect();
-        assert!(ids.contains(&"midi_song"));
-        assert!(ids.contains(&"midi_song_2"));
+        assert!(ids.contains(&"song"));
+        assert!(ids.contains(&"song_2"));
     }
 
     #[test]
@@ -1333,10 +1311,10 @@ mod tests {
 
     #[test]
     fn custom_id_dedupes_against_bundled_ids() {
-        // "song.mid" bundled -> midi_song; custom "midi_song.mid" -> custom_midi_song.
+        // "song.mid" bundled -> song; custom "midi_song.mid" -> custom_midi_song.
         let files = vec![bundled("song.mid", midi(None, None), None)];
         let reg = build(&files, vec![custom("midi_song.mid", midi(None, None))]);
-        assert_eq!(reg.bundled[0].def.id, "midi_song");
+        assert_eq!(reg.bundled[0].def.id, "song");
         assert_eq!(reg.custom[0].def.id, "custom_midi_song");
     }
 
@@ -1373,7 +1351,7 @@ mod tests {
         )];
         let reg = build(&files, Vec::new());
         assert_eq!(reg.bundled[0].def.bpm, 240);
-        assert!((reg.song("midi_x").unwrap().bpm - 240.0).abs() < 0.01);
+        assert!((reg.song("x").unwrap().bpm - 240.0).abs() < 0.01);
         let sidecar = parse_sidecar(Some("channel.9 = drums\nchannel.3 = triangle"), "x.mid");
         assert_eq!(
             sidecar.channels,

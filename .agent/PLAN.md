@@ -80,9 +80,12 @@ UX in DESIGN §14.
   - `ffmpeg` is in both containerfiles (`ffmpeg-free` on fedora:45, `ffmpeg` on the android image). When
     it is missing or a file fails, `build.rs` prints a `cargo:warning`, skips that track, and the build
     still succeeds. `cargo:rerun-if-changed` is emitted for every source and sidecar.
-- Sidecar keys (all optional, `src/content/ini.rs` parses them): `id`, `title`, `description` (Jukebox
-  mood line), `credits`, `icon` (`music_note|heart|shield|sparkle|check`), `unlock`
-  (`gacha|default|<achievement id>`), `order` (Jukebox order among bundled tracks, then file name).
+- A bundled track's id is always its file name without extension (`30k.webm` -> `30k`). There is no
+  `id` or `order` key: renaming a file changes its save key (add the old id to `RENAMED_TRACK_IDS` in
+  `src/save.rs`), and bundled tracks are listed by file name.
+- Sidecar keys (all optional, `src/content/ini.rs` parses them): `title` (default: the file name with
+  `_` as spaces, title-cased), `description` (Jukebox mood line), `credits`, `icon`
+  (`music_note|heart|shield|sparkle|check|coin`), `unlock` (`gacha|default|<achievement id>`).
   - MIDI-only: `bpm_scale`, `channel.<0-15> = <preset>`, `start_bar`, and `loop_start`/`loop_end` (MIDI
     ticks).
   - Audio-only: `loop_start`/`loop_end` in **seconds** (default: the whole file loops), `volume`

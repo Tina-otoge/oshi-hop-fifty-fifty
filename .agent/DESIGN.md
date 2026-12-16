@@ -344,9 +344,9 @@ A recorded song, not a MIDI arrangement: the owner supplies the audio file and `
 
 | # | id | File | Title (UI) | Mood (UI, 1 line) | Credit (sidecar, verbatim) | Loop |
 |---|---|---|---|---|---|---|
-| 11 | `can_you_send_me_30k` | `assets/bgm/30k.webm` | `Can You Send Me 30K?` | `Chat begging loop for the 30K gacha bit: can I have 30K?` | `Simi and Chapchap (Remixed by Efra_EMX) - Can You Send Me 30K? https://www.youtube.com/watch?v=SLCK4tWldNw` | Whole song loops (`loop_start`/`loop_end` in seconds when set) |
+| 11 | `30k` | `assets/bgm/30k.webm` | `30K` | `Chat begging loop for the 30K gacha bit: can I have 30K?` | `Simi and Chapchap (Remixed by Efra_EMX) - Can You Send Me 30K? https://www.youtube.com/watch?v=SLCK4tWldNw` | Whole song loops (`loop_start`/`loop_end` in seconds when set) |
 
-- Icon `heart`; unlock `gacha`; Jukebox `order` after the MIDI tracks. The title is the song's own name and the credit is attribution, not a nod.
+- Icon `coin`; unlock `gacha`. The title is the song's own name and the credit is attribution, not a nod.
 - The file's `2` stereo channels are downmixed to mono at build time, like every synth-rendered BGM.
 
 ---
@@ -1003,12 +1003,12 @@ Principle: the 7 built-in BGMs stay the heart of the game; bundled tracks are a 
 - Credit resolution order: sidecar `credits` -> MIDI file's first text/copyright meta event (trimmed to 40 chars) -> `Unknown arranger`.
 - Title resolution order: sidecar `title` -> MIDI track-name meta event (if non-empty and not "Track 1"/"Untitled") -> filename without its extension, with `_` and `-` replaced by spaces, each word capitalized, trimmed to 28 chars with trailing `...` if longer. Example: `my_cool-song_v2.mid` -> `My Cool Song V2`.
 - Credit display format everywhere: `by <credit>` (e.g. `by Unknown arranger`). Truncate with `...` to fit; never wrap.
-- Sidecar: same-name `<stem>.ini` next to the source (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `id`, `unlock`, `order`. MIDI-only keys: `bpm_scale`, `channel.<n>`, `start_bar`, `loop_start`/`loop_end` in MIDI ticks. Audio-only keys on recorded sources: `loop_start`/`loop_end` in seconds (default: the whole file loops) and `volume` (gain `0..=2`, default `1`). Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
+- Sidecar: same-name `<stem>.ini` next to the source (bundled and custom). Keys `title`, `description` (Jukebox mood line), `credits`, `icon`; bundled tracks also read `unlock`; the id is always the file name and there is no `order` key. MIDI-only keys: `bpm_scale`, `channel.<n>`, `start_bar`, `loop_start`/`loop_end` in MIDI ticks. Audio-only keys on recorded sources: `loop_start`/`loop_end` in seconds (default: the whole file loops) and `volume` (gain `0..=2`, default `1`). Extra keys are ignored (dev warning only); bad values fall back to the file/name defaults.
 - Recorded sources (`*.webm`, `*.mp3`, `*.opus`, `*.ogg`) are transcoded to mono 44.1 kHz Ogg Vorbis at build time, so playback, looping, the visualizers and the Jukebox treat them exactly like MIDI tracks.
 - Icon: `icon = music_note|heart|shield|sparkle|check` (drawn from `src/render/icons.rs`). Absent or unknown -> `music_note`; built-in BGMs always show `music_note`.
 
 ### 14.2 Jukebox
-- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (sidecar `order`, then file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
+- **Ordering**: built-in 7 (existing order) -> BUNDLED tracks (by file name) -> CUSTOM tracks (alphabetical by title). Locked bundled tracks sort among bundled, shown as locked rows.
 - **Source tag**: a small pill at the row's left of the sub-line: built-in = no pill; bundled = `BUNDLED` (`#64748B` text on `#E2E8F0`, 10 px Bold); custom = `CUSTOM` (`#0F766E` text on `#CCFBF1`, 10 px Bold). Every row (built-in, bundled, custom) carries its ORIGINAL / PARODY border and pill.
 - **Row sub-line** (11 px Regular, `#64748B`): built-in = existing mood text; bundled/custom = source pill, then `by <credit>  |  <bpm> BPM`. Locked bundled: (icon: padlock 10 px) `LOCKED - GACHA` or `LOCKED - <achievement name>` (same style as other locked rows), followed by `by <credit>`; the credit is attribution and is never hidden.
 - **Section dividers**: thin non-tappable `24 px` header rows with the words `BUNDLED` and `YOUR MIDI FILES` (10 px Bold, `#64748B`, centered) between two drawn `1 px` `#CBD5E1` lines (`40 px` long, `8 px` from the word), only when that group has at least one track. No dash characters.
