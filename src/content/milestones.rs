@@ -12,39 +12,96 @@ use super::ini::{self, Ini};
 
 const TEXT: &str = include_str!("../../assets/milestones.ini");
 
+/// Values a milestone condition can compare. `best_` and `total_` stats live in the
+/// save (the milestones screen draws progress for them); `run_` stats only exist
+/// while a finished run is being scored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stat {
-    /// `best_height`: the best height ever, this run included.
+    /// `best_height`: the best height ever (m), this run included.
     BestHeight,
+    /// `best_combo`: the longest fresh-pad combo ever, this run included.
+    BestCombo,
+    /// `best_viewers`: the peak live viewer count ever, this run included.
+    BestViewers,
+    /// `total_runs`: runs finished.
+    TotalRuns,
     /// `total_enemies`: enemies defeated across every run.
     TotalEnemies,
-    /// `total_springs`: springs bounced on across every run.
+    /// `total_slimes`: slimes defeated across every run.
+    TotalSlimes,
+    /// `total_clouds`: storm clouds defeated across every run.
+    TotalClouds,
+    /// `total_springs`: bunny springs bounced on across every run.
     TotalSprings,
-    /// `total_pulls`: banner pulls ever.
+    /// `total_pulls`: banner pulls ever, any banner.
     TotalPulls,
+    /// `total_oshi_ten_pulls`: 10x pulls bought on the oshi banner.
+    TotalOshiTenPulls,
+    /// `total_shields`: shield orbs picked up, the ones that start Superstar included.
+    TotalShields,
+    /// `total_superstars`: Superstar activations.
+    TotalSuperstars,
+    /// `total_student_halos`: Echo Halo pickups.
+    TotalStudentHalos,
+    /// `total_last_spurts`: Final Spurt pickups.
+    TotalLastSpurts,
     /// `run_height`: height reached this run.
     RunHeight,
     /// `run_stomps`: enemies stomped this run.
     RunStomps,
+    /// `run_kills`: enemies defeated this run, by any means.
+    RunKills,
+    /// `run_missed`: enemies that scrolled off the bottom alive this run.
+    RunMissed,
+    /// `run_spring_chain`: most bunny springs bounced in a row this run.
+    RunSpringChain,
+    /// `run_opening_combo`: the combo built from the first jump before it first broke.
+    RunOpeningCombo,
 }
 
 impl Stat {
+    const NAMES: [(&'static str, Stat); 20] = [
+        ("best_height", Self::BestHeight),
+        ("best_combo", Self::BestCombo),
+        ("best_viewers", Self::BestViewers),
+        ("total_runs", Self::TotalRuns),
+        ("total_enemies", Self::TotalEnemies),
+        ("total_slimes", Self::TotalSlimes),
+        ("total_clouds", Self::TotalClouds),
+        ("total_springs", Self::TotalSprings),
+        ("total_pulls", Self::TotalPulls),
+        ("total_oshi_ten_pulls", Self::TotalOshiTenPulls),
+        ("total_shields", Self::TotalShields),
+        ("total_superstars", Self::TotalSuperstars),
+        ("total_student_halos", Self::TotalStudentHalos),
+        ("total_last_spurts", Self::TotalLastSpurts),
+        ("run_height", Self::RunHeight),
+        ("run_stomps", Self::RunStomps),
+        ("run_kills", Self::RunKills),
+        ("run_missed", Self::RunMissed),
+        ("run_spring_chain", Self::RunSpringChain),
+        ("run_opening_combo", Self::RunOpeningCombo),
+    ];
+
     fn parse(name: &str) -> Option<Self> {
-        Some(match name {
-            "best_height" => Self::BestHeight,
-            "total_enemies" => Self::TotalEnemies,
-            "total_springs" => Self::TotalSprings,
-            "total_pulls" => Self::TotalPulls,
-            "run_height" => Self::RunHeight,
-            "run_stomps" => Self::RunStomps,
-            _ => return None,
-        })
+        Self::NAMES
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|&(_, stat)| stat)
     }
 
     /// Whether the value only exists while a run is being scored, so the
     /// milestones screen cannot show progress toward it.
     pub fn is_per_run(self) -> bool {
-        matches!(self, Self::RunHeight | Self::RunStomps)
+        matches!(
+            self,
+            Self::RunHeight
+                | Self::RunStomps
+                | Self::RunKills
+                | Self::RunMissed
+                | Self::RunSpringChain
+                | Self::RunOpeningCombo
+        )
     }
 }
 

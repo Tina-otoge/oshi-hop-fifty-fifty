@@ -30,7 +30,6 @@ enum State {
 struct GameOver {
     reward: RunReward,
     stats: RunStats,
-    viewers: u32,
     cause: &'static str,
     focus: usize,
 }
@@ -380,7 +379,6 @@ impl Play {
         self.state = State::Over(Box::new(GameOver {
             reward,
             stats,
-            viewers: self.game.peak_viewers(),
             cause,
             focus: 0,
         }));
@@ -562,7 +560,12 @@ impl Play {
             264.0,
             pal::MONEY,
         );
-        row("TOP VIEWERS:", fmt_thousands(go.viewers), 290.0, pal::INK);
+        row(
+            "TOP VIEWERS:",
+            fmt_thousands(go.stats.peak_viewers),
+            290.0,
+            pal::INK,
+        );
         row(
             "TOP SUPERCHAT:",
             format!("+${}", go.stats.top_superchat),

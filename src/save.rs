@@ -108,9 +108,20 @@ pub struct SaveData {
     /// Biggest hype-train level over all runs.
     #[serde(default)]
     pub best_hype_train: u32,
+    /// Peak live viewers over all runs.
+    pub best_viewers: u32,
+    pub total_runs: u32,
     pub total_enemies_defeated: u32,
+    pub total_slimes_defeated: u32,
+    pub total_clouds_defeated: u32,
     pub total_springs_hit: u32,
     pub total_pulls: u32,
+    pub total_oshi_ten_pulls: u32,
+    /// Shield orbs picked up, the ones that started Superstar included.
+    pub total_shields: u32,
+    pub total_superstars: u32,
+    pub total_student_halos: u32,
+    pub total_last_spurts: u32,
 
     /// Oshi-banner pulls since the last 10th-pull 50/50 (0..9). Frozen while
     /// no target is set.
@@ -187,9 +198,18 @@ impl Default for SaveData {
             best_height_m: 0,
             best_combo: 0,
             best_hype_train: 0,
+            best_viewers: 0,
+            total_runs: 0,
             total_enemies_defeated: 0,
+            total_slimes_defeated: 0,
+            total_clouds_defeated: 0,
             total_springs_hit: 0,
             total_pulls: 0,
+            total_oshi_ten_pulls: 0,
+            total_shields: 0,
+            total_superstars: 0,
+            total_student_halos: 0,
+            total_last_spurts: 0,
             oshi_pity: 0,
             guaranteed_target: false,
             target_oshi: NO_TARGET_OSHI.to_string(),

@@ -262,13 +262,14 @@ Re-skins Sketch Pad / Conveyor Slider / Ghost Ping / Copium Glass colors & trim 
 1. **Outpost Industrial** *(id `endfield_industrial`, `// nod: Arknights: Endfield`)*: Steel grey `#64748B` normal with `#FACC15` corner brackets; dark steel `#334155` moving with `#38BDF8` LED bar; holographic `#818CF8` ghost; rusted `#B45309` breakable.
 2. **Idol Stage Pastel**: Strawberry `#FBCFE8` normal with gold center star; sky `#BAE6FD` moving; buttercream `#FDE68A` ghost; cocoa `#D6B4A1` breakable.
 3. **Hollow CRT Neon**: Charcoal `#1E293B` bodies with thick glowing borders: `#A3E635` lime normal, `#22D3EE` cyan moving, `#EC4899` hot-pink ghost, `#FB923C` orange cracked breakable.
-4. **Blue Envelope Stack** *(Achievement: Gacha Addict -- 30 Pulls)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
+4. **Blue Envelope Stack** *(Achievement: Gacha Addict -- 50 Pulls)*: Crisp `#FFFFFF` envelopes with `#38BDF8` flap lines (normal), `#0284C7` moving, `#A855F7` purple A-rank flap (ghost), torn `#CBD5E1` breakable, plus tiny wax-seal center dot.
 
 ### 3.6 Milestones (Achievements)
-Tracked cumulatively in `save.json`. Unlocking triggers a celebratory toast banner + immediate reward.
+Tracked in `save.json` (cumulative `total_*` counters and `best_*` records). Every milestone, its
+condition and its reward lives in `assets/milestones.ini`; the file header lists the stats a
+condition can use. Rewards are money plus an optional item; the game over panel lists what unlocked.
 
-| Name | Condition | Reward |
-|---|---|---|
+---|---|---|
 | **Debut Stream** | Reach `250m` in a single run | `+100 money` |
 | **Partner Verified** | Reach `1,000m` in a single run | `+200 money` |
 | **Front Page Trending** | Reach `2,500m` in a single run | `+350 money` + BGM **Pulling At 3AM** |

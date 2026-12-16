@@ -43,11 +43,24 @@ pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
 
 /// Bar label for an unfinished milestone the bar cannot track.
 fn untracked_label(a: &AchievementDef) -> &'static str {
-    let no_stomps = a
-        .condition
-        .iter()
-        .any(|c| c.stat == Stat::RunStomps && c.cmp == Cmp::Eq && c.target == 0);
-    if no_stomps { "NO STOMPS" } else { "ONE RUN" }
+    let none_of = |stat: Stat| {
+        a.condition
+            .iter()
+            .any(|c| c.stat == stat && c.cmp == Cmp::Eq && c.target == 0)
+    };
+    if none_of(Stat::RunKills) {
+        "NO KILLS"
+    } else if none_of(Stat::RunMissed) {
+        "NO ESCAPES"
+    } else if none_of(Stat::RunStomps) {
+        "NO STOMPS"
+    } else if a.condition.iter().any(|c| c.stat == Stat::RunSpringChain) {
+        "IN A ROW"
+    } else if a.condition.iter().any(|c| c.stat == Stat::RunOpeningCombo) {
+        "NO BREAKS"
+    } else {
+        "ONE RUN"
+    }
 }
 
 fn is_done(a: &AchievementDef, save: &SaveData) -> bool {
@@ -193,9 +206,10 @@ mod tests {
             ..SaveData::default()
         };
         let get = |id: &str, s: &SaveData| progress(content::achievement(id).unwrap(), s);
-        assert_eq!(get("debut_stream", &s), (250, 250));
-        assert_eq!(get("partner_verified", &s), (400, 1000));
-        assert_eq!(get("gacha_addict", &s), (12, 30));
+        assert_eq!(get("height_500", &s), (400, 500));
+        s.best_height_m = 900;
+        assert_eq!(get("height_500", &s), (500, 500));
+        assert_eq!(get("gacha_addict", &s), (12, 50));
         assert_eq!(get("zero_cycle", &s), (0, 1));
         s.unlocked_achievements.push("zero_cycle".into());
         assert_eq!(get("zero_cycle", &s), (1, 1));

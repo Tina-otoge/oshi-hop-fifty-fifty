@@ -539,6 +539,8 @@ pub struct GameState {
     stats: RunStats,
     /// Landings in a row on pads not landed on before this run (fresh-pad streak).
     fresh_streak: u32,
+    /// The combo has reset at least once this run, so `opening_combo` is final.
+    combo_broken: bool,
     /// Bunny springs bounced in a row without landing on anything else.
     spring_chain: u32,
     /// Consecutive used-pad landings that cracked the combo instead of resetting it;
@@ -641,6 +643,7 @@ impl GameState {
             ruler_m: 0,
             stats: RunStats::default(),
             fresh_streak: 0,
+            combo_broken: false,
             spring_chain: 0,
             combo_cracks: 0,
             shield_hits: 0,
@@ -867,6 +870,7 @@ impl GameState {
         s.run_seconds = self.time as u32;
         s.chat_messages = self.chat.message_count();
         s.max_hype_train = self.max_hype_train;
+        s.peak_viewers = self.peak_viewers;
         s
     }
 
@@ -1151,6 +1155,7 @@ impl GameState {
                 self.combo_cracks = 0;
                 self.note_combo_milestone();
                 self.spring_chain += 1;
+                self.stats.max_spring_chain = self.stats.max_spring_chain.max(self.spring_chain);
             } else {
                 self.spring_chain = 0;
                 self.count_fresh_landing(i);
@@ -1231,6 +1236,7 @@ impl GameState {
             } else {
                 self.chat.combo_break(self.fresh_streak);
                 self.fresh_streak = 0;
+                self.combo_broken = true;
                 self.combo_cracks = 0;
                 self.hype *= 0.5;
             }
@@ -1247,6 +1253,9 @@ impl GameState {
     /// also feeds the hidden combo hype (DESIGN §2.2 "Combo hype").
     fn note_combo_milestone(&mut self) {
         self.stats.max_combo = self.stats.max_combo.max(self.fresh_streak);
+        if !self.combo_broken {
+            self.stats.opening_combo = self.fresh_streak;
+        }
         if self.fresh_streak <= COMBO_MAX {
             self.hype = (self.hype + HYPE_PER_STEP).min(HYPE_MAX);
         }
@@ -1270,7 +1279,7 @@ impl GameState {
     fn defeat(&mut self, j: usize, ev: &mut Vec<GameEvent>) {
         let (kind, at) = (self.enemies[j].kind, self.enemies[j].center());
         self.enemies[j].dead = true;
-        self.stats.enemies_defeated += 1;
+        self.count_kill(kind);
         self.spring_chain = 0;
         self.chat.event(ChatEvent::EnemyPop);
         ev.push(GameEvent::Sfx(Sfx::EnemyPop));
@@ -1281,6 +1290,14 @@ impl GameState {
         let seed = self.seed();
         self.particles
             .burst(at, 10, 200.0, 6.0, color, Shape::Square, 0.45, seed);
+    }
+
+    fn count_kill(&mut self, kind: EnemyKind) {
+        self.stats.enemies_defeated += 1;
+        match kind {
+            EnemyKind::Slime => self.stats.slimes_defeated += 1,
+            EnemyKind::Cloud => self.stats.clouds_defeated += 1,
+        }
     }
 
     fn enemy_contacts(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
@@ -1313,7 +1330,7 @@ impl GameState {
                 self.player.shield = false;
                 self.player.invuln = SHIELD_INVULN;
                 self.enemies[j].knock_away(self.player.pos.x);
-                self.stats.enemies_defeated += 1;
+                self.count_kill(self.enemies[j].kind);
                 let quick = self.shield_equipped_t.is_some_and(|t| self.time - t < 10.0);
                 self.chat.event(if quick {
                     ChatEvent::ShieldQuickLoss
@@ -1356,6 +1373,8 @@ impl GameState {
             match p.kind {
                 PowerUpKind::Shield if self.player.shield => {
                     // Already shielded: the extra orb starts (or refreshes) Superstar.
+                    self.stats.shields += 1;
+                    self.stats.superstars += 1;
                     self.superstar = SUPERSTAR_S;
                     self.chat.superstar();
                     ev.push(GameEvent::Sfx(Sfx::Superstar));
@@ -1364,6 +1383,7 @@ impl GameState {
                         .popup(at - Vec2::new(0.0, 20.0), "SUPERSTAR!", pal::GOLD);
                 }
                 PowerUpKind::Shield => {
+                    self.stats.shields += 1;
                     self.player.shield = true;
                     self.shield_hits = self.tune.shield_hits;
                     self.shield_equipped_t = Some(self.time);
@@ -1374,8 +1394,10 @@ impl GameState {
                 }
                 PowerUpKind::LastSpurt | PowerUpKind::StudentHalo => {
                     let (kind, total, label) = if p.kind == PowerUpKind::LastSpurt {
+                        self.stats.last_spurts += 1;
                         (Flight::LastSpurt, self.tune.last_spurt_time, "FINAL SPURT!")
                     } else {
+                        self.stats.student_halos += 1;
                         (
                             Flight::StudentHalo,
                             self.tune.student_halo_time,
@@ -1485,7 +1507,16 @@ impl GameState {
         let limit = self.cam_top + CULL_BELOW;
         self.platforms.retain(|p| p.y < limit && !p.finished());
         self.power_ups.retain(|p| p.pos.y < limit);
-        self.enemies.retain(|e| !e.dead && e.pos.y < limit);
+        let alive = !self.over && self.player.tumble.is_none();
+        let mut missed = 0;
+        self.enemies.retain(|e| {
+            let gone = e.pos.y >= limit;
+            if gone && alive && !e.dead && e.collidable() {
+                missed += 1;
+            }
+            !e.dead && !gone
+        });
+        self.stats.enemies_missed += missed;
     }
 
     /// Doomed (docs/chat-triggers.md): the `doomed` flag latches once per run (for the
@@ -3173,6 +3204,60 @@ mod tests {
     }
 
     #[test]
+    fn shield_orbs_and_superstars_are_counted() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        shield_pickup(&mut g);
+        g.update(&GameInput::default());
+        let s = g.stats();
+        assert_eq!((s.shields, s.superstars), (2, 1));
+    }
+
+    #[test]
+    fn opening_combo_stops_at_the_first_break() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        let land = |g: &mut GameState, fresh: bool| {
+            g.platforms[0].used = !fresh;
+            g.count_fresh_landing(0);
+        };
+        for _ in 0..3 {
+            land(&mut g, true);
+        }
+        assert_eq!(g.stats().opening_combo, 3);
+        land(&mut g, false);
+        assert_eq!(g.fresh_streak, 0, "a muted combo resets on a used pad");
+        for _ in 0..5 {
+            land(&mut g, true);
+        }
+        assert_eq!(g.stats().max_combo, 5);
+        assert_eq!(g.stats().opening_combo, 3);
+    }
+
+    #[test]
+    fn enemies_scrolling_off_alive_count_as_missed() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        let below = Vec2::new(240.0, g.cam_top + CULL_BELOW + 200.0);
+        g.enemies
+            .push(Enemy::new(EnemyKind::Cloud, below, 0.0, 1.0));
+        let mut knocked = Enemy::new(EnemyKind::Slime, below, 0.0, 1.0);
+        knocked.knock_away(0.0);
+        g.enemies.push(knocked);
+        g.update(&GameInput::default());
+        assert!(g.enemies.is_empty());
+        assert_eq!(g.stats().enemies_missed, 1, "a shield knock is not a miss");
+
+        g.over = true;
+        g.enemies
+            .push(Enemy::new(EnemyKind::Cloud, below, 0.0, 1.0));
+        g.cull();
+        assert_eq!(g.stats().enemies_missed, 1, "nothing is missed after death");
+    }
+
+    #[test]
     fn a_shield_without_one_does_not_start_superstar() {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::Regular, false);
@@ -3668,6 +3753,8 @@ mod tests {
         assert_eq!(g.money(), 0);
         assert_eq!(g.stats().enemies_defeated, 1);
         assert_eq!(g.stats().enemies_stomped, 1);
+        assert_eq!(g.stats().slimes_defeated, 1);
+        assert_eq!(g.stats().clouds_defeated, 0);
 
         let mut g = with_char("sensei_chan");
         single_pad(&mut g, PlatformKind::Regular, false);
@@ -4238,6 +4325,7 @@ mod tests {
             }
         }
         assert_eq!(g.stats().springs_hit, 1, "expected a bunny bounce");
+        assert_eq!(g.stats().max_spring_chain, 1);
         assert_eq!(
             g.fresh_streak, 6,
             "bouncing on a bunny (spring pad) extends the combo, not resets it"
