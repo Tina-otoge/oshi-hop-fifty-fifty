@@ -286,13 +286,20 @@ impl ChatMemory {
         &self.recent[pool.index()]
     }
 
-    /// `n` distinct line indices, preferring lines not in the ring; falls back to the
-    /// oldest remembered lines only when the pool has fewer fresh lines than `n`.
+    /// `n` line indices, preferring lines not in the ring; falls back to the oldest
+    /// remembered lines only when the pool has fewer fresh lines than `n`. A line's
+    /// `{count: N}` marker gives it N sampling slots, so high-count lines (e.g. the
+    /// combo-67 SIX SEVEEEEN) may legitimately repeat within one burst.
     fn choose(&self, pool: Pool, n: usize, rng: &mut Rng) -> Vec<usize> {
         let ring = self.recent(pool);
-        let mut fresh: Vec<usize> = (0..pool.lines().len())
-            .filter(|i| !ring.contains(i))
-            .collect();
+        let mut fresh: Vec<usize> = Vec::new();
+        for i in 0..pool.lines().len() {
+            if ring.contains(&i) {
+                continue;
+            }
+            let count = copy::split_attrs(pool.lines()[i]).1.count as usize;
+            fresh.extend(std::iter::repeat_n(i, count));
+        }
         rng.shuffle(&mut fresh);
         fresh.truncate(n);
         for &i in ring {
@@ -357,7 +364,10 @@ impl Comment {
 
 #[derive(Clone, Debug)]
 struct Pending {
+    /// Display text with the `{...}` attribute marker already stripped.
     text: &'static str,
+    /// Attributes from the line's trailing marker (drives superchat gating at spawn).
+    attrs: copy::LineAttrs,
     delay: f32,
     retries: u8,
     /// In-run: superchat multiplier for the viewer-scaled roll. After death: the
@@ -549,7 +559,7 @@ impl Danmaku {
             if p.delay > 0.0 {
                 return true;
             }
-            if self.try_spawn(p.text, p.roll, p.forced) {
+            if self.try_spawn(p.text, p.attrs, p.roll, p.forced) {
                 return false;
             }
             p.retries += 1;
@@ -780,8 +790,10 @@ impl Danmaku {
             if k > 0 {
                 delay += self.rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
             }
+            let (text, attrs) = copy::split_attrs(text);
             self.queue.push(Pending {
                 text,
+                attrs,
                 delay,
                 retries: 0,
                 roll,
@@ -800,7 +812,18 @@ impl Danmaku {
             return;
         }
         let ring = self.memory.recent(pool);
-        let mut fresh: Vec<usize> = (0..total).filter(|i| !ring.contains(i)).collect();
+        let mut fresh: Vec<usize> = Vec::new();
+        for i in 0..total {
+            if ring.contains(&i) {
+                continue;
+            }
+            let count = if i < base {
+                copy::split_attrs(pool.lines()[i]).1.count as usize
+            } else {
+                1
+            };
+            fresh.extend(std::iter::repeat_n(i, count));
+        }
         self.rng.shuffle(&mut fresh);
         if fresh.is_empty() {
             fresh.extend(ring.iter().copied());
@@ -811,15 +834,16 @@ impl Danmaku {
         } else {
             self.bg_ambient[i - base]
         };
-        if self.try_spawn(line, 1.0, false) {
+        let (line, attrs) = copy::split_attrs(line);
+        if self.try_spawn(line, attrs, 1.0, false) {
             self.memory.remember(pool, i);
         }
     }
 
     /// The quiet stream's single greeting (DESIGN §7.3.3 opener set).
     fn spawn_opener(&mut self) {
-        let line = *self.rng.pick(copy::CHAT_OPENERS);
-        self.try_spawn(line, 1.0, false);
+        let (line, attrs) = copy::split_attrs(self.rng.pick(copy::CHAT_OPENERS));
+        self.try_spawn(line, attrs, 1.0, false);
     }
 
     /// Stop the run: queue the death burst and hand the stream over to after-death
@@ -932,7 +956,8 @@ impl Danmaku {
         let Some(&i) = self.memory.choose(pool, 1, &mut self.rng).first() else {
             return;
         };
-        if self.try_spawn(pool.lines()[i], premium, false) {
+        let (line, attrs) = copy::split_attrs(pool.lines()[i]);
+        if self.try_spawn(line, attrs, premium, false) {
             self.memory.remember(pool, i);
         }
     }
@@ -974,7 +999,13 @@ impl Danmaku {
         (base * mult * self.superchat_boost).min(SUPERCHAT_ROLL_CAP)
     }
 
-    fn try_spawn(&mut self, text: &'static str, roll: f32, forced: bool) -> bool {
+    fn try_spawn(
+        &mut self,
+        text: &'static str,
+        attrs: copy::LineAttrs,
+        roll: f32,
+        forced: bool,
+    ) -> bool {
         if self.comments.len() >= MAX_ACTIVE {
             return false;
         }
@@ -1005,7 +1036,15 @@ impl Danmaku {
             } else {
                 (Tint::Regular, width)
             }
-        } else if self.climbing() && (forced || self.rng.chance(self.superchat_roll(roll))) {
+        } else if self.climbing()
+            && match attrs.superchat {
+                // `{superchat: false}` never pays, even in a forced surge;
+                // `{superchat: true}` always pays, no roll needed.
+                Some(false) => false,
+                Some(true) => true,
+                None => forced || self.rng.chance(self.superchat_roll(roll)),
+            }
+        {
             let color = *self.rng.pick(&PREMIUM_COLORS);
             let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
                 + self.height_m / SUPERCHAT_PER_M;
@@ -2005,7 +2044,7 @@ mod tests {
             d.set_superchat_boost(boost);
             let mut n = 0;
             for _ in 0..3000 {
-                if d.try_spawn("www", 1.0, false)
+                if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
                     && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
                 {
                     n += 1;
@@ -2029,7 +2068,7 @@ mod tests {
         d.height_m = 5000;
         let mut spawned = false;
         for _ in 0..500 {
-            if d.try_spawn("www", 1.0, false)
+            if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
                 && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
             {
                 spawned = true;
@@ -2055,7 +2094,7 @@ mod tests {
         let mut climbed = 0;
         for i in 1..=60u32 {
             d.update(DT, i * 2, 0);
-            if d.try_spawn("www", 1.0, false)
+            if d.try_spawn("www", copy::NO_ATTRS, 1.0, false)
                 && matches!(d.comments.last().unwrap().tint, Tint::Superchat { .. })
             {
                 climbed += 1;
@@ -2075,7 +2114,7 @@ mod tests {
         assert!(!d.climbing(), "stall should end the climb window");
         for _ in 0..60 {
             d.update(DT, h, 0);
-            if d.try_spawn("www", 1.0, false) {
+            if d.try_spawn("www", copy::NO_ATTRS, 1.0, false) {
                 assert!(
                     matches!(d.comments.last().unwrap().tint, Tint::Regular),
                     "superchat spawned while staying in place"
@@ -2114,7 +2153,7 @@ mod tests {
         d.queue.clear();
         d.comments.clear();
         for _ in 0..500 {
-            if d.try_spawn("www", 0.5, false) {
+            if d.try_spawn("www", copy::NO_ATTRS, 0.5, false) {
                 assert!(
                     matches!(
                         d.comments.last().unwrap().tint,

@@ -56,7 +56,56 @@ pub const GAME_OVER_QUIPS: &[&str] = &[
     "Time to blame the ping and run it back.",
 ];
 
-// Niconico danmaku chat pools (DESIGN 7.3.3). Every line is ASCII and <= 28 chars.
+// Niconico danmaku chat pools (DESIGN 7.3.3). Every line is ASCII and, once the
+// optional trailing attribute marker is stripped, <= 28 chars. The marker looks
+// like `{count: 10, superchat: true}` at the very end of the line: `count` is the
+// line's sampling weight (a line with count 10 is picked as if it appeared 10 times),
+// `superchat: true` makes the line spawn only as a paying superchat, `superchat:
+// false` makes it never spawn as one. The marker is never shown to the player.
+
+/// Attributes parsed from a chat line's trailing `{...}` marker (see above).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineAttrs {
+    /// Sampling weight; 1 when the line has no `count` attribute.
+    pub count: u32,
+    /// `Some(true)`: superchat-only line. `Some(false)`: never a superchat. `None`: normal roll.
+    pub superchat: Option<bool>,
+}
+
+/// The attributes of a plain line without a marker.
+pub const NO_ATTRS: LineAttrs = LineAttrs {
+    count: 1,
+    superchat: None,
+};
+
+/// Split a chat line into its display text and its attribute marker.
+pub fn split_attrs(line: &'static str) -> (&'static str, LineAttrs) {
+    let mut attrs = NO_ATTRS;
+    if let Some(inner) = line.strip_suffix('}')
+        && let Some(open) = inner.rfind('{')
+    {
+        for part in inner[open + 1..].split(',') {
+            let Some((key, value)) = part.split_once(':') else {
+                continue;
+            };
+            match key.trim() {
+                "count" => {
+                    if let Ok(n) = value.trim().parse::<u32>() {
+                        attrs.count = n.max(1);
+                    }
+                }
+                "superchat" => match value.trim() {
+                    "true" => attrs.superchat = Some(true),
+                    "false" => attrs.superchat = Some(false),
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        return (&line[..open], attrs);
+    }
+    (line, attrs)
+}
 
 pub const CHAT_AMBIENT: &[&str] = &[
     "www",
@@ -85,7 +134,9 @@ pub const CHAT_AMBIENT: &[&str] = &[
     "locked in",
     "blue envelope ptsd",
     "0-cycle climb",
-    "first!",
+    "first!{superchat: false}",
+    "whale spotted{superchat: true}",
+    "superchat incoming{superchat: true}",
     "second",
     "third!",
     "lurking",
@@ -2232,94 +2283,26 @@ pub const CHAT_EVENT: &[&str] = &[
 ];
 
 /// Combo 67 surge (docs/chat-triggers.md): the chat celebrates the meme number.
-/// Duplicate strings are deliberate: the surge should show SIX SEVEEEEN more than once.
+/// SIX SEVEEEEN carries `{count: 10}`, so the surge shows it multiple times per burst
+/// without padding the pool with duplicate strings.
 pub const CHAT_COMBO_67: &[&str] = &[
-    "SIX SEVEEEEN",
+    "SIX SEVEEEEN{count: 10}",
     "6 7",
-    "SIX SEVEEEEN",
     "67 67 67",
-    "SIX SEVEEEEN",
     "SIX SEVEN",
     "6 7 6 7 6 7",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "6 7",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "SIX SEVEN",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
     "67!!",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
+    "6 7!!",
     "sixty seven!!",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
+    "67 67",
     "6 7 6 7",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "the meme number",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "6-7 combo",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
+    "combo 67!!!",
     "67 energy",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
     "67 diff",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "ratio 67",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 likes",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 viewers",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 hops",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 springs",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67th combo",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 and rising",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "always 67",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "all hail 67",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "the 67 cult",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 squad",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "67 only",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "born to 67",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "the 67 prophecy",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
+    "67 certified",
+    "67 forever",
     "67 amen",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN x67",
-    "SIX SEVEEEEN",
-    "SIX SEVEEEEN",
-    "6 7 forever",
-    "SIX SEVEEEEN",
+    "the meme number",
 ];
 
 pub const CHAT_POWER_UP: &[&str] = &[
@@ -5126,7 +5109,7 @@ mod tests {
     #[test]
     fn quip_and_chat_counts() {
         assert_eq!(GAME_OVER_QUIPS.len(), 16);
-        assert_eq!(CHAT_AMBIENT.len(), 383);
+        assert_eq!(CHAT_AMBIENT.len(), 385);
         assert_eq!(CHAT_SPRING_STREAK.len(), 111);
         assert_eq!(CHAT_ENEMY_POP.len(), 141);
         assert!(!TITLE.is_empty());
@@ -5135,10 +5118,11 @@ mod tests {
     #[test]
     fn chat_lines_are_short_and_unique_per_pool() {
         for pool in CHAT_POOLS {
-            // CHAT_COMBO_67 repeats its lines on purpose (combo 67 surge).
+            // CHAT_COMBO_67 repeats its lines on purpose via `{count: ...}` (combo 67 surge).
             let unique = !std::ptr::eq(*pool, CHAT_COMBO_67);
             for (i, line) in pool.iter().enumerate() {
-                assert!(line.len() <= 28, "too long: {line}");
+                let (display, _) = split_attrs(line);
+                assert!(display.len() <= 28, "too long: {line}");
                 assert!(line.is_ascii(), "non-ASCII chat: {line}");
                 if unique {
                     assert!(!pool[..i].contains(line), "duplicate: {line}");
@@ -5152,6 +5136,75 @@ mod tests {
                 "opener not in the ambient pool"
             );
         }
+    }
+
+    #[test]
+    fn attribute_markers_are_well_formed() {
+        for pool in CHAT_POOLS {
+            for line in *pool {
+                let Some(inner) = line.strip_suffix('}') else {
+                    continue;
+                };
+                let Some(open) = inner.rfind('{') else {
+                    panic!("unmatched marker: {line}");
+                };
+                for part in inner[open + 1..].split(',') {
+                    let (key, value) = part
+                        .split_once(':')
+                        .unwrap_or_else(|| panic!("bad attribute in: {line}"));
+                    match key.trim() {
+                        "count" => {
+                            assert!(value.trim().parse::<u32>().is_ok(), "bad count in: {line}")
+                        }
+                        "superchat" => assert!(
+                            matches!(value.trim(), "true" | "false"),
+                            "bad superchat in: {line}"
+                        ),
+                        other => panic!("unknown attribute {other} in: {line}"),
+                    }
+                }
+                // The marker must be at the end and the display text stays ASCII.
+                let (display, attrs) = split_attrs(line);
+                assert!(display.is_ascii() && !display.is_empty(), "{line}");
+                assert!(attrs.count >= 1, "{line}");
+            }
+        }
+    }
+
+    #[test]
+    fn split_attrs_parses_count_and_superchat() {
+        let (text, attrs) = split_attrs("SIX SEVEEEEN{count: 10}");
+        assert_eq!(text, "SIX SEVEEEEN");
+        assert_eq!(
+            attrs,
+            LineAttrs {
+                count: 10,
+                superchat: None
+            }
+        );
+        let (text, attrs) = split_attrs("whale spotted{superchat: true}");
+        assert_eq!(text, "whale spotted");
+        assert_eq!(attrs.superchat, Some(true));
+        let (text, attrs) = split_attrs("first!{superchat: false}");
+        assert_eq!(text, "first!");
+        assert_eq!(attrs.superchat, Some(false));
+        let (text, attrs) = split_attrs("plain line");
+        assert_eq!(text, "plain line");
+        assert_eq!(
+            attrs,
+            LineAttrs {
+                count: 1,
+                superchat: None
+            }
+        );
+        let (_, attrs) = split_attrs("both{count: 3, superchat: true}");
+        assert_eq!(
+            attrs,
+            LineAttrs {
+                count: 3,
+                superchat: Some(true)
+            }
+        );
     }
 
     #[test]
