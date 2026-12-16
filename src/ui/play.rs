@@ -14,6 +14,7 @@ use crate::audio::Sfx;
 use crate::content::{self, BgmDef, copy};
 use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
+use crate::save::ChatFrequency;
 use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, palette as pal, v2};
@@ -84,6 +85,7 @@ impl Play {
         let mut game = GameState::new(cx.loadout(), seed);
         game.set_best_m(cx.save.best_height_m);
         game.set_chat(std::mem::take(&mut cx.chat_memory));
+        game.set_chat_frequency(ChatFrequency::from_id(&cx.save.chat_frequency).multiplier());
         start_run_bgm(cx);
         Play {
             game,
@@ -93,6 +95,12 @@ impl Play {
             drag_x: None,
             mouse_was_down: false,
         }
+    }
+
+    /// A Settings change from the pause menu applies to the run as soon as it resumes.
+    fn sync_chat_frequency(&mut self, cx: &Ctx) {
+        let m = ChatFrequency::from_id(&cx.save.chat_frequency).multiplier();
+        self.game.set_chat_frequency(m);
     }
 
     /// True while the simulation should advance (not paused, not over).
@@ -308,6 +316,7 @@ impl Play {
     /// One rendered frame; `steps` fixed 1/60 s updates were accumulated by the app.
     pub fn frame(&mut self, cx: &mut Ctx, steps: u32) -> Nav {
         if self.is_running() {
+            self.sync_chat_frequency(cx);
             self.read_input(cx);
             for _ in 0..steps {
                 if !self.is_running() {

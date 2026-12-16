@@ -64,7 +64,6 @@ const ACTIVITY_RAMP_M: f32 = 1000.0;
 const ACTIVITY_QUIET_FLOOR: f32 = 0.012;
 const AMBIENT_MIN_INTERVAL: f32 = 1.6;
 const AMBIENT_NUM: f32 = 1.8;
-const LANE_GUARD: usize = 8;
 /// Combo hot (docs/chat-triggers.md): from this fresh-pad combo the stream turns loud.
 const COMBO_HOT_FROM: u32 = 30;
 const COMBO_HOT_STEP: u32 = 10;
@@ -393,6 +392,9 @@ pub struct Comment {
     pub tint: Tint,
     /// Draw with `Fonts::kaomoji` instead of `Fonts::bold`; decided once at spawn.
     pub kaomoji: bool,
+    /// Added by the CHAT frequency multiplier (never a superchat); extra comments
+    /// yield their lane to a regular one.
+    pub extra: bool,
 }
 
 impl Comment {
@@ -414,15 +416,36 @@ impl Comment {
 struct Pending {
     /// Display text with the `{...}` attribute marker already stripped.
     text: &'static str,
-    /// Attributes from the line's trailing marker (drives superchat gating at spawn).
-    attrs: copy::LineAttrs,
     delay: f32,
     retries: u8,
     /// In-run: superchat multiplier for the viewer-scaled roll. After death: the
     /// cosmetic colored chance.
     roll: f32,
-    /// Special-event surge: always spawns as a paying superchat in-run.
-    forced: bool,
+    /// Superchat decision made when the line was generated, before the frequency
+    /// multiplier applies; a superchat is always shown, a non-paying line is thinned at
+    /// multipliers below 1.
+    pay: Pay,
+    /// Retried until it spawns (a superchat is always shown at every frequency).
+    must: bool,
+}
+
+/// Superchat outcome of one line, decided before the frequency multiplier applies. The
+/// amount is settled here too, so a line deferred by lane congestion still pays exactly
+/// what it would have paid, whatever the CHAT frequency did to the band.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pay {
+    /// Not a superchat.
+    No,
+    /// A superchat; always shown, at every frequency.
+    Yes(u32),
+}
+
+/// Which RNG stream a spawn draws from: regular lines use the base stream, frequency
+/// extras their own, so the setting can never shift what a run rolls.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stream {
+    Main,
+    Extra,
 }
 
 /// One run's danmaku stream.
@@ -430,7 +453,16 @@ pub struct Danmaku {
     memory: ChatMemory,
     comments: Vec<Comment>,
     queue: Vec<Pending>,
+    /// Extras added by the frequency multiplier: never pay, never retried, and drawn
+    /// from their own RNG stream.
+    extra_queue: VecDeque<Pending>,
     rng: Rng,
+    /// Spawn visuals and lane choice; separate so the decision stream never depends on
+    /// which (if any) lines were thinned.
+    spawn_rng: Rng,
+    extra_rng: Rng,
+    /// CHAT frequency multiplier on regular (non-paying) comments.
+    frequency: f32,
     time: f32,
     ambient_t: f32,
     next_milestone: usize,
@@ -502,7 +534,11 @@ impl Danmaku {
             memory: ChatMemory::default(),
             comments: Vec::new(),
             queue: Vec::new(),
-            rng,
+            extra_queue: VecDeque::new(),
+            rng: rng.clone(),
+            spawn_rng: Rng::new(seed ^ 0x51A7_4E00),
+            extra_rng: Rng::new(seed ^ 0xE17A_5C0F),
+            frequency: 1.0,
             time: 0.0,
             ambient_t,
             next_milestone: 0,
@@ -533,6 +569,18 @@ impl Danmaku {
     /// Live viewer count for the superchat roll; the game calls this every step.
     pub fn set_viewers(&mut self, viewers: u32) {
         self.viewers = viewers;
+    }
+
+    /// CHAT frequency multiplier on regular (non-paying) comments. Set from the save when
+    /// a run starts and again when the setting changes mid-run. A level change also
+    /// changes the ambient cadence from the next interval; superchat outcomes are
+    /// decided before it applies, so money is the same at every level.
+    pub fn set_frequency(&mut self, multiplier: f32) {
+        let m = multiplier.clamp(0.0, 2.5);
+        if (m - self.frequency).abs() < 1e-4 {
+            return;
+        }
+        self.frequency = m;
     }
 
     /// Fresh-pad combo for the activity curve and combo-hot chat; the game calls this
@@ -671,14 +719,24 @@ impl Danmaku {
             if p.delay > 0.0 {
                 return true;
             }
-            if self.try_spawn(p.text, p.attrs, p.roll, p.forced) {
+            if self.spawn_resolved(p.text, p.roll, p.pay, Stream::Main) {
                 return false;
             }
             p.retries += 1;
             p.delay += DEFER;
-            p.retries <= MAX_RETRIES
+            p.must || p.retries <= MAX_RETRIES
         });
         self.queue = queue;
+        let mut extras = std::mem::take(&mut self.extra_queue);
+        // A squeezed extra is dropped, not deferred: extras never monopolise the band.
+        extras.retain_mut(|p| {
+            p.delay -= dt;
+            if p.delay > 0.0 {
+                return true;
+            }
+            !self.spawn_resolved(p.text, p.roll, p.pay, Stream::Extra)
+        });
+        self.extra_queue = extras;
 
         if self.death.is_some() {
             self.death_trickle(dt);
@@ -712,9 +770,6 @@ impl Danmaku {
         }
         let a = self.activity_total();
         self.ambient_t = ambient_interval(a, &mut self.rng);
-        if self.comments.len() >= LANE_GUARD {
-            return;
-        }
         self.ambient();
     }
 
@@ -935,23 +990,108 @@ impl Danmaku {
         self.enqueue(picks, true);
     }
 
+    /// Queue a burst. Each line's superchat outcome is decided here, before the
+    /// frequency multiplier applies; non-paying lines below 1 are thinned and every
+    /// non-paying line above 1 adds extras, so money never depends on the collab.
     fn enqueue(&mut self, picks: Vec<(Pool, &'static str, f32)>, forced: bool) {
         let mut delay = 0.0;
-        for (k, (_, text, roll)) in picks.into_iter().enumerate() {
+        for (k, (pool, text, roll)) in picks.into_iter().enumerate() {
             if k > 0 {
                 delay += self.rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
             }
             let (text, attrs) = copy::split_attrs(text);
-            self.queue.push(Pending {
-                text,
-                attrs,
-                delay,
-                retries: 0,
-                roll,
-                forced,
-            });
+            let pay = self.decide_pay(attrs, roll, forced);
+            if self.keep_line(pay) {
+                self.push_pending(text, delay, roll, pay);
+            }
+            self.push_extras(pool, delay);
         }
         self.ambient_t = self.ambient_t.max(delay + AMBIENT_AFTER_BURST);
+    }
+
+    fn push_pending(&mut self, text: &'static str, delay: f32, roll: f32, pay: Pay) {
+        self.queue.push(Pending {
+            text,
+            delay,
+            retries: 0,
+            roll,
+            pay,
+            must: pay != Pay::No,
+        });
+    }
+
+    /// A frequency extra: own queue (never retried), never pays.
+    fn push_extra(&mut self, text: &'static str, delay: f32) {
+        self.extra_queue.push_back(Pending {
+            text,
+            delay,
+            retries: 0,
+            roll: 1.0,
+            pay: Pay::No,
+            must: false,
+        });
+    }
+
+    /// Superchat outcome of one line: the viewer-scaled roll, the line's `superchat`
+    /// attribute and forced surges, exactly as before. Thinning and extras only ever
+    /// touch `Pay::No` lines, so money never depends on the CHAT frequency.
+    fn decide_pay(&mut self, attrs: copy::LineAttrs, roll: f32, forced: bool) -> Pay {
+        if self.death.is_some() || !self.climbing() {
+            return Pay::No;
+        }
+        let pays = match attrs.superchat {
+            // `{superchat: false}` never pays, even in a forced surge;
+            // `{superchat: true}` always pays, no roll needed.
+            Some(false) => false,
+            Some(true) => true,
+            None => forced || self.rng.chance(self.superchat_roll(roll)),
+        };
+        if !pays {
+            return Pay::No;
+        }
+        let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
+            + self.height_m / SUPERCHAT_PER_M;
+        Pay::Yes(amount)
+    }
+
+    /// Thinning at multipliers below 1: a non-paying line is kept with probability
+    /// equal to the multiplier. Drawn from `extra_rng`, so the decision stream that sets
+    /// superchat money is untouched.
+    fn keep_line(&mut self, pay: Pay) -> bool {
+        if pay != Pay::No || self.frequency >= 1.0 {
+            return true;
+        }
+        self.extra_rng.chance(self.frequency)
+    }
+
+    /// Extras at multipliers above 1: a non-paying line for each whole multiple of the
+    /// multiplier and a fractional chance for the remainder, drawn from the same pool.
+    /// Their own RNG stream keeps the main one identical to the Normal level, and they
+    /// never roll a superchat.
+    fn push_extras(&mut self, pool: Pool, delay: f32) {
+        let mean = (self.frequency - 1.0).max(0.0);
+        let whole = mean.floor() as usize;
+        if pool.lines().is_empty() {
+            return;
+        }
+        let n = whole + usize::from(self.extra_rng.chance(mean - whole as f32));
+        if n == 0 {
+            return;
+        }
+        for k in 0..n {
+            let len = pool.lines().len();
+            let i = ((self.extra_rng.next_f32() * len as f32) as usize).min(len - 1);
+            let text = match pool {
+                Pool::NearMilestone => {
+                    near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
+                }
+                Pool::Event => event_line(self.event, i),
+                _ => pool.lines()[i],
+            };
+            let (text, _) = copy::split_attrs(text);
+            let gap = self.extra_rng.range_f32(BURST_GAP_MIN, BURST_GAP_MAX);
+            self.push_extra(text, delay + gap * (k + 1) as f32);
+        }
     }
 
     /// One ambient line: anticipation while a big milestone is in reach, combo-hot while
@@ -979,9 +1119,30 @@ impl Danmaku {
             return;
         };
         let (line, attrs) = copy::split_attrs(pool.lines()[i]);
-        if self.try_spawn(line, attrs, 1.0, false) {
-            self.memory.remember(pool, i);
+        self.ambient_line(line, attrs, pool, i);
+    }
+
+    /// Spawn one ambient line, applying the frequency multiplier: a superchat is always
+    /// shown, a non-paying line is thinned below 1 and topped up above 1.
+    fn ambient_line(
+        &mut self,
+        line: &'static str,
+        attrs: copy::LineAttrs,
+        pool: Pool,
+        i: usize,
+    ) {
+        let pay = self.decide_pay(attrs, 1.0, false);
+        // Remembered at generation, not on spawn: which lines a run draws must not
+        // depend on how many of them the CHAT frequency lets onto the screen.
+        self.memory.remember(pool, i);
+        if !self.keep_line(pay) {
+            self.push_extras(pool, 0.0);
+            return;
         }
+        if !self.spawn_resolved(line, 1.0, pay, Stream::Main) && pay != Pay::No {
+            self.push_pending(line, 0.0, 1.0, pay);
+        }
+        self.push_extras(pool, 0.0);
     }
 
     /// A `NearMilestone` ambient line with `{k}` filled in for `at`.
@@ -994,9 +1155,7 @@ impl Danmaku {
             return;
         };
         let (line, attrs) = copy::split_attrs(near_line(at, i));
-        if self.try_spawn(line, attrs, 1.0, false) {
-            self.memory.remember(Pool::NearMilestone, i);
-        }
+        self.ambient_line(line, attrs, Pool::NearMilestone, i);
     }
 
     fn ambient_regular(&mut self) {
@@ -1030,15 +1189,16 @@ impl Danmaku {
             self.bg_ambient[i - base]
         };
         let (line, attrs) = copy::split_attrs(line);
-        if self.try_spawn(line, attrs, 1.0, false) {
-            self.memory.remember(pool, i);
-        }
+        self.ambient_line(line, attrs, pool, i);
     }
 
     /// The run's one greeting roll (DESIGN §7.3.3 opener set).
     fn spawn_opener(&mut self) {
         let (line, attrs) = copy::split_attrs(self.rng.pick(copy::opener()));
-        self.try_spawn(line, attrs, 1.0, false);
+        let pay = self.decide_pay(attrs, 1.0, false);
+        if self.keep_line(pay) {
+            self.spawn_resolved(line, 1.0, pay, Stream::Main);
+        }
     }
 
     /// Stop the run: queue the death burst and hand the stream over to after-death
@@ -1155,12 +1315,14 @@ impl Danmaku {
         if self.try_spawn(line, attrs, premium, false) {
             self.memory.remember(pool, i);
         }
+        self.push_extras(pool, 0.0);
     }
 
     /// `RUN IT BACK`: clear the screen and resume normal in-run pacing.
     pub fn clear(&mut self) {
         self.comments.clear();
         self.queue.clear();
+        self.extra_queue.clear();
         self.death = None;
     }
 
@@ -1176,8 +1338,13 @@ impl Danmaku {
         self.queue.iter().map(|p| p.text).collect()
     }
 
-    fn lane_free(&self, lane: usize, speed: f32) -> bool {
+    /// `extra`: the newcomer is a frequency extra, so a regular comment on screen
+    /// blocks its lane even when the lane would otherwise be clear.
+    fn lane_free(&self, lane: usize, speed: f32, extra: bool) -> bool {
         self.comments.iter().filter(|c| c.lane == lane).all(|c| {
+            if extra && !c.extra {
+                return false;
+            }
             let right = c.right();
             if right + GAP >= ENTRY_X {
                 return false;
@@ -1200,6 +1367,9 @@ impl Danmaku {
         (base * mult).min(SUPERCHAT_ROLL_CAP)
     }
 
+    /// Resolve a line's superchat outcome, thin it if it does not pay, then spawn it.
+    /// Generation paths decide earlier so a `Pending` keeps its outcome across retries;
+    /// this wrapper is for one-shot spawns and tests.
     fn try_spawn(
         &mut self,
         text: &'static str,
@@ -1207,10 +1377,31 @@ impl Danmaku {
         roll: f32,
         forced: bool,
     ) -> bool {
+        let pay = self.decide_pay(attrs, roll, forced);
+        if !self.keep_line(pay) {
+            return false;
+        }
+        self.spawn_resolved(text, roll, pay, Stream::Main)
+    }
+
+    /// Spawn one comment. `pay` was decided when the line was generated (before the
+    /// frequency multiplier); `stream` picks the RNG for visuals and the lane, so the
+    /// decision stream sees the same draws whatever the level.
+    fn spawn_resolved(
+        &mut self,
+        text: &'static str,
+        roll: f32,
+        pay: Pay,
+        stream: Stream,
+    ) -> bool {
         if self.comments.len() >= MAX_ACTIVE {
             return false;
         }
-        let r = self.rng.next_f32();
+        let rng = match stream {
+            Stream::Main => &mut self.spawn_rng,
+            Stream::Extra => &mut self.extra_rng,
+        };
+        let r = rng.next_f32();
         let size = if r < 0.75 {
             17.0
         } else if r < 0.90 {
@@ -1219,36 +1410,35 @@ impl Danmaku {
             20.0
         };
         let width = text_width(text, size);
-        let dur = self.rng.range_f32(DUR_MIN, DUR_MAX);
+        let dur = rng.range_f32(DUR_MIN, DUR_MAX);
         let speed = (ENTRY_X - EXIT_X + width) / dur;
         let mut lanes: [usize; LANES] = std::array::from_fn(|i| i);
-        self.rng.shuffle(&mut lanes);
-        let Some(lane) = lanes.into_iter().find(|&l| self.lane_free(l, speed)) else {
+        rng.shuffle(&mut lanes);
+        let extra = stream == Stream::Extra;
+        let lanes: Vec<usize> = lanes
+            .into_iter()
+            .filter(|&l| self.lane_free(l, speed, extra))
+            .collect();
+        let Some(&lane) = lanes.first() else {
             return false;
         };
-        let jitter = self.rng.range_f32(-LANE_JITTER, LANE_JITTER);
+        let rng = match stream {
+            Stream::Main => &mut self.spawn_rng,
+            Stream::Extra => &mut self.extra_rng,
+        };
+        let jitter = rng.range_f32(-LANE_JITTER, LANE_JITTER);
         let lo = BAND_TOP + OUTLINE;
         let hi = BAND_BOTTOM - size * (CAP + DESCENT) - OUTLINE;
         let y = (BAND_TOP + lane as f32 * LANE_H + jitter).clamp(lo, hi);
         let (tint, width) = if self.death.is_some() {
             // After death, colored comments are cosmetic only: no roll for payout, no sound.
-            if self.rng.chance(roll) {
-                (Tint::Colored(*self.rng.pick(&PREMIUM_COLORS)), width)
+            if rng.chance(roll) {
+                (Tint::Colored(*rng.pick(&PREMIUM_COLORS)), width)
             } else {
                 (Tint::Regular, width)
             }
-        } else if self.climbing()
-            && match attrs.superchat {
-                // `{superchat: false}` never pays, even in a forced surge;
-                // `{superchat: true}` always pays, no roll needed.
-                Some(false) => false,
-                Some(true) => true,
-                None => forced || self.rng.chance(self.superchat_roll(roll)),
-            }
-        {
-            let color = *self.rng.pick(&PREMIUM_COLORS);
-            let amount = (SUPERCHAT_MIN + self.rng.range_i32(0, SUPERCHAT_SPREAD)) as u32
-                + self.height_m / SUPERCHAT_PER_M;
+        } else if let Pay::Yes(amount) = pay {
+            let color = *rng.pick(&PREMIUM_COLORS);
             self.superchat_spawns.push((amount, y));
             let suffix = format!(" +{amount}");
             (
@@ -1268,6 +1458,7 @@ impl Danmaku {
             size,
             tint,
             kaomoji: needs_kaomoji_font(text),
+            extra,
         });
         // After-death comments are cosmetic and don't count toward the run stat.
         if self.death.is_none() {
@@ -1683,6 +1874,7 @@ fn stamp_alpha(target: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::game::DeathCause;
+    use crate::save::ChatFrequency;
 
     const DT: f32 = 1.0 / 60.0;
 
@@ -1736,13 +1928,16 @@ mod tests {
             size: 17.0,
             tint: Tint::Regular,
             kaomoji: false,
+            extra: false,
         });
-        assert!(d.lane_free(0, 100.0));
+        assert!(d.lane_free(0, 100.0, false));
         // A much faster comment would catch the slow one before it leaves.
-        assert!(!d.lane_free(0, 400.0));
+        assert!(!d.lane_free(0, 400.0, false));
         d.comments[0].x = 420.0;
-        assert!(!d.lane_free(0, 100.0), "right edge not clear yet");
-        assert!(d.lane_free(1, 400.0));
+        assert!(!d.lane_free(0, 100.0, false), "right edge not clear yet");
+        assert!(d.lane_free(1, 400.0, false));
+        // A frequency extra never takes a lane a regular comment is scrolling in.
+        assert!(!d.lane_free(0, 100.0, true));
     }
 
     #[test]
@@ -2674,6 +2869,90 @@ mod tests {
         d.height_m = 5000;
         d.set_combo(100);
         assert_eq!(d.activity_total(), 1.0);
+    }
+
+    /// A long seeded run at `freq`: climb slowly with viewer-scaled rolls. Returns the
+    /// total superchat money, the superchat count, and regular (non-paying) comments.
+    fn run_with_frequency(freq: f32, seed: u64) -> (u64, usize, usize) {
+        let mut d = Danmaku::new(seed);
+        d.set_frequency(freq);
+        d.set_viewers(4000);
+        let (mut money, mut supers, mut regular) = (0u64, 0usize, 0usize);
+        for step in 0..60 * 180 {
+            let h = 100 + step as u32 / 3;
+            d.update(DT, h, 0);
+            let spawned = d.take_superchat_spawns();
+            money += spawned.iter().map(|(a, _)| u64::from(*a)).sum::<u64>();
+            supers += spawned.len();
+            regular += d.comments.len();
+            d.comments.clear();
+        }
+        (money, supers, regular)
+    }
+
+    #[test]
+    fn superchat_money_is_identical_at_every_frequency() {
+        let levels = [
+            ChatFrequency::None,
+            ChatFrequency::Few,
+            ChatFrequency::Normal,
+            ChatFrequency::Lot,
+            ChatFrequency::Abundant,
+        ];
+        let (base_money, base_supers, _) =
+            run_with_frequency(ChatFrequency::Normal.multiplier(), 7);
+        assert!(base_money > 0, "the simulation never paid out");
+        for level in levels {
+            let (money, supers, _) = run_with_frequency(level.multiplier(), 7);
+            assert_eq!((money, supers), (base_money, base_supers), "{level:?}");
+        }
+    }
+
+    #[test]
+    fn regular_comment_count_scales_with_the_frequency() {
+        let count = |freq: f32| {
+            (0..8u64)
+                .map(|seed| {
+                    let mut d = Danmaku::new(seed);
+                    d.set_frequency(freq);
+                    let mut seen = 0usize;
+                    for step in 0..60 * 120 {
+                        let h = 100 + step as u32 / 3;
+                        d.update(DT, h, 1);
+                        for c in &d.comments {
+                            if !matches!(c.tint, Tint::Superchat { .. }) {
+                                seen += 1;
+                            }
+                        }
+                        d.comments.clear();
+                    }
+                    seen
+                })
+                .sum::<usize>()
+        };
+        let none = count(ChatFrequency::None.multiplier());
+        let few = count(ChatFrequency::Few.multiplier());
+        let normal = count(ChatFrequency::Normal.multiplier());
+        let lot = count(ChatFrequency::Lot.multiplier());
+        let abundant = count(ChatFrequency::Abundant.multiplier());
+        assert_eq!(none, 0, "NONE shows only superchats");
+        assert!(
+            few < normal && normal < lot && lot < abundant,
+            "{few} {normal} {lot} {abundant}"
+        );
+        assert!(
+            (normal as f32 / few as f32) > 1.5,
+            "A FEW should be much sparser: {few} vs {normal}"
+        );
+    }
+
+    #[test]
+    fn frequency_helpers_map_levels_to_multipliers() {
+        assert_eq!(ChatFrequency::from_id("nope"), ChatFrequency::Normal);
+        assert_eq!(ChatFrequency::from_id("abundant").multiplier(), 2.5);
+        assert_eq!(ChatFrequency::None.multiplier(), 0.0);
+        assert_eq!(ChatFrequency::Abundant.next(), ChatFrequency::None);
+        assert_eq!(ChatFrequency::Normal.label(), "NORMAL");
     }
 
     #[test]

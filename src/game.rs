@@ -381,6 +381,12 @@ impl GameState {
         self.chat.burst_direct(pool);
     }
 
+    /// CHAT frequency multiplier from the save; a mid-run Settings change takes effect
+    /// on the next fixed step.
+    pub fn set_chat_frequency(&mut self, multiplier: f32) {
+        self.chat.set_frequency(multiplier);
+    }
+
     /// After-death chat keeps ticking while the game-over screen is up.
     pub fn chat_update_after_death(&mut self, dt: f32) {
         self.chat.update(dt, self.height_m(), self.best_m);

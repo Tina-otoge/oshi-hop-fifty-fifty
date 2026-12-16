@@ -23,6 +23,74 @@ pub const DEFAULT_TOUCH_HUD_MODE: &str = "auto";
 pub const DEFAULT_TILT_SENSITIVITY: f32 = 1.0;
 pub const TILT_SENSITIVITY_MIN: f32 = 0.6;
 pub const TILT_SENSITIVITY_MAX: f32 = 1.6;
+pub const CHAT_FREQUENCIES: &[&str] = &["none", "few", "normal", "lot", "abundant"];
+pub const DEFAULT_CHAT_FREQUENCY: &str = "normal";
+
+/// Settings `CHAT` level: a multiplier on regular (non-paying) chat comments. The
+/// superchat roll is resolved before it applies, so money never depends on the level.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChatFrequency {
+    None,
+    Few,
+    #[default]
+    Normal,
+    Lot,
+    Abundant,
+}
+
+impl ChatFrequency {
+    pub const ALL: [ChatFrequency; 5] = [
+        ChatFrequency::None,
+        ChatFrequency::Few,
+        ChatFrequency::Normal,
+        ChatFrequency::Lot,
+        ChatFrequency::Abundant,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            ChatFrequency::None => "none",
+            ChatFrequency::Few => "few",
+            ChatFrequency::Normal => "normal",
+            ChatFrequency::Lot => "lot",
+            ChatFrequency::Abundant => "abundant",
+        }
+    }
+
+    /// Unknown ids fall back to `NORMAL` (old or hand-edited saves).
+    pub fn from_id(s: &str) -> ChatFrequency {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|f| f.id() == s)
+            .unwrap_or_default()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ChatFrequency::None => "NONE",
+            ChatFrequency::Few => "A FEW",
+            ChatFrequency::Normal => "NORMAL",
+            ChatFrequency::Lot => "A LOT",
+            ChatFrequency::Abundant => "ABUNDANT",
+        }
+    }
+
+    pub fn multiplier(self) -> f32 {
+        match self {
+            ChatFrequency::None => 0.0,
+            ChatFrequency::Few => 0.4,
+            ChatFrequency::Normal => 1.0,
+            ChatFrequency::Lot => 1.75,
+            ChatFrequency::Abundant => 2.5,
+        }
+    }
+
+    pub fn next(self) -> ChatFrequency {
+        let i = Self::ALL.iter().position(|f| *f == self).unwrap_or(2);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+}
 /// Money shown while `--force-unlock` is active.
 pub const FORCE_UNLOCK_MONEY: u32 = 99_999;
 
@@ -88,6 +156,10 @@ pub struct SaveData {
     pub tilt_sensitivity: f32,
     /// `"auto"` | `"on"` | `"off"` (DESIGN §13.4).
     pub touch_hud_mode: String,
+    /// `"none"` | `"few"` | `"normal"` | `"lot"` | `"abundant"`: multiplier on regular
+    /// chat comments (superchat money is unaffected).
+    #[serde(default = "default_chat_frequency")]
+    pub chat_frequency: String,
 
     /// Session-only `--force-unlock`: every item reads as unlocked, money reads as
     /// [`FORCE_UNLOCK_MONEY`] and no unlock/money write takes effect. Never
@@ -98,6 +170,10 @@ pub struct SaveData {
 
 fn default_background() -> String {
     DEFAULT_BACKGROUND.to_string()
+}
+
+fn default_chat_frequency() -> String {
+    DEFAULT_CHAT_FREQUENCY.to_string()
 }
 
 impl Default for SaveData {
@@ -136,6 +212,7 @@ impl Default for SaveData {
             touch_control_mode: DEFAULT_TOUCH_CONTROL_MODE.to_string(),
             tilt_sensitivity: DEFAULT_TILT_SENSITIVITY,
             touch_hud_mode: DEFAULT_TOUCH_HUD_MODE.to_string(),
+            chat_frequency: DEFAULT_CHAT_FREQUENCY.to_string(),
             force_unlock: false,
         }
     }
@@ -641,6 +718,9 @@ impl SaveData {
         if !TOUCH_HUD_MODES.contains(&self.touch_hud_mode.as_str()) {
             self.touch_hud_mode = DEFAULT_TOUCH_HUD_MODE.to_string();
         }
+        if !CHAT_FREQUENCIES.contains(&self.chat_frequency.as_str()) {
+            self.chat_frequency = DEFAULT_CHAT_FREQUENCY.to_string();
+        }
         self.tilt_sensitivity = if self.tilt_sensitivity.is_finite() {
             self.tilt_sensitivity
                 .clamp(TILT_SENSITIVITY_MIN, TILT_SENSITIVITY_MAX)
@@ -848,6 +928,7 @@ mod tests {
             "bgm_volume": -1.0,
             "touch_control_mode": "joystick",
             "touch_hud_mode": "maybe",
+            "chat_frequency": "sometimes",
             "tilt_sensitivity": 9.0
         }"#;
         fs::write(&path, json).unwrap();
@@ -863,6 +944,7 @@ mod tests {
         assert_eq!(s.bgm_volume, 0.0);
         assert_eq!(s.touch_control_mode, DEFAULT_TOUCH_CONTROL_MODE);
         assert_eq!(s.touch_hud_mode, DEFAULT_TOUCH_HUD_MODE);
+        assert_eq!(s.chat_frequency, DEFAULT_CHAT_FREQUENCY);
         assert_eq!(s.tilt_sensitivity, TILT_SENSITIVITY_MAX);
         // Pre-mute saves load unmuted.
         assert!(!s.muted);
@@ -882,6 +964,27 @@ mod tests {
         assert_eq!(s.unlocked_characters, vec!["mochi_tan".to_string()]);
         assert_eq!(s.equipped_character, "mochi_tan");
         assert!(s.character_levels.is_empty());
+    }
+
+    #[test]
+    fn chat_frequency_persists_and_old_saves_default_to_normal() {
+        let path = temp_path("chat_freq");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        // An old save without the field reads as NORMAL.
+        fs::write(&path, br#"{"money": 5}"#).unwrap();
+        assert_eq!(SaveData::load(&path).chat_frequency, DEFAULT_CHAT_FREQUENCY);
+
+        // A set level round-trips, and an unknown id sanitizes back to NORMAL.
+        let mut s = SaveData {
+            chat_frequency: "abundant".to_owned(),
+            ..SaveData::default()
+        };
+        s.save(&path).unwrap();
+        assert_eq!(SaveData::load(&path).chat_frequency, "abundant");
+        s.chat_frequency = "sometimes".to_owned();
+        s.sanitize();
+        assert_eq!(s.chat_frequency, DEFAULT_CHAT_FREQUENCY);
+        fs::remove_dir_all(path.parent().unwrap()).ok();
     }
 
     #[test]
