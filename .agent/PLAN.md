@@ -10,7 +10,7 @@ Chat triggers and volume: `docs/chat-triggers.md`.
   through the Makefile.
 - Host: Fedora 45, Wayland + Xwayland (`DISPLAY=:0`), PipeWire, SELinux enforcing, NVIDIA GPU. The build
   image is `fedora:45` (same glibc), so `target/release/slop-doodlejump` runs directly on the host.
-- Targets: Linux, Windows, macOS, Android, and a wasm32 port on the `web-port` branch.
+- Targets: Linux, Windows, macOS, Android, and wasm32 (web build on master, merged from `web-port`).
 
 ## Stack
 - Rust edition 2024, stable toolchain inside the image.
@@ -147,8 +147,8 @@ emulator yet.
 - Owner notification: `scripts/send_to_owner.sh "<message>"` (Discord; credentials in the git-ignored
   `scripts/discord.json`).
 
-## Web port (branch `web-port`)
-Status: builds and boots in headless Chromium; see the task list below. Target wasm32-unknown-unknown, macroquad 0.4.16 / miniquad 0.4.11 / quad-snd 0.2.8.
+## Web port (merged into master)
+Status: builds, boots and passes the smoke tests on master (merged from `web-port`). Target wasm32-unknown-unknown, macroquad 0.4.16 / miniquad 0.4.11 / quad-snd 0.2.8.
 - Link: Rust >= 1.96 no longer passes `--allow-undefined` on wasm and quad-snd 0.2.8 lacks `#[link(wasm_import_module = "env")]`,
   so build with `RUSTFLAGS="-C link-arg=--allow-undefined"` (verified, ~1.9 MB wasm before wasm-opt).
 - Loader: `mq_js_bundle.js` from the locked macroquad-0.4.16 crate source (sha256 4bf663a4...b5ea0), not the github.io copy.
@@ -158,7 +158,7 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
 - Planned files: `Containerfile.web`, `scripts/build-web.sh`, `web/index.html`, `web/oshi_storage.js`, `make web` / `make web-serve`, CI `web` job, Playwright smoke test.
 
 ### Web port: layout and conventions
-- Worktree `/home/tina/Projects/slop-doodlejump/.claude/worktrees/agent-af3dfb95df5a551a3`, branch `web-port`. Never touch the main checkout.
+- Master owns the web build; there is no long-lived `web-port` worktree any more. Never touch the main checkout.
 - All wasm-only Rust code is behind `#[cfg(target_arch = "wasm32")]`; native behavior must not change. Shared-file edits are small seams only
   (`src/rng.rs`, `src/save.rs`, `src/audio.rs`, one hook line in `src/app.rs` if needed). New wasm code lives in `src/web.rs` (declared in `src/lib.rs` under the cfg).
 - `web/` (repo): `index.html`, `oshi_storage.js` (miniquad plugin). `dist/web/` (git-ignored output): `index.html`, `oshi-hop.wasm`, `mq_js_bundle.js`
@@ -169,8 +169,9 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
   `wasm-opt -Oz` when available, assemble dist/web, print sizes (raw and optimized). Runs both in the container and in CI.
 - Makefile: `web-image`, `web` (build in web image, same volume/userns flags as PODMAN_RUN), `web-serve` (container serving dist/web on
   http://localhost:8080 with `python3 -m http.server`), `web-smoke` (Playwright container, see below).
-- Smoke test: `scripts/web-smoke.mjs` run in `mcr.microsoft.com/playwright:v1.66.0-noble` with `--network host` against `make web-serve`-equivalent
-  server started by the script itself; fails on console errors / "panicked"; writes screenshots to `.local/web-smoke/` (git-ignored).
+- Smoke test: `scripts/web-smoke.mjs` run in `mcr.microsoft.com/playwright:v1.66.0-noble` with `--ipc=host` against the `make web-serve`-equivalent
+  server started by the script itself; fails on console errors / "panicked"; writes screenshots to `.local/web-smoke/` (git-ignored). The browser
+  runs `--mute-audio`, and `SMOKE_MOBILE=1` repeats the run in a 390x844 viewport.
 - Save on web: localStorage key `oshi-hop/save.json`, corrupt data copied to `oshi-hop/save.json.bak`, then defaults. Same JSON as native.
 
 ### Web port: task list
@@ -187,8 +188,8 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
   Save checks: settings change writes `oshi-hop/save.json`; a field edited from the page survives a reload and the next save, no `.bak`;
   corrupt `not json{` -> `.bak` copy + defaults with no errors. Pointer gestures are held ~120 ms because a Playwright `click()`/`tap()`
   can start and end between two 60 Hz polls and be invisible to the game. Desktop and mobile after-tap screenshots are compared by palette share. — done
-- W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, upload `oshi-hop-web`, then run the
-  smoke test in the Playwright image and upload screenshots `if: always()`), run it on web-port — todo
+- W6 CI `web` input + job in build.yml (build Containerfile.web image with docker, run build-web.sh, wasm clippy, upload `oshi-hop-web`, then run
+  the desktop and mobile smoke tests in the Playwright image with `--ipc=host` and upload screenshots `if: always()`) — done 9a1b549, 0998df9
 - W7 README section, PLAN status, PR — todo
 
 ### Web port: shared-code seams (keep this list current for the master architect)
