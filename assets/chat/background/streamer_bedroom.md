@@ -8,7 +8,6 @@ the fairy lights
 poster wall full
 the desk setup
 rgb keyboard glow
-the chair is comfy
 snack drawer open
 bookshelf overflowing
 the lamp is warm
@@ -17,3 +16,4 @@ the bed is unmade
 cozy stream corner
 the pc hums softly
 this room is home
+is that a new plushie??

@@ -749,7 +749,7 @@ Derived values (jitter every interval by a uniform `x0.75 .. x1.25`):
 1,000 m, shared by events, the 250/500 milestones and the PB (ambient chat does not spend it). When it
 is spent, those triggers stop spawning until 1,000 m.
 - Ambient: the run's first roll is one `hello` chance. On reaching `30 m`, roll `80%`; if it hits, spawn
-  1 line from the Ambient Pool's opener set (`hi youtube`, `first time chatter hi`, `comfy stream`, `W`)
+  1 greeting line from `assets/chat/opener.md` (`hi youtube`, `first`, `omg my oshi is LIVE`, ...)
   after `rand(6..14) s`. After that, ambient follows the activity interval at every height.
 - Events (streak, power-up, pop, near-death): `25%` chance, `1` line.
 - `250m`: `50%` chance of `1` line. `500m`: `65%` chance of `1` line.

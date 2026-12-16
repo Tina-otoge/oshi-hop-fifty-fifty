@@ -2,6 +2,12 @@
 
 <!-- Ambient draws and step bursts while the fresh-pad combo is 30 or more. -->
 
+YOOOOOOOOO
+bro is flying
+she's actually good??
+im screaming
+AAAAAAAA
+
 cooking
 COOKING
 let her cook

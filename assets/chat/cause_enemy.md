@@ -2,6 +2,13 @@
 
 <!-- The run ended on an enemy hit. -->
 
+NOOOOOOO
+NOT THE SLIME
+where did that come from
+bro WHAT
+OUCH
+she didnt see it...
+
 the slime got you
 salt cloud diff
 BONKED

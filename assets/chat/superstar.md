@@ -10,7 +10,6 @@ star power!!
 she's glowing
 untouchable
 SUPERSTAR oshi
-51/50 energy
 yellow flash!!
 chat is blinded
 all enemies gone

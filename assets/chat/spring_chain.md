@@ -13,7 +13,6 @@ spring diff
 {k} bounces of pure luck
 boing boing boing
 is this a speedrun
-the floor is lava strat
 chained it www
 pogo arc
 hop-boo highway

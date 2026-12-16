@@ -6,7 +6,6 @@
 WORLD RECORD PACE
 is this even legal
 8888888888
-beyond hard pity
 I WAS HERE LIVE
 touch grass later
 god gamer confirmed

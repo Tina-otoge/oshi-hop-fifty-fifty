@@ -2,6 +2,13 @@
 
 <!-- The run can no longer be saved, before the actual fall; once per run. -->
 
+nonononono
+NO NO NO NO
+pls pls pls
+come on come on...
+she's gone...
+dont look chat
+
 its over
 chat its over
 no pads left

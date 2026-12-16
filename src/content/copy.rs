@@ -397,7 +397,6 @@ mod tests {
         }
         for line in opener() {
             assert!(line.is_ascii() && line.len() <= 28, "{line}");
-            assert!(ambient().contains(line), "opener not in the ambient pool");
         }
     }
 

@@ -26,7 +26,6 @@ the grind begins
 hop hop hop
 streamer diff
 not bad not bad
-comfy climb
 rng blessing
 pad gods smiling
 lfg 250

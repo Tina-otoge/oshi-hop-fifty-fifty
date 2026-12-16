@@ -8,10 +8,15 @@ front page trending!
 hands shaking rn
 88888888
 <!-- nod: Wuthering Waves -->
+
+LETS GOOOOOOO
+HOLY
+no wayyyy
+WAAAAAA
+IM SHAKING
 infinite stamina arc
 unreal movement
 CLIP EVERYTHING
-s-rank producer skill
 WWWWWW
 2500 and counting
 the 3am grind

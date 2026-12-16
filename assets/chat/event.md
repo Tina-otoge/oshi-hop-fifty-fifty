@@ -22,7 +22,6 @@ this event is rare
 we hit the roll
 lucky run
 rngesus blessed
-press x to doubt
 the raid incoming
 send it full send
 oooh the {k} event!

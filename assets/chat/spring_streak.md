@@ -12,18 +12,7 @@ W physics
 speedrun strat?!
 wheeeee
 BOING x3
-spring sandwich
 double bounce
-triple threat
-combo of springs
 the pads are alive
 trampoline king
-mattress store vibes
-jump on the bed
-mom said no
-we jump anyway
 the floor is lava
-360 no scope jump
-loop de loop
-roller coaster free
-reverse gravity

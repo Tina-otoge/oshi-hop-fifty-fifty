@@ -8,7 +8,6 @@ almost {k}
 {k} IS RIGHT THERE
 {k} {k} {k}
 first try {k}??
-copium for {k}
 she can do it
 SHE CAN DO IT
 believers unite

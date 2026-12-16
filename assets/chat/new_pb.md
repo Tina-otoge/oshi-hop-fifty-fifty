@@ -10,7 +10,6 @@ PB DIFF!!
 WWWWWW
 history made live
 beat the record!!
-50/50 WON IRL
 GOATED RUN
 new record!!
 pb broken live

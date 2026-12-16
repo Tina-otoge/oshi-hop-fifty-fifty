@@ -36,4 +36,3 @@ marathon not sprint
 halfway hero
 W halfway
 chat believes
-hopium delivered

@@ -2,6 +2,12 @@
 
 <!-- First pass of 1,000 m in a run. -->
 
+LETS GOOOOOOO
+HOLY
+no wayyyy
+WAAAAAA
+IM SHAKING
+
 1000M VERIFIED!!
 CLIP IT CLIP IT
 88888888
@@ -9,7 +15,6 @@ PARTNER STREAMER
 1K CLUB!!
 actual pro gamer?!
 WWW
-hard pity dodged
 chat going crazy
 massive W
 1K!! 1K!! 1K!!
@@ -27,4 +32,3 @@ emote spam
 money printer
 fyp material
 the feed knows
-50/50 won at 1k

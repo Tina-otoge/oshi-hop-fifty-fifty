@@ -17,7 +17,6 @@ warm up run, right?
 lock in for the next one
 proud of you oshi
 that was a good run tho
-pity builds character
 next run is free
 practice makes pb
 vod review time

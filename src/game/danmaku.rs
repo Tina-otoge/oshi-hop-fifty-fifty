@@ -2562,7 +2562,7 @@ mod tests {
         assert_eq!(near_line(2500, 1), "2.5k incoming");
         assert_eq!(near_line(5000, 4), "5k 5k 5k");
         assert_eq!(near_line(7500, 2), "almost 7.5k");
-        assert_eq!(near_line(7500, 7), "she can do it");
+        assert_eq!(near_line(7500, 6), "she can do it");
     }
 
     #[test]

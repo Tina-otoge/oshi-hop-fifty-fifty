@@ -2,6 +2,11 @@
 
 <!-- After-death burst and trickle: the sad half of the mix. -->
 
+i need a minute
+not crying ur crying
+we were SO close...
+my oshi...
+
 NOOO
 NOOOOOO
 pain

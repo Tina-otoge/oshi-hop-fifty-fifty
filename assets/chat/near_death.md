@@ -2,15 +2,18 @@
 
 <!-- Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown. -->
 
+OH MY GOD
+I SCREAMED
+how is she alive
+i cant breathe
+
 WHOA!!
 HEART ATTACK www
 CLUTCH SAVE!!
 monkaS
 not even close kusa
 MY HEART STOPPED
-calculated (copium)
 shield diff!!
-50/50 SURVIVED
 almost clipped!!
 SO CLOSE
 by a pixel www
