@@ -32,6 +32,27 @@ Chat triggers and volume: `docs/chat-triggers.md`.
   - `--gallery` opens the gallery interactively. `--force-unlock` unlocks everything for the session only.
   - View at most ~10 screenshots per task: agents have died from reading too many images.
 
+## Handoff notes (2026-12-16)
+Read these before changing anything; they are the traps an earlier session hit.
+- **Parallel sessions on master.** The owner and other agents commit to `master` at the same time, and uncommitted
+  edits in the main checkout (chat `.md` files, README, web files) are theirs. Use `git worktree` isolation, stage
+  explicit paths only, never revert foreign commits, and `git stash list` may hold their work: leave it alone.
+- **Silent runs.** Every launch of the game binary passes `--volume 0` (AGENTS.md).
+- **Item unlock sources** (`content::Source`): `Default`, `Gacha` (the only one in banner pools), `Achievement(id)`,
+  `Signature(oshi)` (14 props, 5 copies of the oshi) and `Owns(&[oshi ids])` (a BGM unlocked once every listed oshi
+  is owned). `Owns` is set by a bundled track's sidecar: `unlock = own peli_can chen_ching` (the `30k` track).
+  `SaveData::grant_owned_set_unlocks` runs after a new oshi is pulled (toast `NEW BGM: ...` via
+  `PullResult::set_unlocked`) and in `sanitize` (existing saves). `unlock_def` checks the saved list directly so
+  registry-local test items stay idempotent. New unlock kinds need a `lock_text` arm in `src/ui.rs`, the jukebox
+  sub-line and the wardrobe label.
+- **Prices:** oshi banner 1x 100 / 10x 900; merch and BGM banners 1x/5x/10x at a flat 1,000 per pull
+  (`economy::pull_counts`, `pull_price`, `MERCH_PULL_PRICE`).
+- **Starters:** Sketchbook Debut, 50/50 Heartbreak and Club Room Coffee Break are `Source::Default`; new saves start
+  with shuffle ON.
+- **Names:** `ItemKind::Hat` is shown as PROP and the stage banner as MERCH BANNER; ids are unchanged.
+- **Tests must not pin chat pool sizes** (the owner trims `assets/chat/*.md`); check non-empty only.
+- **Web:** `make web-online` (http) and `make web-offline` (file://) are separate; `make web` builds both.
+
 ## Layout
 Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` declares the modules,
 `src/main.rs` is a thin binary (arg parsing, window config).
