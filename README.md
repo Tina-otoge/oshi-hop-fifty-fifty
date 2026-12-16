@@ -32,12 +32,49 @@ call fun and my own vision.
 
 ## AI-use disclosure
 
-Almost all code is AI-generated. Default tracks are AI-generated midi files
-(clearly labeled "AI generated" in-game). All sprites are drawn from code using
-geometry.
+Almost all code is AI-generated. Default tracks are AI-generated synthesizer
+notes data built in the code (clearly labeled "AI generated" in-game). All
+sprites are drawn from code using geometry.
 
 Anime/Game tracks are MIDI files from onlinesequencer.net. Credit to the
 original author can be found in each track INI file in `./assets/bgm/`.
+
+This README is not written by an LLM, mind you. I believe that text that is
+intended to be read by other humans should never be written by an LLM.
+
+## Features
+
+- Platforms:
+  - Regular
+  - Moving
+  - Break after use
+  - Break immediately (bait platforms)
+  - Bumper
+- Entities:
+  - Bunny spring (one-time jump boost)
+  - Slime (static enemy)
+  - Cloud (moving enemy)
+- Power ups:
+  - Student Halo (fly up)
+  - Last Spurt boot (fly up but longer)
+  - Shield (absorbs 1 hit)
+- Collectibles:
+  - 18 parody characters from popular games and anime to gacha
+  - Accessories for your character, hat, ribbons, to gacha or unlock
+  - Game backgrounds, to gacha
+  - BGM tracks, to gacha or unlock
+- Scrolling niconico-style comments that react to your gameplay, and
+  YouTube-style superchats
+- Combo tracking, reusing a platform twice breaks your combo.
+- Viewer count that reacts to your gameplay. The more viewers you have, the
+  more you get comments and superchats.
+- Crossplatform: Windows, Mac, Linux, Android, Web
+
+![gameplay demo](.github/readme/demo.png)
+
+![gameplay demo](.github/readme/menu.png)
+
+![characters roster](.github/readme/characters.png)
 
 ## Build & run
 
@@ -53,6 +90,34 @@ make web-online   # dist/web-online: needs an http server (make web-serve)
 make web-offline  # dist/web-offline + dist/oshi-hop-web-offline.zip: open index.html from disk
 make web          # both
 ```
+
+## Debug
+
+`--help`: Display all that.
+
+`--volume <0..1>`: Launch at different audio volume. Useful so AI agents can
+test the game without disturbing me.
+
+`--force-unlock`: Run the game with everything unlocked. Does not save unlock
+progress when started this way.
+
+`--logo <path>`: Render a PNG of the logo in-engine. Used only for this README.
+
+`--gallery`: Interactive sprites gallery.
+
+`--gallery-shot <path> [--page n] [--height n] [--skin n] [--shatter t]
+[--flip]`: Capture one page of the gallery.
+
+`--screen-shot <screen> <path> [--skin id] [--background id] [--height m]`:
+Capture a game screen. Available options:
+title, main_menu, char_select, char_select_locked, gacha, gacha_page2,
+gacha_stage, gacha_preview, gacha_preview_5, gacha_results, wardrobe, jukebox,
+achievements, settings, play, play_demo, play_doomed, game_over, icons,
+game_over_pb, wardrobe_backgrounds
+<br>Used for AI agents testing, but also for the showcase in this README.
+
+`--test-music-render`: Verify all music and SFX render properly, without
+touching the graphics stack.
 
 
 ## License

@@ -33,3 +33,7 @@
   Android, CI).
 - Design and taste: `.agent/DESIGN.md`, plus `.agent/DESIGN-BACKGROUNDS.md` and `.agent/DESIGN-ROSTER.md`.
 - Chat triggers: `docs/chat-triggers.md`.
+- Unless explicitly asked to, do not update `README.md`. When making changes
+  that drifts off what the README currently describes, notify the user about it
+  in your turn, catching their attention "This probably needs an update in the
+  README, xxx changed to yyy" (example).
