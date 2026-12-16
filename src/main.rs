@@ -30,6 +30,15 @@ async fn main() {
 #[cfg(not(target_os = "android"))]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Captures default to silent: agents take many of them and nobody wants the BGM blasting.
+    let capture = ["--shot-screen", "--gallery-shot", "--gallery"]
+        .iter()
+        .any(|flag| args.iter().any(|a| a == flag));
+    match (arg_value(&args, "--volume"), capture) {
+        (Some(volume), _) => slop_doodlejump::audio::override_master_volume(volume),
+        (None, true) => slop_doodlejump::audio::override_master_volume(0.0),
+        (None, false) => {}
+    }
     if args.iter().any(|a| a == "--smoke") {
         slop_doodlejump::content::tracks::install_default();
         let (samples, envelope_bytes) = slop_doodlejump::audio::render_and_analyze_for_smoke();

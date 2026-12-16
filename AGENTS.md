@@ -7,6 +7,10 @@
 - All builds, tests, lint and APKs run in podman through the Makefile (`make build`, `make test`,
   `make lint`, `make smoke`, `make android`). Never install toolchains on the host.
 - Stage explicit paths only. Never `git add -A` or `git add .`.
+- **Never make sound. Every time you launch the game binary, pass `--volume 0`.** This covers
+  `make run VOLUME=0`, `./target/release/slop-doodlejump --volume 0`, interactive runs and
+  test runs alike. The owner works next to the speakers. Screenshot modes (`--shot-screen`,
+  `--gallery-shot`, `--gallery`) are silent by default, but pass `--volume 0` to them anyway.
 - Commit subjects are short and imperative. Keep commits focused.
 
 ## Content rules
