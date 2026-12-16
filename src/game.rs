@@ -259,6 +259,9 @@ pub struct GameState {
     over: bool,
     /// Last pad kind touched and when (DESIGN §7.3.4 Glass cause).
     last_touch: Option<(PlatformKind, f32)>,
+    /// Last pad the player bounced off and whether that bounce used it up (it vanished
+    /// right after); feeds the Doomed chat's vanished-pad lines (docs/chat-triggers.md).
+    last_bounce: Option<(PlatformKind, bool)>,
     enemy_death: bool,
     death: Option<DeathContext>,
     /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`.
@@ -320,6 +323,7 @@ impl GameState {
             steered: false,
             over: false,
             last_touch: None,
+            last_bounce: None,
             enemy_death: false,
             death: None,
             viewers_f: viewer_target(0),
@@ -640,6 +644,7 @@ impl GameState {
             if !spring && kind == PlatformKind::Breakable && self.platforms[i].bounce_then_break {
                 self.player.pos.y = top;
                 self.last_touch = Some((kind, self.time));
+                self.last_bounce = Some((kind, true));
                 self.count_fresh_landing(i);
                 self.shatter_glass(i);
                 self.player.bounce(self.tune.jump_vy);
@@ -669,6 +674,7 @@ impl GameState {
             }
             let feet_pos = self.player.pos;
             let seed = self.seed();
+            self.last_bounce = Some((kind, false));
             self.particles.jump_dust(feet_pos, seed);
             if spring {
                 self.player.bounce(self.tune.spring_vy);
@@ -700,6 +706,7 @@ impl GameState {
                     p.bounces_left = p.bounces_left.saturating_sub(1);
                     if p.bounces_left == 0 {
                         p.vanish = Some(0.0);
+                        self.last_bounce = Some((kind, true));
                         ev.push(GameEvent::Sfx(Sfx::GhostPad));
                     }
                 }
@@ -942,6 +949,10 @@ impl GameState {
         let (now, soft_lock) = self.doomed_now();
         if now && !self.doomed {
             self.doomed = true;
+            let vanished = self
+                .last_bounce
+                .is_some_and(|(kind, spent)| spent && kind == PlatformKind::Ghost);
+            self.chat.doomed(vanished);
         }
         self.soft_locked = now && soft_lock;
         if now {
@@ -1316,6 +1327,7 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::content::copy;
 
     const LOADOUT: Loadout = Loadout {
         character: "mochi_tan",
@@ -1773,6 +1785,90 @@ mod tests {
             (60.0 * 3.0) as usize <= steps && steps <= (60.0 * 9.0) as usize,
             "{steps} steps"
         );
+        assert_eq!(g.death_context().unwrap().cause, DeathCause::Fell);
+    }
+
+    /// Queued + on-screen chat lines.
+    fn chat_lines(g: &GameState) -> Vec<&'static str> {
+        let queued = g.chat.pending_lines();
+        g.chat
+            .comments()
+            .iter()
+            .map(|c| c.text)
+            .chain(queued)
+            .collect()
+    }
+
+    #[test]
+    fn doomed_fires_one_sad_burst_per_run() {
+        let mut g = with_char("mochi_tan");
+        g.set_chat(ChatMemory::default());
+        empty_fall(&mut g, 240.0, 700.0, 100.0);
+        g.update(&GameInput::default());
+        assert!(g.doomed());
+        let lines = chat_lines(&g);
+        assert!(
+            (3..=4).contains(&lines.len()),
+            "3-4 doomed lines: {lines:?}"
+        );
+        assert!(lines.iter().all(|l| copy::CHAT_DOOMED.contains(l)));
+        // The flag latches, so later steps never queue a second burst.
+        g.chat.pending_lines();
+        for _ in 0..10 {
+            g.update(&GameInput::default());
+        }
+        assert_eq!(chat_lines(&g).len(), lines.len(), "at most once per run");
+    }
+
+    #[test]
+    fn doomed_after_a_vanished_one_time_pad_leads_with_a_vanished_line() {
+        let mut g = with_char("mochi_tan");
+        g.set_chat(ChatMemory::default());
+        empty_fall(&mut g, 240.0, 700.0, 100.0);
+        g.last_bounce = Some((PlatformKind::Ghost, true));
+        g.update(&GameInput::default());
+        assert!(g.doomed());
+        let lines = g.chat.pending_lines();
+        assert!(
+            (3..=4).contains(&lines.len()),
+            "3-4 doomed lines: {lines:?}"
+        );
+        assert!(
+            copy::CHAT_DOOMED_VANISHED.contains(&lines[0]),
+            "first line comes from the vanished pool: {lines:?}"
+        );
+        // A normal last bounce keeps the general pool only.
+        let mut plain = with_char("mochi_tan");
+        plain.set_chat(ChatMemory::default());
+        empty_fall(&mut plain, 240.0, 700.0, 100.0);
+        plain.last_bounce = Some((PlatformKind::Normal, false));
+        plain.update(&GameInput::default());
+        let lines = plain.chat.pending_lines();
+        assert!(lines.iter().all(|l| copy::CHAT_DOOMED.contains(l)));
+    }
+
+    #[test]
+    fn soft_lock_also_fires_the_doomed_burst_once() {
+        let mut g = with_char("mochi_tan");
+        g.set_chat(ChatMemory::default());
+        soft_lock_layout(&mut g, None);
+        let mut fired = false;
+        for _ in 0..60 * 30 {
+            g.update(&GameInput::default());
+            let lines = chat_lines(&g);
+            let doomed = lines
+                .iter()
+                .filter(|l| copy::CHAT_DOOMED.contains(l))
+                .count();
+            assert!(doomed <= 4, "the burst never stacks: {lines:?}");
+            fired |= doomed > 0;
+            if g.is_over() {
+                break;
+            }
+        }
+        assert!(fired, "the soft-lock fires Doomed");
+        // The run later ends as a Fell with its own after-death burst.
+        assert!(g.is_over());
         assert_eq!(g.death_context().unwrap().cause, DeathCause::Fell);
     }
 

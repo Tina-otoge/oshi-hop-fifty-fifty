@@ -968,6 +968,45 @@ pub const CHAT_SHIELD_QUICK_LOSS: &[&str] = &[
     "gg go next shield",
 ];
 
+/// The last pad bounced on was a one-time pad that has now vanished (docs/chat-triggers.md
+/// "Doomed rules"); the doomed burst shows one of these first when that pad caused it.
+pub const CHAT_DOOMED_VANISHED: &[&str] = &[
+    "the pad is GONE",
+    "she needed that pad",
+    "one-time pad betrayal",
+    "used the stairs, ate them",
+    "no way back up",
+    "the ghost pad vanished",
+    "it dissolved under her",
+    "shouldve saved that pad",
+];
+
+/// The run can no longer be saved, before the actual fall (docs/chat-triggers.md "Doomed").
+pub const CHAT_DOOMED: &[&str] = &[
+    "its over",
+    "chat its over",
+    "no pads left",
+    "shes not making it",
+    "pray",
+    "F incoming",
+    "i cant watch this",
+    "down she goes",
+    "this is the end",
+    "nothing left to land on",
+    "that was the last rescue",
+    "gravity wins today",
+    "no save coming",
+    "she knows it too",
+    "we all saw it",
+    "doomed from here",
+    "watching in slow motion",
+    "the run is over",
+    "(；ω；)",
+    "o7",
+    "no clutch this time",
+    "so close too",
+];
+
 // After-death chat pools (DESIGN 7.3.5).
 
 pub const CHAT_LAMENT: &[&str] = &[
@@ -1254,6 +1293,8 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_NEAR_MILESTONE,
     CHAT_SHIELD_LOST,
     CHAT_SHIELD_QUICK_LOSS,
+    CHAT_DOOMED_VANISHED,
+    CHAT_DOOMED,
     BG_CHAT_SHRINE,
     BG_CHAT_CITY,
     BG_CHAT_MANGA,
@@ -1513,6 +1554,12 @@ mod tests {
     fn shield_loss_pools_have_ten_lines_each() {
         assert_eq!(CHAT_SHIELD_LOST.len(), 27);
         assert_eq!(CHAT_SHIELD_QUICK_LOSS.len(), 28);
+    }
+
+    #[test]
+    fn doomed_pools_have_the_expected_lines() {
+        assert_eq!(CHAT_DOOMED.len(), 22);
+        assert_eq!(CHAT_DOOMED_VANISHED.len(), 8);
     }
 
     #[test]
