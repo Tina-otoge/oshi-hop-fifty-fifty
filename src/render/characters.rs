@@ -218,8 +218,15 @@ fn silhouette(sk: &mut Sketch, cx: &Ctx) {
     sk.sil_circle(v2(0.0, -28.0), 12.8, rgb(0xE2E8F0));
 }
 
-/// Draw a character with its hat. Unknown ids fall back to Mochi-tan / no hat.
+/// Draw a character with its hat, default look. Unknown ids fall back to Mochi-tan / no hat.
 pub fn draw_character(char_id: &str, hat_id: &str, pose: &Pose) {
+    draw_character_outfit(char_id, hat_id, 0, pose);
+}
+
+/// Draw a character with its hat and an alternative outfit (0 = default;
+/// 1/2 are the level-2/level-5 unlocks, applied as a hue shift that keeps
+/// skin, blush, eyes and near-neutral fills untouched).
+pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pose) {
     let cx = Ctx {
         f: if pose.facing < 0.0 { -1.0 } else { 1.0 },
         t: pose.time,
@@ -254,12 +261,94 @@ pub fn draw_character(char_id: &str, hat_id: &str, pose: &Pose) {
         "hazel_hex" => roster_b1::hazel_hex(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
+    if let Some(tint) = outfit_tint(outfit) {
+        sk.remap_colors(&tint);
+        extra.remap_colors(&tint);
+    }
     sk.render(&xf, pose.alpha);
     extra.render(&xf, pose.alpha);
 
     let mut front = Sketch::new();
     hats::draw_front(&mut front, hat_id, &cx, anchor);
     front.render(&xf, pose.alpha);
+}
+
+/// Hue-shift map for an alt outfit; `None` for the default look.
+fn outfit_tint(outfit: u8) -> Option<impl Fn(Color) -> Color> {
+    match outfit {
+        1 => Some(hue_shift(100.0)),
+        2 => Some(hue_shift(230.0)),
+        _ => None,
+    }
+}
+
+fn hue_shift(deg: f32) -> impl Fn(Color) -> Color {
+    move |c| {
+        let (h, s, l) = rgb_to_hsl(c);
+        // Skin, blush, eyes and near-neutral fills stay put so the face and
+        // ink outlines keep reading.
+        if s < 0.18 || near(c, pal::SKIN) || near(c, pal::BLUSH) || near(c, pal::EYE) {
+            return c;
+        }
+        hsl_to_rgb((h + deg).rem_euclid(360.0), s, l, c.a)
+    }
+}
+
+fn near(a: Color, b: Color) -> bool {
+    (a.r - b.r).abs() < 0.07 && (a.g - b.g).abs() < 0.07 && (a.b - b.b).abs() < 0.07
+}
+
+fn rgb_to_hsl(c: Color) -> (f32, f32, f32) {
+    let max = c.r.max(c.g).max(c.b);
+    let min = c.r.min(c.g).min(c.b);
+    let l = (max + min) / 2.0;
+    if max == min {
+        return (0.0, 0.0, l);
+    }
+    let d = max - min;
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
+    let h = if max == c.r {
+        (c.g - c.b) / d + if c.g < c.b { 6.0 } else { 0.0 }
+    } else if max == c.g {
+        (c.b - c.r) / d + 2.0
+    } else {
+        (c.r - c.g) / d + 4.0
+    };
+    (h * 60.0, s, l)
+}
+
+fn hsl_to_rgb(h: f32, s: f32, l: f32, a: f32) -> Color {
+    if s == 0.0 {
+        return Color::new(l, l, l, a);
+    }
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
+    let p = 2.0 * l - q;
+    let hue = |mut t: f32| {
+        t = t.rem_euclid(1.0);
+        if t < 1.0 / 6.0 {
+            p + (q - p) * 6.0 * t
+        } else if t < 0.5 {
+            q
+        } else if t < 2.0 / 3.0 {
+            p + (q - p) * (2.0 / 3.0 - t) * 6.0
+        } else {
+            p
+        }
+    };
+    Color::new(
+        hue(h / 360.0 + 1.0 / 3.0),
+        hue(h / 360.0),
+        hue(h / 360.0 - 1.0 / 3.0),
+        a,
+    )
 }
 
 /// Local y of the top of the head where hats sit (DESIGN §3.5: `(0, -40)`).

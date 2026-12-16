@@ -39,6 +39,37 @@ pub struct ItemDef {
     pub blurb: &'static str,
 }
 
+/// Character level (DESIGN §3.4): every owned character starts at level 1 and
+/// each duplicate pull raises it by one, up to `MAX_CHARACTER_LEVEL`.
+pub const MAX_CHARACTER_LEVEL: u32 = 5;
+/// Level that unlocks the first alternative outfit.
+pub const OUTFIT_LEVEL: u32 = 2;
+/// Level that unlocks the character's skill (a boost to its perk numbers).
+pub const SKILL_LEVEL: u32 = 3;
+/// Level that unlocks the second alternative outfit.
+pub const OUTFIT2_LEVEL: u32 = 5;
+
+/// Highest outfit index a character of this level may wear (0 = default look).
+pub fn max_outfit(level: u32) -> u8 {
+    if level >= OUTFIT2_LEVEL {
+        2
+    } else if level >= OUTFIT_LEVEL {
+        1
+    } else {
+        0
+    }
+}
+
+/// What reaching `level` unlocks for a character ("" = nothing new).
+pub fn unlock_at(level: u32) -> &'static str {
+    match level {
+        OUTFIT_LEVEL => "ALT OUTFIT",
+        SKILL_LEVEL => "SKILL",
+        OUTFIT2_LEVEL => "ALT OUTFIT 2",
+        _ => "",
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Perk {
     ComfyVibes,
@@ -1079,5 +1110,21 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
         assert_eq!(items_of_kind(ItemKind::Character).count(), 18);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
+    }
+
+    #[test]
+    fn level_unlock_table() {
+        assert_eq!(max_outfit(1), 0);
+        assert_eq!(max_outfit(OUTFIT_LEVEL), 1);
+        assert_eq!(max_outfit(SKILL_LEVEL), 1);
+        assert_eq!(max_outfit(OUTFIT2_LEVEL), 2);
+        assert_eq!(max_outfit(MAX_CHARACTER_LEVEL), 2);
+        assert_eq!(unlock_at(1), "");
+        assert_eq!(unlock_at(OUTFIT_LEVEL), "ALT OUTFIT");
+        assert_eq!(unlock_at(SKILL_LEVEL), "SKILL");
+        assert_eq!(unlock_at(OUTFIT2_LEVEL), "ALT OUTFIT 2");
+        assert_eq!(unlock_at(4), "");
+        assert_eq!(OUTFIT2_LEVEL, MAX_CHARACTER_LEVEL);
+        const { assert!(OUTFIT_LEVEL < SKILL_LEVEL && SKILL_LEVEL < OUTFIT2_LEVEL) };
     }
 }

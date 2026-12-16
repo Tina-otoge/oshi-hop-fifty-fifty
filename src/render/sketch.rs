@@ -32,6 +32,13 @@ impl Sketch {
         Self::default()
     }
 
+    /// Recolor every primitive (used for alternative character outfits).
+    pub fn remap_colors(&mut self, f: &dyn Fn(Color) -> Color) {
+        for p in &mut self.prims {
+            p.color = f(p.color);
+        }
+    }
+
     fn push(&mut self, geom: Geom, color: Color, outlined: bool, inked: Option<f32>) {
         self.prims.push(Prim {
             geom,

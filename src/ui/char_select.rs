@@ -31,6 +31,14 @@ fn can_equip(save: &SaveData, id: &str) -> bool {
 
 const LOCK_LABEL: &str = "LOCKED";
 
+/// Stage button cycling the focused character's unlocked outfits.
+const OUTFIT_BTN: Rect = Rect {
+    x: 348.0,
+    y: 210.0,
+    w: 112.0,
+    h: 26.0,
+};
+
 fn lock_badge_width(cx: &Ctx) -> f32 {
     render::text_width(&cx.fonts.bold, LOCK_LABEL, 11.0) + 25.0
 }
@@ -96,6 +104,15 @@ impl CharSelect {
                 cx.sfx(Sfx::UiDenied);
             }
         }
+        let focus_id = CHARACTERS[self.focus].id;
+        if can_equip(&cx.save, focus_id)
+            && cx.save.max_outfit(focus_id) > 0
+            && cx.input.pointer.tapped(OUTFIT_BTN)
+        {
+            cx.save.cycle_outfit(focus_id);
+            cx.sfx(Sfx::UiConfirm);
+            cx.persist();
+        }
         self.draw_stage(cx);
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
@@ -119,7 +136,7 @@ impl CharSelect {
         let mut pose = Pose::new(v2(rr.x + 52.0, rr.y + 80.0));
         pose.scale = v2(1.25, 1.25);
         pose.time = cx.time + i as f32 * 0.4;
-        render::draw_character(c.id, "none", &pose);
+        render::draw_character_outfit(c.id, "none", cx.save.character_outfit(c.id), &pose);
         let tc = if unlocked { pal::INK } else { pal::CARD_SHADOW };
         render::draw_text(
             &cx.fonts.bold,
@@ -141,6 +158,18 @@ impl CharSelect {
             );
         } else if !unlocked {
             draw_lock_badge(cx, rr.x + rr.w - 6.0 - lock_badge_width(cx), rr.y + 6.0);
+        }
+        if unlocked {
+            let lv = format!("LV {}", cx.save.character_level(c.id));
+            render::draw_text(
+                &cx.fonts.bold,
+                &lv,
+                10.0,
+                v2(rr.x + 6.0, rr.y + rr.h - 8.0),
+                pal::MUTED,
+                Align::Left,
+                None,
+            );
         }
         if i == self.focus {
             widgets::focus_ring(rr, cx.time);
@@ -169,7 +198,7 @@ impl CharSelect {
         } else {
             "none"
         };
-        render::draw_character(c.id, hat, &pose);
+        render::draw_character_outfit(c.id, hat, cx.save.character_outfit(c.id), &pose);
 
         let f = &cx.fonts;
         render::draw_text(
@@ -216,6 +245,54 @@ impl CharSelect {
             Align::Left,
             None,
         );
+        // Level pips (top-right of the stage) + next unlock.
+        if unlocked {
+            let level = cx.save.character_level(c.id);
+            for i in 0..content::MAX_CHARACTER_LEVEL {
+                let filled = i < level;
+                let cpos = v2(398.0 + i as f32 * 15.0, 78.0);
+                if filled {
+                    render::circle(cpos, 5.0, pal::MINT, Some((pal::INK, 1.2)));
+                } else {
+                    render::circle(cpos, 5.0, pal::CARD, Some((pal::CARD_SHADOW, 1.6)));
+                }
+            }
+            let lv = format!("LV {level}/{}", content::MAX_CHARACTER_LEVEL);
+            render::draw_text(
+                &f.bold,
+                &lv,
+                10.0,
+                v2(460.0, 92.0),
+                pal::INK,
+                Align::Right,
+                None,
+            );
+            if level < content::MAX_CHARACTER_LEVEL {
+                let next = content::unlock_at(level + 1);
+                if !next.is_empty() {
+                    let t = format!("LV{} {}", level + 1, next);
+                    render::draw_text(
+                        &f.regular,
+                        &t,
+                        10.0,
+                        v2(460.0, 104.0),
+                        pal::MUTED,
+                        Align::Right,
+                        None,
+                    );
+                }
+            }
+            if level >= content::SKILL_LEVEL {
+                widgets::tag(
+                    cx,
+                    "SKILL ON",
+                    v2(460.0, 112.0),
+                    pal::MINT_LIGHT,
+                    pal::INK,
+                    Align::Right,
+                );
+            }
+        }
         let mut y = 162.0;
         for line in render::wrap_text(&f.regular, c.perk_desc, 13.0, 260.0) {
             render::draw_text(
@@ -230,6 +307,19 @@ impl CharSelect {
             y += 17.0;
         }
 
+        if unlocked && cx.save.max_outfit(c.id) > 0 {
+            let label = format!("OUTFIT {}", cx.save.character_outfit(c.id) + 1);
+            render::pill(OUTFIT_BTN, pal::INK, Some((pal::MINT, 1.5)));
+            render::draw_text(
+                &f.bold,
+                &label,
+                12.0,
+                v2(OUTFIT_BTN.x + OUTFIT_BTN.w / 2.0, OUTFIT_BTN.y + 6.0),
+                pal::WHITE,
+                Align::Center,
+                None,
+            );
+        }
         if !unlocked {
             let how = def.map_or("", lock_text);
             let how = how.strip_prefix("LOCKED - ").unwrap_or(how);

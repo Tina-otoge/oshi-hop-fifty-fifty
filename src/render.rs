@@ -23,7 +23,7 @@ use macroquad::text::{Font, TextParams, draw_text_ex, load_ttf_font_from_bytes, 
 use macroquad::window::{clear_background, screen_height, screen_width};
 
 pub use background::{draw_background, draw_background_id, draw_background_in};
-pub use characters::{Pose, draw_character};
+pub use characters::{Pose, draw_character, draw_character_outfit};
 pub use cosmetics::{SkinColors, draw_trail_particle, skin_colors};
 pub use palette::rarity_color;
 pub use platforms::{PlatformLook, draw_platform};

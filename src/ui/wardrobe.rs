@@ -400,7 +400,12 @@ impl Wardrobe {
         pose.scale = v2(1.3, 1.3);
         pose.time = cx.time;
         pose.rising = ((cx.time * 1.1) % 1.1) < 0.55;
-        render::draw_character(&cx.save.equipped_character, &cx.save.equipped_hat, &pose);
+        render::draw_character_outfit(
+            &cx.save.equipped_character,
+            &cx.save.equipped_hat,
+            cx.save.character_outfit(&cx.save.equipped_character),
+            &pose,
+        );
 
         let f = &cx.fonts;
         let name = backgrounds::band_name(sel.id, band);

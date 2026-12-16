@@ -53,6 +53,12 @@ pub struct Tuning {
 
 impl Tuning {
     pub fn for_perk(perk: Perk) -> Self {
+        Self::for_perk_at(perk, 1)
+    }
+
+    /// Perk tuning at the character's level: from `SKILL_LEVEL` up, the
+    /// character's skill boosts its perk numbers (DESIGN §3.4).
+    pub fn for_perk_at(perk: Perk, level: u32) -> Self {
         let mut t = Tuning {
             jump_vy: -730.0,
             spring_vy: -1260.0,
@@ -99,7 +105,46 @@ impl Tuning {
             | Perk::Regenerate
             | Perk::GlassCharm => {}
         }
+        if level >= crate::content::SKILL_LEVEL {
+            skill_boost(&mut t, perk);
+        }
         t
+    }
+}
+
+/// The level-3 skill: each perk's primary number steps up. Perks without a
+/// tuning number get a small jump-power boost instead.
+fn skill_boost(t: &mut Tuning, perk: Perk) {
+    match perk {
+        Perk::ComfyVibes | Perk::ClockedIn | Perk::PebbleTax => {
+            t.jump_vy = higher(t.jump_vy, 0.08);
+        }
+        Perk::TrashcanDiver => t.superchat_bonus += 1,
+        Perk::BlueEnvelopeDodge => t.shield_hits += 1,
+        Perk::BigStomp => t.stomp_vy = higher(t.stomp_vy, 0.15),
+        Perk::DeepPockets => t.shield_hits += 1,
+        Perk::DoubleBark => {
+            t.spring_vy = higher(t.spring_vy, 0.10);
+            t.zipline_vy = higher(t.zipline_vy, 0.10);
+        }
+        Perk::FlashFreezeDash => {
+            t.max_speed *= 1.08;
+            t.accel *= 1.09;
+        }
+        Perk::FinalSpurt => {
+            t.spurt_time *= 1.2;
+            t.halo_time *= 1.2;
+        }
+        Perk::EchoResonance => t.ghost_bounces += 1,
+        Perk::Binky
+        | Perk::CompostCredit
+        | Perk::BusyBee
+        | Perk::CostumeParty
+        | Perk::SafeMode
+        | Perk::Regenerate
+        | Perk::GlassCharm => {
+            t.jump_vy = higher(t.jump_vy, 0.08);
+        }
     }
 }
 
@@ -290,5 +335,37 @@ pub fn approach(v: f32, target: f32, step: f32) -> f32 {
         (v + step).min(target)
     } else {
         (v - step).max(target)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skill_level_boosts_perk_numbers() {
+        let base = Tuning::for_perk(Perk::EchoResonance);
+        let skilled = Tuning::for_perk_at(Perk::EchoResonance, crate::content::SKILL_LEVEL);
+        // Level 1/2 identical to base; level 3+ steps the perk up.
+        assert_eq!(Tuning::for_perk_at(Perk::EchoResonance, 2), base);
+        assert_eq!(skilled.ghost_bounces, base.ghost_bounces + 1);
+        assert_eq!(
+            Tuning::for_perk_at(Perk::TrashcanDiver, crate::content::SKILL_LEVEL).superchat_bonus,
+            3
+        );
+        assert_eq!(
+            Tuning::for_perk_at(Perk::DeepPockets, crate::content::SKILL_LEVEL).shield_hits,
+            3
+        );
+        // Perks with no tuning number get the generic jump boost.
+        let safe_base = Tuning::for_perk(Perk::SafeMode);
+        assert!(
+            Tuning::for_perk_at(Perk::SafeMode, crate::content::SKILL_LEVEL).jump_vy
+                < safe_base.jump_vy
+        );
+        assert_eq!(
+            Tuning::for_perk_at(Perk::SafeMode, 1).jump_vy,
+            safe_base.jump_vy
+        );
     }
 }
