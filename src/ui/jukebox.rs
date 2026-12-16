@@ -269,7 +269,7 @@ impl Jukebox {
             render::icons::padlock(v2(rr.x + 20.0, rr.y + 40.0), 10.0, pal::MUTED);
             rr.x + 28.0
         };
-        render::draw_text(
+        let sub_rect = render::draw_text(
             &cx.fonts.bold,
             &sub,
             11.0,
@@ -278,6 +278,9 @@ impl Jukebox {
             Align::Left,
             None,
         );
+        if content::BGMS.iter().any(|builtin| builtin.id == b.id) {
+            ai_badge(cx, v2(sub_rect.x + sub_rect.w + 8.0, rr.y + 31.0));
+        }
         let (label, style) = if is_eq {
             ("IN USE", Style::Primary)
         } else if unlocked {
@@ -438,4 +441,14 @@ fn draw_checkbox(cx: &Ctx, row: Rect, included: bool, shuffle_on: bool) {
 struct DeckTaps {
     shuffle: bool,
     toggle_all: bool,
+}
+
+/// The seven built-in tracks were composed by coding agents; the owner wants that disclosed.
+fn ai_badge(cx: &Ctx, top_left: macroquad::math::Vec2) {
+    const LABEL: &str = "AI GENERATED";
+    const SIZE: f32 = 9.0;
+    let w = render::text_width(&cx.fonts.bold, LABEL, SIZE) + 12.0;
+    let r = Rect::new(top_left.x, top_left.y, w, 16.0);
+    render::shapes::pill(r, pal::rgb(0xF1F5F9), Some((pal::rgb(0x64748B), 1.5)));
+    render::text_in_rect(&cx.fonts.bold, LABEL, SIZE, r, pal::rgb(0x334155));
 }
