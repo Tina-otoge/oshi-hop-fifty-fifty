@@ -1,0 +1,280 @@
+//! New oshi (docs/roster-rework.md): Vamp-Pip, Peli-Can and Chen-Ching.
+
+use std::f32::consts::TAU;
+
+use macroquad::math::{Rect, Vec2};
+
+use super::super::palette::{self as pal, rgb};
+use super::super::shapes::{rounded_rect_pts, v2};
+use super::super::sketch::{Sketch, pts};
+use super::{Ctx, Eyes, bangs, body, face, hair_cap, head, oval, side_locks};
+
+/// Front hand position, matching the arm nubs `body` draws.
+fn hand(cx: &Ctx) -> Vec2 {
+    if cx.rising {
+        v2(cx.f * 11.0, -17.0)
+    } else {
+        v2(cx.f * 10.0, -10.5)
+    }
+}
+
+/// `p` rotated about `c` by `deg` (screen coords, y down).
+fn spun(p: Vec2, c: Vec2, deg: f32) -> Vec2 {
+    let (sn, cs) = deg.to_radians().sin_cos();
+    let d = p - c;
+    c + v2(d.x * cs - d.y * sn, d.x * sn + d.y * cs)
+}
+
+/// Champagne bob, head wings, mulberry skirt, a rose and a tiny bat.
+/// nod: Shadowverse (Vampy)
+pub(crate) fn vamp_pip(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
+    let hair = rgb(0xF6D27A);
+    let blouse = rgb(0xFFFFFF);
+    let skirt = rgb(0x6D1F4F);
+    let frill = rgb(0xFBCFE8);
+    let red = rgb(0xF43F5E);
+    let bone = rgb(0x9F1239);
+    let rose = rgb(0xE11D48);
+    let leaf = rgb(0x16A34A);
+    let f = cx.f;
+    let b = cx.back();
+    sk.sil_ellipse(v2(b * 2.0, -22.0), 11.5, 12.5, 0.0, hair);
+
+    let bat = v2(b * 16.0, -45.0 + (cx.t * 4.0).sin() * 2.0);
+    let flap = (cx.t * TAU / 0.4).sin() * 1.5;
+    extra.sil_circle(bat, 2.6, skirt);
+    for s in [-1.0f32, 1.0] {
+        extra.sil(
+            pts(&[
+                (bat.x + s * 1.4, bat.y - 0.6),
+                (bat.x + s * 5.2, bat.y - 2.2 + flap),
+                (bat.x + s * 2.2, bat.y + 1.4),
+            ]),
+            red,
+        );
+        extra.circle(v2(bat.x + s * 0.9, bat.y - 0.6), 0.5, pal::WHITE);
+    }
+
+    body(sk, cx, blouse, blouse, rgb(0xF5F5F4));
+    sk.detail(
+        pts(&[(-8.9, -9.0), (8.9, -9.0), (9.0, -5.5), (-9.0, -5.5)]),
+        skirt,
+    );
+    sk.detail(
+        pts(&[(-10.0, -5.5), (10.0, -5.5), (10.0, -2.5), (-10.0, -2.5)]),
+        skirt,
+    );
+    sk.line(pts(&[(-10.0, -2.7), (10.0, -2.7)]), 1.0, frill);
+    for s in [-1.0f32, 1.0] {
+        sk.sil_front(
+            pts(&[(0.0, -17.5), (s * 4.0, -19.4), (s * 3.6, -15.6)]),
+            red,
+        );
+    }
+    sk.circle(v2(0.0, -17.5), 1.0, red);
+
+    for s in [-1.0f32, 1.0] {
+        sk.sil(
+            pts(&[(s * 11.0, -29.0), (s * 16.0, -31.5), (s * 11.5, -25.0)]),
+            pal::SKIN,
+        );
+    }
+    let flap_deg = (cx.t * 8.0).sin() * 10.0 + if cx.rising { -10.0 } else { 0.0 };
+    for s in [-1.0f32, 1.0] {
+        let root = v2(s * 9.5, -35.5);
+        let turn = flap_deg * s;
+        let outer = spun(v2(s * 18.5, -49.0), root, turn);
+        let mid = spun(v2(s * 20.5, -42.0), root, turn);
+        let notch = spun(v2(s * 14.5, -38.5), root, turn);
+        sk.sil(vec![root, outer, mid], red);
+        sk.sil(vec![root, mid, notch], red);
+        sk.line(pts(&[(root.x, root.y), (outer.x, outer.y)]), 1.0, bone);
+    }
+
+    head(sk, 12.0);
+    let eyes = if cx.rising { Eyes::Smug } else { Eyes::Normal };
+    face(sk, cx, eyes);
+    let mx = 1.2 * f;
+    sk.detail(
+        pts(&[(mx + 0.8, -21.3), (mx + 2.0, -21.3), (mx + 1.4, -19.6)]),
+        pal::WHITE,
+    );
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 5, 2.6);
+    side_locks(sk, hair, 9.0);
+    let c = v2(f * 8.5, -37.5);
+    sk.sil_front(oval(c, 2.4, 2.4, 0.0), rose);
+    sk.ring(oval(c, 1.2, 1.2, 0.0), 0.8, bone);
+    for s in [-1.0f32, 1.0] {
+        sk.ellipse(c + v2(s * 2.4, 2.7), 1.8, 0.9, s * 22.0, leaf);
+    }
+}
+
+/// Pearl hair with wheat tips, flat feather tufts, an ivory jacket and a beak wand.
+/// nod: Arknights: Endfield (Perlica)
+pub(crate) fn peli_can(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
+    let hair = rgb(0xF1F5F9);
+    let wheat = rgb(0xE9C98B);
+    let jacket = rgb(0xF8FAFC);
+    let trim = rgb(0xFACC15);
+    let slate = rgb(0x334155);
+    let shaft = rgb(0x94A3B8);
+    let spark = rgb(0xFDE047);
+    let f = cx.f;
+    let b = cx.back();
+    let bx = b * 2.0;
+    sk.sil_ellipse(v2(bx, -21.0), 11.5, 13.0, 0.0, hair);
+    sk.detail(
+        pts(&[
+            (bx - 7.2, -11.0),
+            (bx + 7.2, -11.0),
+            (bx + 2.2, -8.3),
+            (bx - 2.2, -8.3),
+        ]),
+        wheat,
+    );
+
+    body(sk, cx, slate, jacket, slate);
+    for s in [-1.0f32, 1.0] {
+        sk.detail(
+            pts(&[
+                (s * 7.4, -17.8),
+                (s * 3.4, -17.8),
+                (s * 3.8, -3.4),
+                (s * 8.2, -3.4),
+            ]),
+            jacket,
+        );
+        sk.line(pts(&[(s * 3.4, -17.4), (s * 3.8, -3.6)]), 1.0, trim);
+    }
+    sk.detail(
+        rounded_rect_pts(Rect::new(-4.5, -20.0, 9.0, 2.5), 0.6),
+        slate,
+    );
+
+    let dance = if cx.rising { 0.0 } else { (cx.t * 3.9).sin() };
+    let lift = (cx.t * TAU / 1.2).sin() * 6.0;
+    for s in [-1.0f32, 1.0] {
+        for (c, rx, ry, deg) in [
+            (v2(dance + s * 14.0, -34.0), 6.0, 1.8, -s * (12.0 + lift)),
+            (v2(dance + s * 13.5, -31.5), 5.0, 1.5, -s * (4.0 + lift)),
+        ] {
+            sk.sil_ellipse(c, rx, ry, deg, jacket);
+            let (sn, cs) = deg.to_radians().sin_cos();
+            sk.circle(c + v2(s * rx * cs, s * rx * sn), 1.0, trim);
+        }
+    }
+
+    head(sk, 12.0);
+    face(sk, cx, Eyes::Normal);
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 4, 2.8);
+    side_locks(sk, hair, 8.0);
+
+    let h = hand(cx) + v2(dance, 0.0);
+    sk.sil_line(pts(&[(h.x, h.y), (h.x + f * 1.5, h.y - 11.0)]), 1.2, shaft);
+    sk.sil(
+        pts(&[
+            (h.x + f * 0.5, h.y - 11.0),
+            (h.x + f * 5.5, h.y - 12.5),
+            (h.x + f * 2.0, h.y - 13.5),
+        ]),
+        trim,
+    );
+    let glow = 0.4 + 0.6 * (0.5 + 0.5 * (cx.t * TAU / 0.5).sin());
+    let sp = h + v2(f * 6.8, -13.2);
+    extra.line(
+        pts(&[
+            (sp.x, sp.y - 2.2),
+            (sp.x + f * 1.6, sp.y),
+            (sp.x, sp.y + 2.2),
+        ]),
+        0.9,
+        pal::with_alpha(spark, glow),
+    );
+}
+
+/// Indigo twin tails, branched horns with red tips, a tufted sky-blue tail and a hip sword.
+/// nod: Arknights: Endfield (Chen Qianyu)
+pub(crate) fn chen_ching(sk: &mut Sketch, cx: &Ctx) {
+    let hair = rgb(0x312E81);
+    let dress = rgb(0xF8FAFC);
+    let blue = rgb(0x2563EB);
+    let boots = rgb(0x1F2937);
+    let horn = rgb(0x475569);
+    let tip = rgb(0xEF4444);
+    let sky = rgb(0x38BDF8);
+    let sheath = rgb(0x1F2937);
+    let guard = rgb(0xFACC15);
+    let f = cx.f;
+    let b = cx.back();
+    let swish = (cx.t * 3.0).sin() * 1.5;
+    sk.sil_line(
+        pts(&[
+            (b * 7.0, -6.0),
+            (b * 13.0, -3.0),
+            (b * 17.0, -7.0),
+            (b * 19.0, -12.0 + swish),
+        ]),
+        3.0,
+        sky,
+    );
+    sk.sil_ellipse(v2(b * 19.5, -14.5 + swish), 2.0, 3.2, b * -15.0, tip);
+    sk.sil_line(pts(&[(b * 3.0, -9.0), (b * 19.0, -12.0)]), 2.0, sheath);
+
+    let swing = (cx.t * 2.6).sin() * 8.0;
+    for s in [-1.0f32, 1.0] {
+        sk.sil_ellipse(v2(s * 13.0, -22.0), 3.0, 8.5, s * -6.0 + swing, hair);
+    }
+
+    body(sk, cx, dress, blue, boots);
+    for s in [-1.0f32, 1.0] {
+        sk.detail(
+            pts(&[
+                (s * 7.6, -18.5),
+                (s * 3.2, -18.5),
+                (s * 3.6, -12.0),
+                (s * 8.6, -12.0),
+            ]),
+            blue,
+        );
+    }
+    sk.line(
+        pts(&[(b * 3.0, -9.0), (b * 3.0 + f * 3.2, -7.6)]),
+        1.3,
+        sheath,
+    );
+    sk.detail(
+        rounded_rect_pts(Rect::new(b * 3.0 - 0.6, -10.5, 1.2, 3.0), 0.3),
+        guard,
+    );
+    let shake = if cx.rising {
+        0.0
+    } else {
+        (cx.t * 16.0).sin() * 1.5
+    };
+    let h = hand(cx);
+    sk.sil_circle(h + v2(shake, 0.2), 1.9, pal::SKIN);
+
+    for s in [-1.0f32, 1.0] {
+        sk.sil(
+            pts(&[(s * 4.0, -38.5), (s * 7.5, -39.0), (s * 6.5, -49.0)]),
+            horn,
+        );
+        sk.sil(
+            pts(&[(s * 6.5, -43.0), (s * 7.2, -44.5), (s * 10.5, -46.0)]),
+            horn,
+        );
+        sk.circle(v2(s * 6.5, -49.0), 0.9, tip);
+        sk.circle(v2(s * 10.5, -46.0), 0.9, tip);
+    }
+
+    head(sk, 12.0);
+    let eyes = if cx.rising { Eyes::Smug } else { Eyes::Normal };
+    face(sk, cx, eyes);
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 4, 2.8);
+    for s in [-1.0f32, 1.0] {
+        sk.circle(v2(s * 11.5, -31.0), 1.3, tip);
+    }
+}
