@@ -146,7 +146,7 @@ treatment (off at levels 0-1, full at 9).
 | Streak +10 (loud) | Streak reaches 30, 40, 50, ... | Superseded by the live **Combo hot** step bursts, which use `Combo Hot` instead of `Streak Frenzy` | merged into Combo hot |
 | **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
 | **Combo hot** | Fresh-pad combo is 30 or more (see the rules below) | Ambient lines come from `Combo Hot` at `0.45 + 0.4 * (combo - 30) / 70`; each new combo step (30, then every +10) queues 2 lines (3 from 50) | live |
-| **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies | live |
+| **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies, plus extra `Near Milestone` lines on a proximity ramp (rules below) | live |
 | **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, at least two `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
 | **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
 | **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
@@ -203,6 +203,13 @@ treatment (off at levels 0-1, full at 9).
 - Inside a window every ambient line is drawn from `Near Milestone` at 60%. While combo hot
   also applies, the anticipation share drops to 40% and `Combo Hot` takes 85% of the rest
   (0.6 x 0.85 = 51%); otherwise the rest is normal ambient.
+- On top of that, a second cadence ramps with proximity: every `1 / near_rate(p)` seconds a
+  `Near Milestone` line fires, where `p` is the fraction of the window already covered
+  (0 at the edge, 1 at the milestone). `near_rate` is a quadratic ramp from 0.25 lines/s at
+  the window edge to 2 lines/s from 85% of the window on, so at 975 m of the 1,000 m window
+  chat gets almost 2 anticipation lines per second. It ignores the quiet budget like the
+  entry burst and respects the lane guard; the CHAT frequency thins these like any other
+  regular line.
 - Lines may carry `{k}`, replaced by the milestone label: 1k, 2.5k, 5k, 7.5k. The label never
   reaches the screen, and `{k}` is not mistaken for a trailing attribute marker.
 
@@ -339,7 +346,7 @@ it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7
 `doubters leaving chat` | `dont fall now` | `DONT FALL` | `hands steady` | `breathe` |
 `chat hold your breath` | `so close` | `SO CLOSE` | `come onnnn` | `COME ON` | `nobody move` |
 `im not breathing` | `i cant watch` | `praying` | `push push push` | `just a bit more` |
-`WE BELIEVE`
+`WE BELIEVE` | `omg is this it?` | `is this it??`
 
 **Money Rush**: `money money money` | `shards printer` | `cha-ching` | `rich arc` |
 `the economy is booming` | `pull fund secured` | `stonks`
