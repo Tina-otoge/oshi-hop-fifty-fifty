@@ -31,3 +31,8 @@ the brain is cooking
 galaxy brain plays
 the beat drops
 1ms response
+SHE'S STILL COOKING
+3am cooking session
+hold up 2500??
+the stove is still on
+certified chef

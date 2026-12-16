@@ -31,6 +31,8 @@ pub const EXIT_X: f32 = -12.0;
 /// Horizontal gap kept between comments sharing a lane.
 pub const GAP: f32 = 24.0;
 pub const MAX_ACTIVE: usize = 14;
+const SIX_SEVEN_LINE: &str = "SIX SEVEEEEN";
+const SIX_SEVEN_MIN: usize = 2;
 const DUR_MIN: f32 = 3.55;
 const DUR_MAX: f32 = 4.45;
 pub const OUTLINE: f32 = 1.8;
@@ -80,7 +82,11 @@ const NEAR_MILESTONE_BURST: usize = 2;
 const NEAR_MILESTONE_SHARE: f32 = 0.6;
 const NEAR_MILESTONE_SHARE_WITH_COMBO: f32 = 0.4;
 /// Waiting/lurker lines only once the player has sat on the game over screen this long.
-const DEATH_WAITING_AFTER: f32 = 10.0;
+const DEATH_WAITING_AFTER: f32 = 20.0;
+/// The run counts as stuck once its height has not gone up for this long.
+const STUCK_AFTER: f32 = 5.0;
+/// Ambient share from `Stuck` while the run is stuck.
+const STUCK_SHARE: f32 = 0.6;
 /// Doomed burst size (docs/chat-triggers.md "Doomed rules"): 3-4 lines, loud.
 const DOOMED_BURST_MIN: i32 = 3;
 const DOOMED_BURST_MAX: i32 = 4;
@@ -159,6 +165,8 @@ pub enum Pool {
     CauseEnemy,
     CauseGlass,
     Waiting,
+    /// Height has not gone up for `STUCK_AFTER` seconds.
+    Stuck,
     /// Combo 67 surge lines (docs/chat-triggers.md): multiple SIX SEVEEEEN per burst.
     Combo67,
     /// Combo hot lines: ambient draws and step bursts while the fresh-pad combo is 30+.
@@ -223,6 +231,7 @@ impl Pool {
             Pool::CauseEnemy => copy::cause_enemy(),
             Pool::CauseGlass => copy::cause_glass(),
             Pool::Waiting => copy::waiting(),
+            Pool::Stuck => copy::stuck(),
             Pool::Combo67 => copy::combo_67(),
             Pool::ComboHot => copy::combo_hot(),
             Pool::NearMilestone => copy::near_milestone(),
@@ -462,6 +471,17 @@ enum Stream {
     Extra,
 }
 
+/// What kind of comment is asking for a lane.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Newcomer {
+    Regular,
+    /// A frequency extra: any regular comment in the lane blocks it.
+    Extra,
+    /// A superchat: frequency extras never block it. Its payout uses the hype train at
+    /// spawn time, so if extras could delay it, money would depend on the CHAT setting.
+    Paying,
+}
+
 /// One run's danmaku stream.
 pub struct Danmaku {
     memory: ChatMemory,
@@ -491,6 +511,8 @@ pub struct Danmaku {
     height_m: u32,
     /// `time` of the last step where `height_m` increased; gates superchat spawns.
     last_rise_t: f32,
+    /// The current stall already got its `Stuck` line; cleared when height goes up.
+    stuck_fired: bool,
     best_m: u32,
     /// Live viewer count driving the superchat roll (DESIGN §7.3.1); set by the game.
     viewers: u32,
@@ -565,6 +587,7 @@ impl Danmaku {
             hello_rolled: false,
             height_m: 0,
             last_rise_t: 0.0,
+            stuck_fired: false,
             best_m: 0,
             viewers: 12,
             combo: 0,
@@ -678,6 +701,10 @@ impl Danmaku {
         self.time - self.last_rise_t <= CLIMB_WINDOW_S
     }
 
+    fn stuck(&self) -> bool {
+        self.height_m >= AMBIENT_MIN_M && self.time - self.last_rise_t >= STUCK_AFTER
+    }
+
     /// Drain superchats spawned since the last call: `(amount, screen y)` per payout.
     pub fn take_superchat_spawns(&mut self) -> Vec<(u32, f32)> {
         std::mem::take(&mut self.superchat_spawns)
@@ -717,6 +744,7 @@ impl Danmaku {
 
         if height_m > self.height_m {
             self.last_rise_t = self.time;
+            self.stuck_fired = false;
         }
         self.height_m = height_m;
         self.best_m = prior_best_m;
@@ -732,6 +760,10 @@ impl Danmaku {
             if !self.pb_done && prior_best_m >= PB_MIN_PRIOR_M && height_m > prior_best_m {
                 self.pb_done = true;
                 self.new_pb(height_m);
+            }
+            if !self.stuck_fired && self.stuck() {
+                self.stuck_fired = true;
+                self.burst_mixed(Pool::Stuck, 1, &[]);
             }
         }
         let mut queue = std::mem::take(&mut self.queue);
@@ -1026,9 +1058,35 @@ impl Danmaku {
     /// Combo 67 surge (docs/chat-triggers.md): a loud burst of SIX SEVEEEEN lines every
     /// time the fresh-pad combo hits 67. Not chance-rolled and not limited by the
     /// quiet-stream budget, like the other loud moments.
+    /// The pool's `{count: ...}` weights alone leave about one surge in three with fewer
+    /// than two SIX SEVEEEEN, so the first picks are swapped for it until the minimum holds.
     pub fn combo67_surge(&mut self) {
-        let n = Pool::Combo67.burst_size();
-        self.burst_mixed(Pool::Combo67, n, &[]);
+        let pool = Pool::Combo67;
+        let lines = pool.lines();
+        let mut ids = self.memory.choose(pool, pool.burst_size(), &mut self.rng);
+        if let Some(six_seven) = lines
+            .iter()
+            .position(|l| copy::split_attrs(l).0 == SIX_SEVEN_LINE)
+        {
+            let have = ids.iter().filter(|&&i| i == six_seven).count();
+            let mut missing = SIX_SEVEN_MIN.saturating_sub(have);
+            for id in ids.iter_mut() {
+                if missing == 0 {
+                    break;
+                }
+                if *id != six_seven {
+                    *id = six_seven;
+                    missing -= 1;
+                }
+            }
+        }
+        let roll = pool.superchat_mult();
+        let mut picks = Vec::with_capacity(ids.len());
+        for i in ids {
+            self.memory.remember(pool, i);
+            picks.push((pool, lines[i], roll));
+        }
+        self.enqueue(picks, false, 0);
     }
 
     /// Superstar started (docs/chat-triggers.md "Superstar"): a loud burst, once per
@@ -1203,6 +1261,13 @@ impl Danmaku {
     /// the streak is hot (the two split the share inside a window), else the ambient pool.
     fn ambient(&mut self) {
         let mut roll = self.rng.next_f32();
+        if self.stuck() {
+            if roll < STUCK_SHARE {
+                self.pool_ambient(Pool::Stuck);
+                return;
+            }
+            roll = (roll - STUCK_SHARE) / (1.0 - STUCK_SHARE);
+        }
         if let Some(at) = self.near_window {
             let share = self.near_milestone_share();
             if roll < share {
@@ -1423,25 +1488,26 @@ impl Danmaku {
         self.queue.iter().map(|p| p.text).collect()
     }
 
-    /// `extra`: the newcomer is a frequency extra, so a regular comment on screen
-    /// blocks its lane even when the lane would otherwise be clear.
-    fn lane_free(&self, lane: usize, speed: f32, extra: bool) -> bool {
-        self.comments.iter().filter(|c| c.lane == lane).all(|c| {
-            if extra && !c.extra {
-                return false;
-            }
-            let right = c.right();
-            if right + GAP >= ENTRY_X {
-                return false;
-            }
-            if speed <= c.speed {
-                return true;
-            }
-            // `c` must leave the screen before the newcomer closes the gap.
-            let exit_time = (right - EXIT_X) / c.speed;
-            let catch_time = (ENTRY_X - right - GAP) / (speed - c.speed);
-            exit_time <= catch_time
-        })
+    fn lane_free(&self, lane: usize, speed: f32, newcomer: Newcomer) -> bool {
+        self.comments
+            .iter()
+            .filter(|c| c.lane == lane && !(newcomer == Newcomer::Paying && c.extra))
+            .all(|c| {
+                if newcomer == Newcomer::Extra && !c.extra {
+                    return false;
+                }
+                let right = c.right();
+                if right + GAP >= ENTRY_X {
+                    return false;
+                }
+                if speed <= c.speed {
+                    return true;
+                }
+                // `c` must leave the screen before the newcomer closes the gap.
+                let exit_time = (right - EXIT_X) / c.speed;
+                let catch_time = (ENTRY_X - right - GAP) / (speed - c.speed);
+                exit_time <= catch_time
+            })
     }
 
     /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count plus the
@@ -1471,7 +1537,17 @@ impl Danmaku {
     /// frequency multiplier); `stream` picks the RNG for visuals and the lane, so the
     /// decision stream sees the same draws whatever the level.
     fn spawn_resolved(&mut self, text: &'static str, roll: f32, pay: Pay, stream: Stream) -> bool {
-        if self.comments.len() >= MAX_ACTIVE {
+        let newcomer = match (stream, pay) {
+            (Stream::Extra, _) => Newcomer::Extra,
+            (Stream::Main, Pay::Yes(_)) if self.death.is_none() => Newcomer::Paying,
+            (Stream::Main, _) => Newcomer::Regular,
+        };
+        let active = if newcomer == Newcomer::Paying {
+            self.comments.iter().filter(|c| !c.extra).count()
+        } else {
+            self.comments.len()
+        };
+        if active >= MAX_ACTIVE {
             return false;
         }
         let rng = match stream {
@@ -1494,7 +1570,7 @@ impl Danmaku {
         let extra = stream == Stream::Extra;
         let lanes: Vec<usize> = lanes
             .into_iter()
-            .filter(|&l| self.lane_free(l, speed, extra))
+            .filter(|&l| self.lane_free(l, speed, newcomer))
             .collect();
         let Some(&lane) = lanes.first() else {
             return false;
@@ -2064,14 +2140,23 @@ mod tests {
             kaomoji: false,
             extra: false,
         });
-        assert!(d.lane_free(0, 100.0, false));
+        assert!(d.lane_free(0, 100.0, Newcomer::Regular));
         // A much faster comment would catch the slow one before it leaves.
-        assert!(!d.lane_free(0, 400.0, false));
+        assert!(!d.lane_free(0, 400.0, Newcomer::Regular));
         d.comments[0].x = 420.0;
-        assert!(!d.lane_free(0, 100.0, false), "right edge not clear yet");
-        assert!(d.lane_free(1, 400.0, false));
+        assert!(
+            !d.lane_free(0, 100.0, Newcomer::Regular),
+            "right edge not clear yet"
+        );
+        assert!(d.lane_free(1, 400.0, Newcomer::Regular));
         // A frequency extra never takes a lane a regular comment is scrolling in.
-        assert!(!d.lane_free(0, 100.0, true));
+        assert!(!d.lane_free(0, 100.0, Newcomer::Extra));
+        d.comments[0].extra = true;
+        assert!(
+            d.lane_free(0, 100.0, Newcomer::Paying),
+            "extras never block a superchat"
+        );
+        assert!(!d.lane_free(0, 100.0, Newcomer::Regular));
     }
 
     #[test]
@@ -2884,7 +2969,7 @@ mod tests {
     }
 
     #[test]
-    fn waiting_lines_need_ten_seconds_on_the_game_over_screen() {
+    fn waiting_lines_need_twenty_seconds_on_the_game_over_screen() {
         let ctx = |h| DeathContext {
             height_m: h,
             pb: false,
@@ -2919,6 +3004,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn stuck_line_fires_once_per_stall_after_five_seconds() {
+        let mut d = Danmaku::new(41);
+        d.set_frequency(1.0);
+        let mut h = 100;
+        d.update(DT, h, 0);
+        d.queue.clear();
+        d.comments.clear();
+        let stuck_seen = |d: &Danmaku| {
+            d.queue.iter().any(|p| copy::stuck().contains(&p.text))
+                || d.comments.iter().any(|c| copy::stuck().contains(&c.text))
+        };
+        let mut t = 0.0;
+        while t < STUCK_AFTER - 0.5 {
+            d.update(DT, h, 0);
+            t += DT;
+            assert!(
+                !stuck_seen(&d),
+                "stuck line at {t:.2} s, before the stall threshold"
+            );
+        }
+        for _ in 0..60 {
+            d.update(DT, h, 0);
+        }
+        assert!(
+            d.stuck_fired && stuck_seen(&d),
+            "no stuck line after the stall"
+        );
+
+        h += 1;
+        d.update(DT, h, 0);
+        assert!(!d.stuck_fired, "rising height should re-arm the stuck line");
+        assert!(!d.stuck());
     }
 
     #[test]

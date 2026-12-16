@@ -24,3 +24,8 @@ diamond hands hops
 the whale approves
 fireworks at 5k
 make a wish www
+SHE COOKED EVERYONE
+five star meal
+hold on what
+the whole kitchen on fire
+the chefs are crying

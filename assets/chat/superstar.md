@@ -17,3 +17,7 @@ star arc unlocked
 bounce bounce bounce
 she ate a star
 W SUPERSTAR
+ON FIRE
+she's literally on fire
+hold up she's glowing
+fully cooked star

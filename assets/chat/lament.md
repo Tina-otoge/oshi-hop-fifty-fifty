@@ -40,3 +40,9 @@ orz
 (._.)
 (ノД`)
 (´・ω・`) F
+we got cooked
+she got cooked
+the fire went out
+she was cooking tho
+burnt dinner
+the kitchen burned down

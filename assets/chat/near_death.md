@@ -32,3 +32,10 @@ we are so back
 back from the brink
 edge of the seat
 the hype is real
+HOLD UP
+wait hold up
+hold on WHAT
+nah she's HIM
+we're not cooked yet
+thought we were cooked
+not cooked after all

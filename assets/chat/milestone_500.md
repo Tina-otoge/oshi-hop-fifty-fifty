@@ -36,3 +36,8 @@ marathon not sprint
 halfway hero
 W halfway
 chat believes
+now we're cooking
+let her cook chat
+she's heating up
+getting warm in here
+hold up 500 already?

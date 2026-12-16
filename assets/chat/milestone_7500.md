@@ -21,3 +21,8 @@ world record run
 rank 1 incoming
 the throne is close
 insert coin to climb
+HOLD UP HOLD UP
+she's been cooking for hours
+stop cooking we're full
+the fire alarm is going off
+michelin star run

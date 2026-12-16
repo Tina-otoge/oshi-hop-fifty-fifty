@@ -1,6 +1,6 @@
 # Waiting
 
-<!-- Game over screen held for more than 10 s, never before. -->
+<!-- Game over screen held for more than 20 s, never before. -->
 
 retry button is right there
 still here lurking

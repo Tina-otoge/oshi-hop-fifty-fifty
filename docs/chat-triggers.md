@@ -59,7 +59,8 @@ background (DESIGN-BACKGROUNDS §6).
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
 | `CauseFell` / `CauseEnemy` / `CauseGlass` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md` | Cause of death |
-| `Waiting` | `waiting.md` | Lurking after 10 s on the game over screen |
+| `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
+| `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
 | Per-background ambient | `background/<bg_id>.md` | Equipped background |
 
 ## How volume works
@@ -72,7 +73,9 @@ always shown at every level, including `NONE`, and superchat money is identical 
 five levels. Non-paying lines are kept with probability = the multiplier below `1`; above
 `1`, each whole step adds a non-paying line from the same pool (with a fractional chance
 for the remainder), forced to never pay. Extras take a lane only when no regular comment
-is scrolling in it, so the band never overflows. At `NONE` the band shows superchats only.
+is scrolling in it, so the band never overflows. A superchat ignores extras when it picks
+a lane, so extras can never delay its payout (the hype train level at spawn sets the
+amount); it may overlap an extra. At `NONE` the band shows superchats only.
 
 One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst
 sizes, and the fresh-pad combo feeds the same curve: the chat uses
@@ -126,6 +129,7 @@ treatment (off at levels 0-1, full at 9).
 |---|---|---|---|
 | Ambient | Timer from the activity curve at every height above 15 m; the run's first roll is one "hello" roll at 30 m | 1 line: `Ambient`, or `Combo Hot` / `Near Milestone` while those rules apply (below) | live |
 | **Too few viewers** | Live Viewers under 100 (roughly below 700 m); once per run, rolled at the 30 m `hello` roll below 1,000 m at 60%; spends the quiet-stream budget | 1-2 lines, `Too Few Viewers` | planned |
+| Stuck | Height (best this run, above 15 m) has not gone up for 5 s; once per stall, re-armed when height rises | 1 line, `Stuck`; while still stuck, 60% of ambient draws come from `Stuck` | live |
 | Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
 | Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown. From the third spring in a row the spring chain below replaces it | Up to 3 lines, `Spring Streak` | live |
@@ -142,7 +146,7 @@ treatment (off at levels 0-1, full at 9).
 | **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
 | **Combo hot** | Fresh-pad combo is 30 or more (see the rules below) | Ambient lines come from `Combo Hot` at `0.45 + 0.4 * (combo - 30) / 70`; each new combo step (30, then every +10) queues 2 lines (3 from 50) | live |
 | **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies | live |
-| **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, several `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
+| **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, at least two `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
 | **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
 | **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
 | Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |
@@ -283,7 +287,7 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 | Short run | Final height under 150 m | `Short Run` |
 | High run | Final height 2,500 m or more, not a PB | `High Run` |
 | Always | Burst, then a trickle that slows down but never stops | `Lament`, `Encouragement` |
-| Waiting | More than 10 s on the game over screen (never before) | `Waiting` (plus `Encouragement`) |
+| Waiting | More than 20 s on the game over screen (never before) | `Waiting` (plus `Encouragement`) |
 
 **Death burst size** follows the run's peak Live Viewers, interpolated on `log10(viewers + 1)`:
 5 lines at 0 viewers (the minimum at any height), ~20 at 100, ~50 at 1,000, ~70 at 10,000,
@@ -294,9 +298,9 @@ queue 0.14-0.32 s apart, so a big burst plays out over several seconds. The CHAT
 setting thins or tops up these lines like any other.
 
 Trickle speed follows the final height (DESIGN §7.3.4 table). The trickle
-holds the `Waiting` pool back for the first 10 s: without it the mix is ~62% `Encouragement`
+holds the `Waiting` pool back for the first 20 s: without it the mix is ~62% `Encouragement`
 and the rest split between `Lament` and the cause pool; below 1,000 m it is encouragement
-only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
+only. After 20 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 
 ## New pools (ASCII or kaomoji, 28 characters max)
 

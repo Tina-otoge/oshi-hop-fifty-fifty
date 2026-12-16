@@ -31,3 +31,8 @@ kind to yourself
 ┬─┬ノ( º _ ºノ) calm down chat
 (ﾉ´ー`)ﾉ there there
 (っ´ω`)っ hug
+let her cook next run
+kitchen reopens soon
+next run she cooks
+preheat the oven again
+the fire's still there

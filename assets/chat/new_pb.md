@@ -26,3 +26,9 @@ the goat confirmed
 ヽ(°〇°)ﾉ
 (ﾉ´ヮ`)ﾉ*:・ﾟ
 o(≧▽≦)o
+SHE COOKED
+SHE'S ON FIRE
+hold up NEW PB??
+chef's kiss
+the meal is served
+HOLD UP HOLD UP

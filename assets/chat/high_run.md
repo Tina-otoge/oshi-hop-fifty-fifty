@@ -20,3 +20,9 @@ that was beautiful
 masterpiece run
 the champ is you
 sweet finish line
+she cooked
+she cooked fr
+that was a 5 star meal
+on fire all run
+chef's kiss
+we ate good
