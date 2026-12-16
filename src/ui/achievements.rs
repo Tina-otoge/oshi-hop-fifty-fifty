@@ -115,10 +115,11 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
     );
     let mut reward = format!("+${}", fmt_thousands(a.reward_money));
     if let Some(item) = a.reward_item.and_then(content::item) {
+        let name = content::item_name(item);
         reward = if item.kind == content::ItemKind::Background {
-            format!("{reward} + Background: {}", item.name)
+            format!("{reward} + Background: {name}")
         } else {
-            format!("{reward} + {}", item.name)
+            format!("{reward} + {name}")
         };
     }
     let rc = if done { pal::MUTED } else { pal::MONEY };

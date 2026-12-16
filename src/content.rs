@@ -2,6 +2,7 @@
 //! achievements) plus all player-facing copy in `copy`.
 
 pub mod backgrounds;
+pub mod characters;
 pub mod copy;
 pub mod ini;
 pub mod tracks;
@@ -41,11 +42,16 @@ pub struct ItemDef {
     pub source: Source,
 }
 
-/// Flavor line for an item from `assets/blurbs.md` (`item_id: blurb` per line); "" when
-/// the item has none (registry MIDI tracks use their mood line instead).
+/// Flavor line for an item: characters read their `blurb` key from
+/// `assets/characters/<id>.ini`; everything else reads `assets/blurbs.md`
+/// (`item_id: blurb` per line). "" when the item has none (registry MIDI tracks
+/// use their mood line instead).
 pub fn blurb(id: &str) -> &'static str {
     static BLURBS: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> =
         std::sync::OnceLock::new();
+    if let Some(c) = characters::get(id) {
+        return c.blurb;
+    }
     BLURBS
         .get_or_init(|| {
             copy::text_lines(include_str!("../assets/blurbs.md"))
@@ -56,6 +62,16 @@ pub fn blurb(id: &str) -> &'static str {
         .get(id)
         .copied()
         .unwrap_or("")
+}
+
+/// Player-visible name of an item: character names live in their INI, every other
+/// kind keeps the name in its `ItemDef` row.
+pub fn item_name(def: &ItemDef) -> &'static str {
+    if def.kind == ItemKind::Character {
+        characters::get(def.id).map_or(def.name, |c| c.name)
+    } else {
+        def.name
+    }
 }
 
 /// Character level (DESIGN §3.3): every owned character starts at level 1 and
@@ -86,14 +102,7 @@ pub fn unlock_at(level: u32) -> &'static str {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct CharacterDef {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub archetype: &'static str,
-    /// Line shown under the name on the big gacha reveal card ("" = none).
-    pub reveal: &'static str,
-}
+pub use characters::CharacterDef;
 
 #[derive(Debug, Clone, Copy)]
 pub struct BgmDef {
@@ -112,123 +121,11 @@ pub struct AchievementDef {
     pub reward_item: Option<&'static str>,
 }
 
-/// Roster order (DESIGN-ROSTER §5): the starter first, then the gacha characters
-/// in their original batches.
-pub static CHARACTERS: &[CharacterDef] = &[
-    CharacterDef {
-        id: "mochi_tan",
-        name: "Mochi-tan",
-        archetype: "Indie PNGtuber cat-hoodie",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "twin_wan",
-        name: "Twin-Wan",
-        archetype: "Chaotic twin-hound VTuber",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "gnomie_roo",
-        name: "Gnomie-Roo",
-        // nod: Zenless Zone Zero
-        archetype: "Shark-tailed maid agent",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "gold_sprint",
-        name: "Gold-Sprint",
-        // nod: Umamusume
-        archetype: "Chaotic turf-racing horse-girl",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "shore_echo",
-        name: "Shore-Echo",
-        // nod: Wuthering Waves
-        archetype: "Ethereal tide-singer",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "kuji_ra",
-        name: "Kuji-Ra",
-        archetype: "Narwhal-hood gacha whale",
-        reveal: "Did someone say ten-pull? I brought my whole wallet!",
-    },
-    CharacterDef {
-        id: "hazel_hex",
-        name: "Hazel-Hex",
-        archetype: "Copium-brewing hedge witch",
-        reveal: "Hex-cellent timing! Your luck has been... adjusted. Slightly.",
-    },
-    CharacterDef {
-        id: "racco",
-        name: "Racco",
-        // nod: Honkai: Star Rail
-        archetype: "Space-faring trashcan diver",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "pebbo",
-        name: "Pebbo",
-        archetype: "Crystal rock gremlin VTuber",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "sensei_chan",
-        name: "Sensei-Chan",
-        // nod: Blue Archive
-        archetype: "Halo-wearing academy student",
-        reveal: "",
-    },
-    CharacterDef {
-        id: "beep_ko",
-        name: "Beep-Ko",
-        archetype: "Hobby robot streamer",
-        reveal: "BOOT COMPLETE. OSHI MODE: ON. Hello, operator!",
-    },
-    CharacterDef {
-        id: "oni_giri",
-        name: "Oni-Giri",
-        archetype: "Gentle oni with a rice ball",
-        reveal: "Oni-Giri, reporting! Want half? ...No take-backs.",
-    },
-    CharacterDef {
-        id: "lotl_lulu",
-        name: "Lotl-Lulu",
-        archetype: "Always-smiling axolotl",
-        reveal: "Blub blub! I'm here! I'm small! I regenerate! Hi!",
-    },
-    CharacterDef {
-        id: "momo_lop",
-        name: "Momo-Lop",
-        archetype: "Milk-tea lop bunny",
-        reveal: "Hi hi! I'll hop wherever you point. Mostly up.",
-    },
-    CharacterDef {
-        id: "shroomi",
-        name: "Shroomi",
-        archetype: "Forest mushroom night owl",
-        reveal: "I grew here overnight! Please don't put me in soup.",
-    },
-    CharacterDef {
-        id: "pump_kin",
-        name: "Pump-Kin",
-        archetype: "Spooky-season streamer",
-        reveal: "Trick or treat! I'm the treat. You're welcome.",
-    },
-    CharacterDef {
-        id: "honey_bun",
-        name: "Honey-Bun",
-        archetype: "Busy bee idol",
-        reveal: "Bzz bzz! I brought honey. And chaos. Mostly honey.",
-    },
-    CharacterDef {
-        id: "overtime_oto",
-        name: "Overtime-Oto",
-        archetype: "Corporate streamer on coffee four",
-        reveal: "Sorry, I was in a meeting. ...I am always in a meeting.",
-    },
-];
+/// Roster in release order (the starter first), parsed from
+/// `assets/characters/<id>.ini` and ordered by `characters::ORDER`.
+pub fn characters() -> &'static [CharacterDef] {
+    characters::all()
+}
 
 pub static BGMS: &[BgmDef] = &[
     BgmDef {
@@ -283,7 +180,7 @@ pub static ITEMS: &[ItemDef] = &[
     // Defaults (always unlocked).
     ItemDef {
         id: "mochi_tan",
-        name: "Mochi-tan",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Default,
     },
@@ -320,74 +217,74 @@ pub static ITEMS: &[ItemDef] = &[
     // First gacha character batch.
     ItemDef {
         id: "twin_wan",
-        name: "Twin-Wan",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "gnomie_roo",
-        name: "Gnomie-Roo",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "gold_sprint",
-        name: "Gold-Sprint",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "shore_echo",
-        name: "Shore-Echo",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "kuji_ra",
-        name: "Kuji-Ra",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "hazel_hex",
-        name: "Hazel-Hex",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     // Second character batch and the first cosmetics/BGMs.
     ItemDef {
         id: "racco",
-        name: "Racco",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "pebbo",
-        name: "Pebbo",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "sensei_chan",
-        name: "Sensei-Chan",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "beep_ko",
-        name: "Beep-Ko",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "oni_giri",
-        name: "Oni-Giri",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "lotl_lulu",
-        name: "Lotl-Lulu",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
@@ -449,31 +346,50 @@ pub static ITEMS: &[ItemDef] = &[
     // Third character batch and the remaining cosmetics.
     ItemDef {
         id: "momo_lop",
-        name: "Momo-Lop",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "shroomi",
-        name: "Shroomi",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "pump_kin",
-        name: "Pump-Kin",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "honey_bun",
-        name: "Honey-Bun",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
     ItemDef {
         id: "overtime_oto",
-        name: "Overtime-Oto",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Gacha,
+    },
+    // Fourth character batch: the roster rework's three new oshis.
+    ItemDef {
+        id: "vamp_pip",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "peli_can",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "chen_ching",
+        name: "",
         kind: ItemKind::Character,
         source: Source::Gacha,
     },
@@ -658,7 +574,7 @@ pub fn item(id: &str) -> Option<&'static ItemDef> {
 }
 
 pub fn character(id: &str) -> Option<&'static CharacterDef> {
-    CHARACTERS.iter().find(|c| c.id == id)
+    characters::get(id)
 }
 
 pub fn bgm(id: &str) -> Option<&'static BgmDef> {
@@ -741,7 +657,7 @@ mod tests {
         for i in ITEMS {
             assert!(
                 !blurb(i.id).is_empty(),
-                "{} has no line in assets/blurbs.md",
+                "{} has no blurb (characters: assets/characters/<id>.ini)",
                 i.id
             );
         }
@@ -751,6 +667,10 @@ mod tests {
                 ITEMS.iter().any(|i| i.id == id.trim()),
                 "unknown item id {id:?}"
             );
+            assert!(
+                !characters::get(id.trim()).is_some(),
+                "character {id} keeps its blurb in assets/characters/"
+            );
             assert!(text.trim().is_ascii(), "{id}");
         }
     }
@@ -758,13 +678,11 @@ mod tests {
     fn all_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.id, i.name, blurb(i.id)]);
+            out.extend([i.id, item_name(i), blurb(i.id)]);
         }
-        for c in CHARACTERS {
-            out.extend([c.id, c.name, c.archetype]);
-            if !c.reveal.is_empty() {
-                out.push(c.reveal);
-            }
+        for c in characters() {
+            out.extend([c.id, c.name, c.archetype, c.blurb]);
+            out.extend(c.reveals.iter().copied());
         }
         for b in BGMS {
             out.extend([b.id, b.title, b.mood]);
@@ -795,10 +713,11 @@ mod tests {
     fn player_visible_strings() -> Vec<&'static str> {
         let mut out = Vec::new();
         for i in ITEMS {
-            out.extend([i.name, blurb(i.id)]);
+            out.extend([item_name(i), blurb(i.id)]);
         }
-        for c in CHARACTERS {
-            out.extend([c.name, c.archetype]);
+        for c in characters() {
+            out.extend([c.name, c.archetype, c.blurb]);
+            out.extend(c.reveals.iter().copied());
         }
         for b in BGMS {
             out.extend([b.title, b.mood]);
@@ -863,7 +782,7 @@ mod tests {
             pool.iter()
                 .filter(|i| i.kind == ItemKind::Character)
                 .count(),
-            17
+            20
         );
         assert_eq!(pool.iter().filter(|i| i.kind == ItemKind::Bgm).count(), 5);
         assert_eq!(
@@ -920,6 +839,9 @@ mod tests {
             "lotl_lulu",
             "kuji_ra",
             "hazel_hex",
+            "vamp_pip",
+            "peli_can",
+            "chen_ching",
         ] {
             assert!(character(id).is_some(), "missing character {id}");
         }
@@ -1003,13 +925,27 @@ mod tests {
 
     #[test]
     fn roster_order_starter_then_the_rest() {
-        assert_eq!(CHARACTERS[0].id, "mochi_tan");
-        for c in CHARACTERS {
+        assert_eq!(characters()[0].id, "mochi_tan");
+        for c in characters() {
             assert!(is_character(c.id), "character item missing: {}", c.id);
             assert!(c.name.is_ascii() && c.archetype.is_ascii());
         }
+        // Every character item has an INI (and item_name never falls back to "").
+        for def in ITEMS.iter().filter(|i| i.kind == ItemKind::Character) {
+            assert!(
+                characters::get(def.id).is_some(),
+                "{} has an item row but no assets/characters/{}.ini",
+                def.id,
+                def.id
+            );
+            assert!(!item_name(def).is_empty(), "{} has no name", def.id);
+        }
+        assert_eq!(
+            items_of_kind(ItemKind::Character).count(),
+            characters().len()
+        );
         assert_eq!(item("mochi_tan").map(|i| i.source), Some(Source::Default));
-        for c in &CHARACTERS[1..] {
+        for c in &characters()[1..] {
             assert_eq!(
                 item(c.id).map(|i| i.source),
                 Some(Source::Gacha),
@@ -1022,7 +958,7 @@ mod tests {
     #[test]
     fn origin_classification_is_pinned() {
         // Every character except the starter.
-        for c in &CHARACTERS[1..] {
+        for c in &characters()[1..] {
             let def = item(c.id).unwrap();
             assert_eq!(origin(def), Origin::Parody, "{}", c.id);
         }
@@ -1083,7 +1019,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 18);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 21);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
     }
 

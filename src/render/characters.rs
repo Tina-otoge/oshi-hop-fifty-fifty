@@ -2,8 +2,8 @@
 //! base size ~36x46 px. `Pose` places, squashes, flips details and fades the whole sticker.
 
 mod roster_a;
-mod roster_b1;
 mod roster_rework1;
+mod roster_rework2;
 mod roster_s;
 
 use macroquad::color::Color;
@@ -252,16 +252,18 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "gold_sprint" => roster_s::gold_sprint(&mut sk, &cx),
         "shore_echo" => roster_s::shore_echo(&mut sk, &cx),
         SILHOUETTE => silhouette(&mut sk, &cx),
-        "momo_lop" => roster_b1::momo_lop(&mut sk, &cx),
-        "shroomi" => roster_b1::shroomi(&mut sk, &cx),
-        "pump_kin" => roster_b1::pump_kin(&mut sk, &cx),
-        "honey_bun" => roster_b1::honey_bun(&mut sk, &cx),
-        "overtime_oto" => roster_b1::overtime_oto(&mut sk, &cx),
+        "momo_lop" => roster_rework2::momo_lop(&mut sk, &cx),
+        "shroomi" => roster_rework2::shroomi(&mut sk, &cx),
+        "pump_kin" => roster_rework2::pump_kin(&mut sk, &cx),
+        "honey_bun" => roster_rework2::honey_bun(&mut sk, &cx),
+        "overtime_oto" => roster_rework2::overtime_oto(&mut sk, &cx),
         "beep_ko" => roster_rework1::glam_bot(&mut sk, &cx),
         "oni_giri" => roster_rework1::oni_giri(&mut sk, &cx),
-        "lotl_lulu" => roster_b1::lotl_lulu(&mut sk, &cx),
+        "lotl_lulu" => roster_rework2::lotl_lulu(&mut sk, &mut extra, &cx),
         "kuji_ra" => roster_rework1::koko_nocrit(&mut sk, &mut extra, &cx),
         "hazel_hex" => roster_rework1::kaboomin(&mut sk, &cx),
+        // Placeholder until the new sprites land (drawing agents own them).
+        "vamp_pip" | "peli_can" | "chen_ching" => roster_a::mochi_tan(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
     if let Some(tint) = outfit_tint(outfit) {
@@ -359,7 +361,11 @@ fn hat_anchor(char_id: &str) -> Vec2 {
     match char_id {
         "mochi_tan" => v2(0.0, -42.0),
         "pebbo" | "gnomie_roo" => v2(0.0, -41.0),
-        "momo_lop" | "honey_bun" | "overtime_oto" | "lotl_lulu" => v2(0.0, -41.0),
+        "momo_lop" | "overtime_oto" | "peli_can" => v2(0.0, -41.0),
+        "honey_bun" | "lotl_lulu" => v2(0.0, -42.0),
+        // The three new oshis use a default anchor until their sprites land.
+        "vamp_pip" => v2(0.0, -41.0),
+        "chen_ching" => v2(0.0, -41.0),
         "oni_giri" | "beep_ko" => v2(0.0, -41.5),
         "shroomi" => v2(0.0, -47.5),
         "pump_kin" | "hazel_hex" => v2(0.0, -50.0),

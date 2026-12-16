@@ -1,29 +1,7 @@
 # Item blurbs
 
 <!-- One `item_id: blurb` per line. Lines starting with # and <!-- comments --> are skipped. -->
-
-## Characters
-
-mochi_tan: The original OSHI HOP mascot. Cat-hoodie PNGtuber, here for chat and snacks.
-twin_wan: Split-color twin hound. Barks twice, lands once.
-<!-- nod: Zenless Zone Zero -->
-gnomie_roo: Shark-tailed maid agent with a very chunky tail.
-gold_sprint: Turf horse-girl. Cannot stop sprinting, will not stop.
-shore_echo: Wave resonator with butterflies in her hair.
-kuji_ra: A true whale. Has never seen pity because she never stops pulling.
-hazel_hex: Hedge witch who brews copium for a living. Business is booming.
-<!-- nod: Honkai: Star Rail -->
-racco: Space-faring trashcan diver. Finds treasure in bins.
-pebbo: Crystal rock gremlin. Collects pebble tax.
-sensei_chan: Halo academy student with immaculate bangs.
-beep_ko: Hobby robot who learned to stream from tutorials. Beeps when happy.
-oni_giri: Gentle oni who traded her club for a rice ball. Still hits hard.
-lotl_lulu: Axolotl streamer who smiles through everything. Literally can't stop.
-momo_lop: Milk-tea bunny. One ear listens to chat, the other is on break.
-shroomi: Forest mushroom with a cozy cap. Thrives in the dark, streams at 4 AM.
-pump_kin: Spooky-season streamer. Every month is October if you believe.
-honey_bun: Busy bee idol. Pollinates the chat with good vibes.
-overtime_oto: Corporate streamer on her fourth coffee. The stream is technically a meeting.
+<!-- Character blurbs live in assets/characters/<id>.ini, not here. -->
 
 ## BGMs
 

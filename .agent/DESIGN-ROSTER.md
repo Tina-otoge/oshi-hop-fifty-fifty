@@ -1019,13 +1019,45 @@ collection needs many pulls, which is intended (owned items stay in the pool).
 
 ## 5. Roster order and character select
 
-**Roster order** (`CHARACTERS` order, char select, target picker): the starter first, then batch order below.
+**Roster order** (`characters::ORDER`, char select, target picker): the starter first, then batch order
+below. Each oshi's copy and nod live in `assets/characters/<id>.ini` (see PLAN "Character text").
 
-**Character select with 38 cards** (UX for task 8):
-- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). The origin accent stays as the
-  card border only; the archetype line and lock text stay in place (no perk text; perks removed pending
-  a rework).
-- Above the grid, at y 252, the roster counter `OWNED 12/38` (rarity filters removed).
+**Shipped roster (21 characters).** The 11 reworks and 3 new oshis in `docs/roster-rework.md` are the
+current names; the ids never change:
+
+| Order | id | Name | Source |
+|---|---|---|---|
+| 1 | `mochi_tan` | Mochi-tan | Starter |
+| 2 | `twin_wan` | Fifty-Fifi | Gacha |
+| 3 | `gnomie_roo` | Gnomie-Roo | Gacha |
+| 4 | `gold_sprint` | Gold-Sprint | Gacha |
+| 5 | `shore_echo` | Shore-Echo | Gacha |
+| 6 | `kuji_ra` | Koko-Nocrit | Gacha |
+| 7 | `hazel_hex` | Kaboomin | Gacha |
+| 8 | `racco` | Racco | Gacha |
+| 9 | `pebbo` | Pebbo | Gacha |
+| 10 | `sensei_chan` | Sensei-Chan | Gacha |
+| 11 | `beep_ko` | Glam-Bot | Gacha |
+| 12 | `oni_giri` | Oni-Giri | Gacha |
+| 13 | `lotl_lulu` | Lulla-Puff | Gacha |
+| 14 | `momo_lop` | CEO-Pyon | Gacha |
+| 15 | `shroomi` | Gloomi | Gacha |
+| 16 | `pump_kin` | Pump-Kin | Gacha |
+| 17 | `honey_bun` | Silk-Bee | Gacha |
+| 18 | `overtime_oto` | Coco-Goat | Gacha |
+| 19 | `vamp_pip` | Vamp-Pip | Gacha (new) |
+| 20 | `peli_can` | Peli-Can | Gacha (new) |
+| 21 | `chen_ching` | Chen-Ching | Gacha (new) |
+
+All gacha oshis share equal odds (no rarity), so the 3 new ones simply join the oshi banner pool.
+The sections below still describe the wider pre-rework design; `docs/roster-rework.md` is the FINAL
+spec for the 14 above.
+
+**Character select grid** (UX for task 8):
+- The stage preview stays at the top, unchanged (`12, 64, 456 x 180`). Origin is shown by color and
+  flavor text only, never an ORIGINAL/PARODY word (owner 2026-12-16); the archetype line and lock
+  text stay in place (no perk text; perks removed pending a rework).
+- Above the grid, at y 252, the roster counter `OWNED n/21` (rarity filters removed).
 - Grid: 4 columns of 104 x 104 cards at the current x positions and a 12 px gap, in a
   scrollable viewport from y 288 down to the top of the back button.
   - Drag scrolls with inertia (friction 6/s), rubber-bands 40 px at the ends, and a drag of
