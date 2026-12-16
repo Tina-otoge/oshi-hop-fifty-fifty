@@ -2,6 +2,15 @@
 
 <!-- Random stream chatter: one line per ambient tick from 15 m up, paced by the activity curve. -->
 
+that's not celeste
+that's not GTA6
+can u stream my game?
+can u stream Minecraft?
+what's that track name?
+love that song
+karaoke stream when?
+mahjong stream when?
+
 what game is this
 is this a new game?
 can u play horror next
@@ -18,11 +27,6 @@ when is the next stream
 did she eat today
 lmaooo
 omg
-
-that's not celeste
-that's not GTA6
-can u stream my game?
-can u stream Minecraft?
 
 www
 kusa
