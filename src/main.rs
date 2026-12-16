@@ -35,9 +35,15 @@ fn main() {
         return;
     }
     // Captures default to silent: agents take many of them and nobody wants the BGM blasting.
-    let capture = ["--screen-shot", "--gallery-shot", "--gallery", "--logo"]
-        .iter()
-        .any(|flag| args.iter().any(|a| a == flag));
+    let capture = [
+        "--screen-shot",
+        "--gallery-shot",
+        "--gallery",
+        "--logo",
+        "--characters",
+    ]
+    .iter()
+    .any(|flag| args.iter().any(|a| a == flag));
     match (arg_value(&args, "--volume"), capture) {
         (Some(volume), _) => slop_doodlejump::audio::override_master_volume(volume),
         (None, true) => slop_doodlejump::audio::override_master_volume(0.0),
@@ -100,6 +106,17 @@ fn main() {
         Window::from_config(window_conf(), render::logo::run_shot(path));
         return;
     }
+    if let Some(i) = args.iter().position(|a| a == "--characters") {
+        let Some(path) = args.get(i + 1).cloned() else {
+            eprintln!("usage: --characters <file.png>");
+            std::process::exit(2);
+        };
+        // The grid grows one row per 4 characters, so the window matches the sheet.
+        let mut conf = window_conf();
+        conf.window_height = render::roster_shot::shot_height();
+        Window::from_config(conf, render::roster_shot::run_shot(path));
+        return;
+    }
     if args.iter().any(|a| a == "--gallery") {
         Window::from_config(
             window_conf(),
@@ -115,7 +132,7 @@ fn main() {
 fn print_help() {
     let screens = app::SHOT_SCREENS.join(", ");
     // Flag order mirrors the Debug section of README.md.
-    let rows: [(&str, &str, &[&str]); 8] = [
+    let rows: [(&str, &str, &[&str]); 9] = [
         ("--help", "show this help and exit", &[]),
         (
             "--volume <0..1>",
@@ -139,6 +156,11 @@ fn print_help() {
             &["options: --skin <id> --background <id> --height <m>"],
         ),
         ("--logo <png>", "render the logo to a png", &[]),
+        (
+            "--characters <png>",
+            "render every character with its signature item and name, in a 4-column grid",
+            &[],
+        ),
         (
             "--test-music-render",
             "verify all music and SFX render, without touching the graphics stack",

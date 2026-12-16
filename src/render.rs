@@ -11,6 +11,7 @@ pub mod icons;
 pub mod logo;
 pub mod palette;
 pub mod platforms;
+pub mod roster_shot;
 pub mod shapes;
 mod sketch;
 
@@ -238,13 +239,25 @@ pub fn in_logical_bounds(p: Vec2) -> bool {
 
 /// Camera for the letterboxed logical space; `offset` shifts the view (screen shake).
 pub fn logical_camera(offset: Vec2) -> Camera2D {
+    logical_camera_h(offset, LOGICAL_H)
+}
+
+/// `logical_camera` for a logical space of custom height `h` (taller capture shots,
+/// e.g. `--characters`, size the window to match).
+pub fn logical_camera_h(offset: Vec2, h: f32) -> Camera2D {
     let win = v2(screen_width(), screen_height());
     let dpi = macroquad::miniquad::window::dpi_scale();
-    let vp = letterbox_viewport(win);
+    let scale = (win.x / LOGICAL_W).min(win.y / h);
+    let vp = Rect::new(
+        (win.x - LOGICAL_W * scale) / 2.0,
+        (win.y - h * scale) / 2.0,
+        LOGICAL_W * scale,
+        h * scale,
+    );
     let gl_y = win.y - (vp.y + vp.h);
     Camera2D {
-        target: v2(LOGICAL_W / 2.0 + offset.x, LOGICAL_H / 2.0 + offset.y),
-        zoom: v2(2.0 / LOGICAL_W, 2.0 / LOGICAL_H),
+        target: v2(LOGICAL_W / 2.0 + offset.x, h / 2.0 + offset.y),
+        zoom: v2(2.0 / LOGICAL_W, 2.0 / h),
         viewport: Some((
             (vp.x * dpi).round() as i32,
             (gl_y * dpi).round() as i32,
@@ -279,13 +292,19 @@ pub fn set_scissor(logical: Option<Rect>) {
 
 /// Clear the window (letterbox bars) and switch to the logical camera for this frame.
 pub fn begin_logical(offset: Vec2) {
+    begin_logical_h(offset, LOGICAL_H);
+}
+
+/// `begin_logical` for a logical space of custom height `h`; the window is expected to
+/// match the `h`-tall layout so nothing is letterboxed away.
+pub fn begin_logical_h(offset: Vec2, h: f32) {
     set_default_camera();
     clear_background(palette::rgb(0x0B0A12));
     let win = v2(screen_width(), screen_height());
     let dpi = macroquad::miniquad::window::dpi_scale();
-    let scale = letterbox_viewport(win).w / LOGICAL_W * dpi;
+    let scale = (win.x / LOGICAL_W).min(win.y / h) * dpi;
     PIXEL_SCALE.store(scale.to_bits(), Ordering::Relaxed);
-    set_camera(&logical_camera(offset));
+    set_camera(&logical_camera_h(offset, h));
 }
 
 /// Deterministic shake offset of up to `amp` px; `t` is time in seconds.
