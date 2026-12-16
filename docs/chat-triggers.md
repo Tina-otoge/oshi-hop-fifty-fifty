@@ -113,6 +113,14 @@ consecutive superchat, capped `x9`) shown as a small tag at the left of the tick
 colored comments are cosmetic only (no roll,
 no sound, no payout). Full visual spec: DESIGN §7.3.1.
 
+The hype train multiplies what each superchat pays: `round(N * (1 + 0.03 * (level - 1)))` using
+the level *before* that payout joins the train, so the first chip pays base and `HYPE x9` pays
+about `+24%`. Levels 0-1 pay base. The game applies the multiplier after the chat has settled
+the base amount, so the CHAT frequency still never changes superchat money (the independence
+test above holds at every level). The paid amount is what the `+N` pill, the ticker chip, its
+colour/duration tier, the coin throw and the SFX tier use. The train also drives the RGB screen
+treatment (off at levels 0-1, full at 9).
+
 ## In-run triggers
 
 | Trigger | Condition | Reaction | Status |

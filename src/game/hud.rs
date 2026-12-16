@@ -1,12 +1,14 @@
 //! In-game HUD (DESIGN §5.2, §13.4) and touch overlay (§13.2, §13.3).
 
 use macroquad::color::Color;
-use macroquad::math::Rect;
+use macroquad::math::{Rect, Vec2};
 
 use super::{COMBO_MAX, COMBO_MIN_SHOW, GameState, combo_crack_allowance};
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::v2;
 use crate::render::{self, Align, Fonts};
+
+pub use super::{COIN_FADE_S, Coins};
 
 pub const BAR_H: f32 = 58.0;
 pub const PAUSE_RECT: Rect = Rect {
@@ -255,6 +257,56 @@ pub fn draw_hype(g: &GameState, fonts: &Fonts) {
             Some((a(pal::INK), 1.2)),
         );
         x += w + CHIP_GAP;
+    }
+}
+
+/// Coins in flight from superchat donors (DESIGN §7.3.1): a drawn spin sprite arcing
+/// under gravity toward the ticker chip under the HUD, fading out once it lands. The
+/// sparkle trails only exist for the big tier, so a cheap payout stays a handful of
+/// draws.
+pub fn draw_coins(coins: &super::Coins) {
+    if coins.is_empty() {
+        return;
+    }
+    // One mesh for the whole throw: 16-gon face per coin, shrunk across the spin axis.
+    let mut m = render::Mesh::new();
+    let n = 16;
+    let mut outer = [Vec2::ZERO; 16];
+    let mut inner = [Vec2::ZERO; 16];
+    for c in coins.iter() {
+        let p = c.pos();
+        let sink = ((c.age - c.flight).max(0.0) / super::COIN_FADE_S).clamp(0.0, 1.0);
+        let alpha = 1.0 - sink;
+        let sx = (c.spin.sin().abs() * 0.75 + 0.25).clamp(0.25, 1.0);
+        for i in 0..n {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU;
+            outer[i] = v2(
+                p.x + a.cos() * c.size * 0.5 * sx,
+                p.y + a.sin() * c.size * 0.5,
+            );
+            inner[i] = v2(
+                p.x + (outer[i].x - p.x) * 0.72,
+                p.y + (outer[i].y - p.y) * 0.72,
+            );
+        }
+        m.poly(&outer, pal::with_alpha(pal::INK, alpha));
+        m.poly(&inner, pal::with_alpha(c.color, alpha));
+    }
+    m.draw();
+    for c in coins.iter() {
+        if !c.sparkle || c.age <= c.flight * 0.5 {
+            continue;
+        }
+        let sink = ((c.age - c.flight).max(0.0) / super::COIN_FADE_S).clamp(0.0, 1.0);
+        let s = c.size * 0.6 * (1.0 - sink);
+        if s > 1.0 {
+            render::icons::sparkle(
+                c.pos(),
+                s,
+                pal::with_alpha(pal::GOLD_LIGHT, 1.0 - sink),
+                c.spin,
+            );
+        }
     }
 }
 

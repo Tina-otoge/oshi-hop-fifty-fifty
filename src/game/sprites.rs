@@ -41,6 +41,7 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     }
     g.particles.draw(g.cam_top, fonts);
     draw_power_timer(g, fonts);
+    draw_hype_rgb(g.hype_rgb_intensity(), g.time);
     // Doomed (docs/chat-triggers.md): the run can no longer be saved, so the world dims
     // a little and the event label slot reads UNRECOVERABLE. Drawn last in world space;
     // the HUD renders on top of it afterwards.
@@ -89,6 +90,47 @@ fn draw_event_glow(kind: EventKind, progress: f32, time: f32, fonts: &Fonts, lab
     if label {
         bottom_label(fonts, kind.label(), pal::with_alpha(col, 0.95), 1.0);
     }
+}
+
+/// Hype-train RGB treatment (owner request, DESIGN §7.3.1): a rainbow-cycling border
+/// glow plus an RGB-split ghost along the screen edges, scaled by `intensity`. Drawn
+/// only as a frame and edge fringes so the pads, the player and the danmaku band keep
+/// their contrast; `intensity == 0` (levels 0-1, screenshots, the gallery) draws nothing.
+fn draw_hype_rgb(intensity: f32, time: f32) {
+    if intensity <= 0.0 {
+        return;
+    }
+    let (w, h) = (render::LOGICAL_W, render::LOGICAL_H);
+    let hue = |offset: f32| {
+        let cols = [rgb(0xFF2D55), rgb(0xFF9F0A), rgb(0x30D158), rgb(0x0A84FF)];
+        let x = time * 0.6 + offset;
+        let i = (x.floor() as usize) % cols.len();
+        pal::lerp(cols[i], cols[(i + 1) % cols.len()], x - x.floor())
+    };
+    // Border glow: two nested bevels whose thickness grows toward the cap.
+    let t = 1.5 + 4.0 * intensity;
+    let a = 0.22 + 0.5 * intensity;
+    let mut m = render::Mesh::new();
+    let f = 14.0;
+    let offsets = [
+        (0.0, 0.0, f, t, hue(0.0)),
+        (0.0, h - t, f, t, hue(0.25)),
+        (0.0, t, t, h - 2.0 * t, hue(0.5)),
+        (w - t, t, t, h - 2.0 * t, hue(0.75)),
+    ];
+    for (x, y, ww, hh, col) in offsets {
+        m.rect(Rect::new(x, y, ww, hh), pal::with_alpha(col, a));
+    }
+    m.draw();
+    // RGB split: red and blue ghosts hugging each side, never over the center playfield.
+    let fringe = 3.0 + 7.0 * intensity;
+    let fa = 0.10 + 0.22 * intensity;
+    let red = pal::with_alpha(rgb(0xFF0044), fa);
+    let blue = pal::with_alpha(rgb(0x00C8FF), fa);
+    let mut g = render::Mesh::new();
+    g.rect(Rect::new(0.0, 0.0, fringe, h), red);
+    g.rect(Rect::new(w - fringe, 0.0, fringe, h), blue);
+    g.draw();
 }
 
 /// The bottom-center status label shared by special events and the doomed state.

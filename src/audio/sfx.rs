@@ -98,6 +98,120 @@ fn decaying(mut v: Voice) -> Voice {
     v
 }
 
+/// Superchat SFX tiers by paid amount (DESIGN §8). Same thresholds as the coin throw
+/// and the ticker's colour ladder: Small below 10, Medium 10..=15, Big 16 and up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SuperchatTier {
+    Small,
+    Medium,
+    Big,
+}
+
+pub const SUPERCHAT_MEDIUM_FROM: u32 = 10;
+pub const SUPERCHAT_BIG_FROM: u32 = 16;
+/// Pitch buckets the hype-train level picks between (level `0,1 -> 0`, `2,3 -> 1`, ...).
+pub const SUPERCHAT_PITCH_STEPS: usize = 5;
+const SUPERCHAT_PITCH_SEMITONES: f32 = 1.5;
+/// Hard ceiling on the biggest tier's length (owner rule).
+pub const SUPERCHAT_MAX_S: f32 = 1.2;
+
+impl SuperchatTier {
+    pub const ALL: [SuperchatTier; 3] = [
+        SuperchatTier::Small,
+        SuperchatTier::Medium,
+        SuperchatTier::Big,
+    ];
+
+    pub fn from_amount(amount: u32) -> Self {
+        if amount >= SUPERCHAT_BIG_FROM {
+            SuperchatTier::Big
+        } else if amount >= SUPERCHAT_MEDIUM_FROM {
+            SuperchatTier::Medium
+        } else {
+            SuperchatTier::Small
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            SuperchatTier::Small => 0,
+            SuperchatTier::Medium => 1,
+            SuperchatTier::Big => 2,
+        }
+    }
+}
+
+/// Hype-train pitch bucket: every two levels step up a semitone and a half.
+pub fn superchat_pitch_step(hype_level: u32) -> usize {
+    (hype_level as usize / 2).min(SUPERCHAT_PITCH_STEPS - 1)
+}
+
+/// Semitone lift of a pitch bucket (the tests read this to check the climb).
+pub fn superchat_pitch_semitones(step: usize) -> f32 {
+    step.min(SUPERCHAT_PITCH_STEPS - 1) as f32 * SUPERCHAT_PITCH_SEMITONES
+}
+
+/// Bright rising arpeggio plus a coin shimmer, growing with the tier (DESIGN §8):
+/// notes, a final chord and a noise sparkle are added as the amount grows. `step` is
+/// the hype-train pitch bucket.
+fn superchat_recipe(tier: SuperchatTier, step: usize) -> (Vec<(f32, Voice)>, f32) {
+    let lift = superchat_pitch_semitones(step);
+    let semi = |n: &str| note(n) * 2f32.powf(lift / 12.0);
+    let notes: &[&str] = match tier {
+        SuperchatTier::Small => &["E6", "G6", "B6"],
+        SuperchatTier::Medium => &["E6", "G6", "B6", "E7", "G7"],
+        SuperchatTier::Big => &["C6", "E6", "G6", "B6", "C7", "E7", "G7"],
+    };
+    let (spacing, gate) = match tier {
+        SuperchatTier::Small => (0.045, 0.055),
+        SuperchatTier::Medium => (0.040, 0.060),
+        SuperchatTier::Big => (0.040, 0.070),
+    };
+    let mut v: Vec<(f32, Voice)> = Vec::new();
+    for (i, n) in notes.iter().enumerate() {
+        let s = square(0.25, semi(n), gate, held(0.006));
+        v.push((i as f32 * spacing, s.filter(Filter::Low(9000.0))));
+    }
+    let tail = notes.len() as f32 * spacing;
+    let ping = |t: f32, n: &str| {
+        let coin = Voice::new(Wave::Triangle, semi(n), 0.06, pluck(0.02), 0.8);
+        (t, decaying(coin).sweep(semi(n) * 0.98, 0.07))
+    };
+    match tier {
+        SuperchatTier::Small => v.push(ping(tail, "G6")),
+        SuperchatTier::Medium => {
+            v.push(ping(tail, "G6"));
+            v.push(ping(tail + 0.06, "E7"));
+        }
+        SuperchatTier::Big => {
+            // A full major chord lands the big tier instead of a single coin ping.
+            for n in ["C7", "E7", "G7"] {
+                let chord = square(0.5, semi(n), 0.16, held(0.05));
+                v.push((tail, chord.filter(Filter::Low(7000.0))));
+            }
+            v.push(ping(tail + 0.10, "C8"));
+        }
+    }
+    let shimmer_gate = match tier {
+        SuperchatTier::Small => 0.06,
+        SuperchatTier::Medium => 0.09,
+        SuperchatTier::Big => 0.14,
+    };
+    let shimmer = Voice::new(Wave::Noise, 1.0, shimmer_gate, pluck(0.02), 0.22);
+    let seed = match tier {
+        SuperchatTier::Small => 71,
+        SuperchatTier::Medium => 73,
+        SuperchatTier::Big => 79,
+    };
+    v.push((0.01, shimmer.filter(Filter::High(4000.0)).seed(seed)));
+    let level = match tier {
+        SuperchatTier::Small => 0.62,
+        SuperchatTier::Medium => 0.66,
+        SuperchatTier::Big => 0.70,
+    };
+    (v, level)
+}
+
 /// Voices with start times in seconds, and the target peak level (0..1).
 fn recipe(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
     let mut v: Vec<(f32, Voice)> = Vec::new();
@@ -182,16 +296,9 @@ fn recipe_more(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             v.push((0.18, decaying(shimmer)));
             0.85
         }
-        Sfx::Superchat => {
-            // Small fanfare: quick major arpeggio up, then the coin ping.
-            for (i, n) in ["E6", "G6", "B6", "E7"].iter().enumerate() {
-                let s = square(0.25, note(n), 0.06, held(0.004));
-                v.push((i as f32 * 0.05, s.filter(Filter::Low(7000.0))));
-            }
-            let coin = Voice::new(Wave::Triangle, note("G6"), 0.08, pluck(0.005), 0.7);
-            v.push((0.2, decaying(coin)));
-            0.6
-        }
+        // The plain id renders the smallest tier at the base pitch; gameplay plays
+        // `render_superchat` with the paid tier and the hype-train pitch instead.
+        Sfx::Superchat => return superchat_recipe(SuperchatTier::Small, 0),
         Sfx::GameOver => {
             let notes = ["E4", "Eb4", "D4", "C4"];
             for (i, n) in notes.iter().enumerate() {
@@ -276,6 +383,25 @@ fn recipe_gacha(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
 /// Renders one effect as mono i16, peak-normalized to its recipe level.
 pub fn render_sfx(sfx: Sfx, sr: u32) -> Vec<i16> {
     let (voices, level) = recipe(sfx);
+    render_voices(&voices, level, sr)
+}
+
+/// Renders the superchat fanfare for a paid amount and hype-train level.
+pub fn render_superchat(amount: u32, hype_level: u32, sr: u32) -> Vec<i16> {
+    render_superchat_tier(
+        SuperchatTier::from_amount(amount),
+        superchat_pitch_step(hype_level),
+        sr,
+    )
+}
+
+/// Renders one superchat fanfare variant (the table the AudioSystem pre-renders).
+pub fn render_superchat_tier(tier: SuperchatTier, step: usize, sr: u32) -> Vec<i16> {
+    let (voices, level) = superchat_recipe(tier, step);
+    render_voices(&voices, level, sr)
+}
+
+fn render_voices(voices: &[(f32, Voice)], level: f32, sr: u32) -> Vec<i16> {
     let srf = sr as f32;
     let starts: Vec<usize> = voices
         .iter()
@@ -338,5 +464,72 @@ mod tests {
             "superstar chime under 0.8 s: {}",
             ms(Sfx::Superstar)
         );
+    }
+
+    fn seconds(pcm: &[i16]) -> f32 {
+        pcm.len() as f32 / SAMPLE_RATE as f32
+    }
+
+    #[test]
+    fn superchat_tiers_split_at_the_ticker_thresholds() {
+        assert_eq!(SuperchatTier::from_amount(4), SuperchatTier::Small);
+        assert_eq!(SuperchatTier::from_amount(9), SuperchatTier::Small);
+        assert_eq!(SuperchatTier::from_amount(10), SuperchatTier::Medium);
+        assert_eq!(SuperchatTier::from_amount(15), SuperchatTier::Medium);
+        assert_eq!(SuperchatTier::from_amount(16), SuperchatTier::Big);
+        assert_eq!(SuperchatTier::from_amount(60), SuperchatTier::Big);
+        assert_eq!(SuperchatTier::ALL.map(SuperchatTier::index), [0, 1, 2]);
+    }
+
+    #[test]
+    fn superchat_tiers_get_longer_and_fuller() {
+        let small = render_superchat(4, 0, SAMPLE_RATE);
+        let medium = render_superchat(12, 0, SAMPLE_RATE);
+        let big = render_superchat(20, 0, SAMPLE_RATE);
+        assert!(seconds(&small) <= 0.35, "small: {}", seconds(&small));
+        assert!(seconds(&medium) > seconds(&small));
+        assert!(seconds(&big) > seconds(&medium));
+        assert!(seconds(&big) <= SUPERCHAT_MAX_S, "big: {}", seconds(&big));
+    }
+
+    #[test]
+    fn superchat_never_clips_or_goes_silent() {
+        for tier in SuperchatTier::ALL {
+            for step in 0..SUPERCHAT_PITCH_STEPS {
+                let pcm = render_superchat_tier(tier, step, SAMPLE_RATE);
+                let peak = pcm.iter().map(|x| i32::from(*x).abs()).max().unwrap();
+                assert!(peak > 3000, "{tier:?}/{step} silent");
+                assert!(
+                    f64::from(peak) <= f64::from(i16::MAX),
+                    "{tier:?}/{step} clips"
+                );
+                assert!(!pcm.is_empty(), "{tier:?}/{step} empty");
+            }
+        }
+    }
+
+    #[test]
+    fn superchat_pitch_climbs_with_the_hype_train_and_tops_out() {
+        assert_eq!(superchat_pitch_step(0), 0);
+        assert_eq!(superchat_pitch_step(1), 0);
+        assert_eq!(superchat_pitch_step(2), 1);
+        assert!(superchat_pitch_semitones(1) > superchat_pitch_semitones(0));
+        assert!(
+            superchat_pitch_semitones(SUPERCHAT_PITCH_STEPS - 1)
+                > superchat_pitch_semitones(SUPERCHAT_PITCH_STEPS - 2)
+        );
+        assert_eq!(superchat_pitch_step(99), SUPERCHAT_PITCH_STEPS - 1);
+        for step in 1..SUPERCHAT_PITCH_STEPS {
+            assert!(superchat_pitch_semitones(step) > superchat_pitch_semitones(step - 1));
+        }
+        // The rendered fanfare really climbs: the transposed variant crosses zero more
+        // often over the same opening window.
+        let crossings = |step: usize| {
+            let pcm = render_superchat_tier(SuperchatTier::Small, step, SAMPLE_RATE);
+            let window = pcm.len().min(SAMPLE_RATE as usize / 8);
+            let s = &pcm[..window];
+            s.windows(2).filter(|w| (w[0] < 0) != (w[1] < 0)).count()
+        };
+        assert!(crossings(SUPERCHAT_PITCH_STEPS - 1) > crossings(0));
     }
 }
