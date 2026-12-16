@@ -277,10 +277,9 @@ pub fn pull(
         10 => TEN_PULL_PRICE,
         _ => return Err(ShopError::NotForSale),
     };
-    if save.money < cost {
+    if !save.spend(cost) {
         return Err(ShopError::CantAfford);
     }
-    save.money -= cost;
     let mut out = Vec::with_capacity(count as usize);
     for _ in 0..count {
         let mut r = PullResult {
@@ -313,6 +312,9 @@ pub(crate) fn grant_tracks_for(
     reg: &content::tracks::Registry,
     achievement_id: &str,
 ) -> usize {
+    if save.full_unlock {
+        return 0;
+    }
     let mut newly = 0;
     for id in reg.achievement_ids(achievement_id) {
         if save.unlocked_bgms.iter().any(|u| u == id) {
@@ -368,7 +370,7 @@ pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
 /// Award run money, update cumulative/best stats, then grant achievements.
 pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     let money = run_payout(stats);
-    save.money += money;
+    save.earn(money);
     save.total_enemies_defeated += stats.enemies_defeated;
     save.total_springs_hit += stats.springs_hit;
     let new_best = stats.height_m > save.best_height_m;
@@ -416,7 +418,7 @@ pub fn check_achievements(
         }
         if meets(a, save, stats) {
             save.unlocked_achievements.push(a.id.to_string());
-            save.money += a.reward_money;
+            save.earn(a.reward_money);
             if let Some(item_id) = a.reward_item {
                 save.unlock(item_id);
             }
@@ -521,6 +523,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn full_unlock_pull_never_charges_stored_money() {
+        let mut save = rich_save(49);
+        save.full_unlock = true;
+        let mut rng = Rng::new(1);
+        let results =
+            pull(&mut save, &mut rng, Banner::Oshi, 10).expect("afford under full unlock");
+        assert_eq!(results.len(), 10);
+        assert_eq!(save.money(), crate::save::FULL_UNLOCK_MONEY);
+        assert_eq!(save.money, 49, "stored balance untouched by pulls");
+        // Run payout and achievement rewards don't change it either.
+        let stats = RunStats {
+            superchat_money: 500,
+            ..RunStats::default()
+        };
+        finish_run(&mut save, &stats);
+        assert_eq!(save.money, 49);
+        assert_eq!(save.money(), crate::save::FULL_UNLOCK_MONEY);
     }
 
     #[test]

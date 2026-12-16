@@ -464,7 +464,7 @@ impl Play {
             qy += 18.0;
         }
 
-        let money = cx.save.money;
+        let money = cx.save.money();
         let pull_style = if money >= economy::SINGLE_PULL_PRICE {
             Style::Gold
         } else {

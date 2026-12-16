@@ -184,7 +184,7 @@ pub fn tabs(cx: &Ctx, rects: &[Rect], labels: &[&str], active: usize) -> Option<
 /// `MONEY: n` right-aligned from `right_x` at `y` (cap top).
 pub fn currency(cx: &Ctx, right_x: f32, y: f32) {
     let f = &cx.fonts.bold;
-    let money = format!("MONEY: {}", fmt_thousands(cx.save.money));
+    let money = format!("MONEY: {}", fmt_thousands(cx.save.money()));
     let r2 = render::draw_text(
         f,
         &money,

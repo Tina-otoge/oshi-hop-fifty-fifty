@@ -277,9 +277,11 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
     }
 }
 
-/// The game. Desktop: `Window::from_config(conf, app::run())`.
-pub async fn run() {
-    run_app(None).await;
+/// The game. Desktop: `Window::from_config(conf, app::run(full_unlock))`.
+/// `full_unlock` is the `--full-unlock` flag: every item reads as unlocked and
+/// money reads as a pinned amount for this session only; nothing is persisted.
+pub async fn run(full_unlock: bool) {
+    run_app(None, full_unlock).await;
 }
 
 /// Debug capture: boot with a throwaway save (`OSHI_HOP_SAVE` if set, else a fresh
@@ -293,13 +295,13 @@ pub async fn run_shot(
     background: Option<String>,
     height: Option<f32>,
 ) {
-    run_app(Some((screen, png, skin, background, height))).await;
+    run_app(Some((screen, png, skin, background, height)), false).await;
 }
 
 /// (`screen`, `png`, `--skin`, `--background`, `--height`).
 type ShotRequest = (String, String, Option<String>, Option<String>, Option<f32>);
 
-async fn run_app(shot: Option<ShotRequest>) {
+async fn run_app(shot: Option<ShotRequest>, full_unlock: bool) {
     prevent_quit();
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -331,6 +333,9 @@ async fn run_app(shot: Option<ShotRequest>) {
     // Older saves predate a bundled track's or a milestone background's reward.
     economy::grant_registry_achievement_tracks(&mut data);
     economy::grant_missing_achievement_items(&mut data);
+    // `--full-unlock` overlays the session only; the flag is serde-skipped and all
+    // unlock/money writes no-op, so the flushed save stays exactly as loaded.
+    data.full_unlock = full_unlock;
     let mut cx = Ctx::new(fonts, audio, data, path);
     let mut app = App {
         screen: Screen::Title(Title),

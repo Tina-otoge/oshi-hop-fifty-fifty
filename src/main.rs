@@ -24,7 +24,7 @@ fn window_conf() -> Conf {
 #[cfg(target_os = "android")]
 #[macroquad::main(window_conf)]
 async fn main() {
-    app::run().await;
+    app::run(false).await;
 }
 
 #[cfg(not(target_os = "android"))]
@@ -86,7 +86,8 @@ fn main() {
         );
         return;
     }
-    Window::from_config(window_conf(), app::run());
+    let full_unlock = args.iter().any(|a| a == "--full-unlock");
+    Window::from_config(window_conf(), app::run(full_unlock));
 }
 
 #[cfg(not(target_os = "android"))]

@@ -388,7 +388,7 @@ impl Gacha {
             );
         }
 
-        let money = cx.save.money;
+        let money = cx.save.money();
         let style = |cost: u32| {
             if money >= cost {
                 Style::Gold
@@ -513,7 +513,7 @@ impl Gacha {
             None,
         );
 
-        let money = cx.save.money;
+        let money = cx.save.money();
         let style = |cost: u32| {
             if money >= cost {
                 Style::Gold

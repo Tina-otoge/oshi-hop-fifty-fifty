@@ -389,8 +389,11 @@ impl Ctx {
     }
 
     /// Fresh starter save (Settings > RESET SAVE DATA), written immediately.
+    /// The session-only `--full-unlock` flag survives the wipe.
     pub fn wipe_save(&mut self) {
+        let full_unlock = self.save.full_unlock;
         self.save = SaveData::default();
+        self.save.full_unlock = full_unlock;
         self.apply_volumes();
         self.persist();
         self.audio.stop_bgm();
@@ -406,6 +409,8 @@ impl Ctx {
             trail: static_id(&s.equipped_trail, save::DEFAULT_TRAIL),
             skin: static_id(&s.equipped_platform, save::DEFAULT_PLATFORM),
             background: background::static_id(&s.equipped_background),
+            level: s.character_level(&s.equipped_character),
+            outfit: s.character_outfit(&s.equipped_character),
         }
     }
 }
