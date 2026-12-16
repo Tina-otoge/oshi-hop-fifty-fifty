@@ -209,8 +209,10 @@ as doomed: only then does the screen dim, the UNRECOVERABLE label show, the `Doo
 a soft-lock start raising the camera. An ordinary fall usually ends the run before that.
 
 Checked every step while the player is falling (`vy > 0`) and no flight power-up is active:
-- Rescues: every solid pad (glass decoys don't count, ghost pads with bounces left do),
-  every spring and every stompable enemy between the player's feet and the fall line.
+- Rescues: every solid pad (ordinary glass decoys don't count — they shatter on contact;
+  Glass Gauntlet pads do count while solid because they bounce once before shattering;
+  ghost pads with bounces left do), every spring and every stompable enemy between the
+  player's feet and the fall line.
 - A rescue is reachable if the player can get under it in time: horizontal distance (with
   screen wrap) <= max speed x the time left to fall to that height (current `vy`, gravity,
   terminal speed), with a small margin.
@@ -223,9 +225,17 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   next top is at most the launch apex above the current one (minus 4 px) and above the
   fall line, and within max speed x the flight time horizontally (screen wrap included;
   moving pads and clouds cover their whole travel range). Ghost pads with bounces left
-  count like normal pads. The run is safe when the reachable set gets within one jump
-  apex of the highest generated pad; otherwise it is a closed loop below the climb and the
-  run is doomed (the "bouncing forever between two pads" case).
+  count like normal pads. The run is safe only when the reachable set lands on the highest
+  generated pad itself (or a spring on it); a set that merely passes within one jump apex
+  *below* that pad does not count, because the frontier can be horizontally out of reach
+  from there. Anything that cannot land on the frontier is a closed loop below the climb
+  and the run is doomed (the "bouncing forever between two pads" case).
+- The verdict must hold for 2 s without a single break. The slow BFS verdict is held
+  between checks and fed to the timer every step: it must not be recomputed or reset on
+  the in-between frames, or the 2 s confirmation can never be reached and a real
+  soft-lock never latches. A good-playing bot never trips it: the fuzz test in
+  `src/game.rs` (`fuzz_finds_no_missed_or_false_doom`) plays thousands of runs with the
+  real 2 s delay and requires zero missed stalls and zero false dooms.
 - `Doomed` fires at most once per run, `loud`, on the first frame either check (fall or
   soft-lock) marks the run doomed. It queues 3-4 lines and spends no quiet budget. If the
   last pad the player bounced on was a one-time pad that has now vanished (the "we used the

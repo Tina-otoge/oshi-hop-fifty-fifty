@@ -602,9 +602,13 @@ pub struct GameState {
     /// [`DOOMED_CONFIRM_S`]; tests that check the verdict itself set it to 0.
     doomed_confirm_s: f32,
     /// The current doomed verdict was a soft-lock (reachable set closed below the
-    /// frontier) rather than an unreachable fall; only this case raises the camera. Held
-    /// between slow BFS checks.
+    /// frontier) rather than an unreachable fall; only this case raises the camera. Only
+    /// true after the confirmation delay.
     soft_locked: bool,
+    /// The raw soft-lock verdict from the last BFS, held between slow checks. Separate
+    /// from `soft_locked` so `update_doomed` can gate the camera on the confirmed case
+    /// without wiping the verdict the confirmation timer accumulates.
+    soft_lock_raw: bool,
     /// Fixed steps left before the soft-lock BFS runs again (see `SOFT_LOCK_CHECK_STEPS`).
     soft_lock_steps: u32,
     /// Seconds the camera has been rising under a soft-lock (starts after the grace).
@@ -667,6 +671,7 @@ impl GameState {
             doomed_believed_t: 0.0,
             doomed_confirm_s: DOOMED_CONFIRM_S,
             soft_locked: false,
+            soft_lock_raw: false,
             soft_lock_steps: 0,
             rise_t: 0.0,
         };
@@ -1507,11 +1512,11 @@ impl GameState {
             return (true, false);
         }
         if self.soft_lock_steps == 0 {
-            self.soft_locked = !self.chain_reaches_frontier();
+            self.soft_lock_raw = !self.chain_reaches_frontier();
             self.soft_lock_steps = SOFT_LOCK_CHECK_STEPS;
         }
         self.soft_lock_steps -= 1;
-        (self.soft_locked, self.soft_locked)
+        (self.soft_lock_raw, self.soft_lock_raw)
     }
 
     /// Is any surface reachable between the feet and the fall line while falling? Rescues
@@ -1523,7 +1528,9 @@ impl GameState {
         // the fall line is still landable until the feet pass `fall_y + HITBOX_H`.
         let fall_y = self.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
         for p in &self.platforms {
-            if !p.solid() || p.kind == PlatformKind::Breakable {
+            // Ordinary glass decoys shatter on contact, but a Glass Gauntlet pad bounces
+            // once before it shatters, so it is still a rescue while it is solid.
+            if !p.solid() || (p.kind == PlatformKind::Breakable && !p.bounce_then_break) {
                 continue;
             }
             let half = platforms::PAD_W / 2.0;
@@ -1557,9 +1564,9 @@ impl GameState {
     }
 
     /// Can the climb continue? A BFS over the landable surfaces currently in the world
-    /// starts from what the current motion can still touch and must get within one jump
-    /// apex of the highest generated pad. `fill` keeps a guaranteed reachable chain from
-    /// the floor up to that frontier, so reaching its band means the climb can go on; a
+    /// starts from what the current motion can still touch and must land on the highest
+    /// generated pad (or a spring on it). `fill` keeps a guaranteed reachable chain from
+    /// the floor up to that frontier, so reaching it means the climb can go on; a
     /// reachable set that cannot get there is closed below the climb and can only loop.
     /// Runs on a slow timer (see [`SOFT_LOCK_CHECK_STEPS`]), with stack buffers only.
     fn chain_reaches_frontier(&self) -> bool {
@@ -1569,7 +1576,11 @@ impl GameState {
         let Some(top) = nodes.iter().map(|n| n.top).reduce(f32::min) else {
             return false;
         };
-        let goal_y = top + self.apex(self.tune.jump_vy) + RESCUE_SLACK;
+        // `top` is the highest node's top: the frontier pad or a spring that sits on it.
+        // Requiring the set to reach that exact height (not just "within one jump apex of
+        // it") matters: a loop one apex below a frontier pad that is horizontally out of
+        // reach used to read as safe forever.
+        let goal_y = top;
         let fall_y = self.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
 
         let mut reached = [false; MAX_LANDABLES];
@@ -1584,11 +1595,12 @@ impl GameState {
             }
         }
         while head < tail {
-            let a = nodes[queue[head]];
+            let i = queue[head];
             head += 1;
-            if a.top <= goal_y {
+            if nodes[i].top <= goal_y {
                 return true;
             }
+            let a = nodes[i];
             for (j, b) in nodes.iter().enumerate() {
                 if !reached[j] && self.nodes_link(&a, b, fall_y) {
                     reached[j] = true;
@@ -2359,6 +2371,52 @@ mod tests {
         }
     }
 
+    /// Regression: the frontier pad used to count as reached as soon as any reachable pad
+    /// sat within one jump apex below it, even half a screen sideways. A closed loop under
+    /// a horizontally unreachable frontier read as safe forever (the real-run misses).
+    #[test]
+    fn a_loop_under_an_unreachable_frontier_is_a_soft_lock() {
+        let mut g = with_char("mochi_tan");
+        empty_fall(&mut g, 300.0, 545.0, 0.0);
+        g.platforms.extend([
+            pad_at(PlatformKind::Normal, 300.0, 800.0),
+            pad_at(PlatformKind::Normal, 300.0, 700.0),
+            // One apex above the loop but 240 px to the side: no jump at that height
+            // covers it, and nothing else is generated above it.
+            pad_at(PlatformKind::Normal, 60.0, 548.0),
+        ]);
+        for _ in 0..SOFT_LOCK_CHECK_STEPS {
+            g.update(&GameInput::default());
+        }
+        assert!(
+            !g.chain_reaches_frontier(),
+            "the frontier pad is out of reach"
+        );
+        assert!(g.doomed(), "the closed loop must doom");
+    }
+
+    /// Regression: a Glass Gauntlet pad bounces once before it shatters, so a fall onto a
+    /// still-solid one is a rescue; ordinary glass decoys are not.
+    #[test]
+    fn a_glass_gauntlet_pad_is_a_fall_rescue_decoy_is_not() {
+        let mut g = with_char("mochi_tan");
+        empty_fall(&mut g, 240.0, 600.0, 200.0);
+        let mut glass = pad_at(PlatformKind::Breakable, 240.0, 760.0);
+        glass.bounce_then_break = true;
+        g.platforms.push(glass);
+        assert!(g.rescue_below_fall_line(), "the bounce pad is a rescue");
+
+        let mut decoy = with_char("mochi_tan");
+        empty_fall(&mut decoy, 240.0, 600.0, 200.0);
+        decoy
+            .platforms
+            .push(pad_at(PlatformKind::Breakable, 240.0, 760.0));
+        assert!(
+            !decoy.rescue_below_fall_line(),
+            "an ordinary decoy shatters, no rescue"
+        );
+    }
+
     #[test]
     fn soft_lock_dooms_while_bouncing_on_the_low_pad() {
         let mut g = with_char("mochi_tan");
@@ -2406,6 +2464,23 @@ mod tests {
             g.update(&GameInput::default());
         }
         assert!(!g.doomed(), "the spring reaches the upper pads");
+    }
+
+    #[test]
+    fn soft_lock_confirms_with_the_delay() {
+        let mut g = with_char("mochi_tan");
+        g.doomed_confirm_s = DOOMED_CONFIRM_S;
+        soft_lock_layout(&mut g, None);
+        let mut steps = 0;
+        while !g.doomed() && steps < 60 * 10 && !g.is_over() {
+            g.update(&GameInput::default());
+            steps += 1;
+        }
+        assert!(
+            g.doomed(),
+            "the soft-lock verdict must hold long enough to confirm; steps={steps}"
+        );
+        assert!(steps < 60 * 4, "confirmed within a few seconds: {steps}");
     }
 
     #[test]
@@ -2518,6 +2593,360 @@ mod tests {
                 g.update(&GameInput::default());
                 assert!(!g.doomed(), "seed {seed}: false doom just after spawn");
             }
+        }
+    }
+
+    /// Wrap-aware horizontal delta from `from` to `to` on the 480 px playfield.
+    fn wrap_dx(from: f32, to: f32) -> f32 {
+        let d = to - from;
+        if d > 240.0 {
+            d - 480.0
+        } else if d < -240.0 {
+            d + 480.0
+        } else {
+            d
+        }
+    }
+
+    /// Signed horizontal distance the player can still cover toward `dir` in `t` seconds,
+    /// starting from velocity `vx`: full acceleration to max speed, then cruise.
+    fn reach_toward(vx: f32, dir: f32, t: f32, tune: &Tuning) -> f32 {
+        let v0 = vx * dir;
+        let t_acc = ((tune.max_speed - v0) / tune.accel).max(0.0);
+        if t <= t_acc {
+            v0 * t + 0.5 * tune.accel * t * t
+        } else {
+            let d = v0 * t_acc + 0.5 * tune.accel * t_acc * t_acc;
+            d + tune.max_speed * (t - t_acc)
+        }
+    }
+
+    /// The x the fuzz bot steers toward: the nearest surface it can still land on this
+    /// hop (rise, airtime and horizontal acceleration all considered), preferring the
+    /// closest pad above so it never tries to skip a rung of the ladder, else the closest
+    /// one below its feet.
+    fn bot_target_x(g: &GameState) -> Option<f32> {
+        let feet = g.player.pos.y;
+        let px = g.player.pos.x;
+        let vy = g.player.vel.y;
+        let fall_y = g.cam_top + FALL_LINE + HITBOX_H;
+        let mut best: Option<(u8, f32, f32)> = None;
+        let mut best_x = None;
+        let mut consider = |top: f32, x: f32, speed: f32| {
+            if top >= fall_y {
+                return;
+            }
+            let rise = feet - top;
+            let rank = if rise > 0.0 { 0u8 } else { 1u8 };
+            let t = if rank == 0 {
+                match airtime(rise, vy) {
+                    Some(t) => t,
+                    None => return,
+                }
+            } else {
+                fall_time(-rise, vy)
+            };
+            let dx = wrap_dx(px, x);
+            // A falling player can only steer while it drops; a moving pad sweeps toward
+            // it meanwhile.
+            let sweep = if rank == 1 { speed * t } else { 0.0 };
+            if dx.abs() > reach_toward(g.player.vel.x, dx.signum(), t, &g.tune) + sweep {
+                return;
+            }
+            // Above: smallest rise (nearest rung) wins. Below: nearest pad wins.
+            let key = if rank == 0 { rise.max(12.0) } else { -rise };
+            let better = match best {
+                None => true,
+                Some((br, bk, bdx)) => {
+                    rank < br || (rank == br && (key < bk || (key == bk && dx.abs() < bdx)))
+                }
+            };
+            if better {
+                best = Some((rank, key, dx.abs()));
+                best_x = Some(x);
+            }
+        };
+        for p in &g.platforms {
+            if !p.solid() || (p.kind == PlatformKind::Breakable && !p.bounce_then_break) {
+                continue;
+            }
+            consider(p.y, p.x, p.speed);
+            if let Some(sx) = p.spring_x() {
+                consider(p.y - SPRING_H, sx, p.speed);
+            }
+        }
+        if vy > 0.0 {
+            for e in &g.enemies {
+                if e.dead || !e.collidable() {
+                    continue;
+                }
+                let r = e.hit_rect();
+                let speed = if e.kind == EnemyKind::Cloud {
+                    entities::CLOUD_SPEED
+                } else {
+                    0.0
+                };
+                consider(r.y, r.x + r.w / 2.0, speed);
+            }
+        }
+        best_x
+    }
+
+    /// One text block describing everything the doomed detector looks at, for fuzz
+    /// misses: the player, the camera, the coarse verdicts and the world around them.
+    fn doomed_snapshot(g: &GameState) -> String {
+        let p = &g.player;
+        let mut s = format!(
+            "t={:.2}s h={}m cam={:.1} pos=({:.1},{:.1}) vel=({:.1},{:.1}) power={:?} doomed={} soft={} raw={} believed_t={:.2}",
+            g.time,
+            g.height_m(),
+            g.cam_top,
+            p.pos.x,
+            p.pos.y,
+            p.vel.x,
+            p.vel.y,
+            p.power.map(|pw| pw.kind),
+            g.doomed(),
+            g.soft_locked,
+            g.soft_lock_raw,
+            g.doomed_believed_t,
+        );
+        s += &format!(
+            "\n  coast: rescue_below={} chain_reaches={}",
+            g.rescue_below_fall_line(),
+            g.chain_reaches_frontier(),
+        );
+        s += &format!("\n  {}", chain_report(g));
+        for pl in &g.platforms {
+            if pl.y < g.cam_top - 80.0 || pl.y > g.cam_top + CULL_BELOW + 40.0 {
+                continue;
+            }
+            s += &format!(
+                "\n  pad {:?} x={:.1} y={:.1} solid={} used={} bounces={} spring={} gtd={} btbreak={}",
+                pl.kind,
+                pl.x,
+                pl.y,
+                pl.solid(),
+                pl.used,
+                pl.bounces_left,
+                pl.spring.is_some(),
+                pl.guaranteed,
+                pl.bounce_then_break,
+            );
+        }
+        for e in &g.enemies {
+            if e.pos.y < g.cam_top - 80.0 || e.pos.y > g.cam_top + CULL_BELOW + 40.0 {
+                continue;
+            }
+            s += &format!(
+                "\n  enemy {:?} x={:.1} y={:.1} dead={} knock={}",
+                e.kind,
+                e.pos.x,
+                e.pos.y,
+                e.dead,
+                e.knock.is_some(),
+            );
+        }
+        s
+    }
+
+    /// Reachability walk with a per-node trace, so a fuzz miss can be classified.
+    fn chain_report(g: &GameState) -> String {
+        let mut nodes = [Landable::EMPTY; MAX_LANDABLES];
+        let count = g.fill_landables(&mut nodes);
+        let nodes = &nodes[..count];
+        let Some(top) = nodes.iter().map(|n| n.top).reduce(f32::min) else {
+            return "chain: no landables".to_string();
+        };
+        let goal_y = top;
+        let fall_y = g.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
+        let mut reached = vec![false; count];
+        let mut queue = vec![0usize; count];
+        let (mut head, mut tail) = (0, 0);
+        for (i, n) in nodes.iter().enumerate() {
+            if g.touchable(n, fall_y) {
+                reached[i] = true;
+                queue[tail] = i;
+                tail += 1;
+            }
+        }
+        while head < tail {
+            let a = nodes[queue[head]];
+            head += 1;
+            for (j, b) in nodes.iter().enumerate() {
+                if !reached[j] && g.nodes_link(&a, b, fall_y) {
+                    reached[j] = true;
+                    queue[tail] = j;
+                    tail += 1;
+                }
+            }
+        }
+        let mut s = format!(
+            "chain: top={top:.1} goal_y={goal_y:.1} fall_y={fall_y:.1} nodes={count} reached={tail}"
+        );
+        for (i, n) in nodes.iter().enumerate() {
+            let goal = reached[i] && n.top <= goal_y;
+            s += &format!(
+                "\n    node {i} top={:.1} x={:.1}..{:.1} launch={:.0} touch={} reached={}{}",
+                n.top,
+                n.x_lo,
+                n.x_hi,
+                n.launch_vy,
+                g.touchable(n, fall_y),
+                reached[i],
+                if goal { " GOAL" } else { "" },
+            );
+        }
+        s
+    }
+
+    /// Outcome of one bot-driven fuzz run.
+    #[derive(Default)]
+    struct FuzzRun {
+        height_m: u32,
+        /// No new max height for `FUZZ_STALL_STEPS`, alive, no doom.
+        stall_miss: bool,
+        /// At that stall the detector itself saw no chain to the frontier, so the 2 s
+        /// confirmation should have latched: a missed doom.
+        stall_unsafe: bool,
+        /// The doomed flag latched and the bot then climbed on anyway: a false doom.
+        false_doom: Option<String>,
+        dump: String,
+    }
+
+    /// 12 s of game time without climbing.
+    const FUZZ_STALL_STEPS: usize = 12 * 60;
+
+    /// One bot-driven run. `mistakes` is the per-step chance of a wrong steer (held for
+    /// 8-30 steps), so the bot plays like a decent player rather than a solver.
+    fn fuzz_play(seed: u64, mistakes: f32, max_steps: usize) -> FuzzRun {
+        // Real game timing: the 2 s confirmation stays on, so a verdict that flickers or
+        // resets every step shows up as a run that stalls without ever being doomed.
+        let mut g = GameState::new(LOADOUT, seed);
+        let mut rng = Rng::new(seed ^ 0xF022_9EED);
+        let mut steer = 0.0f32;
+        let mut mistake_steps = 0usize;
+        let mut held: Option<f32> = None;
+        let mut last_rise = 0usize;
+        let mut best_climb = g.max_climb;
+        let mut doomed_at_climb: Option<f32> = None;
+        let mut out = FuzzRun::default();
+        for step in 0..max_steps {
+            if mistake_steps > 0 {
+                mistake_steps -= 1;
+            } else if rng.chance(mistakes) {
+                steer = rng.range_f32(-1.0, 1.0);
+                mistake_steps = rng.range_i32(8, 30) as usize;
+            } else {
+                if held.is_none() {
+                    held = bot_target_x(&g);
+                }
+                steer = match held {
+                    Some(tx) => {
+                        let dx = wrap_dx(g.player.pos.x, tx);
+                        let want = (dx * 7.0).clamp(-g.tune.max_speed, g.tune.max_speed);
+                        ((want - g.player.vel.x) / 220.0).clamp(-1.0, 1.0)
+                    }
+                    None => 0.0,
+                };
+            }
+            let rising_before = g.player.vel.y < 0.0;
+            g.update(&GameInput {
+                steer,
+                ..Default::default()
+            });
+            // A bounce flips the vertical velocity to rising: re-pick the hop target.
+            if !rising_before && g.player.vel.y < 0.0 {
+                held = None;
+            }
+            if g.doomed() && doomed_at_climb.is_none() {
+                doomed_at_climb = Some(g.max_climb);
+            }
+            // The doomed flag is sticky; climbing well past where it latched means the
+            // verdict was wrong (the run was still progressing).
+            if let Some(dc) = doomed_at_climb
+                && g.max_climb > dc + 200.0
+            {
+                out.false_doom = Some(doomed_snapshot(&g));
+                break;
+            }
+            if g.max_climb > best_climb + 0.5 {
+                best_climb = g.max_climb;
+                last_rise = step;
+            }
+            if g.is_over() {
+                break;
+            }
+            if step - last_rise > FUZZ_STALL_STEPS && !g.doomed() {
+                out.stall_miss = true;
+                out.stall_unsafe = !g.chain_reaches_frontier();
+                out.dump = doomed_snapshot(&g);
+                break;
+            }
+        }
+        out.height_m = g.height_m();
+        out
+    }
+
+    /// Play `seeds` and return how many runs stalled while the detector itself said the
+    /// climb was closed (the confirmed verdict should have latched). Bot-skill stalls,
+    /// where the model still sees a valid chain, are reported but not failures: the bot
+    /// is not a solver, only a decent player.
+    fn run_fuzz(seeds: std::ops::Range<u64>, mistakes: f32, max_steps: usize) -> (usize, usize) {
+        let (mut unsafe_stalls, mut safe_stalls, mut false_dooms) = (0, 0, 0);
+        let mut dumps = Vec::new();
+        for seed in seeds.clone() {
+            let r = fuzz_play(seed, mistakes, max_steps);
+            if let Some(ref dump) = r.false_doom {
+                false_dooms += 1;
+                dumps.push(format!("seed {seed} FALSE_DOOM\n{dump}"));
+            }
+            if r.stall_miss {
+                if r.stall_unsafe {
+                    unsafe_stalls += 1;
+                } else {
+                    safe_stalls += 1;
+                }
+                dumps.push(format!("seed {seed} STALL h={}m\n{}", r.height_m, r.dump));
+            }
+        }
+        println!(
+            "fuzz x{mistakes}: seeds {seeds:?} unsafe_stalls={unsafe_stalls} safe_stalls={safe_stalls} false_dooms={false_dooms}"
+        );
+        for d in dumps.iter().take(2) {
+            println!("---\n{d}");
+        }
+        (unsafe_stalls, false_dooms)
+    }
+
+    /// Regression for the soft-lock confirmation bug: `update_doomed` used to overwrite
+    /// the held BFS verdict every step, so the raw verdict was only true on the 1-in-6
+    /// BFS frames and `doomed_believed_t` reset to zero in between. The 2 s confirmation
+    /// could therefore never be reached and a real soft-lock never latched.
+    #[test]
+    fn fuzz_finds_no_missed_or_false_doom() {
+        let (mut unsafe_stalls, mut false_dooms) = (0, 0);
+        for mistakes in [0.0, 0.02, 0.05] {
+            let (u, f) = run_fuzz(0..40, mistakes, 60 * 180);
+            unsafe_stalls += u;
+            false_dooms += f;
+        }
+        assert_eq!(
+            unsafe_stalls, 0,
+            "{unsafe_stalls} runs stalled with the climb closed but the doom never latched"
+        );
+        assert_eq!(
+            false_dooms, 0,
+            "{false_dooms} runs were flagged doomed and then kept climbing"
+        );
+    }
+
+    /// Long fuzz sweep for manual inspection: `cargo test -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn fuzz_doomed_detector_sweep() {
+        for mistakes in [0.0, 0.02, 0.05, 0.10, 0.16] {
+            run_fuzz(0..400, mistakes, 60 * 600);
         }
     }
 
