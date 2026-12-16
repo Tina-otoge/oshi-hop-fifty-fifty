@@ -32,8 +32,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--smoke") {
         slop_doodlejump::content::tracks::install_default();
-        let samples = slop_doodlejump::audio::render_all_for_smoke();
-        println!("smoke ok ({samples} audio samples rendered)");
+        let (samples, envelope_bytes) = slop_doodlejump::audio::render_and_analyze_for_smoke();
+        println!("smoke ok ({samples} audio samples rendered, {envelope_bytes} spectrum bytes)");
         return;
     }
     if let Some(i) = args.iter().position(|a| a == "--shot-screen") {
