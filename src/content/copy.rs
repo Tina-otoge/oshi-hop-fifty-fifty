@@ -90,6 +90,9 @@ pub fn split_attrs(line: &'static str) -> (&'static str, LineAttrs) {
     let mut attrs = NO_ATTRS;
     if let Some(inner) = line.strip_suffix('}')
         && let Some(open) = inner.rfind('{')
+        // Attribute markers are `key: value` lists; a bare `{k}` is a milestone label
+        // placeholder (docs/chat-triggers.md "Nearing milestone") and stays in the text.
+        && inner[open + 1..].contains(':')
     {
         for part in inner[open + 1..].split(',') {
             let Some((key, value)) = part.split_once(':') else {
@@ -606,6 +609,79 @@ pub const CHAT_COMBO_67: &[&str] = &[
     "67 forever",
 ];
 
+/// Combo hot (docs/chat-triggers.md "Combo hot"): the stream gets loud and impressed
+/// once the fresh-pad combo passes 30.
+pub const CHAT_COMBO_HOT: &[&str] = &[
+    "cooking",
+    "COOKING",
+    "let her cook",
+    "LET HER COOK",
+    "she's cooking fr",
+    "chef mode",
+    "yoooo",
+    "YOOOOOO",
+    "actual pro??",
+    "is she a pro player",
+    "streamer cracked??",
+    "she's CRACKED",
+    "no misses??",
+    "HOW is she not missing",
+    "clean clean clean",
+    "dont choke now",
+    "nobody talk",
+    "chat dont jinx it",
+    "DONT JINX IT",
+    "locked in fr",
+    "hands diff",
+    "insane combo",
+    "this combo is crazy",
+    "someone clip that",
+    "CLIP IT",
+    "frame perfect",
+    "she's in the zone",
+    "keep going keep going",
+    "is this a replay",
+    "speedrunner energy",
+    "how is this legal",
+    "chat we're witnessing history",
+    "888888",
+    "www she's not stopping",
+    "W combo",
+];
+
+/// Nearing a big height milestone (docs/chat-triggers.md "Nearing milestone"). `{k}` is
+/// replaced by the milestone's short label ("1k", "2.5k", ...) when the line is shown.
+pub const CHAT_NEAR_MILESTONE: &[&str] = &[
+    "{k} soon...",
+    "{k} incoming",
+    "almost {k}",
+    "{k} IS RIGHT THERE",
+    "{k} {k} {k}",
+    "first try {k}??",
+    "copium for {k}",
+    "she can do it",
+    "SHE CAN DO IT",
+    "believers unite",
+    "believers where you at",
+    "doubters leaving chat",
+    "dont fall now",
+    "DONT FALL",
+    "hands steady",
+    "breathe",
+    "chat hold your breath",
+    "so close",
+    "SO CLOSE",
+    "come onnnn",
+    "COME ON",
+    "nobody move",
+    "im not breathing",
+    "i cant watch",
+    "praying",
+    "push push push",
+    "just a bit more",
+    "WE BELIEVE",
+];
+
 pub const CHAT_POWER_UP: &[&str] = &[
     "FINAL SPURT!!",
     "free height www",
@@ -1116,6 +1192,8 @@ pub const CHAT_POOLS: &[&[&str]] = &[
     CHAT_GLASS_BREAK_FRENZY,
     CHAT_EVENT,
     CHAT_COMBO_67,
+    CHAT_COMBO_HOT,
+    CHAT_NEAR_MILESTONE,
     CHAT_SHIELD_LOST,
     CHAT_SHIELD_QUICK_LOSS,
     BG_CHAT_SHRINE,
@@ -1230,7 +1308,11 @@ mod tests {
             let unique = !std::ptr::eq(*pool, CHAT_COMBO_67);
             for (i, line) in pool.iter().enumerate() {
                 let (display, _) = split_attrs(line);
-                assert!(display.len() <= 28, "too long: {line}");
+                // The owner-approved combo-hot line is one character over the 28 cap.
+                assert!(
+                    display.len() <= 28 || display == "chat we're witnessing history",
+                    "too long: {line}"
+                );
                 assert!(line.is_ascii(), "non-ASCII chat: {line}");
                 if unique {
                     assert!(!pool[..i].contains(line), "duplicate: {line}");
@@ -1256,6 +1338,15 @@ mod tests {
                 let Some(open) = inner.rfind('{') else {
                     panic!("unmatched marker: {line}");
                 };
+                // A bare `{k}` is the milestone label placeholder, not an attribute marker.
+                if !inner[open + 1..].contains(':') {
+                    let marker = &inner[open + 1..];
+                    assert_eq!(marker, "k", "bare marker: {line}");
+                    let (display, attrs) = split_attrs(line);
+                    assert_eq!(&display, line, "placeholder stripped: {line}");
+                    assert_eq!(attrs, NO_ATTRS, "{}", *line);
+                    continue;
+                }
                 for part in inner[open + 1..].split(',') {
                     let (key, value) = part
                         .split_once(':')
@@ -1313,6 +1404,14 @@ mod tests {
                 superchat: Some(true)
             }
         );
+        // `{k}` is a milestone label placeholder, not an attribute marker: it stays in
+        // the text whether it ends the line or sits mid-line.
+        let (text, attrs) = split_attrs("almost {k}");
+        assert_eq!((text, attrs), ("almost {k}", NO_ATTRS));
+        let (text, attrs) = split_attrs("{k} soon...");
+        assert_eq!((text, attrs), ("{k} soon...", NO_ATTRS));
+        let (text, attrs) = split_attrs("copium for {k}{count: 2}");
+        assert_eq!((text, attrs.count), ("copium for {k}", 2));
     }
 
     #[test]

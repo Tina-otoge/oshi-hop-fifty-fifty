@@ -51,8 +51,11 @@ the pacing table in `death.md`'s frontmatter. Each table row below names its fil
 One `activity(height_m)` curve (DESIGN §7.3.3) scales ambient chat, event chances and burst
 sizes, and the fresh-pad combo feeds the same curve: the chat uses
 `min(activity(h) + min(combo * 0.01, 0.25), 1.0)`, so a long streak makes the stream louder
-even at low height. Below 1,000 m the chat is a "quiet stream": the whole run gets a budget of
-5 comments.
+even at low height. Below 1,000 m the curve accelerates (`0.20 * (h / 1000)^2`, floored at
+`0.012`) so chat builds up on the way to 1,000 m instead of switching on there; ambient chat
+follows that interval at every height above 15 m, with the single `hello` roll at 30 m as the
+first line of a run. The run keeps a budget of 5 non-ambient comments below 1,000 m: events,
+the 250/500 milestones and the PB share it, and ambient chat does not spend it.
 Triggers marked **loud** below ignore that budget and the activity curve: they are rare,
 skill-based moments the chat should always react to. The glass break sits between the two:
 every break reacts (never a chance roll) and its escalation is driven by the break count
@@ -82,7 +85,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 
 | Trigger | Condition | Reaction | Status |
 |---|---|---|---|
-| Ambient | Timer from the activity curve; one "hello" roll at 30 m below 1,000 m | 1 line, `Ambient` pool | live |
+| Ambient | Timer from the activity curve at every height above 15 m; the run's first roll is one "hello" roll at 30 m | 1 line: `Ambient`, or `Combo Hot` / `Near Milestone` while those rules apply (below) | live |
 | **Too few viewers** | Live Viewers under 100 (roughly below 700 m); once per run, rolled at the 30 m `hello` roll below 1,000 m at 60%; spends the quiet-stream budget | 1-2 lines, `Too Few Viewers` | planned |
 | Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
@@ -94,8 +97,10 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | Glass break | Every Copium Glass decoy that shatters (any touch): no cooldown, no chance roll, one reaction per break. Escalates with the run's break count: `Glass Break` for breaks 1-2, `Glass Break Hot` for 3-5, `Glass Break Frenzy` from 6; burst = break count capped at 5 lines. Below 1,000 m: 1 line (still every break) | 1 line, then 2, 3, 4, 5 lines; each break more agitated | live |
 | Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
 | **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
-| **Streak +10** (loud) | Streak reaches 30, 40, 50, ... while in frenzy | 4 lines, `Streak Frenzy`, 70% colored/gold | planned |
+| Streak +10 (loud) | Streak reaches 30, 40, 50, ... | Superseded by the live **Combo hot** step bursts, which use `Combo Hot` instead of `Streak Frenzy` | merged into Combo hot |
 | **Streak lost** (loud) | A streak of 20+ ends (landing on a used pad) | 3 lines, `Streak Lost`; frenzy ends | planned |
+| **Combo hot** | Fresh-pad combo is 30 or more (see the rules below) | Ambient lines come from `Combo Hot` at `0.45 + 0.4 * (combo - 30) / 70`; each new combo step (30, then every +10) queues 2 lines (3 from 50) | live |
+| **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies | live |
 | **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, several `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
 | **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
 | **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
@@ -128,6 +133,31 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
   label, one heart per crack the current tier allows shows the retries left; a heart
   hollows out each time a crack is consumed.
 - At exactly 67 the combo fires the loud **Combo 67** surge (see the trigger table).
+
+### Combo hot rules
+
+- From a combo of 30 the stream turns loud: each ambient line is drawn from `Combo Hot` with
+  probability `0.45 + 0.4 * (combo - 30) / 70` (45% at 30, 85% at 100), otherwise from the
+  normal ambient pool.
+- Crossing 30 and then every +10 (40, 50, ... 100) while the streak continues queues a step
+  burst from `Combo Hot`: 2 lines at 30-49, 3 lines from 50. A step fires once per streak; the
+  tracking resets when the combo drops below 30 (a lost or cracked streak), so reaching 30
+  again fires again. These bursts ignore the quiet budget but respect the lane guard.
+- Combo 67 keeps its own surge; it is not a multiple of 10, so no step lands on it.
+
+### Nearing milestone rules
+
+- Big milestones: 1,000 / 2,500 / 5,000 / 7,500 m. The anticipation window is the last 15% of
+  the way to the milestone from the previous big milestone (or 0), capped at 200 m, so it
+  opens at 850 / 2,275 / 4,625 / 7,300 m. The window closes when the milestone is passed (its
+  normal milestone burst then fires as usual).
+- Entering a window the first time in a run queues 2 lines from `Near Milestone`; it ignores
+  the quiet budget (1,000 m is inside the old quiet zone) but respects the lane guard.
+- Inside a window every ambient line is drawn from `Near Milestone` at 60%. While combo hot
+  also applies, the anticipation share drops to 40% and `Combo Hot` takes 85% of the rest
+  (0.6 x 0.85 = 51%); otherwise the rest is normal ambient.
+- Lines may carry `{k}`, replaced by the milestone label: 1k, 2.5k, 5k, 7.5k. The label never
+  reaches the screen, and `{k}` is not mistaken for a trailing attribute marker.
 
 ### Doomed rules
 
@@ -206,6 +236,23 @@ only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.
 **Combo 67** (the pool lists `SIX SEVEEEEN` several times on purpose, so one surge shows
 it more than once): `SIX SEVEEEEN` | `6 7` | `67 67 67` | `SIX SEVEN` | `6 7 6 7 6 7` |
 `SIX SEVEEEN`
+
+**Combo Hot** (combo 30+): `cooking` | `COOKING` | `let her cook` | `LET HER COOK` |
+`she's cooking fr` | `chef mode` | `yoooo` | `YOOOOOO` | `actual pro??` | `is she a pro player` |
+`streamer cracked??` | `she's CRACKED` | `no misses??` | `HOW is she not missing` |
+`clean clean clean` | `dont choke now` | `nobody talk` | `chat dont jinx it` | `DONT JINX IT` |
+`locked in fr` | `hands diff` | `insane combo` | `this combo is crazy` | `someone clip that` |
+`CLIP IT` | `frame perfect` | `she's in the zone` | `keep going keep going` | `is this a replay` |
+`speedrunner energy` | `how is this legal` | `chat we're witnessing history` | `888888` |
+`www she's not stopping` | `W combo`
+
+**Near Milestone** (`{k}` = 1k / 2.5k / 5k / 7.5k): `{k} soon...` | `{k} incoming` |
+`almost {k}` | `{k} IS RIGHT THERE` | `{k} {k} {k}` | `first try {k}??` | `copium for {k}` |
+`she can do it` | `SHE CAN DO IT` | `believers unite` | `believers where you at` |
+`doubters leaving chat` | `dont fall now` | `DONT FALL` | `hands steady` | `breathe` |
+`chat hold your breath` | `so close` | `SO CLOSE` | `come onnnn` | `COME ON` | `nobody move` |
+`im not breathing` | `i cant watch` | `praying` | `push push push` | `just a bit more` |
+`WE BELIEVE`
 
 **Money Rush**: `money money money` | `shards printer` | `cha-ching` | `rich arc` |
 `the economy is booming` | `pull fund secured` | `stonks`
