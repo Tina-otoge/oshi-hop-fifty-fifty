@@ -154,7 +154,8 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
   (`src/rng.rs`, `src/save.rs`, `src/audio.rs`, one hook line in `src/app.rs` if needed). New wasm code lives in `src/web.rs` (declared in `src/lib.rs` under the cfg).
 - `web/` (repo): `index.html`, `oshi_storage.js` (miniquad plugin). `dist/web/` (git-ignored output): `index.html`, `oshi-hop.wasm`, `mq_js_bundle.js`
   (copied from the locked macroquad-0.4.16 registry source, sha256 checked), `oshi_storage.js`.
-- `Containerfile.web`: fedora:45, rustup stable minimal + clippy/rustfmt + target `wasm32-unknown-unknown`, `binaryen` (wasm-opt), python3.
+- `Containerfile.web`: fedora:45, rustup stable minimal + clippy/rustfmt + target `wasm32-unknown-unknown`, `binaryen` (wasm-opt), python3,
+  `ffmpeg-free` (build.rs transcodes recorded sources in `assets/bgm/`; without it they are silently skipped).
 - `scripts/build-web.sh`: `RUSTFLAGS="-C link-arg=--allow-undefined" cargo build --release --locked --target wasm32-unknown-unknown`,
   `wasm-opt -Oz` when available, assemble dist/web, print sizes (raw and optimized). Runs both in the container and in CI.
 - Makefile: `web-image`, `web` (build in web image, same volume/userns flags as PODMAN_RUN), `web-serve` (container serving dist/web on
@@ -185,7 +186,8 @@ Status: builds and boots in headless Chromium; see the task list below. Target w
 - `src/rng.rs`: `Rng::from_time()` seeds from `miniquad::date::now()` on wasm.
 - `src/save.rs`: load/save split into JSON string helpers; wasm reads/writes localStorage through `src/web.rs` (plugin `web/oshi_storage.js`).
 - Custom MIDI dir scan / data dir: `cfg(not(target_arch = "wasm32"))`.
-- `src/audio.rs`: wasm-only `web_bgm` module + `web` field; `play_bgm` now goes through `start_current_bgm()` (same native behavior);
-  `update()` drives lazy BGM rendering on wasm only. Adapt to master's intro+loop playback when it lands.
+- `src/audio.rs`: wasm-only `web_bgm` module + `web` field; `play_bgm` now goes through `start_current_bgm()` (same native behavior,
+  including the `--volume` master override); `update()` drives lazy BGM rendering on wasm only. The lazy job renders synth songs through
+  `build_bgm` and recorded tracks through `build_recorded_bgm`, the same split `load_with` uses.
 - `src/ui/play.rs`: touch positions divided by the DPI scale on wasm (W4).
 
