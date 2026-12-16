@@ -150,7 +150,12 @@ fn fall_time(d: f32, vy: f32) -> f32 {
 /// Pinned superchat banner: seconds it stays on screen after the latest superchat.
 pub const HYPE_WINDOW_S: f32 = 40.0;
 /// Hype-train level cap shown on the pinned banner.
-pub const HYPE_MAX: u32 = 9;
+pub const HYPE_TRAIN_MAX: u32 = 9;
+/// Combo hype added per fresh-pad combo step, up to the rainbow tier (DESIGN §2.2
+/// "Combo hype").
+pub const HYPE_PER_STEP: f32 = 0.005;
+/// Combo hype cap: `x2` live viewers (DESIGN §2.2 "Combo hype").
+pub const HYPE_MAX: f32 = 1.0;
 
 /// Fraction of the gap to the viewer goal closed per 1/60 s step (rubber band).
 const VIEWER_SPRING: f32 = 0.08;
@@ -272,7 +277,8 @@ pub struct GameState {
     /// The enemy that ended the run, for the game over cause line.
     killer: Option<EnemyKind>,
     death: Option<DeathContext>,
-    /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`.
+    /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`
+    /// scaled by the combo hype multiplier.
     viewers_f: f32,
     /// Smoothed random wobble on top of the target.
     viewer_noise: f32,
@@ -286,7 +292,9 @@ pub struct GameState {
     /// Money Rush event: time accumulator for the forced-superchat ticks.
     money_rush_t: f32,
     /// Pinned superchat banner + hype train, if a superchat paid out recently.
-    hype: Option<Hype>,
+    hype_banner: Option<Hype>,
+    /// Hidden run-scoped combo hype multiplier (DESIGN §2.2 "Combo hype"); never drawn.
+    hype: f32,
     /// The run can no longer be saved (docs/chat-triggers.md "Doomed"); latched once per
     /// run for the once-per-run chat trigger. `doomed_t` drives the screen darkening and
     /// tracks the current condition with a fade (see `doomed_alpha`).
@@ -346,7 +354,8 @@ impl GameState {
             event_roll_m: EVENT_MIN_M,
             event_cooldown_until_m: 0,
             money_rush_t: 0.0,
-            hype: None,
+            hype_banner: None,
+            hype: 0.0,
             doomed: false,
             doomed_t: 0.0,
             doomed_believed_t: 0.0,
@@ -389,19 +398,19 @@ impl GameState {
 
     /// Pinned superchat banner (amount, hype-train level, seconds left), if on screen.
     pub fn hype(&self) -> Option<Hype> {
-        self.hype
+        self.hype_banner
     }
 
     /// A superchat paid out: pin/refresh the banner and grow the hype train.
     fn note_superchat(&mut self, n: u32) {
-        match &mut self.hype {
+        match &mut self.hype_banner {
             Some(h) => {
                 h.amount = n;
-                h.level = (h.level + 1).min(HYPE_MAX);
+                h.level = (h.level + 1).min(HYPE_TRAIN_MAX);
                 h.t_left = HYPE_WINDOW_S;
             }
             None => {
-                self.hype = Some(Hype {
+                self.hype_banner = Some(Hype {
                     amount: n,
                     level: 1,
                     t_left: HYPE_WINDOW_S,
@@ -412,10 +421,10 @@ impl GameState {
 
     /// Count the banner timer down; unpin it once the window lapses.
     fn tick_hype(&mut self, dt: f32) {
-        if let Some(h) = &mut self.hype {
+        if let Some(h) = &mut self.hype_banner {
             h.t_left -= dt;
             if h.t_left <= 0.0 {
-                self.hype = None;
+                self.hype_banner = None;
             }
         }
     }
@@ -457,9 +466,11 @@ impl GameState {
     }
 
     /// One rubber-band step: spring the displayed count toward the height target
-    /// plus a smoothed random wobble, so it fluctuates but converges.
+    /// scaled by the hidden combo hype, plus a smoothed random wobble, so it
+    /// fluctuates but converges.
     fn update_viewers(&mut self) {
-        let target = viewer_target(self.height_m()) + self.stats.enemies_defeated as f32 * 15.0;
+        let target = (viewer_target(self.height_m()) + self.stats.enemies_defeated as f32 * 15.0)
+            * (1.0 + self.hype);
         self.viewer_noise = (self.viewer_noise
             + self.rng.range_f32(-1.0, 1.0) * target * VIEWER_NOISE * 0.5)
             * 0.90;
@@ -746,6 +757,7 @@ impl GameState {
             } else {
                 self.fresh_streak = 0;
                 self.combo_cracks = 0;
+                self.hype *= 0.5;
             }
         } else {
             self.platforms[i].used = true;
@@ -756,9 +768,13 @@ impl GameState {
     }
 
     /// Combo milestone: reaching 67 makes the chat surge with SIX SEVEEEEN lines
-    /// (docs/chat-triggers.md "Combo 67").
+    /// (docs/chat-triggers.md "Combo 67"). Every fresh step up to the rainbow tier
+    /// also feeds the hidden combo hype (DESIGN §2.2 "Combo hype").
     fn note_combo_milestone(&mut self) {
         self.stats.max_combo = self.stats.max_combo.max(self.fresh_streak);
+        if self.fresh_streak <= COMBO_MAX {
+            self.hype = (self.hype + HYPE_PER_STEP).min(HYPE_MAX);
+        }
         if self.fresh_streak == COMBO_SIX_SEVEN {
             self.chat.combo67_surge();
         }
@@ -2187,7 +2203,11 @@ mod tests {
         for _ in 0..20 {
             g.note_superchat(5);
         }
-        assert_eq!(g.hype().unwrap().level, HYPE_MAX, "train level is capped");
+        assert_eq!(
+            g.hype().unwrap().level,
+            HYPE_TRAIN_MAX,
+            "train level is capped"
+        );
         // The update loop ticks the timer; with no new superchats the banner unpins.
         for _ in 0..((HYPE_WINDOW_S / DT) as usize + 2) {
             g.update(&GameInput::default());
@@ -2590,6 +2610,84 @@ mod tests {
         g.count_fresh_landing(0);
         assert_eq!(g.fresh_streak, COMBO_MAX + 1);
         assert_eq!(g.stats().max_combo, COMBO_MAX + 1);
+    }
+
+    #[test]
+    fn combo_hype_grows_per_fresh_step_up_to_the_rainbow_tier() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        assert_eq!(g.hype, 0.0, "hype starts at 0 each run");
+        g.platforms[0].used = false;
+        g.count_fresh_landing(0);
+        assert!((g.hype - HYPE_PER_STEP).abs() < 1e-6, "one step, one dose");
+
+        g.hype = 0.0;
+        g.fresh_streak = COMBO_MAX - 1;
+        g.platforms[0].used = false;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, COMBO_MAX);
+        assert!(
+            (g.hype - HYPE_PER_STEP).abs() < 1e-6,
+            "the 100th step counts"
+        );
+
+        g.hype = 0.0;
+        g.fresh_streak = COMBO_MAX;
+        g.platforms[0].used = false;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, COMBO_MAX + 1, "the combo keeps counting");
+        assert_eq!(g.hype, 0.0, "steps past 100 add nothing");
+    }
+
+    #[test]
+    fn combo_hype_halves_on_reset_and_holds_on_a_crack() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.hype = 0.6;
+        g.fresh_streak = 50; // yellow: three cracks hold the streak
+        g.combo_cracks = 0;
+        g.platforms[0].used = true;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 50, "cracked");
+        assert_eq!(g.hype, 0.6, "a crack leaves hype alone");
+
+        g.fresh_streak = 10; // muted: a used pad resets immediately
+        g.combo_cracks = 0;
+        g.count_fresh_landing(0);
+        assert_eq!(g.fresh_streak, 0, "reset");
+        assert!((g.hype - 0.3).abs() < 1e-6, "a reset halves hype");
+    }
+
+    #[test]
+    fn combo_hype_caps_at_one() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        for _ in 0..300 {
+            g.fresh_streak = 0;
+            g.platforms[0].used = false;
+            g.count_fresh_landing(0);
+        }
+        assert_eq!(g.hype, HYPE_MAX, "hype caps at x2 viewers");
+    }
+
+    #[test]
+    fn combo_hype_lifts_the_viewer_target() {
+        let mut plain = with_char_at_seed(7);
+        let mut hyped = with_char_at_seed(7);
+        plain.max_climb = 10_000.0;
+        hyped.max_climb = 10_000.0;
+        hyped.hype = HYPE_MAX;
+        for _ in 0..1200 {
+            plain.update_viewers();
+            hyped.update_viewers();
+        }
+        assert!(
+            hyped.viewers() as f32 > plain.viewers() as f32 * 1.5,
+            "hype {} -> {} viewers, plain {}",
+            HYPE_MAX,
+            hyped.viewers(),
+            plain.viewers()
+        );
     }
 
     #[test]
