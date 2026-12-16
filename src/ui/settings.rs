@@ -7,8 +7,8 @@ use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, Steering, tilt_available};
 use crate::audio::Sfx;
-use crate::save::ChatFrequency;
 use crate::render::{self, Align, palette as pal, v2};
+use crate::save::ChatFrequency;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Item {
