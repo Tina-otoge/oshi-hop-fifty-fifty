@@ -9,6 +9,7 @@ pub mod hud;
 pub mod particles;
 pub mod platforms;
 pub mod player;
+pub mod ruler;
 pub mod sprites;
 
 use macroquad::color::Color;
@@ -32,6 +33,8 @@ use player::{
 };
 
 /// Camera keeps the player top this far below the screen top (upward-only tracking).
+/// World pixels per displayed meter.
+pub const PX_PER_M: f32 = 10.0;
 pub const CAMERA_LEAD: f32 = 340.0;
 /// Run ends when the player top drops below `camera_top + FALL_LINE`.
 pub const FALL_LINE: f32 = 830.0;
@@ -530,6 +533,8 @@ pub struct GameState {
     pub cam_top: f32,
     pub time: f32,
     max_climb: f32,
+    /// Height already checked for milestone confetti.
+    ruler_m: u32,
     stats: RunStats,
     /// Landings in a row on pads not landed on before this run (fresh-pad streak).
     fresh_streak: u32,
@@ -632,6 +637,7 @@ impl GameState {
             cam_top: 0.0,
             time: 0.0,
             max_climb: 0.0,
+            ruler_m: 0,
             stats: RunStats::default(),
             fresh_streak: 0,
             spring_chain: 0,
@@ -864,7 +870,7 @@ impl GameState {
     }
 
     pub fn height_m(&self) -> u32 {
-        (self.max_climb / 10.0).floor() as u32
+        (self.max_climb / PX_PER_M).floor() as u32
     }
 
     /// Displayed Live Viewers: the rubber-banded value, not the raw height scaling.
@@ -1428,6 +1434,12 @@ impl GameState {
         if self.player.tumble.is_none() {
             self.max_climb = self.max_climb.max(FLOOR_Y - self.player.pos.y);
         }
+        let now = self.height_m();
+        let seed = self.time.to_bits();
+        for m in ruler::crossed(self.ruler_m, now) {
+            ruler::confetti(&mut self.particles, m, seed.wrapping_add(m));
+        }
+        self.ruler_m = self.ruler_m.max(now);
     }
 
     fn spawn_trail(&mut self) {

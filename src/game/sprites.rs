@@ -23,6 +23,7 @@ fn visible(screen_y: f32) -> bool {
 pub fn draw_world(g: &GameState, fonts: &Fonts) {
     render::draw_background_id(g.cam_top, g.height_m() as f32, g.time, g.loadout.background);
     // Background layer: pads and the player draw on top of the combo.
+    super::ruler::draw(g, fonts);
     super::hud::draw_combo(g, fonts);
     super::danmaku::draw(&g.chat, fonts);
     for p in &g.platforms {
