@@ -173,6 +173,7 @@ async function main() {
                 "--use-gl=angle",
                 "--use-angle=swiftshader",
                 "--enable-unsafe-swiftshader",
+                "--mute-audio",
             ],
         });
     } catch (err) {
