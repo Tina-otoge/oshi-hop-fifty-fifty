@@ -1830,7 +1830,7 @@ mod tests {
     fn superchats_pay_out_money_and_play_the_sfx() {
         let mut g = with_char("racco"); // Trashcan Diver: +2 per superchat
         g.chat.set_viewers(25000);
-        g.chat.burst_direct(danmaku::Pool::M5000);
+        g.chat.superchat_surge(8);
         let mut ev = Vec::new();
         for _ in 0..600 {
             ev.extend(g.update(&GameInput::default()));
