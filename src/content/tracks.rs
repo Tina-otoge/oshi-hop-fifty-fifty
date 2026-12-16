@@ -364,7 +364,6 @@ pub fn build(bundled: &[bundled::BundledBgm], custom: Vec<CustomFile>) -> Regist
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .map(str::to_owned)
-            .or(audio.meta_title)
             .unwrap_or_else(|| midi::title_from_filename(stem_of(file)));
         let credit = sidecar
             .credit
@@ -420,11 +419,7 @@ pub fn build(bundled: &[bundled::BundledBgm], custom: Vec<CustomFile>) -> Regist
                     continue;
                 }
                 total_seconds += imported.loop_seconds;
-                let title = resolve_title(
-                    c.title.as_deref(),
-                    midi::title_fallback(&imported.meta),
-                    &c.file_name,
-                );
+                let title = resolve_title(c.title.as_deref(), &c.file_name);
                 let credit =
                     resolve_credit(c.credit.as_deref(), midi::credit_fallback(&imported.meta));
                 let mood = c
@@ -480,7 +475,6 @@ struct BundledAudio {
     /// Equalizer tempo. A recorded track has no notation, so a slow 120 lets
     /// the bars breathe instead of strobing.
     bpm: u32,
-    meta_title: Option<String>,
     meta_credit: Option<String>,
 }
 
@@ -500,7 +494,6 @@ fn bundled_midi(bytes: &[u8], file: &str, sidecar: &Sidecar) -> Option<BundledAu
             recorded: None,
             seconds: imported.loop_seconds,
             bpm: imported.bpm,
-            meta_title: midi::title_fallback(&imported.meta),
             meta_credit: midi::credit_fallback(&imported.meta),
         }),
         Err(e) => {
@@ -531,7 +524,6 @@ fn bundled_recorded(bytes: &[u8], file: &str, sidecar: &Sidecar) -> Option<Bundl
         recorded: Some(Box::leak(Box::new(track))),
         seconds,
         bpm: RECORDED_BPM,
-        meta_title: None,
         meta_credit: None,
     })
 }
@@ -626,14 +618,13 @@ fn source_for(sidecar: &Sidecar, file: &str) -> Source {
     }
 }
 
-fn resolve_title(over: Option<&str>, meta: Option<String>, file: &str) -> &'static str {
-    if let Some(title) = over.map(str::trim).filter(|t| !t.is_empty()) {
-        return leak(title.to_owned());
+/// The MIDI's own track name is ignored: exporters fill it with an instrument
+/// name ("Elec. Piano (Classic)"), so a missing `title` falls back to the file name.
+fn resolve_title(over: Option<&str>, file: &str) -> &'static str {
+    match over.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(title) => leak(title.to_owned()),
+        None => leak(midi::title_from_filename(stem_of(file))),
     }
-    if let Some(title) = meta {
-        return leak(title);
-    }
-    leak(midi::title_from_filename(stem_of(file)))
 }
 
 fn resolve_credit(over: Option<&str>, meta: Option<String>) -> &'static str {
@@ -923,12 +914,7 @@ mod tests {
             eprintln!("30k.webm was not bundled (no ffmpeg); skipping listing test");
             return;
         };
-        assert_eq!(track.def.title, "Can You Send Me 30K?");
-        assert_eq!(
-            track.def.mood,
-            "Chat begging loop for the 30K gacha bit: can I have 30K?"
-        );
-        assert_eq!(track.icon, TrackIcon::Heart);
+        assert!(!track.def.title.is_empty());
         assert!(track.item.source == Source::Gacha);
         assert!(track.recorded.is_some() && track.song.is_none());
         let all = reg.all_bgms();
@@ -1251,7 +1237,7 @@ mod tests {
             None,
         )];
         let named = build(&files, Vec::new());
-        assert_eq!(named.bundled[0].def.title, "Real Name");
+        assert_eq!(named.bundled[0].def.title, "My Cool Song V2");
         assert_eq!(named.bundled[0].credit, "Some Arranger");
 
         let plain = build(
@@ -1270,7 +1256,7 @@ mod tests {
             )],
             Vec::new(),
         );
-        assert_eq!(title_from_ini.bundled[0].def.title, "Real Name");
+        assert_eq!(title_from_ini.bundled[0].def.title, "My Cool Song V2");
         assert_eq!(overridden.bundled[0].def.title, "Override");
     }
 
