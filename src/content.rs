@@ -412,6 +412,97 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Hat,
         source: Source::Gacha,
     },
+    // Signature accessory hats, once drawn as part of their oshi's sprite.
+    ItemDef {
+        id: "x_hair_clip",
+        // nod: Re:Zero (Rem)
+        name: "X Clip",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "shark_tail",
+        // nod: Zenless Zone Zero (Ellen Joe)
+        name: "Shark Tail",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "victory_ribbon",
+        // nod: Umamusume (Gold Ship)
+        name: "Victory Ribbon",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "echo_butterflies",
+        // nod: Wuthering Waves (The Shorekeeper)
+        name: "Echo Butterflies",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "pet_jellyfish",
+        // nod: Genshin Impact (Sangonomiya Kokomi)
+        name: "Pet Jellyfish",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "boom_staff",
+        // nod: KonoSuba (Megumin)
+        name: "Boom Staff",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "lucky_gems",
+        name: "Lucky Gems",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "student_halo",
+        // nod: Blue Archive (Sensei)
+        name: "Student Halo",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "stage_lamp",
+        // nod: Undertale (Mettaton)
+        name: "Stage Lamp",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "travel_box",
+        // nod: Demon Slayer (Nezuko Kamado)
+        name: "Travel Box",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "pastel_mic",
+        // nod: Pokemon (Jigglypuff)
+        name: "Pastel Mic",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "bass_guitar",
+        // nod: Bocchi the Rock! (Hitori Gotoh)
+        name: "Bass Guitar",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "pocket_bat",
+        // nod: Shadowverse (Vampy)
+        name: "Pocket Bat",
+        kind: ItemKind::Hat,
+        source: Source::Gacha,
+    },
     ItemDef {
         id: "sakura_petals",
         name: "Sakura Petals",
@@ -601,6 +692,19 @@ pub static PARODY_ITEMS: &[&str] = &[
     "endfield_industrial",
     "blue_envelope_tears",
     "blue_envelope_stack",
+    "x_hair_clip",
+    "shark_tail",
+    "victory_ribbon",
+    "echo_butterflies",
+    "pet_jellyfish",
+    "boom_staff",
+    "lucky_gems",
+    "student_halo",
+    "stage_lamp",
+    "travel_box",
+    "pastel_mic",
+    "bass_guitar",
+    "pocket_bat",
 ];
 
 /// Display-only origin classification (DESIGN §3, shown as border/accent color
@@ -848,6 +952,19 @@ mod tests {
             "red_superchat_badge",
             "trashcan_lid_hat",
             "golden_whale_crown",
+            "x_hair_clip",
+            "shark_tail",
+            "victory_ribbon",
+            "echo_butterflies",
+            "pet_jellyfish",
+            "boom_staff",
+            "lucky_gems",
+            "student_halo",
+            "stage_lamp",
+            "travel_box",
+            "pastel_mic",
+            "bass_guitar",
+            "pocket_bat",
             "ink_dust",
             "sakura_petals",
             "blue_envelope_tears",
@@ -946,7 +1063,8 @@ mod tests {
             let def = item(c.id).unwrap();
             assert_eq!(origin(def), Origin::Parody, "{}", c.id);
         }
-        // The exact non-character parodies: two platform skins and a trail.
+        // The exact non-character parodies: two platform skins, a trail and the
+        // thirteen signature-accessory hats.
         let mut parody: Vec<&str> = ITEMS
             .iter()
             .filter(|i| i.kind != ItemKind::Character && origin(i) == Origin::Parody)
@@ -957,6 +1075,19 @@ mod tests {
             "blue_envelope_stack",
             "blue_envelope_tears",
             "endfield_industrial",
+            "x_hair_clip",
+            "shark_tail",
+            "victory_ribbon",
+            "echo_butterflies",
+            "pet_jellyfish",
+            "boom_staff",
+            "lucky_gems",
+            "student_halo",
+            "stage_lamp",
+            "travel_box",
+            "pastel_mic",
+            "bass_guitar",
+            "pocket_bat",
         ];
         expected.sort_unstable();
         assert_eq!(parody, expected);
@@ -997,7 +1128,7 @@ mod tests {
         assert!(item("nope").is_none());
         assert!(is_character("mochi_tan"));
         assert!(!is_character("ink_dust"));
-        assert_eq!(items_of_kind(ItemKind::Hat).count(), 7);
+        assert_eq!(items_of_kind(ItemKind::Hat).count(), 20);
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);

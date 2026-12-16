@@ -25,9 +25,9 @@ fn spun(p: Vec2, c: Vec2, deg: f32) -> Vec2 {
     c + v2(d.x * cs - d.y * sn, d.x * sn + d.y * cs)
 }
 
-/// Champagne bob, head wings, mulberry skirt, a rose and a tiny bat.
+/// Champagne bob, head wings, mulberry skirt and a rose.
 /// nod: Shadowverse (Vampy)
-pub(crate) fn vamp_pip(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
+pub(crate) fn vamp_pip(sk: &mut Sketch, cx: &Ctx) {
     let hair = rgb(0xF6D27A);
     let blouse = rgb(0xFFFFFF);
     let skirt = rgb(0x6D1F4F);
@@ -39,22 +39,6 @@ pub(crate) fn vamp_pip(sk: &mut Sketch, extra: &mut Sketch, cx: &Ctx) {
     let f = cx.f;
     let b = cx.back();
     sk.sil_ellipse(v2(b * 2.0, -22.0), 11.5, 12.5, 0.0, hair);
-
-    let bat = v2(b * 16.0, -45.0 + (cx.t * 4.0).sin() * 2.0);
-    let flap = (cx.t * TAU / 0.4).sin() * 1.5;
-    extra.sil_circle(bat, 2.6, skirt);
-    for s in [-1.0f32, 1.0] {
-        extra.sil(
-            pts(&[
-                (bat.x + s * 1.4, bat.y - 0.6),
-                (bat.x + s * 5.2, bat.y - 2.2 + flap),
-                (bat.x + s * 2.2, bat.y + 1.4),
-            ]),
-            red,
-        );
-        extra.circle(v2(bat.x + s * 0.9, bat.y - 0.6), 0.5, pal::WHITE);
-    }
-
     body(sk, cx, blouse, blouse, rgb(0xF5F5F4));
     sk.detail(
         pts(&[(-8.9, -9.0), (8.9, -9.0), (9.0, -5.5), (-9.0, -5.5)]),

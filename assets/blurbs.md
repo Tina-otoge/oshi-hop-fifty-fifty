@@ -24,6 +24,31 @@ stream_headphones: Neon-pink band with cyan earcups. Ready to go live.
 copium_tank: Emerald canister strapped to your back. Huff responsibly.
 trashcan_lid_hat: A tilted silver lid with a little arch handle.
 golden_whale_crown: Gleaming gold crown with a crimson center diamond.
+<!-- nod: Re:Zero (Rem) -->
+x_hair_clip: The white X clip that won chat's best-girl poll.
+<!-- nod: Zenless Zone Zero (Ellen Joe) -->
+shark_tail: A chunky shark tail. Load-bearing, the maid insists.
+<!-- nod: Umamusume (Gold Ship) -->
+victory_ribbon: Race-day ribbon. Clip the final spurt or it didn't happen.
+<!-- nod: Wuthering Waves (The Shorekeeper) -->
+echo_butterflies: Two little butterflies that echo the tide back at you.
+<!-- nod: Genshin Impact (Sangonomiya Kokomi) -->
+pet_jellyfish: A jellyfish that bobs along and judges your crit rate.
+<!-- nod: KonoSuba (Megumin) -->
+boom_staff: One spell per stream, and this staff carries it.
+lucky_gems: Three floating gems. Pebble tax accepted, crystals are not.
+<!-- nod: Blue Archive (Sensei) -->
+student_halo: Two glowing cyan rings. Class is in session.
+<!-- nod: Undertale (Mettaton) -->
+stage_lamp: An ON AIR lamp on a pole. Ratings are UP, darlings.
+<!-- nod: Demon Slayer (Nezuko Kamado) -->
+travel_box: A wooden box with straps. Commutes with you. Mm!
+<!-- nod: Pokemon (Jigglypuff) -->
+pastel_mic: A marker-pen mic for the lullaby outro.
+<!-- nod: Bocchi the Rock! (Hitori Gotoh) -->
+bass_guitar: A bass headstock over the shoulder. Closet shows only.
+<!-- nod: Shadowverse (Vampy) -->
+pocket_bat: A tiny bat bobbing beside you. Bloodkin approved.
 
 ## Trails
 

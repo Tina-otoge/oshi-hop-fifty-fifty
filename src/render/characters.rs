@@ -246,8 +246,8 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
     let mut extra = Sketch::new();
     match char_id {
         "racco" => roster_a::racco(&mut sk, &cx),
-        "pebbo" => roster_a::pebbo(&mut sk, &mut extra, &cx),
-        "sensei_chan" => roster_a::sensei_chan(&mut sk, &mut extra, &cx),
+        "pebbo" => roster_a::pebbo(&mut sk, &cx),
+        "sensei_chan" => roster_a::sensei_chan(&mut sk, &cx),
         "twin_wan" => roster_rework1::fifty_fifi(&mut sk, &cx),
         "gnomie_roo" => roster_s::gnomie_roo(&mut sk, &cx),
         "gold_sprint" => roster_s::gold_sprint(&mut sk, &cx),
@@ -259,9 +259,9 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "beep_ko" => roster_rework1::glam_bot(&mut sk, &cx),
         "oni_giri" => roster_rework1::oni_giri(&mut sk, &cx),
         "lotl_lulu" => roster_rework2::lotl_lulu(&mut sk, &mut extra, &cx),
-        "kuji_ra" => roster_rework1::koko_nocrit(&mut sk, &mut extra, &cx),
+        "kuji_ra" => roster_rework1::koko_nocrit(&mut sk, &cx),
         "hazel_hex" => roster_rework1::kaboomin(&mut sk, &cx),
-        "vamp_pip" => roster_new::vamp_pip(&mut sk, &mut extra, &cx),
+        "vamp_pip" => roster_new::vamp_pip(&mut sk, &cx),
         "peli_can" => roster_new::peli_can(&mut sk, &mut extra, &cx),
         "chen_ching" => roster_new::chen_ching(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),

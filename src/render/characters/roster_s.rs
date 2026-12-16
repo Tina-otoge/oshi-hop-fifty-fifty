@@ -8,19 +8,6 @@ use super::{Ctx, Eyes, bangs, body, face, hair_cap, head, oval, side_locks};
 pub(crate) fn gnomie_roo(sk: &mut Sketch, cx: &Ctx) {
     let black = rgb(0x1E1B2E);
     let crimson = pal::CRIMSON;
-    let navy = rgb(0x1E293B);
-    let b = cx.back();
-    let sway = (cx.t * 5.0).sin() * 1.5;
-    sk.sil_ellipse(v2(b * 11.0, -8.0 + sway * 0.3), 7.0, 3.8, b * 18.0, navy);
-    let fin = [
-        (10.0, -8.5),
-        (21.0, -17.0 + sway),
-        (17.0, -8.0),
-        (20.5, -1.0 + sway),
-    ];
-    let fin: Vec<(f32, f32)> = fin.iter().map(|&(x, y)| (x * b, y)).collect();
-    sk.sil(pts(&fin), navy);
-    sk.line(pts(&[(b * 8.0, -9.6), (b * 15.0, -10.2)]), 1.6, crimson);
     sk.sil_ellipse(v2(0.0, -29.0), 14.0, 13.0, 0.0, black);
     body(sk, cx, black, black, black);
     let apron = [(-5.0, -14.5), (5.0, -14.5), (6.5, -3.5), (-6.5, -3.5)];
@@ -95,24 +82,11 @@ pub(crate) fn gold_sprint(sk: &mut Sketch, cx: &Ctx) {
         0.9,
         rgb(0xCBD5E1),
     );
-    let red = rgb(0xDC2626);
-    let k = v2(10.2, -43.0);
-    sk.sil(
-        pts(&[(k.x, k.y), (k.x + 5.0, k.y - 3.5), (k.x + 5.0, k.y + 2.5)]),
-        red,
-    );
-    sk.sil(
-        pts(&[(k.x, k.y), (k.x - 2.5, k.y - 4.5), (k.x - 3.5, k.y + 1.0)]),
-        red,
-    );
-    sk.line(pts(&[(k.x, k.y), (k.x + 2.0, k.y + 6.0)]), 1.5, red);
-    sk.circle(k, 1.4, rgb(0x991B1B));
 }
 
 pub(crate) fn shore_echo(sk: &mut Sketch, cx: &Ctx) {
     let hair = rgb(0x99F6E4);
     let teal = rgb(0x14B8A6);
-    let gold_teal = rgb(0x2DD4BF);
     let b = cx.back();
     let sway = (cx.t * 2.5).sin() * 6.0;
     sk.sil_ellipse(v2(b * 10.0, -16.0), 6.5, 13.0, b * 28.0 + sway, hair);
@@ -138,16 +112,4 @@ pub(crate) fn shore_echo(sk: &mut Sketch, cx: &Ctx) {
     hair_cap(sk, hair, 13.0);
     bangs(sk, hair, -11.0, 11.0, -32.5, 4, 3.0);
     side_locks(sk, hair, 9.0);
-    for (x, y, s) in [(-9.5f32, -37.0f32, -1.0f32), (9.5, -37.0, 1.0)] {
-        let flap = 1.0 + (cx.t * 6.0 + x).sin() * 0.15;
-        sk.sil_front(
-            oval(v2(x + s * 2.0, y - 1.5), 2.6 * flap, 1.8, s * -30.0),
-            pal::GOLD,
-        );
-        sk.sil_front(
-            oval(v2(x + s * 1.6, y + 1.6), 2.0 * flap, 1.5, s * 30.0),
-            gold_teal,
-        );
-        sk.circle(v2(x, y), 0.9, pal::INK);
-    }
 }
