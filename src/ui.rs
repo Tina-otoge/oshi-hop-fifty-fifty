@@ -259,7 +259,7 @@ pub fn origin_color(def: &ItemDef) -> Color {
 /// Toast/line for a newly unlocked signature item.
 pub fn signature_unlock_text(hat_id: &str) -> String {
     let name = content::item(hat_id).map_or("", content::item_name);
-    format!("NEW HAT: {}", name.to_uppercase())
+    format!("NEW PROP: {}", name.to_uppercase())
 }
 
 /// Lock hint for a signature item: "LOCKED - 5 COPIES OF <OSHI NAME>".
@@ -505,7 +505,7 @@ mod tests {
         assert_eq!(lock_text(hat), "LOCKED - 5 COPIES OF PEBBO");
         let lid = content::item("trashcan_lid_hat").unwrap();
         assert_eq!(lock_text(lid), "LOCKED - 5 COPIES OF RACCO");
-        assert_eq!(signature_unlock_text("x_hair_clip"), "NEW HAT: X CLIP");
+        assert_eq!(signature_unlock_text("x_hair_clip"), "NEW PROP: X CLIP");
     }
 
     #[test]

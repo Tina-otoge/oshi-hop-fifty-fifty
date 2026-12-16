@@ -77,14 +77,14 @@ obeys 1.3 is no worse than today. If QA finds a failure, see open question 4 (ri
 | # | id | Display name | Mood (also the gacha flavor line) | Regime by band (0/1/2/3) | Unlock |
 |---|---|---|---|---|---|
 | 0 | `sketchbook_page` | Sketchbook Page | `Where every debut starts: graph paper and big dreams.` | L / L / D / D | Default (free) |
-| 1 | `shrine_stairs` | Thousand-Step Shrine | `Every step up is a prayer for a rate-up.` | L / L / D / D | Gacha (Stage Banner) |
-| 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | Gacha (Stage Banner) |
-| 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | Gacha (Stage Banner) |
-| 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | Gacha (Stage Banner) |
+| 1 | `shrine_stairs` | Thousand-Step Shrine | `Every step up is a prayer for a rate-up.` | L / L / D / D | Gacha (Merch Banner) |
+| 2 | `city_pop_rooftop` | City Pop Rooftop | `Lo-fi skyline, synths on, homework off.` | L / L / D / D | Gacha (Merch Banner) |
+| 3 | `manga_final_chapter` | Final Chapter Panel | `Drawn in screentone and pure dramatic tension.` | L / L / D / D | Gacha (Merch Banner) |
+| 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | Gacha (Merch Banner) |
 | 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (reach 1,000m) |
 | 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Rate-Up Regular** (100 total pulls) |
 
-Gacha: backgrounds join the Stage Banner's uniform pool (§3.2 of DESIGN). A duplicate background is just a duplicate. Wardrobe list order = the table order.
+Gacha: backgrounds join the Merch Banner's uniform pool (§3.2 of DESIGN). A duplicate background is just a duplicate. Wardrobe list order = the table order.
 
 Milestone changes:
 - **Partner Verified**: reward becomes `+200 money` + Background **Just Chatting Corner**. Saves that already

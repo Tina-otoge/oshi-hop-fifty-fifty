@@ -900,7 +900,7 @@ trim, black cape with crimson lining, dark wood staff with a red orb.
 
 Thirteen oshis used to draw one signature accessory as part of their sprite. The owner moved each
 one into a hat anyone can wear (`src/render/hats.rs`). Since the signature unlock rework the hats
-are **not** in the Stage Banner pool: each is a `Source::Signature` item that unlocks at **5 copies**
+are **not** in the Merch Banner pool: each is a `Source::Signature` item that unlocks at **5 copies**
 of its oshi (`content::SIGNATURE_ITEMS` is the hat -> oshi table). The sprite no longer draws it, so
 an oshi's old look is reproduced by equipping the hat. The recipes above still describe the original
 drawings; where they mention one of these cues, the cue now lives in the hat:

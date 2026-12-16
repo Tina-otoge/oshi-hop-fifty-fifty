@@ -15,7 +15,7 @@ turf_final_spurt: Galloping race fanfare. For maximum sprint energy.
 endfield_conveyor: Industrial synth arpeggios that never stop moving.
 pulling_at_3am: Dreamy late-night lo-fi for the 3AM stream.
 
-## Hats
+## Props
 
 none: Nothing on your head. Bold choice.
 red_superchat_badge: A crimson $50 pill orbiting your head. Classy.

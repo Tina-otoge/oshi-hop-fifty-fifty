@@ -41,7 +41,7 @@ impl Banner {
     pub fn title(self) -> &'static str {
         match self {
             Banner::Oshi => "STANDARD OSHI BANNER",
-            Banner::Stage => "STAGE & COSMETICS BANNER",
+            Banner::Stage => "MERCH BANNER",
             Banner::Bgm => "BGM BANNER",
         }
     }

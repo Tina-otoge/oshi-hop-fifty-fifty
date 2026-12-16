@@ -15,7 +15,7 @@ use crate::economy::{self, Banner, PullResult, ShopError};
 use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
 use crate::save::SaveData;
 
-const TAB_LABELS: [&str; 3] = ["OSHI BANNER", "STAGE BANNER", "BGM BANNER"];
+const TAB_LABELS: [&str; 3] = ["OSHI BANNER", "MERCH BANNER", "BGM BANNER"];
 const GRID_COLS: usize = 3;
 const GRID_ROWS: usize = 4;
 pub const PAGE_SIZE: usize = GRID_COLS * GRID_ROWS;
@@ -161,7 +161,7 @@ pub fn kind_label(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Character => "CHARACTER",
         ItemKind::Bgm => "BGM",
-        ItemKind::Hat => "HAT",
+        ItemKind::Hat => "PROP",
         ItemKind::Trail => "TRAIL",
         ItemKind::PlatformSkin => "PLATFORM",
         ItemKind::Background => "BACKGROUND",

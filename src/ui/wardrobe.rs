@@ -1,5 +1,5 @@
 //! Wardrobe (DESIGN §5.2, §13.5 + DESIGN-BACKGROUNDS §4): live preview stage, the
-//! HATS / TRAILS / PLATFORMS / BACKGROUNDS tabs and a drag-scrollable list. Unlocked rows
+//! PROPS / TRAILS / PLATFORMS / BACKGROUNDS tabs and a drag-scrollable list. Unlocked rows
 //! equip on tap; locked rows preview at full look and only buzz.
 
 use macroquad::color::Color;
@@ -14,7 +14,7 @@ use crate::content::{self, ItemDef, ItemKind, Source};
 use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
 
 const TABS: [(&str, ItemKind); 4] = [
-    ("HATS", ItemKind::Hat),
+    ("PROPS", ItemKind::Hat),
     ("TRAILS", ItemKind::Trail),
     ("PLATFORMS", ItemKind::PlatformSkin),
     ("BACKGROUNDS", ItemKind::Background),
