@@ -184,9 +184,11 @@ pub enum Pool {
     SpringChain,
     /// A combo above 10 broke (`{k}` = the lost combo).
     ComboBreak,
+    /// Superstar started (a Whale Shield picked up while already shielded).
+    Superstar,
 }
 
-const POOL_COUNT: usize = Pool::ComboBreak as usize + 1;
+const POOL_COUNT: usize = Pool::Superstar as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -239,6 +241,7 @@ impl Pool {
             Pool::Doomed => copy::doomed(),
             Pool::SpringChain => copy::spring_chain(),
             Pool::ComboBreak => copy::combo_break(),
+            Pool::Superstar => copy::superstar(),
         }
     }
 
@@ -257,6 +260,7 @@ impl Pool {
             Pool::ComboHot => COMBO_HOT_STEP_BURST_LATER,
             Pool::NearMilestone => NEAR_MILESTONE_BURST,
             Pool::ShieldLost | Pool::ShieldQuickLoss => 3,
+            Pool::Superstar => 3,
             _ => 1,
         }
     }
@@ -1033,6 +1037,16 @@ impl Danmaku {
     pub fn combo67_surge(&mut self) {
         let n = Pool::Combo67.burst_size();
         self.burst_mixed(Pool::Combo67, n, &[]);
+    }
+
+    /// Superstar started (docs/chat-triggers.md "Superstar"): a loud burst, once per
+    /// trigger. Like the other loud moments it ignores the quiet budget.
+    pub fn superstar(&mut self) {
+        if self.death.is_some() {
+            return;
+        }
+        let n = Pool::Superstar.burst_size();
+        self.burst_mixed(Pool::Superstar, n, &[]);
     }
 
     /// The run can no longer be saved (docs/chat-triggers.md "Doomed rules"): a loud

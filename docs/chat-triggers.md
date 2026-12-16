@@ -55,6 +55,7 @@ background (DESIGN-BACKGROUNDS §6).
 | `NearMilestone` | `near_milestone.md` | Nearing a big milestone |
 | `Event` | `event.md` | Special event start and clear |
 | `ShieldLost` / `ShieldQuickLoss` | `shield_lost.md`, `shield_quick_loss.md` | Whale Shield lost |
+| `Superstar` | `superstar.md` | Superstar started (a shield picked up while shielded) |
 | `Doomed` / `DoomedVanished` | `doomed.md`, `doomed_vanished.md` | Doomed burst |
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
@@ -146,6 +147,7 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | **Doomed** (loud) | The run can no longer be saved, before the actual fall (`doomed.md`), see rules below; once per run | 3-4 lines, `Doomed`; lines about vanished one-time pads first if one caused it | live |
 | **Special event start** (loud) | A special event (DESIGN §2.7) rolls above 1,000 m, one 4% roll per 80 m screen, 400 m cooldown after each | 3 lines, `Event` | live |
 | **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
+| **Superstar** (loud) | A Whale Shield is picked up while one is already active (DESIGN §2.4), starting or refreshing the 10 s Superstar | 3 lines, `Superstar`; ignores the quiet budget | live |
 | **Shield lost** (loud) | Whale Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
 | **Shield quick loss** (loud) | Whale Shield breaks less than 10 s after being equipped (start, pickup, or regen); 6 s cooldown; replaces Shield lost for that break | Up to 3 lines, `Shield Quick Loss` | live |
 
@@ -370,6 +372,12 @@ doom): `the pad is GONE` | `she needed that pad` | `one-time pad betrayal` |
 **Glass Break Frenzy** (breaks 6+, loud): `GLASS GLASS GLASS` | `SHE KEEPS DOING IT` |
 `GLASS KILLER` | `SHARDS EVERYWHERE` | `CHAT IS SHAKING` | `NOT AGAIN NOT AGAIN` |
 `GLASS GENOCIDE` | `THE GLASS CURSE` | `SCREEN FULL OF SHARDS` | `MY HEART EVERY TIME`
+
+**Superstar** (a shield picked up while one is already active): `SUPERSTAR!!` |
+`invincible arc` | `she is the star now` | `GOLDEN HOUR` | `star power!!` | `she's glowing` |
+`untouchable` | `SUPERSTAR oshi` | `51/50 energy` | `yellow flash!!` | `chat is blinded` |
+`all enemies gone` | `star arc unlocked` | `bounce bounce bounce` | `she ate a star` |
+`W SUPERSTAR`
 
 **Shield Lost** (shield breaks on an enemy hit): `shield down!!` | `the shield broke` |
 `o7 shield` | `rip the shield` | `shield gone www` | `that shield had one job` |

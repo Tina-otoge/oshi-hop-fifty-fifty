@@ -89,7 +89,30 @@ Spawn floating `18 px` above normal Sketch Pads, gently bobbing `+/- 4 px` at `2
 |---|---|---|---|
 | **Final Spurt Shoes** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Exit velocity smoothly clamps to `-520 px/s`. |
 | **Echo Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
-| **Whale Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded is simply absorbed. |
+| **Whale Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded starts **Superstar**, below. |
+
+#### Superstar (owner request, 2026-12-16)
+Picking up a Whale Shield while one is already active consumes the extra shield and turns the
+character into a star for **`10 s`** (`SUPERSTAR_S`). Another shield during Superstar refreshes
+the timer to full; it never stacks. Superstar and the Whale Shield coexist and the shield stays
+intact for the whole effect.
+
+- **Shine**: a pulsing golden halo behind the sprite (soft `#FACC15` / `#FEF08A` glow layers, a
+  bright double ring at `27-33 px` around the body) plus a soft gold tint on the torso only.
+  The tint stays below the eye zone (`DESIGN-ROSTER` §0.1) so the face reads. Small gold /
+  white 4-point star particles drift outward every `0.1 s`.
+- **Timer**: the flight power bar above the head filled gold, with the remaining seconds; the
+  last `2 s` (`SUPERSTAR_WARN_S`) flicker as a warning.
+- **Jumps**: every bounce (normal, moving, ghost, glass gauntlet, spring) uses the stronger of
+  the pad's own launch and the Zipline launch (`vy = -1050 px/s`), and sets the `0.35 s`
+  salto (`FLIP_TIME`). Bounces still count for the fresh-pad combo, and glass decoys still
+  shatter instead of giving a free landing.
+- **Enemies**: touching any enemy from any direction pops it (`defeat`: stats, `EnemyPop` chat,
+  particles) without hurting the player or spending the shield.
+- **Rules**: not doomed while active (like a flight power-up), ends on death or a new run, never
+  saved.
+- **Feedback**: `SUPERSTAR!` popup, the `superstar` SFX (quick rising star chime, `~0.7 s`), and a
+  3-line burst from `assets/chat/superstar.md`.
 
 ### 2.5 Enemies & Hazards
 First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical band; never spawns within `30 px` of a single mandatory platform's center.
