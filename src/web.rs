@@ -5,10 +5,16 @@
 unsafe extern "C" {
     fn oshi_storage_get(key: *const u8, key_len: u32, out: *mut u8, out_cap: u32) -> i32;
     fn oshi_storage_set(key: *const u8, key_len: u32, val: *const u8, val_len: u32) -> i32;
+    fn oshi_download(data: *const u8, data_len: u32, name: *const u8, name_len: u32) -> i32;
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn oshi_storage_crate_version() -> u32 {
+    1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oshi_download_crate_version() -> u32 {
     1
 }
 
@@ -56,6 +62,22 @@ pub fn storage_set(key: &str, value: &str) -> bool {
             key.len() as u32,
             value.as_ptr(),
             value.len() as u32,
+        ) == 1
+    }
+}
+
+/// Trigger a browser download of `bytes` as `name` (web/oshi_download.js plugin);
+/// false when the page could not start it.
+pub fn download(bytes: &[u8], name: &str) -> bool {
+    let name = name.as_bytes();
+    // SAFETY: the pointers come from live slices and the lengths describe them;
+    // JS copies the bytes synchronously before any call that may grow memory.
+    unsafe {
+        oshi_download(
+            bytes.as_ptr(),
+            bytes.len() as u32,
+            name.as_ptr(),
+            name.len() as u32,
         ) == 1
     }
 }

@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+pub mod android_share;
 pub mod app;
 pub mod audio;
 pub mod content;
@@ -6,6 +8,7 @@ pub mod game;
 pub mod render;
 pub mod rng;
 pub mod save;
+pub mod shot;
 pub mod stats;
 pub mod ui;
 #[cfg(target_arch = "wasm32")]

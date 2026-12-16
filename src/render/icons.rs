@@ -235,6 +235,35 @@ pub fn pause(c: Vec2, s: f32, color: Color) {
     m.draw();
 }
 
+/// Camera (result-screen SCREENSHOT button): ink silhouette with an inset colored
+/// body, viewfinder bump, lens ring and flash dot.
+pub fn camera(c: Vec2, s: f32, color: Color) {
+    let mut m = Mesh::new();
+    let k = 1.0 - ink_width(s) / s;
+    let body = rect_pts(c, s, -0.46, -0.22, 0.46, 0.38, 0.10);
+    let bump = rect_pts(c, s, -0.18, -0.40, 0.14, -0.22, 0.05);
+    m.poly(&body, pal::INK);
+    m.poly(&bump, pal::INK);
+    m.poly(
+        &rect_pts(c, s, -0.46 * k, -0.22 * k, 0.46 * k, 0.38 * k, 0.10 * k),
+        color,
+    );
+    m.poly(
+        &rect_pts(c, s, -0.18 * k, -0.40 * k, 0.14 * k, -0.22 * k, 0.05 * k),
+        color,
+    );
+    let ring = |r: f32| arc_pts(c, r * s, r * s, 0.0, TAU, 24);
+    m.poly(&ring(0.20), pal::INK);
+    m.poly(&ring(0.20 * k), color);
+    m.disc(c, 0.05 * s, pal::INK);
+    m.disc(
+        at(c, s, 0.32, -0.10),
+        0.045 * s,
+        pal::lerp(color, pal::INK, 0.4),
+    );
+    m.draw();
+}
+
 // --- Music --------------------------------------------------------------------------
 
 /// Shortest a bar gets, so idle bars still read as an equalizer.
@@ -609,7 +638,7 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     let f = &fonts.bold;
     let cell = |col: usize, row: usize, label: &str, draw: &dyn Fn(Vec2, f32)| {
         let x = 66.0 + col as f32 * 116.0;
-        let y = 132.0 + row as f32 * 94.0;
+        let y = 132.0 + row as f32 * 88.0;
         draw(v2(x - 18.0, y), 40.0);
         draw(v2(x + 30.0, y + 8.0), 22.0);
         draw_text(
@@ -679,6 +708,8 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     cell(3, 6, "music_note_muted", &|c, s| {
         music_note_muted(c, s, pal::INK)
     });
+    cell(0, 7, "camera", &|c, s| camera(c, s, pal::INK));
+    cell(1, 7, "camera mint", &|c, s| camera(c, s, pal::MINT));
 }
 
 #[cfg(test)]

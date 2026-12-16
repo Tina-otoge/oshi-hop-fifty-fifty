@@ -16,7 +16,7 @@ use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
 use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
-use crate::render::{self, Align, palette as pal, v2};
+use crate::render::{self, Align, icons, palette as pal, v2};
 use crate::rng::Rng;
 use crate::save::ChatFrequency;
 use touch::{FingerEvent, Phase, TouchControls};
@@ -42,6 +42,9 @@ pub struct Play {
     steer: f32,
     drag_x: Option<f32>,
     mouse_was_down: bool,
+    /// Set by the result screen's SCREENSHOT button; the app captures the frame once
+    /// the whole frame (toasts, now-playing chip included) is drawn.
+    shot_requested: Option<u32>,
 }
 
 /// Pick the run BGM: a random track from the shuffle pool when shuffle is on, else the
@@ -94,7 +97,13 @@ impl Play {
             steer: 0.0,
             drag_x: None,
             mouse_was_down: false,
+            shot_requested: None,
         }
+    }
+
+    /// Take the pending result-screen screenshot request (height in meters), if any.
+    pub fn take_shot_request(&mut self) -> Option<u32> {
+        self.shot_requested.take()
     }
 
     /// A Settings change from the pause menu applies to the run as soon as it resumes.
@@ -426,7 +435,7 @@ impl Play {
         };
         let keys = cx.input.keys;
         if keys.up || keys.down {
-            go.focus = wrap(go.focus, 3, if keys.up { -1 } else { 1 });
+            go.focus = wrap(go.focus, 4, if keys.up { -1 } else { 1 });
             cx.sfx(Sfx::UiMove);
         }
         let mut choice = if keys.confirm() { Some(go.focus) } else { None };
@@ -434,7 +443,7 @@ impl Play {
             choice = Some(0);
         }
         if keys.back {
-            choice = Some(2);
+            choice = Some(3);
         }
         self.game.chat_update_after_death(cx.dt);
         let go = &**go;
@@ -553,10 +562,27 @@ impl Play {
         let labels = [
             ("RUN IT BACK (R)".to_string(), Style::Primary),
             (format!("PULL GACHA ({})", fmt_thousands(money)), pull_style),
+            ("SCREENSHOT".to_string(), Style::Normal),
             ("MAIN MENU".to_string(), Style::Normal),
         ];
+        let height_m = go.stats.height_m;
         for (i, (label, style)) in labels.iter().enumerate() {
-            if widgets::button(cx, overlay_button(i, 544.0), label, *style, i == go.focus) {
+            // Four 48 px buttons under the milestone list, inside the card (bottom 740).
+            let r = Rect::new(110.0, 528.0 + i as f32 * 54.0, 260.0, 48.0);
+            let tapped = if i == 2 {
+                widgets::icon_button(
+                    cx,
+                    r,
+                    Some(&|c, s, col| icons::camera(c, s, col)),
+                    Some(label),
+                    18.0,
+                    *style,
+                    i == go.focus,
+                )
+            } else {
+                widgets::button(cx, r, label, *style, i == go.focus)
+            };
+            if tapped {
                 choice = Some(i);
             }
         }
@@ -574,6 +600,11 @@ impl Play {
                 Nav::To(Dest::NewRun)
             }
             1 => Nav::To(Dest::Gacha),
+            2 => {
+                // Captured by the app after the full frame is drawn.
+                self.shot_requested = Some(height_m);
+                Nav::Stay
+            }
             _ => Nav::To(Dest::MainMenu),
         }
     }

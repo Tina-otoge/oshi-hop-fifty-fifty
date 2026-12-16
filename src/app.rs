@@ -507,6 +507,19 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
             cx.toggle_mute();
             cx.input.pointer.consume();
         }
+        // Result-screen SCREENSHOT button: capture once the whole frame (toasts and
+        // the now-playing chip included) is in the framebuffer.
+        if let Some(play) = &mut app.play
+            && let Some(height_m) = play.take_shot_request()
+        {
+            match crate::shot::save_screenshot(height_m) {
+                Ok(line) => cx.toasts.push(line, pal::MINT),
+                Err(e) => {
+                    eprintln!("screenshot: {e}");
+                    cx.toasts.push("COULD NOT SAVE SCREENSHOT", pal::DANGER);
+                }
+            }
+        }
         if !cx.input.pointer.down {
             cx.flush();
         }

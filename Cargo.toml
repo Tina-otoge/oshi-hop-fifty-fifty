@@ -9,6 +9,8 @@ midly = "0.5"
 lewton = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Result-screen screenshots are saved as JPEG (src/shot.rs).
+jpeg-encoder = "0.6"
 
 [profile.release]
 opt-level = 3
@@ -35,3 +37,9 @@ opengles_version_minor = 0
 "android:screenOrientation" = "portrait"
 # targetSdk >= 31 requires an explicit value on activities with intent filters
 "android:exported" = "true"
+
+# Sharing a result-screen screenshot writes it through MediaStore, which needs the
+# legacy storage permission below Android 10 (API 29+) only.
+[[package.metadata.android.permission]]
+name = "android.permission.WRITE_EXTERNAL_STORAGE"
+max_sdk_version = 28
