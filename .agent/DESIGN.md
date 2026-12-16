@@ -157,6 +157,10 @@ Event start also fires a 3-line `Event` chat burst and a floating label popup at
 | **S-Rank** (Character) | `150 Sparks` | *(Spark or Gacha only)* | True "sparking your oshi" |
 
 ### 3.4 Playable Characters (38 Total: the original 8 below + 30 in `.agent/DESIGN-ROSTER.md`)
+> **Perks are removed from the game pending a rework (owner, 2026-12-16).** Every character
+> now plays exactly like the starter (Mochi-tan); characters are cosmetic collectibles only.
+> The perk text below is kept as design history for the rework, not as current behavior.
+
 The "Archetype" column is UI copy (shown in char select) and contains no franchise names; the franchise each one nods to lives only in a `// nod: X` comment (see §7.5 for the old -> new strings).
 Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Head**: `24 px` dia circle (`#FFF1E6` skin) centered at `(0, -28)` from feet.
@@ -164,7 +168,7 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Body**: `20 x 16 px` rounded-look trapezoid/rect from `y = -18` to `y = -2`, two tiny `5 x 4 px` feet at bottom.
 - **Squash & Stretch**: On bounce, set `scale = (1.22, 0.78)` lerping back to `(1.0, 1.0)` over `0.10 s`. While `vy < -500`, gently stretch to `(0.90, 1.12)`.
 
-**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1, level 3 unlocks the character's skill (a boost to its perk numbers, e.g. Echo Resonance's extra ghost bounce), level 5 unlocks alt outfit 2. Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage; no skill below level 3. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
+**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5) instead of paying Sparks (non-character dupes still pay Sparks). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n` instead of `+N SPK`.
 
 | # | Name | Tier & Source | Archetype Nod | Procedural Look Recipe | Gameplay Perk |
 |---|---|---|---|---|---|
@@ -452,7 +456,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |  |                                    |  |
 |  | [(ch L)] [ 2x Target Chibi ] [(ch R)]| |  (icon_button chevrons, 52x52; switch Target)
 |  |       TARGET: TWIN-WAN (rank S)    |  |  ((rank S) = icon: rank badge S, 18 px)
-|  |   "Double Bark: +12% Spring Boost" |  |
+|  |   "Split-color twin hound..."      |  |  (item blurb; no perk line)
 |  |                                    |  |
 |  |  S-PITY: 14/25  |  NEXT S: 50/50   |  |  (Gold "GUARANTEED!" if active)
 |  |  A-PITY:  4/10                     |  |
@@ -466,7 +470,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 
 #### Character Select / Wardrobe / Jukebox / Settings
 All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arrow `18 px` at left + word `BACK` 16 px Bold) at top-left `(10, 8)`.
-- **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + perk text) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
+- **Character Select**: Top `240 px` live preview stage (`2x` bouncing chibi + name + rank badge icon + archetype line) over a drag-scrollable grid of `104 x 104 px` tap cards (38 characters; scrolling spec in `.agent/DESIGN-ROSTER.md`). Locked cards draw the real character at full opacity and animated on the dark `#334155` LOCKED card fill, with (icon: padlock, 16 px) in the card's top-right corner (the spot of the `ON` tag); the stage shows the word `LOCKED` next to the lock source text. Tapping an unlocked card immediately equips & previews it; tapping a locked one previews it and buzzes (`ui_denied`), never equips.
 - **Wardrobe**: Top `220 px` live preview stage (`2x` chibi jumping on sample platform wearing highlighted Hat + Trail + Platform Skin, over the highlighted Background). Middle tab row of 4 tabs `HATS` / `TRAILS` / `PLATFORMS` / `BACKGROUNDS` (`105 x 48 px` each, `8 px` gaps, labels 13 px Bold, `Q/E` or tap; details in `.agent/DESIGN-BACKGROUNDS.md`). Bottom drag-scrollable list of `444 x 56 px` rows whose right side shows a word tag in a drawn rounded pill: `EQUIPPED` (mint `#34D399` pill, icon: check 12 px before the word), `OWNED` (white pill), or (icon: padlock 12 px) + `LOCKED - GACHA` / `LOCKED - MILESTONE` (slate `#E2E8F0` pill). No bracket characters.
 - **Jukebox**: Top `176 px` retro cassette deck card with (icon: equalizer, 12 bars) animating to current track BPM + track title, mood tag (or `by <credit>` for MIDI tracks), and `SHUFFLE: ON/OFF` pill (`156 x 48 px`). Bottom drag-scrollable list of all 10 tracks plus any custom MIDI (`444 x 56 px` rows). Tapping a row body previews it, owned or not (§7.7); the now-playing row shows (icon: equalizer, 4 bars, 16 px) at its left instead of any text marker. Tap the right-side `USE` pill (`92 x 48 px`) to set the active Gameplay BGM; on locked rows `USE` is greyed (`#CBD5E1` fill, `#94A3B8` text) and refuses. Keyboard Space / Enter / S unchanged.
 - **Settings**: 3 volume controls (`MASTER`, `BGM`, `SFX`, `0%..100%` in `10%` steps), each with a (icon: minus) button (`48 x 48 px`), tappable/draggable bar (`220 x 48 px`), and a (icon: plus) button (`48 x 48 px`); full-width `444 x 52 px` toggle rows for `TOUCH STEERING: ZONES / DRAG / TILT`, `TILT SENSITIVITY` (shown when `TILT` selected), and `TOUCH HUD: AUTO / ON / OFF`; `RESET SAVE DATA` (`260 x 50 px`) opens 2-step confirmation modal `WIPE ALL PROGRESS?` with buttons `CANCEL` / `WIPE SAVE` (`140 x 52 px` each).
@@ -502,7 +506,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
   - Screen Headers / HUD Distance: `22 px` Bold
   - Menu Buttons / Item Names: `16 px` Bold
   - Danmaku Chat Comments: `15 px` / `17 px` / `20 px` Bold with `1.8 px` dark outline (see §7.3)
-  - Body / Perks / Quips: `13 px` Regular
+  - Body / Blurbs / Quips: `13 px` Regular
   - Badges / Pity Counters / Key Hints: `11 px` Bold
 - **Logo (Vket/VTuber sticker wordmark, owner request 2026-12-15)**: drawn in `src/render/logo.rs`,
   used on the Title screen (`46 px` letters, scale 1.0) and Main Menu (scale 0.78). Per-letter
@@ -841,7 +845,7 @@ Clear first, tone second. Copy lives in `copy.rs`; icons from §15.
 **Spark Exchange Shop preview panel** (stage above the list, `444 x 188 px`, same card style as the Wardrobe stage):
 - Top-left tag: `PREVIEW` (10 px Bold, `#FFFFFF` on `#F472B6`). Top-right: category word, 10 px Bold `#64748B`: `CHARACTER` / `HAT` / `TRAIL` / `PLATFORM SKIN` / `BACKGROUND` / `BGM`.
 - Name line: item name 16 px Bold + (icon: rank badge, 18 px) after it.
-- Character: animated chibi at full opacity; `Perk: <perk name>` 12 px Bold; perk description 11 px Regular `#64748B`.
+- Character: animated chibi at full opacity; item blurb 13 px Regular `#64748B` (perks removed pending a rework, owner 2026-12-16).
 - Hat / Trail / Platform skin: equipped character wearing or using it; caption `on <equipped character name>` 11 px `#64748B`.
 - Background: background rendered in the panel; mood line 11 px `#64748B`.
 - BGM: (icon: equalizer, 8 bars, 40 px) animating while it plays; title; mood (or `by <credit>` for MIDI tracks); hint `tap again to stop` while playing, `tap to listen` when stopped (desktop with keyboard: `SPACE to listen` / `SPACE to stop`).
@@ -983,7 +987,7 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 - **Screen-by-Screen Tap Behavior**:
   - **Title Screen**: Tap anywhere to go live -> Main Menu.
   - **Main Menu**: Single tap on `PLAY` (`360 x 58`), any of the `2 x 3` grid tiles (`212 x 56`), or `QUIT` (`212 x 48`) opens that screen directly.
-  - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character + perk, plays `ui_denied`, shows `LOCKED` + lock source.
+  - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character, plays `ui_denied`, shows `LOCKED` + lock source.
   - **Gacha Banner**: Tap `STANDARD BANNER` / `SPARK SHOP` tabs (`226 x 48`); tap the chevron icon buttons (`52 x 52`) to cycle Target S-Rank Oshi; tap the target chibi to preview it (§7.7); tap `1x PULL: 50` or `10x PULL: 450` (`212 x 58`).
   - **Gacha Pull Animation Overlay**: Tap **anywhere** during meteor streak to skip directly to the flash/reveal; once cards finish flipping, tap **anywhere** (or the bottom `CONTINUE` `220 x 50` button) to close.
   - **Spark Shop**: Preview panel above a drag-scrollable list of `444 x 60` rows (§7.7). Tapping a row body focuses and previews the item (tapping the same BGM row again stops it); unowned rows display explicit right-side currency pills (`30 SPK` and, for B/A-Rank, `120 SHD` / `320 SHD`, each `84 x 48 px`) so tapping a pill directly buys with that currency -- zero extra confirmation popup needed (insufficient funds flashes red + plays `ui_denied`). Drags never preview or buy.
