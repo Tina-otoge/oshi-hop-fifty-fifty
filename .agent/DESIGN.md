@@ -59,6 +59,11 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 - **Scoring & Height**:
   - `height_m = floor(max_climb_px / 10.0)` (10 px = 1 meter).
   - Flavor HUD **Live Viewers**: the displayed count rubber-bands (per-step spring `0.08` plus a smoothed random wobble of `±5%` of target) around the target `max(50, exp(0.268 * sqrt(height_m) - 2.08)) + enemies_defeated * 15` — anchors: ~50 below 500 m, ~600 at 1,000 m, ~20,000 at 2,000 m. Game-over shows the run's peak.
+  - **Combo hype** (owner request, 2026-12-16): a hidden run-scoped multiplier on that target, `target * (1 + hype)`, never shown in the UI.
+    - `hype` starts at `0` each run. Every fresh-pad combo step (including spring bounces that extend the combo) adds `0.005` while the combo is at most `100`; steps past 100 add nothing (the combo keeps counting, but stops feeding viewers). So one clean 100 combo is worth `+50%` viewers.
+    - Breaking a combo (the streak resets to 0) **halves** `hype`, it never zeroes it. A crack that holds the streak changes nothing.
+    - `hype` is capped at `1.0` (`x2` viewers), so several long combos stack up to the cap.
+    - The displayed count keeps rubber-banding (spring `0.08`), so hype gains and losses ease in and out instead of jumping. Since the superchat roll scales with Live Viewers (§7.3.1), long combos also pay a little more.
 - **Run-End Conditions**:
   - **Fall**: Player top drops below `camera_top + 830.0`. Immediately transitions to Game Over.
   - **Enemy Hit** (when not invulnerable and not stomping from above):
