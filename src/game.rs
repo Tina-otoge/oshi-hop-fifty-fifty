@@ -187,6 +187,19 @@ fn viewer_target(height_m: u32) -> f32 {
     (0.268 * (height_m as f32).sqrt() - 2.08).exp().max(50.0)
 }
 
+/// Hidden combo hype multiplier at a fresh-pad `combo` (DESIGN §2.2 "Combo hype"):
+/// live viewers scale by `1 + hype`.
+pub fn combo_hype(combo: u32) -> f32 {
+    (combo as f32 * HYPE_PER_STEP).min(HYPE_MAX)
+}
+
+/// Expected Live Viewers at `height_m` with a fresh-pad `combo`: the height target
+/// times the combo hype, truncated like the HUD value. The enemy bonus (+15 per
+/// enemy) and the smoothed wobble are left out; both average out over a run.
+pub fn expected_viewers(height_m: u32, combo: u32) -> u32 {
+    (viewer_target(height_m) * (1.0 + combo_hype(combo))).max(1.0) as u32
+}
+
 /// What ended the run (DESIGN §7.3.4); exactly one applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeathCause {
@@ -1443,7 +1456,7 @@ impl GameState {
         self.fresh_streak = 42;
         self.combo_cracks = 0;
         self.stats.max_combo = self.stats.max_combo.max(self.fresh_streak);
-        self.hype = (self.fresh_streak as f32 * HYPE_PER_STEP).min(HYPE_MAX);
+        self.hype = combo_hype(self.fresh_streak);
         // Viewers already at the height target so the HUD reads right on frame one.
         let target = viewer_target(m) * (1.0 + self.hype);
         self.viewers_f = target;

@@ -6,6 +6,7 @@ pub mod game;
 pub mod render;
 pub mod rng;
 pub mod save;
+pub mod stats;
 pub mod ui;
 #[cfg(target_arch = "wasm32")]
 pub mod web;

@@ -263,7 +263,7 @@ impl Pool {
     }
 
     /// In-run superchat multiplier for burst pools (DESIGN §7.3.1): milestones x2, PB x3.
-    fn superchat_mult(self) -> f32 {
+    pub fn superchat_mult(self) -> f32 {
         match self {
             Pool::NewPb => 3.0,
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::M5000 | Pool::M7500 => 2.0,
@@ -1397,9 +1397,7 @@ impl Danmaku {
     /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count, times the
     /// burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
     fn superchat_roll(&self, mult: f32) -> f32 {
-        let base = (SUPERCHAT_BASE + self.viewers as f32 * SUPERCHAT_PER_VIEWER)
-            .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
-        (base * mult).min(SUPERCHAT_ROLL_CAP)
+        superchat_roll(self.viewers, mult)
     }
 
     /// Resolve a line's superchat outcome, thin it if it does not pay, then spawn it.
@@ -1530,6 +1528,23 @@ fn trickle_pool(d: &mut DeathState, rng: &mut Rng) -> Pool {
         pool = Pool::PbDeath;
     }
     pool
+}
+
+/// DESIGN §7.3.1 superchat roll for `viewers` at burst multiplier `mult`: base chance
+/// from the viewer count, times `mult`, capped at `SUPERCHAT_ROLL_CAP`.
+pub fn superchat_roll(viewers: u32, mult: f32) -> f32 {
+    let base = (SUPERCHAT_BASE + viewers as f32 * SUPERCHAT_PER_VIEWER)
+        .clamp(SUPERCHAT_BASE, SUPERCHAT_CAP);
+    (base * mult).min(SUPERCHAT_ROLL_CAP)
+}
+
+/// Superchat payout range at `height_m` (DESIGN §7.3.1): `rand(4..=11) + floor(height_m / 500)`.
+pub fn superchat_money_range(height_m: u32) -> (u32, u32) {
+    let bonus = height_m / SUPERCHAT_PER_M;
+    (
+        SUPERCHAT_MIN as u32 + bonus,
+        (SUPERCHAT_MIN + SUPERCHAT_SPREAD) as u32 + bonus,
+    )
 }
 
 /// DESIGN §7.3.3: the single curve every chat volume knob derives from. Below 1,000 m

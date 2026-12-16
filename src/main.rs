@@ -56,6 +56,12 @@ fn main() {
         println!("smoke ok ({samples} audio samples rendered, {envelope_bytes} spectrum bytes)");
         return;
     }
+    if args.iter().any(|a| a == "--stats") {
+        use std::io::Write as _;
+        print!("{}", slop_doodlejump::stats::markdown());
+        let _ = std::io::stdout().flush();
+        return;
+    }
     if let Some(i) = args.iter().position(|a| a == "--screen-shot") {
         let (Some(screen), Some(png)) = (args.get(i + 1), args.get(i + 2)) else {
             eprintln!("usage: --screen-shot <screen> <file.png> [--skin <id>] [--background <id>]");
@@ -150,7 +156,7 @@ fn main() {
 fn print_help() {
     let screens = app::SHOT_SCREENS.join(", ");
     // Flag order mirrors the Debug section of README.md.
-    let rows: [(&str, &str, &[&str]); 10] = [
+    let rows: [(&str, &str, &[&str]); 11] = [
         ("--help", "show this help and exit", &[]),
         (
             "--volume <0..1>",
@@ -187,6 +193,11 @@ fn print_help() {
         (
             "--test-music-render",
             "verify all music and SFX render, without touching the graphics stack",
+            &[],
+        ),
+        (
+            "--stats",
+            "print a markdown table of expected viewers, superchat chances and money",
             &[],
         ),
     ];
