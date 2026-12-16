@@ -7,8 +7,8 @@
 //! MAINTAIN docs/chat-triggers.md: the owner follows chat behavior there. Any change to a
 //! trigger, pool, cooldown, burst size or the activity curve must update that file too.
 
-use std::collections::VecDeque;
-use std::sync::OnceLock;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Mutex, OnceLock};
 
 use macroquad::color::Color;
 use macroquad::math::Rect;
@@ -86,8 +86,15 @@ const DOOMED_BURST_MAX: i32 = 4;
 /// Glass-break escalation: the reaction switches pools at these break counts.
 const GLASS_HOT_FROM: u32 = 3;
 const GLASS_FRENZY_FROM: u32 = 6;
-/// Ceiling for a glass-break burst: later breaks cannot fill the whole band.
-const GLASS_BREAK_MAX_LINES: usize = 5;
+/// Spring chain spurts (docs/chat-triggers.md "Spring chain"): from the third spring in
+/// a row, `2..=4` lines growing with the chain. `{k}` lines stop past the cache bound.
+const SPRING_CHAIN_FROM: u32 = 3;
+const SPRING_CHAIN_BURST_MIN: usize = 2;
+const SPRING_CHAIN_BURST_MAX: usize = 4;
+const SPRING_CHAIN_K_MAX: u32 = 99;
+/// Combo break spurts fire for combos above this; `{k}` lines stop past the cache bound.
+const COMBO_BREAK_ABOVE: u32 = 10;
+const COMBO_BREAK_K_MAX: u32 = 999;
 /// Quiet-stream PB spends the last reserved budget slot even after two others.
 const QUIET_PB_RESERVED_AFTER: u32 = 3;
 const REGULAR_ALPHA: f32 = 158.0 / 255.0;
@@ -164,9 +171,13 @@ pub enum Pool {
     DoomedVanished,
     /// The run can no longer be saved, before the actual fall.
     Doomed,
+    /// Three or more bunny springs in a row (`{k}` = chain length).
+    SpringChain,
+    /// A combo above 10 broke (`{k}` = the lost combo).
+    ComboBreak,
 }
 
-const POOL_COUNT: usize = Pool::Doomed as usize + 1;
+const POOL_COUNT: usize = Pool::ComboBreak as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -217,6 +228,8 @@ impl Pool {
             Pool::ShieldQuickLoss => copy::shield_quick_loss(),
             Pool::DoomedVanished => copy::doomed_vanished(),
             Pool::Doomed => copy::doomed(),
+            Pool::SpringChain => copy::spring_chain(),
+            Pool::ComboBreak => copy::combo_break(),
         }
     }
 
@@ -272,8 +285,6 @@ pub enum ChatEvent {
     EnemyPop,
     /// Pad caught near the bottom of the screen, or a Whale Shield absorbed a hit.
     NearDeath,
-    /// A glass decoy shattered. The reaction grows with each break in the same run.
-    GlassBreak,
     /// Whale Shield lost to an enemy hit (docs/chat-triggers.md "Shield lost").
     ShieldLost,
     /// Whale Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
@@ -286,7 +297,6 @@ impl ChatEvent {
             ChatEvent::Boost | ChatEvent::NearDeath => 8.0,
             ChatEvent::PowerUp => 6.0,
             ChatEvent::EnemyPop => 5.0,
-            ChatEvent::GlassBreak => 0.0,
             ChatEvent::ShieldLost | ChatEvent::ShieldQuickLoss => 6.0,
         }
     }
@@ -297,7 +307,6 @@ impl ChatEvent {
             ChatEvent::PowerUp => Pool::PowerUp,
             ChatEvent::EnemyPop => Pool::EnemyPop,
             ChatEvent::NearDeath => Pool::NearDeath,
-            ChatEvent::GlassBreak => Pool::GlassBreak,
             ChatEvent::ShieldLost => Pool::ShieldLost,
             ChatEvent::ShieldQuickLoss => Pool::ShieldQuickLoss,
         }
@@ -789,10 +798,6 @@ impl Danmaku {
         if self.death.is_some() {
             return;
         }
-        if ev == ChatEvent::GlassBreak {
-            self.glass_break();
-            return;
-        }
         let fire = match ev {
             ChatEvent::Boost => {
                 let streak = self
@@ -809,8 +814,6 @@ impl Danmaku {
             | ChatEvent::NearDeath
             | ChatEvent::ShieldLost
             | ChatEvent::ShieldQuickLoss => true,
-            // Handled above: a break always reacts, so it has no cooldown or roll.
-            ChatEvent::GlassBreak => unreachable!("glass breaks return early"),
         };
         if !fire || self.time < self.ready_at[ev.slot()] {
             return;
@@ -834,26 +837,57 @@ impl Danmaku {
         }
     }
 
-    /// Glass decoys are optional bait, so a break is a deliberate (often funny) moment:
-    /// the chat always reacts, and each break in the run makes it louder. The first break
-    /// is a single line; from the third the pool heats up; from the sixth it is a frenzy.
-    /// Dying on glass is the loudest reaction of all, so a break ignores the quiet-stream
-    /// budget below 1,000 m (one line, like the other loud moments).
-    fn glass_break(&mut self) {
+    /// A glass decoy shattered. Chat stays quiet about it unless the run ends on glass;
+    /// the count picks how frantic the glass lines in that death burst are.
+    pub fn count_glass_break(&mut self) {
         self.glass_breaks += 1;
-        let n = glass_break_size(self.glass_breaks);
-        let pool = if self.glass_breaks >= GLASS_FRENZY_FROM {
-            Pool::GlassBreakFrenzy
-        } else if self.glass_breaks >= GLASS_HOT_FROM {
-            Pool::GlassBreakHot
-        } else {
-            Pool::GlassBreak
-        };
-        if self.height_m < QUIET_MAX_M {
-            self.burst_mixed(pool, 1, &[]);
+    }
+
+    /// Bunny springs chained without touching anything else: from the third, every
+    /// further spring fires a spurt (docs/chat-triggers.md "Spring chain").
+    pub fn spring_chain(&mut self, chain: u32) {
+        if self.death.is_some() || chain < SPRING_CHAIN_FROM {
             return;
         }
-        self.burst_mixed(pool, n, glass_break_extras(self.glass_breaks));
+        let n = (SPRING_CHAIN_BURST_MIN + (chain - SPRING_CHAIN_FROM) as usize / 2)
+            .min(SPRING_CHAIN_BURST_MAX);
+        let k = (chain <= SPRING_CHAIN_K_MAX).then_some(chain);
+        self.spurt(Pool::SpringChain, n, k);
+    }
+
+    /// A combo above 10 reset to 0: the bigger it was, the louder chat mourns it
+    /// (docs/chat-triggers.md "Combo break"). Never on death; the death burst covers it.
+    pub fn combo_break(&mut self, lost: u32) {
+        if self.death.is_some() || lost <= COMBO_BREAK_ABOVE {
+            return;
+        }
+        let n = match lost {
+            ..20 => self.rng.range_i32(1, 2) as usize,
+            20..50 => 3,
+            50..100 => 5,
+            _ => 7,
+        };
+        let k = (lost <= COMBO_BREAK_K_MAX).then_some(lost);
+        self.spurt(Pool::ComboBreak, n, k);
+    }
+
+    /// `n` lines from `pool` with `{k}` filled in. With no `k` (a value past the cache
+    /// bound) the templated lines are skipped.
+    fn spurt(&mut self, pool: Pool, n: usize, k: Option<u32>) {
+        let mut picks = Vec::with_capacity(n);
+        for i in self.memory.choose(pool, pool.lines().len(), &mut self.rng) {
+            if picks.len() >= n {
+                break;
+            }
+            let text = match k {
+                Some(k) => k_line(pool, k, i),
+                None if pool.lines()[i].contains("{k}") => continue,
+                None => pool.lines()[i],
+            };
+            self.memory.remember(pool, i);
+            picks.push((pool, text, 1.0));
+        }
+        self.enqueue(picks, false);
     }
 
     fn milestone(&mut self, pool: Pool, height_m: u32) {
@@ -1200,10 +1234,7 @@ impl Danmaku {
     pub fn end_run(&mut self, context: DeathContext) {
         let pacing = death_pacing(context.height_m, &mut self.rng);
         self.death = Some(DeathState::new(context, pacing, 0.0));
-        let n = pacing.burst as usize;
-        if n == 0 {
-            return;
-        }
+        let n = death_burst_size(context.peak_viewers);
         let pools = self.death_burst_pools(context, n);
         let mut fresh: Vec<(Pool, Vec<usize>)> = Vec::new();
         let mut entries: Vec<(Pool, &'static str, f32)> = Vec::with_capacity(n);
@@ -1215,6 +1246,10 @@ impl Danmaku {
             let Some((_, ids)) = fresh.iter_mut().find(|(q, _)| *q == p) else {
                 continue;
             };
+            // A big burst can use up a pool; only then do its lines come round again.
+            if ids.is_empty() {
+                *ids = self.memory.choose(p, n, &mut self.rng);
+            }
             let Some(i) = ids.pop() else {
                 continue;
             };
@@ -1227,60 +1262,60 @@ impl Danmaku {
         }
     }
 
-    /// Burst order from DESIGN §7.3.4: cause (50%) vs lament, PB lines, Short/High, then
-    /// alternating lament/encouragement. Below 1,000 m it is a single contextual line.
+    /// Death burst mix (docs/chat-triggers.md "After death"): half the lines name the
+    /// cause, interleaved with the rest (PB lines, short/high run, then lament and
+    /// encouragement). A PB leads with a PB line; otherwise the cause goes first. A glass
+    /// death mixes the cause lines with the glass-break pools, more frantic the more
+    /// decoys broke this run.
     fn death_burst_pools(&mut self, ctx: DeathContext, n: usize) -> Vec<Pool> {
-        let cause = ctx.cause.pool();
-        let mut out = Vec::with_capacity(n);
-        if ctx.height_m < QUIET_MAX_M {
-            // A single contextual line: PB, else a distinctive cause, else the short-run
-            // tease, else cause/lament (DESIGN §7.3.4).
-            let only = if ctx.pb {
-                Pool::PbDeath
-            } else if ctx.cause != super::DeathCause::Fell {
-                cause
-            } else if ctx.short {
-                Pool::ShortRun
-            } else if self.rng.chance(0.5) {
-                cause
-            } else {
-                Pool::Lament
-            };
-            out.push(only);
-            if ctx.pb && ctx.height_m >= 250 {
-                out.push(Pool::PbDeath);
-            }
-            out.truncate(n.max(1));
-            return out;
-        }
-        out.push(if self.rng.chance(0.5) {
-            cause
-        } else {
-            Pool::Lament
-        });
+        let causes: &[Pool] = match ctx.cause {
+            super::DeathCause::Glass if self.glass_breaks >= GLASS_FRENZY_FROM => &[
+                Pool::CauseGlass,
+                Pool::GlassBreakFrenzy,
+                Pool::CauseGlass,
+                Pool::GlassBreakHot,
+                Pool::GlassBreak,
+            ],
+            super::DeathCause::Glass if self.glass_breaks >= GLASS_HOT_FROM => &[
+                Pool::CauseGlass,
+                Pool::GlassBreakHot,
+                Pool::CauseGlass,
+                Pool::GlassBreak,
+            ],
+            super::DeathCause::Glass => &[Pool::CauseGlass, Pool::GlassBreak],
+            super::DeathCause::Enemy => &[Pool::CauseEnemy],
+            super::DeathCause::Fell => &[Pool::CauseFell],
+        };
+        let n_cause = n.div_ceil(2);
+        let n_other = n - n_cause;
+        let mut others = Vec::with_capacity(n_other);
         if ctx.pb {
-            let pb_lines = ((n as f32 * 0.25).round() as usize).clamp(1, 2);
-            for _ in 0..pb_lines {
-                if out.len() < n {
-                    out.push(Pool::PbDeath);
-                }
-            }
+            others.extend([Pool::PbDeath; 2]);
         }
-        if out.len() < n {
-            if ctx.short {
-                out.push(Pool::ShortRun);
-            } else if ctx.high {
-                out.push(Pool::HighRun);
-            }
+        if ctx.short {
+            others.push(Pool::ShortRun);
+        } else if ctx.high {
+            others.push(Pool::HighRun);
         }
-        while out.len() < n {
-            out.push(if out.len() % 2 == 0 {
+        for k in 0..n_other.saturating_sub(others.len()) {
+            others.push(if k % 2 == 0 {
                 Pool::Lament
             } else {
                 Pool::Encourage
             });
         }
-        out
+        others.truncate(n_other);
+        let mut causes = causes.iter().copied().cycle().take(n_cause);
+        let mut others = others.into_iter();
+        (0..n)
+            .filter_map(|k| {
+                if (k % 2 == 0) != ctx.pb {
+                    causes.next().or_else(|| others.next())
+                } else {
+                    others.next().or_else(|| causes.next())
+                }
+            })
+            .collect()
     }
 
     /// Trickle lines keep coming while the screen is up; the gap grows by `taper` each
@@ -1615,22 +1650,59 @@ fn pb_size(height_m: u32, a: f32) -> usize {
     }
 }
 
-/// Glass-break burst: one line for the first two breaks, then one more per break up to
-/// the frenzy cap. It never depends on height: the *count* is the escalation.
-fn glass_break_size(breaks: u32) -> usize {
-    (breaks as usize).min(GLASS_BREAK_MAX_LINES)
+type KLines = HashMap<(usize, u32), Vec<&'static str>>;
+
+/// `pool.lines()[i]` with `{k}` filled in for `k`. Each `(pool, k)` set is built once
+/// and leaked; callers bound `k` (`SPRING_CHAIN_K_MAX`, `COMBO_BREAK_K_MAX`) so the
+/// cache stays small.
+fn k_line(pool: Pool, k: u32, i: usize) -> &'static str {
+    static CACHE: OnceLock<Mutex<KLines>> = OnceLock::new();
+    let line = pool.lines()[i];
+    if !line.contains("{k}") {
+        return line;
+    }
+    let mut cache = CACHE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let lines = cache.entry((pool.index(), k)).or_insert_with(|| {
+        let n = k.to_string();
+        pool.lines()
+            .iter()
+            .map(|l| {
+                if l.contains("{k}") {
+                    &*Box::leak(l.replace("{k}", &n).into_boxed_str())
+                } else {
+                    *l
+                }
+            })
+            .collect()
+    });
+    lines[i]
 }
 
-/// From the third break, a couple of the lines also come from the previous stage's pool so
-/// the same small set of hot lines is not replayed over and over in one run.
-fn glass_break_extras(breaks: u32) -> &'static [Pool] {
-    if breaks >= GLASS_FRENZY_FROM {
-        &[Pool::GlassBreakHot, Pool::GlassBreak]
-    } else if breaks >= GLASS_HOT_FROM {
-        &[Pool::GlassBreak]
-    } else {
-        &[]
-    }
+/// Death burst size by the run's peak Live Viewers, interpolated on `log10(viewers + 1)`
+/// (owner targets: at least 5 at 0 viewers, ~20 at 100, ~50 at 1,000, capped at 80).
+const DEATH_BURST_POINTS: [(f32, f32); 5] = [
+    (0.0, 5.0),
+    (2.0, 20.0),
+    (3.0, 50.0),
+    (4.0, 70.0),
+    (5.0, 80.0),
+];
+
+fn death_burst_size(peak_viewers: u32) -> usize {
+    let x = (peak_viewers as f32 + 1.0).log10();
+    let last = DEATH_BURST_POINTS[DEATH_BURST_POINTS.len() - 1];
+    let lines = DEATH_BURST_POINTS
+        .windows(2)
+        .find(|w| x <= w[1].0)
+        .map_or(last.1, |w| {
+            let (x0, y0) = w[0];
+            let (x1, y1) = w[1];
+            y0 + (y1 - y0) * ((x - x0) / (x1 - x0)).clamp(0.0, 1.0)
+        });
+    lines.round() as usize
 }
 
 /// One row of the after-death pacing table, interpolated by final height.
@@ -2004,6 +2076,7 @@ mod tests {
             short: false,
             high: true,
             cause: DeathCause::Fell,
+            peak_viewers: 0,
         });
         d.queue.clear();
         d.comments.clear();
@@ -2517,144 +2590,167 @@ mod tests {
         assert_eq!(pb.len(), 2, "a PB at 500 m gets 2 lines: {pb:?}");
     }
 
-    #[test]
-    fn every_glass_break_reacts_and_the_reaction_escalates() {
-        // High up the activity rules would normally gate events behind a chance roll;
-        // a glass break always fires, once per break.
-        for breaks in 1..=8u32 {
-            let mut d = Danmaku::new(5);
-            d.update(DT, 3000, 0);
-            for _ in 0..breaks {
-                d.queue.clear();
-                d.event(ChatEvent::GlassBreak);
-                assert!(!d.queue.is_empty(), "break {breaks} got no reaction");
-            }
-            assert_eq!(d.glass_breaks, breaks);
-        }
-
-        let lines_for = |breaks: u32| {
-            let mut d = Danmaku::new(5);
-            d.update(DT, 3000, 0);
-            for _ in 0..breaks {
-                d.queue.clear();
-                d.event(ChatEvent::GlassBreak);
-            }
-            d.queue.len()
-        };
-        assert_eq!(lines_for(1), 1);
-        assert_eq!(lines_for(2), 2);
-        assert_eq!(lines_for(3), 3);
-        assert_eq!(
-            lines_for(8),
-            GLASS_BREAK_MAX_LINES,
-            "later breaks stay capped"
-        );
-
-        // The pool heats up as the run goes on.
-        let pool_for = |breaks: u32| {
-            let mut d = Danmaku::new(5);
-            d.update(DT, 3000, 0);
-            d.queue.clear();
-            for _ in 0..breaks {
-                d.event(ChatEvent::GlassBreak);
-            }
-            d.queue
-                .iter()
-                .map(|p| {
-                    if copy::glass_break_frenzy().contains(&p.text) {
-                        Pool::GlassBreakFrenzy
-                    } else if copy::glass_break_hot().contains(&p.text) {
-                        Pool::GlassBreakHot
-                    } else {
-                        Pool::GlassBreak
-                    }
-                })
-                .collect::<Vec<_>>()
-        };
-        assert!(pool_for(1).iter().all(|p| *p == Pool::GlassBreak));
-        assert!(pool_for(GLASS_HOT_FROM).contains(&Pool::GlassBreakHot));
-        assert!(pool_for(GLASS_FRENZY_FROM).contains(&Pool::GlassBreakFrenzy));
-    }
-
-    #[test]
-    fn glass_breaks_still_react_in_the_quiet_stream() {
-        let mut d = Danmaku::new(8);
-        d.update(DT, 400, 0);
-        d.event(ChatEvent::GlassBreak);
-        assert_eq!(d.queue.len(), 1, "one line below 1,000 m");
-        d.queue.clear();
-        d.event(ChatEvent::GlassBreak);
-        assert_eq!(d.queue.len(), 1, "and the next break reacts too");
-    }
-
-    #[test]
-    fn glass_breaks_stop_replaying_the_same_short_pool() {
-        let mut d = Danmaku::new(17);
+    fn glass_death(breaks: u32, peak_viewers: u32) -> Vec<&'static str> {
+        let mut d = Danmaku::new(5);
         d.update(DT, 3000, 0);
         d.queue.clear();
-        let mut seen: Vec<&'static str> = Vec::new();
-        for _ in 0..12 {
-            d.event(ChatEvent::GlassBreak);
-            for p in &d.queue {
-                if !seen.contains(&p.text) {
-                    seen.push(p.text);
-                }
-            }
-            d.queue.clear();
+        for _ in 0..breaks {
+            d.count_glass_break();
         }
-        // The pools are large, so 12 breaks must surface far more distinct lines than
-        // the old short pool ever could (its whole size was 10).
-        assert!(
-            seen.len() > 30,
-            "only {} distinct lines across 12 breaks",
-            seen.len()
-        );
-    }
-
-    #[test]
-    fn glass_breaks_do_not_react_after_death() {
-        let mut d = Danmaku::new(9);
+        assert!(d.queue.is_empty(), "breaking glass is silent");
         d.end_run(DeathContext {
             height_m: 3000,
             pb: false,
             short: false,
             high: true,
             cause: super::super::DeathCause::Glass,
+            peak_viewers,
         });
-        d.queue.clear();
-        d.event(ChatEvent::GlassBreak);
-        assert!(d.queue.is_empty());
+        d.queue.iter().map(|p| p.text).collect()
     }
 
     #[test]
-    fn after_death_burst_sizes_follow_the_table() {
-        let ctx = |h| DeathContext {
-            height_m: h,
+    fn glass_lines_only_come_with_a_glass_death_and_escalate() {
+        let calm = glass_death(1, 1000);
+        assert!(calm.iter().any(|t| copy::cause_glass().contains(t)));
+        assert!(calm.iter().any(|t| copy::glass_break().contains(t)));
+        assert!(!calm.iter().any(|t| copy::glass_break_frenzy().contains(t)));
+        let frenzy = glass_death(GLASS_FRENZY_FROM, 1000);
+        assert!(
+            frenzy
+                .iter()
+                .any(|t| copy::glass_break_frenzy().contains(t))
+        );
+        assert!(frenzy.iter().any(|t| copy::glass_break_hot().contains(t)));
+    }
+
+    #[test]
+    fn a_non_glass_death_has_no_glass_lines() {
+        let mut d = Danmaku::new(5);
+        for _ in 0..8 {
+            d.count_glass_break();
+        }
+        d.end_run(DeathContext {
+            height_m: 3000,
             pb: false,
-            short: h < 150,
-            high: h >= 2500,
+            short: false,
+            high: true,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 1000,
+        });
+        let glassy = |t: &&str| {
+            copy::glass_break().contains(t)
+                || copy::glass_break_hot().contains(t)
+                || copy::glass_break_frenzy().contains(t)
+                || copy::cause_glass().contains(t)
         };
-        for (h, want) in [(500, 1), (1000, 3), (2500, 5), (5000, 8)] {
+        assert!(!d.queue.iter().map(|p| p.text).any(|t| glassy(&t)));
+    }
+
+    fn queued(d: &Danmaku) -> Vec<&'static str> {
+        d.queue.iter().map(|p| p.text).collect()
+    }
+
+    #[test]
+    fn spring_chain_spurts_from_the_third_spring() {
+        let mut d = Danmaku::new(3);
+        d.spring_chain(2);
+        assert!(d.queue.is_empty(), "two springs are not a chain yet");
+        d.spring_chain(3);
+        assert_eq!(d.queue.len(), 2);
+        d.queue.clear();
+        d.spring_chain(9);
+        assert_eq!(d.queue.len(), SPRING_CHAIN_BURST_MAX);
+        for t in queued(&d) {
+            assert!(!t.contains("{k}"), "{t}");
+        }
+        let filled = (0..copy::spring_chain().len()).map(|i| k_line(Pool::SpringChain, 9, i));
+        assert!(filled.clone().any(|t| t.contains('9')));
+        assert!(filled.clone().all(|t| t.chars().count() <= 28));
+    }
+
+    #[test]
+    fn combo_break_grows_with_the_lost_combo() {
+        let size = |lost: u32| {
+            let mut d = Danmaku::new(4);
+            d.combo_break(lost);
+            d.queue.len()
+        };
+        assert_eq!(size(10), 0, "small combos break quietly");
+        assert!((1..=2).contains(&size(15)));
+        assert_eq!(size(30), 3);
+        assert_eq!(size(60), 5);
+        assert_eq!(size(150), 7);
+        let filled: Vec<_> = (0..copy::combo_break().len())
+            .map(|i| k_line(Pool::ComboBreak, 150, i))
+            .collect();
+        assert!(filled.iter().any(|t| t.contains("150")));
+        assert!(
+            filled
+                .iter()
+                .all(|t| !t.contains("{k}") && t.chars().count() <= 28)
+        );
+        let mut d = Danmaku::new(4);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: true,
+            cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
+        });
+        d.queue.clear();
+        d.combo_break(80);
+        assert!(d.queue.is_empty(), "no combo break chat on death");
+    }
+
+    #[test]
+    fn death_burst_scales_with_peak_viewers() {
+        assert_eq!(death_burst_size(0), 5);
+        assert!((19..=21).contains(&death_burst_size(100)));
+        assert!((49..=51).contains(&death_burst_size(1000)));
+        assert_eq!(death_burst_size(u32::MAX), 80);
+        let mut last = 0;
+        for v in [0, 10, 100, 1000, 10_000, 100_000] {
+            let n = death_burst_size(v);
+            assert!(n >= last, "{v} viewers");
+            last = n;
+        }
+        // The minimum holds below 1,000 m too, and every line is queued.
+        for h in [50, 400, 3000] {
             let mut d = Danmaku::new(11);
-            d.end_run(ctx(h));
-            let n = d.death.as_ref().unwrap().pacing.burst as usize;
-            assert_eq!(n, want, "{h} m");
-            assert_eq!(d.queue.len(), n, "{h} m burst");
+            d.end_run(DeathContext {
+                height_m: h,
+                pb: false,
+                short: h < 150,
+                high: h >= 2500,
+                cause: super::super::DeathCause::Fell,
+                peak_viewers: 0,
+            });
+            assert_eq!(d.queue.len(), 5, "{h} m");
         }
-        // Below 250 m the burst is a 50% roll for one line.
-        let mut zero = 0;
-        let mut one = 0;
-        for seed in 0..64 {
-            let mut d = Danmaku::new(seed);
-            d.end_run(ctx(100));
-            match d.queue.len() {
-                0 => zero += 1,
-                1 => one += 1,
-                n => panic!("below 250 m burst of {n}"),
-            }
-        }
-        assert!(zero > 0 && one > 0, "both outcomes occur: {zero}/{one}");
+    }
+
+    #[test]
+    fn about_half_the_death_burst_names_the_cause() {
+        let mut d = Danmaku::new(21);
+        d.end_run(DeathContext {
+            height_m: 3000,
+            pb: false,
+            short: false,
+            high: false,
+            cause: super::super::DeathCause::Enemy,
+            peak_viewers: 1000,
+        });
+        let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
+        let cause = texts
+            .iter()
+            .filter(|t| copy::cause_enemy().contains(t))
+            .count();
+        assert_eq!(texts.len(), death_burst_size(1000));
+        assert_eq!(cause, texts.len().div_ceil(2), "{texts:?}");
+        assert!(copy::cause_enemy().contains(&texts[0]), "cause leads");
+        assert!(!copy::cause_enemy().contains(&texts[1]), "interleaved");
     }
 
     #[test]
@@ -2665,6 +2761,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Glass,
+            peak_viewers: 0,
         };
         let mut d = Danmaku::new(12);
         d.end_run(ctx);
@@ -2712,6 +2809,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
         });
         let ceiling = d.death.as_ref().unwrap().pacing.ceiling;
         for _ in 0..60 * 120 {
@@ -2730,6 +2828,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
         });
         d.queue.clear();
         for _ in 0..60 * 120 {
@@ -2752,6 +2851,7 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
         };
         for (seed, h) in [(31, 400), (32, 900), (33, 3000)] {
             let mut d = Danmaku::new(seed);
@@ -2790,14 +2890,16 @@ mod tests {
             short: false,
             high: false,
             cause: super::super::DeathCause::Enemy,
+            peak_viewers: 0,
         });
         let texts: Vec<_> = d.queue.iter().map(|p| p.text).collect();
-        let first_is_cause_or_lament =
-            copy::cause_enemy().contains(&texts[0]) || copy::lament().contains(&texts[0]);
-        assert!(first_is_cause_or_lament, "{:?}", texts[0]);
         assert!(
-            texts.iter().any(|t| copy::pb_death().contains(t)),
-            "PB lines missing: {texts:?}"
+            copy::pb_death().contains(&texts[0]),
+            "a PB leads: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| copy::cause_enemy().contains(t)),
+            "cause lines missing: {texts:?}"
         );
         let mut high = Danmaku::new(13);
         high.end_run(DeathContext {
@@ -2806,6 +2908,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
         });
         let texts: Vec<_> = high.queue.iter().map(|p| p.text).collect();
         assert!(
@@ -2824,6 +2927,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
         });
         for _ in 0..600 {
             d.update(DT, 5000, 0);
@@ -3053,6 +3157,7 @@ mod tests {
             short: false,
             high: true,
             cause: super::super::DeathCause::Fell,
+            peak_viewers: 0,
         });
         d.queue.clear();
         d.comments.clear();

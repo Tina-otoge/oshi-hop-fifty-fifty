@@ -1,0 +1,21 @@
+# Spring chain
+
+<!-- Three or more bunny springs in a row, again on every further spring. {k} becomes the chain length. -->
+
+clean strat
+insane luck
+{k} in a row??
+what was that??
+{k} springs no pad
+bunny route found
+she never touches grass
+spring diff
+{k} bounces of pure luck
+boing boing boing
+is this a speedrun
+the floor is lava strat
+chained it www
+pogo arc
+hop-boo highway
+{k}x spring combo
+she's flying now

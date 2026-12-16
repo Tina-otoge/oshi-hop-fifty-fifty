@@ -240,6 +240,11 @@ chat_pools! {
     doomed_vanished => "assets/chat/doomed_vanished.md",
     /// The run can no longer be saved, before the actual fall.
     doomed => "assets/chat/doomed.md",
+    /// Three or more bunny springs in a row, again on every further spring;
+    /// `{k}` becomes the chain length.
+    spring_chain => "assets/chat/spring_chain.md",
+    /// A fresh-pad combo above 10 resets; `{k}` becomes the lost combo.
+    combo_break => "assets/chat/combo_break.md",
 
     // Extra ambient lines per equipped background (DESIGN-BACKGROUNDS §6).
     /// Extra ambient lines for `shrine_stairs`.

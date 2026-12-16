@@ -200,6 +200,8 @@ pub struct DeathContext {
     /// Final height of at least 2,500 m and not a PB.
     pub high: bool,
     pub cause: DeathCause,
+    /// The run's peak Live Viewers; sizes the death burst.
+    pub peak_viewers: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -254,6 +256,8 @@ pub struct GameState {
     stats: RunStats,
     /// Landings in a row on pads not landed on before this run (fresh-pad streak).
     fresh_streak: u32,
+    /// Bunny springs bounced in a row without landing on anything else.
+    spring_chain: u32,
     /// Consecutive used-pad landings that cracked the combo instead of resetting it;
     /// cleared by a fresh-pad landing or a spring bounce.
     combo_cracks: u32,
@@ -333,6 +337,7 @@ impl GameState {
             max_climb: 0.0,
             stats: RunStats::default(),
             fresh_streak: 0,
+            spring_chain: 0,
             combo_cracks: 0,
             shield_hits: 0,
             shield_equipped_t: None,
@@ -676,6 +681,7 @@ impl GameState {
             if !spring && kind == PlatformKind::Breakable && self.platforms[i].bounce_then_break {
                 self.player.pos.y = top;
                 self.baited = false;
+                self.spring_chain = 0;
                 self.last_bounce = Some((kind, true));
                 self.count_fresh_landing(i);
                 self.shatter_glass(i);
@@ -698,7 +704,9 @@ impl GameState {
                 self.fresh_streak += 1;
                 self.combo_cracks = 0;
                 self.note_combo_milestone();
+                self.spring_chain += 1;
             } else {
+                self.spring_chain = 0;
                 self.count_fresh_landing(i);
             }
             if top < FLOOR_Y && top - self.cam_top > NEAR_DEATH_SCREEN_Y {
@@ -714,7 +722,11 @@ impl GameState {
                     s.anim = 0.0;
                 }
                 self.stats.springs_hit += 1;
-                self.chat.event(ChatEvent::Boost);
+                if self.spring_chain >= 3 {
+                    self.chat.spring_chain(self.spring_chain);
+                } else {
+                    self.chat.event(ChatEvent::Boost);
+                }
                 ev.push(GameEvent::Sfx(Sfx::Spring));
                 ev.push(GameEvent::Shake(3.0, 0.10));
                 self.particles
@@ -761,6 +773,7 @@ impl GameState {
             if self.combo_cracks < combo_crack_allowance(self.fresh_streak) {
                 self.combo_cracks += 1;
             } else {
+                self.chat.combo_break(self.fresh_streak);
                 self.fresh_streak = 0;
                 self.combo_cracks = 0;
                 self.hype *= 0.5;
@@ -786,11 +799,11 @@ impl GameState {
         }
     }
 
-    /// Start the shatter animation and let the chat react. Every glass break triggers a
-    /// reaction; the chat gets more agitated with each break in the same run.
+    /// Start the shatter animation. Chat only reacts to glass if the run dies on it; the
+    /// break count sets how frantic that death burst gets.
     fn shatter_glass(&mut self, i: usize) {
         self.platforms[i].shatter = Some(0.0);
-        self.chat.event(ChatEvent::GlassBreak);
+        self.chat.count_glass_break();
     }
 
     fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
@@ -804,6 +817,7 @@ impl GameState {
         let (kind, at) = (self.enemies[j].kind, self.enemies[j].center());
         self.enemies[j].dead = true;
         self.stats.enemies_defeated += 1;
+        self.spring_chain = 0;
         self.chat.event(ChatEvent::EnemyPop);
         ev.push(GameEvent::Sfx(Sfx::EnemyPop));
         let color = match kind {
@@ -1355,6 +1369,7 @@ impl GameState {
             short: height_m < 150,
             high: height_m >= 2500 && !pb,
             cause,
+            peak_viewers: self.peak_viewers,
         }
     }
 
@@ -1571,7 +1586,22 @@ mod tests {
     }
 
     #[test]
-    fn every_glass_break_makes_the_chat_react() {
+    fn a_pad_landing_ends_the_spring_chain() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Normal, false);
+        g.spring_chain = 5;
+        for _ in 0..240 {
+            if g.update(&GameInput::default())
+                .contains(&GameEvent::Sfx(Sfx::Jump))
+            {
+                break;
+            }
+        }
+        assert_eq!(g.spring_chain, 0);
+    }
+
+    #[test]
+    fn a_glass_break_alone_stays_out_of_the_chat() {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::Breakable, false);
         let mut broke = false;
@@ -1584,15 +1614,17 @@ mod tests {
             }
         }
         assert!(broke);
-        // The reaction is queued with no delay, so the next step releases it.
-        g.update(&GameInput::default());
+        for _ in 0..30 {
+            g.update(&GameInput::default());
+        }
         assert!(
-            g.chat
+            !g.chat
                 .comments()
                 .iter()
                 .any(|c| crate::content::copy::glass_break().contains(&c.text)),
-            "a glass break must reach the chat"
+            "glass lines wait for a glass death"
         );
+        assert!(g.baited, "the decoy is the last pad touched");
     }
 
     #[test]

@@ -47,7 +47,9 @@ background (DESIGN-BACKGROUNDS §6).
 | `PowerUp` | `power_up.md` | Power-up pickup |
 | `EnemyPop` | `enemy_pop.md` | Enemy pop |
 | `NearDeath` | `near_death.md` | Near-death save |
-| `GlassBreak` / `GlassBreakHot` / `GlassBreakFrenzy` | `glass_break.md`, `glass_break_hot.md`, `glass_break_frenzy.md` | Glass break escalation |
+| `GlassBreak` / `GlassBreakHot` / `GlassBreakFrenzy` | `glass_break.md`, `glass_break_hot.md`, `glass_break_frenzy.md` | Glass death burst, by the run's break count |
+| `SpringChain` | `spring_chain.md` | Spring chain (3+ springs in a row) |
+| `ComboBreak` | `combo_break.md` | Combo break (a combo above 10 resets) |
 | `ComboHot` | `combo_hot.md` | Combo hot ambient share and step bursts |
 | `Combo67` | `combo_67.md` | Combo 67 surge |
 | `NearMilestone` | `near_milestone.md` | Nearing a big milestone |
@@ -81,9 +83,7 @@ follows that interval at every height above 15 m, with the single `hello` roll a
 first line of a run. The run keeps a budget of 5 non-ambient comments below 1,000 m: events,
 the 250/500 milestones and the PB share it, and ambient chat does not spend it.
 Triggers marked **loud** below ignore that budget and the activity curve: they are rare,
-skill-based moments the chat should always react to. The glass break sits between the two:
-every break reacts (never a chance roll) and its escalation is driven by the break count
-rather than by height, so a low break still reacts, with a single line.
+skill-based moments the chat should always react to.
 
 Every pool remembers its recent lines for the session, so the same line never shows twice in
 a row. Comments never exceed 14 on screen.
@@ -114,12 +114,14 @@ no sound, no payout). Full visual spec: DESIGN §7.3.1.
 | **Too few viewers** | Live Viewers under 100 (roughly below 700 m); once per run, rolled at the 30 m `hello` roll below 1,000 m at 60%; spends the quiet-stream budget | 1-2 lines, `Too Few Viewers` | planned |
 | Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
-| Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown | Up to 3 lines, `Spring Streak` | live |
+| Spring / Zipline streak | 2 boosts within 4 s; 8 s cooldown. From the third spring in a row the spring chain below replaces it | Up to 3 lines, `Spring Streak` | live |
+| **Spring chain** | 3 or more bunny springs in a row without landing on anything else (a pad, a gauntlet glass pad or a stomp ends the chain); fires again on every further spring | 2 lines at 3-4 springs, 3 at 5-6, 4 from 7; `Spring Chain`, `{k}` = chain length (up to 99, then only the plain lines) | live |
+| **Combo break** | The fresh-pad combo was above 10 and resets to 0 on a used pad (never on death) | 1-2 lines at 11-19, 3 at 20-49, 5 at 50-99, 7 from 100; `Combo Break`, `{k}` = the lost combo (up to 999) | live |
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
 | Enemy pop | Stomp pop; 5 s cooldown | Up to 2 lines, `Enemy Pop` | live |
 | **Near-miss** (loud) | Player passes within 12 px of a collidable enemy's hitbox without touching it (`near_miss.md`), see rules below; 6 s cooldown | 1-2 lines, `Near Miss` | planned |
 | Near-death save | Pad caught near the screen bottom, or a Whale Shield absorbs a hit; 8 s cooldown | Up to 4 lines, `Near-Death` | live |
-| Glass break | Every Copium Glass decoy that shatters (any touch): no cooldown, no chance roll, one reaction per break. Escalates with the run's break count: `Glass Break` for breaks 1-2, `Glass Break Hot` for 3-5, `Glass Break Frenzy` from 6; burst = break count capped at 5 lines. Below 1,000 m: 1 line (still every break) | 1 line, then 2, 3, 4, 5 lines; each break more agitated | live |
+| Glass break | A Copium Glass decoy shatters | No chat (owner rule: glass lines only on a glass death). The run counts the breaks; the count sets how frantic the glass death burst is | live |
 | Fresh-pad streak 10 | 10 landings in a row, each on a pad not landed on before this run | 1-2 lines, `Streak Hype` (normal activity rules) | planned |
 | **Fresh-pad streak 20: frenzy** (loud) | Streak reaches 20 | Chat loses its mind, see below | planned |
 | Streak +10 (loud) | Streak reaches 30, 40, 50, ... | Superseded by the live **Combo hot** step bursts, which use `Combo Hot` instead of `Streak Frenzy` | merged into Combo hot |
@@ -249,7 +251,7 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 
 | Context | Condition | Pools |
 |---|---|---|
-| Cause: glass | The last pad touched before the fall was a glass decoy (it shattered) | `Glass` |
+| Cause: glass | The last pad touched before the fall was a glass decoy (it shattered) | `Glass`, mixed with `Glass Break` (breaks 1-2), plus `Glass Break Hot` (3-5) and `Glass Break Frenzy` (6+) |
 | Cause: enemy | The run ended on an enemy hit | `Enemy` |
 | Cause: fell | Otherwise | `Fell` |
 | New PB | New best this run, prior best at least 100 m | `PB In Death` |
@@ -258,7 +260,15 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 | Always | Burst, then a trickle that slows down but never stops | `Lament`, `Encouragement` |
 | Waiting | More than 10 s on the game over screen (never before) | `Waiting` (plus `Encouragement`) |
 
-Burst size and trickle speed follow the final height (DESIGN §7.3.4 table). The trickle
+**Death burst size** follows the run's peak Live Viewers, interpolated on `log10(viewers + 1)`:
+5 lines at 0 viewers (the minimum at any height), ~20 at 100, ~50 at 1,000, ~70 at 10,000,
+capped at 80. Half the lines (rounded up) name the cause of death, interleaved with the rest:
+PB lines (2 when it is a PB), a short/high run line, then lament and encouragement. A PB leads
+with a PB line; otherwise the cause goes first. A pool used up mid-burst starts over. Lines
+queue 0.14-0.32 s apart, so a big burst plays out over several seconds. The CHAT frequency
+setting thins or tops up these lines like any other.
+
+Trickle speed follows the final height (DESIGN §7.3.4 table). The trickle
 holds the `Waiting` pool back for the first 10 s: without it the mix is ~62% `Encouragement`
 and the rest split between `Lament` and the cause pool; below 1,000 m it is encouragement
 only. After 10 s the trickle settles into ~55% `Waiting`, 45% `Encouragement`.

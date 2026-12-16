@@ -716,18 +716,19 @@ Chat keeps scrolling on the Game Over screen: drawn over the dimmed playfield, i
 - `PB`: new personal best this run and prior best `>= 100 m`.
 - `Short`: final height `< 150 m`.
 - `High`: final height `>= 2,500 m` and not `PB`.
-- Cause (exactly one): `Glass` if the last platform touched before the fall was a Copium Glass decoy within the previous `3.0 s`; else `Enemy` if the run ended by enemy hit (tumble-out); else `Fell`.
+- Cause (exactly one): `Enemy` if the run ended by enemy hit (tumble-out); else `Glass` if the last pad touched before the fall was a Copium Glass decoy that shattered; else `Fell`.
 
 **Pacing by final score** (`a = activity(final_h)`; interpolate linearly between rows by height):
-| Final height | Death burst (lines) | Trickle interval at start | Taper (interval x per line) | Interval ceiling |
-|---|---|---|---|---|
-| `< 250 m` | `0` or `1` (`50%`) | `7.0 .. 11.0 s` | none | `11 s` |
-| `250-999 m` | `1` (`2` if `PB`) | `5.0 .. 8.0 s` | none | `8 s` |
-| `1,000 m` | `3` | `2.0 .. 3.0 s` | `x1.06` | `6.0 s` |
-| `2,500 m` | `5` | `1.2 .. 2.0 s` | `x1.05` | `4.5 s` |
-| `5,000 m+` | `8` | `0.7 .. 1.5 s` | `x1.04` | `3.5 s` |
+| Final height | Trickle interval at start | Taper (interval x per line) | Interval ceiling |
+|---|---|---|---|
+| `< 250 m` | `7.0 .. 11.0 s` | none | `11 s` |
+| `250-999 m` | `5.0 .. 8.0 s` | none | `8 s` |
+| `1,000 m` | `2.0 .. 3.0 s` | `x1.06` | `6.0 s` |
+| `2,500 m` | `1.2 .. 2.0 s` | `x1.05` | `4.5 s` |
+| `5,000 m+` | `0.7 .. 1.5 s` | `x1.04` | `3.5 s` |
+- **Death burst size** (owner request, 2026-12-16): by the run's peak Live Viewers, not height. Interpolated on `log10(viewers + 1)`: `5` lines at 0 viewers (the minimum at every height), `~20` at 100, `~50` at 1,000, `~70` at 10,000, capped at `80`.
 - The trickle never stops while the screen is up; it only slows to its ceiling. Below 1,000 m it is "lurkers": waiting and encouragement lines only.
-- **Burst order**: line 1 = cause pool (`Glass` / `Enemy` / `Fell`) 50%, else `Lament`; then `PB` lines first if `PB` (up to 2), then `Short` or `High` (1 line), then fill with `Lament` / `Encouragement` alternating. Below 1,000 m the single line is: `PB` if PB, else cause, else `Short` (if short).
+- **Burst order**: half the lines (rounded up) come from the cause, interleaved one-for-one with the rest: `PB` lines (2 if `PB`), then `Short` or `High` (1 line), then `Lament` / `Encouragement` alternating. A `PB` leads with a PB line, otherwise the cause goes first. A `Glass` death alternates `Glass` cause lines with the glass-break pools for the run's break count (calm for 1-2 breaks, adding hot from 3 and frenzy from 6); breaking glass never triggers chat by itself.
 - **Trickle mix**: waiting/lurker lines never appear in the first `10 s` on the screen (chat only asks "is the stream frozen" once the player has actually sat there). First `10 s`: `62.5%` Encouragement, the rest split evenly between Lament and the cause pool (the `20%` Waiting share is dropped and the rest renormalized); below `1,000 m` it is Encouragement only. After `10 s`: `55%` Waiting, `45%` Encouragement. With `PB`, swap half of the Encouragement draws for `PB` lines during the first `10 s`.
 - Colored-comment share (cosmetic only after death -- no superchat roll, no sound, no payout): `18%` normally, `50%` for `PB` lines (gold-heavy), `35%` for `High`.
 
