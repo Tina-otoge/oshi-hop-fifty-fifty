@@ -5,11 +5,13 @@
 // Environment:
 //   SMOKE_VIEWPORT   CSS viewport, WIDTHxHEIGHT (default 480x800, or 390x844 for mobile)
 //   SMOKE_MOBILE=1   touch, isMobile, deviceScaleFactor 3, viewport 390x844
-//   SMOKE_OUT        output directory (default .local/web-smoke, or
-//                    .local/web-smoke-mobile with SMOKE_MOBILE=1)
+//   SMOKE_OUT        output directory (default .local/web-smoke[-file][-mobile])
+//   SMOKE_URL        page to test instead of serving dist/web over http (used with
+//                    file:// by `make web-zip-smoke`)
 //
 // Exit code 0 when no page error, no console error and no panic was seen, the
-// canvas rendered and every localStorage save check passed; 1 otherwise.
+// canvas rendered and every localStorage save check passed; 1 otherwise. In
+// SMOKE_URL mode no request may go outside file:/data:.
 
 import http from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -29,9 +31,12 @@ try {
 }
 
 const mobile = process.env.SMOKE_MOBILE === "1";
+const smokeUrl = process.env.SMOKE_URL || "";
+const fileMode = smokeUrl !== "";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(repoRoot, "dist", "web");
-const outDir = path.resolve(repoRoot, process.env.SMOKE_OUT || (mobile ? ".local/web-smoke-mobile" : ".local/web-smoke"));
+const defaultOut = `.local/web-smoke${fileMode ? "-file" : ""}${mobile ? "-mobile" : ""}`;
+const outDir = path.resolve(repoRoot, process.env.SMOKE_OUT || defaultOut);
 
 // Keys from src/save.rs (localStorage doubles as the save path on wasm).
 const SAVE_KEY = "oshi-hop/save.json";
@@ -149,16 +154,23 @@ function startServer() {
 async function main() {
     await mkdir(outDir, { recursive: true });
 
-    try {
-        await readFile(path.join(distDir, "oshi-hop.wasm"));
-    } catch {
-        console.error(`web-smoke: ${path.join(distDir, "oshi-hop.wasm")} is missing; run \`make web\` first`);
-        process.exit(1);
+    let url;
+    let server = null;
+    if (fileMode) {
+        url = smokeUrl;
+        record("info", `file mode: ${url} (no http server)`);
+    } else {
+        try {
+            await readFile(path.join(distDir, "oshi-hop.wasm"));
+        } catch {
+            console.error(`web-smoke: ${path.join(distDir, "oshi-hop.wasm")} is missing; run \`make web\` first`);
+            process.exit(1);
+        }
+        const started = await startServer();
+        server = started.server;
+        url = `http://127.0.0.1:${started.port}/index.html`;
+        record("info", `serving ${distDir} at ${url}`);
     }
-
-    const { server, port } = await startServer();
-    const url = `http://127.0.0.1:${port}/index.html`;
-    record("info", `serving ${distDir} at ${url}`);
     record("info", mobile
         ? `mobile mode: viewport ${viewport.width}x${viewport.height}, dsf 3, touch`
         : `desktop mode: viewport ${viewport.width}x${viewport.height}`);
@@ -178,7 +190,7 @@ async function main() {
         });
     } catch (err) {
         console.error(`web-smoke: cannot launch Chromium: ${err.message}`);
-        server.close();
+        if (server) server.close();
         process.exit(1);
     }
 
@@ -223,6 +235,16 @@ async function main() {
             reason(`HTTP ${response.status()} for ${response.url()}`);
         }
     });
+    // A file:// page may only read its own directory tree (no network), so any
+    // other scheme means the offline package is not self-contained.
+    if (fileMode) {
+        page.on("request", (request) => {
+            const requestUrl = request.url();
+            if (!requestUrl.startsWith("file:") && !requestUrl.startsWith("data:")) {
+                reason(`non-file request in file mode: ${requestUrl}`);
+            }
+        });
+    }
 
     page.on("console", (msg) => {
         const text = msg.text();
@@ -642,7 +664,7 @@ async function main() {
         finished = true;
         await context.close().catch(() => {});
         await browser.close().catch(() => {});
-        await new Promise((resolve) => server.close(resolve));
+        if (server) await new Promise((resolve) => server.close(resolve));
     }
 }
 
@@ -662,6 +684,7 @@ await writeFile(logFile, [
 console.log("");
 console.log("== web smoke summary ==");
 console.log(`mode:                 ${mobile ? "mobile" : "desktop"} ${viewport.width}x${viewport.height}`);
+console.log(`page:                 ${smokeUrl || "http (dist/web served by the script)"}`);
 console.log(`load to first frame:  ${firstFrameMs === null ? "not detected within 30 s" : `${firstFrameMs} ms`}`);
 console.log(`console log:          ${logFile}`);
 console.log(`screenshots:          ${screenshots.length ? screenshots.join(", ") : "none"}`);
