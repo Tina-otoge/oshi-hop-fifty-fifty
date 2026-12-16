@@ -31,6 +31,8 @@ pub const EXIT_X: f32 = -12.0;
 /// Horizontal gap kept between comments sharing a lane.
 pub const GAP: f32 = 24.0;
 pub const MAX_ACTIVE: usize = 14;
+const SIX_SEVEN_LINE: &str = "SIX SEVEEEEN";
+const SIX_SEVEN_MIN: usize = 2;
 const DUR_MIN: f32 = 3.55;
 const DUR_MAX: f32 = 4.45;
 pub const OUTLINE: f32 = 1.8;
@@ -460,6 +462,17 @@ enum Pay {
 enum Stream {
     Main,
     Extra,
+}
+
+/// What kind of comment is asking for a lane.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Newcomer {
+    Regular,
+    /// A frequency extra: any regular comment in the lane blocks it.
+    Extra,
+    /// A superchat: frequency extras never block it. Its payout uses the hype train at
+    /// spawn time, so if extras could delay it, money would depend on the CHAT setting.
+    Paying,
 }
 
 /// One run's danmaku stream.
@@ -1026,9 +1039,35 @@ impl Danmaku {
     /// Combo 67 surge (docs/chat-triggers.md): a loud burst of SIX SEVEEEEN lines every
     /// time the fresh-pad combo hits 67. Not chance-rolled and not limited by the
     /// quiet-stream budget, like the other loud moments.
+    /// The pool's `{count: ...}` weights alone leave about one surge in three with fewer
+    /// than two SIX SEVEEEEN, so the first picks are swapped for it until the minimum holds.
     pub fn combo67_surge(&mut self) {
-        let n = Pool::Combo67.burst_size();
-        self.burst_mixed(Pool::Combo67, n, &[]);
+        let pool = Pool::Combo67;
+        let lines = pool.lines();
+        let mut ids = self.memory.choose(pool, pool.burst_size(), &mut self.rng);
+        if let Some(six_seven) = lines
+            .iter()
+            .position(|l| copy::split_attrs(l).0 == SIX_SEVEN_LINE)
+        {
+            let have = ids.iter().filter(|&&i| i == six_seven).count();
+            let mut missing = SIX_SEVEN_MIN.saturating_sub(have);
+            for id in ids.iter_mut() {
+                if missing == 0 {
+                    break;
+                }
+                if *id != six_seven {
+                    *id = six_seven;
+                    missing -= 1;
+                }
+            }
+        }
+        let roll = pool.superchat_mult();
+        let mut picks = Vec::with_capacity(ids.len());
+        for i in ids {
+            self.memory.remember(pool, i);
+            picks.push((pool, lines[i], roll));
+        }
+        self.enqueue(picks, false, 0);
     }
 
     /// Superstar started (docs/chat-triggers.md "Superstar"): a loud burst, once per
@@ -1423,25 +1462,26 @@ impl Danmaku {
         self.queue.iter().map(|p| p.text).collect()
     }
 
-    /// `extra`: the newcomer is a frequency extra, so a regular comment on screen
-    /// blocks its lane even when the lane would otherwise be clear.
-    fn lane_free(&self, lane: usize, speed: f32, extra: bool) -> bool {
-        self.comments.iter().filter(|c| c.lane == lane).all(|c| {
-            if extra && !c.extra {
-                return false;
-            }
-            let right = c.right();
-            if right + GAP >= ENTRY_X {
-                return false;
-            }
-            if speed <= c.speed {
-                return true;
-            }
-            // `c` must leave the screen before the newcomer closes the gap.
-            let exit_time = (right - EXIT_X) / c.speed;
-            let catch_time = (ENTRY_X - right - GAP) / (speed - c.speed);
-            exit_time <= catch_time
-        })
+    fn lane_free(&self, lane: usize, speed: f32, newcomer: Newcomer) -> bool {
+        self.comments
+            .iter()
+            .filter(|c| c.lane == lane && !(newcomer == Newcomer::Paying && c.extra))
+            .all(|c| {
+                if newcomer == Newcomer::Extra && !c.extra {
+                    return false;
+                }
+                let right = c.right();
+                if right + GAP >= ENTRY_X {
+                    return false;
+                }
+                if speed <= c.speed {
+                    return true;
+                }
+                // `c` must leave the screen before the newcomer closes the gap.
+                let exit_time = (right - EXIT_X) / c.speed;
+                let catch_time = (ENTRY_X - right - GAP) / (speed - c.speed);
+                exit_time <= catch_time
+            })
     }
 
     /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count plus the
@@ -1471,7 +1511,17 @@ impl Danmaku {
     /// frequency multiplier); `stream` picks the RNG for visuals and the lane, so the
     /// decision stream sees the same draws whatever the level.
     fn spawn_resolved(&mut self, text: &'static str, roll: f32, pay: Pay, stream: Stream) -> bool {
-        if self.comments.len() >= MAX_ACTIVE {
+        let newcomer = match (stream, pay) {
+            (Stream::Extra, _) => Newcomer::Extra,
+            (Stream::Main, Pay::Yes(_)) if self.death.is_none() => Newcomer::Paying,
+            (Stream::Main, _) => Newcomer::Regular,
+        };
+        let active = if newcomer == Newcomer::Paying {
+            self.comments.iter().filter(|c| !c.extra).count()
+        } else {
+            self.comments.len()
+        };
+        if active >= MAX_ACTIVE {
             return false;
         }
         let rng = match stream {
@@ -1494,7 +1544,7 @@ impl Danmaku {
         let extra = stream == Stream::Extra;
         let lanes: Vec<usize> = lanes
             .into_iter()
-            .filter(|&l| self.lane_free(l, speed, extra))
+            .filter(|&l| self.lane_free(l, speed, newcomer))
             .collect();
         let Some(&lane) = lanes.first() else {
             return false;
@@ -2064,14 +2114,23 @@ mod tests {
             kaomoji: false,
             extra: false,
         });
-        assert!(d.lane_free(0, 100.0, false));
+        assert!(d.lane_free(0, 100.0, Newcomer::Regular));
         // A much faster comment would catch the slow one before it leaves.
-        assert!(!d.lane_free(0, 400.0, false));
+        assert!(!d.lane_free(0, 400.0, Newcomer::Regular));
         d.comments[0].x = 420.0;
-        assert!(!d.lane_free(0, 100.0, false), "right edge not clear yet");
-        assert!(d.lane_free(1, 400.0, false));
+        assert!(
+            !d.lane_free(0, 100.0, Newcomer::Regular),
+            "right edge not clear yet"
+        );
+        assert!(d.lane_free(1, 400.0, Newcomer::Regular));
         // A frequency extra never takes a lane a regular comment is scrolling in.
-        assert!(!d.lane_free(0, 100.0, true));
+        assert!(!d.lane_free(0, 100.0, Newcomer::Extra));
+        d.comments[0].extra = true;
+        assert!(
+            d.lane_free(0, 100.0, Newcomer::Paying),
+            "extras never block a superchat"
+        );
+        assert!(!d.lane_free(0, 100.0, Newcomer::Regular));
     }
 
     #[test]
