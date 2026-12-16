@@ -20,7 +20,7 @@ const GAP: f32 = 10.0;
 /// `(current, target)` progress for a milestone, from the save's cumulative stats.
 /// Zero Cycle has no cumulative counter: it shows 0/1 until unlocked.
 pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
-    let done = save.unlocked_achievements.iter().any(|id| id == a.id);
+    let done = is_done(a, save);
     let (cur, target) = match a.id {
         "debut_stream" => (save.best_height_m, 250),
         "partner_verified" => (save.best_height_m, 1000),
@@ -37,6 +37,17 @@ pub fn progress(a: &AchievementDef, save: &SaveData) -> (u32, u32) {
     } else {
         (cur.min(target), target)
     }
+}
+
+fn is_done(a: &AchievementDef, save: &SaveData) -> bool {
+    save.unlocked_achievements.iter().any(|id| id == a.id)
+}
+
+/// Milestones still to do first, finished ones at the bottom, each group in table order.
+fn display_order(save: &SaveData) -> impl Iterator<Item = &'static AchievementDef> + '_ {
+    let todo = ACHIEVEMENTS.iter().filter(|a| !is_done(a, save));
+    let done = ACHIEVEMENTS.iter().filter(|a| is_done(a, save));
+    todo.chain(done)
 }
 
 #[derive(Default)]
@@ -60,7 +71,7 @@ impl Achievements {
         self.scroll.update(&input, VIEW, content_h, dt);
 
         widgets::screen_bg(cx);
-        for (i, a) in ACHIEVEMENTS.iter().enumerate() {
+        for (i, a) in display_order(&cx.save).enumerate() {
             let y = VIEW.y + 6.0 + i as f32 * (CARD_H + GAP) - self.scroll.offset;
             if y + CARD_H < VIEW.y || y > VIEW.y + VIEW.h {
                 continue;
@@ -177,6 +188,19 @@ mod tests {
         assert_eq!(get("zero_cycle", &s), (0, 1));
         s.unlocked_achievements.push("zero_cycle".into());
         assert_eq!(get("zero_cycle", &s), (1, 1));
+    }
+
+    #[test]
+    fn finished_milestones_sort_last() {
+        let first = ACHIEVEMENTS[0].id;
+        let save = SaveData {
+            unlocked_achievements: vec![first.to_owned()],
+            ..SaveData::default()
+        };
+        let order: Vec<&str> = display_order(&save).map(|a| a.id).collect();
+        assert_eq!(order.len(), ACHIEVEMENTS.len());
+        assert_eq!(order.last(), Some(&first));
+        assert_eq!(order[0], ACHIEVEMENTS[1].id);
     }
 
     #[test]
