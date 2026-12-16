@@ -550,14 +550,14 @@ async function main() {
             record("warning", "audio still suspended after the first gesture (autoplay unlock failed)");
         }
 
-        // Phase B: modify a field the game keeps (shards is shown on the menu)
+        // Phase B: modify a field the game keeps (money is shown on the menu)
         // and check a reload loads it instead of resetting to defaults, then
         // that the next save keeps it and never creates a .bak for valid data.
         phase = "save phase B";
         await page.evaluate(
             ([key]) => {
                 const data = JSON.parse(localStorage.getItem(key));
-                data.shards = 7777;
+                data.money = 7777;
                 data.best_height_m = 4321;
                 localStorage.setItem(key, JSON.stringify(data));
             },
@@ -581,10 +581,10 @@ async function main() {
         });
         check(
             "phase B (persist)",
-            Boolean(bootB && saveB && saveB.parsed.shards === 7777
+            Boolean(bootB && saveB && saveB.parsed.money === 7777
                 && saveB.parsed.best_height_m === 4321 && saveB.bak === null),
             saveB
-                ? `shards=${saveB.parsed.shards}, best_height_m=${saveB.parsed.best_height_m}, .bak=${saveB.bak === null ? "absent" : JSON.stringify(saveB.bak)}`
+                ? `money=${saveB.parsed.money}, best_height_m=${saveB.parsed.best_height_m}, .bak=${saveB.bak === null ? "absent" : JSON.stringify(saveB.bak)}`
                 : "no save written after the reload",
         );
         await snap("08-save-b.png");
