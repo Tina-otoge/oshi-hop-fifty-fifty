@@ -282,16 +282,13 @@ pub fn pause(c: Vec2, s: f32, color: Color) {
 
 // --- Music --------------------------------------------------------------------------
 
-/// One bar's height as a fraction of `s` (0.2..1.0).
-pub fn eq_bar_height(i: usize, bpm: f32, playing: bool, t: f32) -> f32 {
-    if !playing {
-        return 0.2;
-    }
-    let k = i as f32;
-    // Slowed 6x vs the raw beat rate: at 164 BPM the fastest bar pulses at
-    // ~0.9 Hz instead of ~6.9 Hz, which read as a strobe.
-    let phase = t * bpm / 360.0 * PI * (1.0 + 0.37 * k) + 1.3 * k;
-    0.2 + 0.8 * phase.sin().abs()
+/// Shortest a bar gets, so idle bars still read as an equalizer.
+pub const EQ_MIN: f32 = 0.16;
+
+/// One bar's height as a fraction of `s`: the level (0..1) mapped onto
+/// [`EQ_MIN`]`..1.0`.
+pub fn eq_bar_height(level: f32) -> f32 {
+    EQ_MIN + (1.0 - EQ_MIN) * level.clamp(0.0, 1.0)
 }
 
 /// Bar width as a fraction of `s` for `n` bars across the icon's width.
@@ -303,14 +300,17 @@ pub fn eq_color(i: usize) -> Color {
     EQ_COLORS[i % EQ_COLORS.len()]
 }
 
-pub fn equalizer(c: Vec2, s: f32, n: usize, bpm: f32, playing: bool, t: f32) {
+/// Draws one bar per level (0..1). With no audio, pass all zeros so the icon
+/// sits still at [`EQ_MIN`].
+pub fn equalizer(c: Vec2, s: f32, levels: &[f32]) {
+    let n = levels.len();
     let bw = eq_bar_width(n) * s;
     let gap = bw * 0.5;
     let x0 = c.x - s / 2.0;
     let bottom = c.y + s / 2.0;
     let mut m = Mesh::new();
-    for i in 0..n {
-        let h = eq_bar_height(i, bpm, playing, t) * s;
+    for (i, &level) in levels.iter().enumerate() {
+        let h = eq_bar_height(level) * s;
         let r = Rect::new(x0 + i as f32 * (bw + gap), bottom - h, bw, h);
         let p = rounded_rect_pts(r, (bw * 0.25).min(3.0));
         m.poly(&p, eq_color(i));
@@ -619,11 +619,10 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     cell(3, 1, "notification_dot", &|c, s| {
         notification_dot(c, s, pal::DANGER, t)
     });
-    cell(0, 2, "equalizer 12", &|c, s| {
-        equalizer(c, s, 12, 120.0, true, t)
-    });
+    let eq_levels: [f32; 12] = std::array::from_fn(|i| 0.25 + 0.7 * ((i * 7 % 12) as f32 / 11.0));
+    cell(0, 2, "equalizer 12", &|c, s| equalizer(c, s, &eq_levels));
     cell(1, 2, "equalizer 4", &|c, s| {
-        equalizer(c, s, 4, 120.0, true, t)
+        equalizer(c, s, &[0.9, 0.35, 0.65, 0.2])
     });
     cell(2, 2, "music_note", &|c, s| music_note(c, s, pal::INK));
     cell(3, 2, "sparkle", &|c, s| sparkle(c, s, pal::RARITY_S, t));
@@ -668,22 +667,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn equalizer_heights_follow_the_bpm_formula() {
-        let bpm = 120.0;
-        for i in 0..12 {
-            let h = eq_bar_height(i, bpm, true, 0.37);
-            assert!((0.2..=1.0).contains(&h), "bar {i}: {h}");
+    fn equalizer_bars_map_levels_between_the_minimum_and_full() {
+        assert_eq!(eq_bar_height(0.0), EQ_MIN);
+        assert_eq!(eq_bar_height(1.0), 1.0);
+        assert_eq!(eq_bar_height(-1.0), EQ_MIN);
+        assert_eq!(eq_bar_height(4.0), 1.0);
+        let mid = eq_bar_height(0.5);
+        assert!(mid > EQ_MIN && mid < 0.62, "{mid}");
+        for step in 0..=20 {
+            let h = eq_bar_height(step as f32 / 20.0);
+            assert!((EQ_MIN..=1.0).contains(&h), "{h}");
         }
-        let k = 3.0;
-        let phase = 0.37 * bpm / 360.0 * PI * (1.0 + 0.37 * k) + 1.3 * k;
-        let want = 0.2 + 0.8 * phase.sin().abs();
-        assert!((eq_bar_height(3, bpm, true, 0.37) - want).abs() < 1e-5);
     }
 
     #[test]
-    fn equalizer_is_static_when_not_playing() {
-        for i in 0..12 {
-            assert_eq!(eq_bar_height(i, 120.0, false, 2.5), 0.2);
+    fn equalizer_with_no_audio_sits_at_the_minimum() {
+        let levels = [0.0f32; 12];
+        for level in levels {
+            assert_eq!(eq_bar_height(level), EQ_MIN);
         }
     }
 

@@ -8,7 +8,7 @@ use macroquad::math::Rect;
 use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, Scroll, item_rarity, rarity_char};
-use crate::audio::Sfx;
+use crate::audio::{Sfx, spectrum};
 use crate::content::{self, BgmDef, tracks};
 use crate::render::{self, Align, palette as pal, v2};
 
@@ -32,6 +32,19 @@ pub struct Jukebox {
     focus: usize,
     scroll: Scroll,
     init: bool,
+    /// Smoothed band levels shared by the deck and the now-playing row, so the
+    /// bars attack at once and fall gently instead of flickering per frame.
+    eq: [f32; spectrum::BANDS],
+}
+
+impl Jukebox {
+    /// Advances the shared smoothing with this frame's audio levels and returns
+    /// the deck's 12 bands plus 4 averaged ones for the now-playing row.
+    fn eq_levels(&mut self, cx: &Ctx) -> ([f32; spectrum::BANDS], [f32; 4]) {
+        let target = cx.audio.spectrum();
+        spectrum::smooth_levels(&mut self.eq, target.as_ref(), cx.dt);
+        (self.eq, spectrum::bars_from_bands(&self.eq))
+    }
 }
 
 fn use_rect(row: Rect) -> Rect {
@@ -91,6 +104,7 @@ impl Jukebox {
         self.scroll.update(&input, VIEW, content_h, dt);
 
         widgets::screen_bg(cx);
+        let (deck_levels, row_levels) = self.eq_levels(cx);
         let mut action: Option<(usize, bool)> = None;
         for (i, b) in bgms.iter().enumerate() {
             let y = VIEW.y + 4.0 + i as f32 * (ROW_H + ROW_GAP) - self.scroll.offset;
@@ -98,7 +112,7 @@ impl Jukebox {
                 continue;
             }
             let r = Rect::new(18.0, y, 444.0, ROW_H);
-            if let Some(use_it) = self.draw_row(cx, b, r, i == self.focus)
+            if let Some(use_it) = self.draw_row(cx, b, r, i == self.focus, &row_levels)
                 && VIEW.contains(cx.input.pointer.pos)
             {
                 action = Some((i, use_it));
@@ -114,7 +128,7 @@ impl Jukebox {
                 self.preview(cx, bgms[i]);
             }
         }
-        if self.draw_deck(cx) {
+        if self.draw_deck(cx, &deck_levels) {
             self.toggle_shuffle(cx);
         }
         if widgets::back_button(cx) {
@@ -124,7 +138,14 @@ impl Jukebox {
     }
 
     /// Returns `Some(true)` when USE was tapped, `Some(false)` for the row body.
-    fn draw_row(&self, cx: &Ctx, b: &BgmDef, r: Rect, focused: bool) -> Option<bool> {
+    fn draw_row(
+        &self,
+        cx: &Ctx,
+        b: &BgmDef,
+        r: Rect,
+        focused: bool,
+        eq_levels: &[f32],
+    ) -> Option<bool> {
         let p = &cx.input.pointer;
         let ur = use_rect(r);
         let held = p.held_still(r) && !ur.contains(p.pos);
@@ -146,14 +167,7 @@ impl Jukebox {
         render::panel_colored(rr, fill, border);
         let tc = if unlocked { pal::INK } else { pal::MUTED };
         let text_x = if playing {
-            render::icons::equalizer(
-                v2(rr.x + 22.0, rr.y + 20.0),
-                16.0,
-                4,
-                b.bpm as f32,
-                true,
-                cx.time,
-            );
+            render::icons::equalizer(v2(rr.x + 22.0, rr.y + 20.0), 16.0, eq_levels);
             rr.x + 38.0
         } else {
             rr.x + 14.0
@@ -210,7 +224,7 @@ impl Jukebox {
     }
 
     /// Cassette deck card; returns true when SHUFFLE was tapped.
-    fn draw_deck(&self, cx: &Ctx) -> bool {
+    fn draw_deck(&self, cx: &Ctx, eq_levels: &[f32]) -> bool {
         let deck = Rect::new(12.0, 64.0, 456.0, 176.0);
         render::panel_colored(deck, pal::rgb(0x1E1B2E), pal::INK);
         let cur = cx
@@ -219,9 +233,7 @@ impl Jukebox {
             .and_then(content::bgm)
             .or_else(|| content::bgm(&cx.save.equipped_bgm));
         let f = &cx.fonts;
-        let bpm = cur.map_or(120, |b| b.bpm) as f32;
-        let playing = cx.audio.current_bgm().is_some();
-        render::icons::equalizer(v2(154.0, 156.0), 160.0, 12, bpm, playing, cx.time);
+        render::icons::equalizer(v2(154.0, 156.0), 160.0, eq_levels);
         let (title, mood) = cur.map_or(("", ""), |b| (b.title, b.mood));
         render::draw_text(
             &f.bold,

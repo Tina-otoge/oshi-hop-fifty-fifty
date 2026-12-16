@@ -5,6 +5,7 @@
 pub mod midi;
 pub mod sfx;
 pub mod songs;
+pub mod spectrum;
 pub mod synth;
 pub mod wav;
 
@@ -27,6 +28,16 @@ struct Bgm {
     /// Musical length of the intro; the body starts here. Shorter than the
     /// intro buffer when its release tail rings into the body.
     intro_len: Duration,
+    /// Band envelopes of the buffers above, for the music visualizers.
+    spectrum: BgmSpectrum,
+}
+
+/// Analysis of both halves of a [`Bgm`], taken from the same samples that were
+/// uploaded so the visualizer and the speakers agree.
+#[derive(Default)]
+struct BgmSpectrum {
+    intro: Option<spectrum::Envelope>,
+    body: Option<spectrum::Envelope>,
 }
 
 pub struct AudioSystem {
@@ -40,6 +51,9 @@ pub struct AudioSystem {
     /// While the intro of `current` plays: `get_time()` at which the body starts.
     /// macroquad's clock rather than `std::time::Instant`, which panics on wasm32.
     intro_deadline: Option<f64>,
+    /// `get_time()` at which `current` started, and when its body did.
+    bgm_start: Option<f64>,
+    body_start: Option<f64>,
     master: f32,
     bgm_vol: f32,
     sfx_vol: f32,
@@ -95,7 +109,7 @@ impl AudioSystem {
                 .cloned()
                 .or_else(|| songs::song(id))
                 .unwrap_or_else(empty_song);
-            let bgm = match sys.upload_bgm(&song).await {
+            let bgm = match sys.upload_song(&song).await {
                 Some(bgm) => bgm,
                 None => return sys,
             };
@@ -119,6 +133,8 @@ impl AudioSystem {
             current: None,
             bgm_playing: false,
             intro_deadline: None,
+            bgm_start: None,
+            body_start: None,
             master: 1.0,
             bgm_vol: 1.0,
             sfx_vol: 1.0,
@@ -139,16 +155,21 @@ impl AudioSystem {
         }
     }
 
-    /// Uploads a song, splitting it at the loop point when it has an intro.
-    /// The two buffers share the sample at the join, so the handoff is as
-    /// gapless as the loop wrap itself.
-    async fn upload_bgm(&mut self, song: &synth::Song) -> Option<Bgm> {
+    /// Renders, analyzes and uploads a song, splitting it at the loop point when
+    /// it has an intro. The two buffers share the sample at the join, so the
+    /// handoff is as gapless as the loop wrap itself.
+    async fn upload_song(&mut self, song: &synth::Song) -> Option<Bgm> {
         if song.intro_steps() == 0 {
             let pcm = synth::render_song(song, synth::SAMPLE_RATE);
-            return self.upload(&pcm).await.map(|intro| Bgm {
+            let intro = self.upload(&pcm).await?;
+            return Some(Bgm {
                 intro,
                 body: None,
                 intro_len: Duration::ZERO,
+                spectrum: BgmSpectrum {
+                    intro: Some(spectrum::analyze(&pcm, synth::SAMPLE_RATE)),
+                    body: None,
+                },
             });
         }
         let intro_pcm = synth::render_intro(song, synth::SAMPLE_RATE);
@@ -159,6 +180,10 @@ impl AudioSystem {
             intro,
             body: Some(body),
             intro_len: samples_duration(song.intro_len(synth::SAMPLE_RATE)),
+            spectrum: BgmSpectrum {
+                intro: Some(spectrum::analyze(&intro_pcm, synth::SAMPLE_RATE)),
+                body: Some(spectrum::analyze(&body_pcm, synth::SAMPLE_RATE)),
+            },
         })
     }
 
@@ -176,12 +201,17 @@ impl AudioSystem {
         let Some(sound) = self.upload(&samples).await else {
             return;
         };
+        let envelope = spectrum::analyze(&samples, synth::SAMPLE_RATE);
         self.replace_bgm(
             id,
             Bgm {
                 intro: sound,
                 body: None,
                 intro_len: Duration::ZERO,
+                spectrum: BgmSpectrum {
+                    intro: Some(envelope),
+                    body: None,
+                },
             },
         );
     }
@@ -189,7 +219,7 @@ impl AudioSystem {
     /// Like [`AudioSystem::add_bgm_samples`] for an imported song, keeping the
     /// intro/loop split.
     pub async fn add_bgm_song(&mut self, id: String, song: &synth::Song) {
-        let Some(bgm) = self.upload_bgm(song).await else {
+        let Some(bgm) = self.upload_song(song).await else {
             return;
         };
         self.replace_bgm(id, bgm);
@@ -264,10 +294,10 @@ impl AudioSystem {
         );
         // A marked song's body starts when the intro's musical length is up;
         // the intro's release tail can ring a little into it.
-        self.intro_deadline = bgm
-            .body
-            .as_ref()
-            .map(|_| macroquad::time::get_time() + bgm.intro_len.as_secs_f64());
+        let now = macroquad::time::get_time();
+        self.intro_deadline = bgm.body.as_ref().map(|_| now + bgm.intro_len.as_secs_f64());
+        self.bgm_start = Some(now);
+        self.body_start = None;
         self.bgm_playing = true;
     }
 
@@ -281,6 +311,8 @@ impl AudioSystem {
         self.current = None;
         self.bgm_playing = false;
         self.intro_deadline = None;
+        self.bgm_start = None;
+        self.body_start = None;
     }
 
     fn playing_bgm(&self) -> Option<&Bgm> {
@@ -292,6 +324,34 @@ impl AudioSystem {
 
     pub fn current_bgm(&self) -> Option<&str> {
         self.current.as_deref()
+    }
+
+    /// The current BGM's band levels (0..1, low to high) at the playhead right
+    /// now; `None` when no BGM is audible, so visualizers can sit still.
+    pub fn spectrum(&self) -> Option<[f32; spectrum::BANDS]> {
+        if !self.enabled || !self.bgm_playing || self.bgm_volume() <= 0.0 {
+            return None;
+        }
+        let bgm = self.bgms.get(self.current.as_deref()?)?;
+        let intro = bgm.spectrum.intro.as_ref()?;
+        let intro_len = if bgm.spectrum.body.is_some() {
+            bgm.intro_len.as_secs_f32()
+        } else {
+            intro.seconds()
+        };
+        let body_len = bgm.spectrum.body.as_ref().map_or(0.0, |b| b.seconds());
+        let at = spectrum::playhead(
+            macroquad::time::get_time(),
+            self.bgm_start?,
+            self.body_start,
+            intro_len,
+            body_len,
+        );
+        let envelope = match at.segment {
+            spectrum::Segment::Body => bgm.spectrum.body.as_ref().unwrap_or(intro),
+            spectrum::Segment::Intro => intro,
+        };
+        envelope.levels_at(at.seconds)
     }
 
     /// Volumes in 0..=1; the BGM volume is applied live to the current track.
@@ -321,6 +381,7 @@ impl AudioSystem {
         let Some(body) = self.playing_bgm().and_then(|b| b.body.clone()) else {
             return;
         };
+        self.body_start = Some(macroquad::time::get_time());
         macroquad::audio::play_sound(
             &body,
             PlaySoundParams {
@@ -349,30 +410,47 @@ fn empty_song() -> synth::Song {
 /// Renders every song and SFX without touching macroquad; returns the total sample
 /// count. Used by `--smoke` to exercise the synth headlessly.
 pub fn render_all_for_smoke() -> usize {
-    let mut music: usize = songs::IDS
-        .iter()
-        .filter_map(|id| {
-            tracks::song(id)
-                .cloned()
-                .or_else(|| songs::song(id))
-                .map(|s| synth::render_song(&s, synth::SAMPLE_RATE).len())
-        })
-        .sum();
+    render_and_analyze_for_smoke().0
+}
+
+/// Like [`render_all_for_smoke`], also building each track's band envelopes the
+/// way the loading screen does, and returning how many envelope bytes that cost.
+pub fn render_and_analyze_for_smoke() -> (usize, usize) {
+    let mut music: usize = 0;
+    let mut analyzed = 0usize;
+    let mut take = |song: &synth::Song| {
+        let intro = synth::render_intro(song, synth::SAMPLE_RATE);
+        let body = synth::render_loop(song, synth::SAMPLE_RATE);
+        if song.intro_steps() > 0 {
+            music += intro.len() + body.len();
+            analyzed += spectrum::analyze(&intro, synth::SAMPLE_RATE).bytes();
+            analyzed += spectrum::analyze(&body, synth::SAMPLE_RATE).bytes();
+        } else {
+            music += body.len();
+            analyzed += spectrum::analyze(&body, synth::SAMPLE_RATE).bytes();
+        }
+    };
+    for id in songs::IDS {
+        if let Some(song) = tracks::song(id).cloned().or_else(|| songs::song(id)) {
+            take(&song);
+        }
+    }
     if let Some(reg) = tracks::registry() {
-        music += reg
+        for b in reg
             .all_bgms()
             .into_iter()
             .filter(|b| !songs::IDS.contains(&b.id))
-            .map(|b| {
-                tracks::song(b.id).map_or(0, |s| synth::render_song(s, synth::SAMPLE_RATE).len())
-            })
-            .sum::<usize>();
+        {
+            if let Some(song) = tracks::song(b.id) {
+                take(song);
+            }
+        }
     }
     let effects: usize = sfx::ALL
         .iter()
         .map(|&s| sfx::render_sfx(s, synth::SAMPLE_RATE).len())
         .sum();
-    music + effects
+    (music + effects, analyzed)
 }
 
 #[cfg(test)]
@@ -393,6 +471,32 @@ mod tests {
             samples as f64 / f64::from(synth::SAMPLE_RATE)
         );
         assert!(samples > 0);
+    }
+
+    #[test]
+    fn spectrum_analysis_cost_and_footprint() {
+        let songs: Vec<synth::Song> = songs::IDS.iter().filter_map(|id| songs::song(id)).collect();
+        let buffers: Vec<Vec<i16>> = songs
+            .iter()
+            .map(|s| synth::render_song(s, synth::SAMPLE_RATE))
+            .collect();
+        let t = std::time::Instant::now();
+        let mut bytes = 0;
+        let mut seconds = 0.0f64;
+        for pcm in &buffers {
+            bytes += spectrum::analyze(pcm, synth::SAMPLE_RATE).bytes();
+            seconds += pcm.len() as f64 / f64::from(synth::SAMPLE_RATE);
+        }
+        let elapsed = t.elapsed();
+        println!(
+            "spectrum: analysed {seconds:.0} s of BGM in {elapsed:?} \
+             ({:.2} s per minute, {bytes} bytes, {:.1} KB per minute)",
+            elapsed.as_secs_f64() / (seconds / 60.0).max(1e-9),
+            bytes as f64 / (seconds / 60.0).max(1e-9) / 1024.0,
+        );
+        let per_minute = bytes as f64 / (seconds / 60.0).max(1e-9);
+        assert!((20_000.0..22_000.0).contains(&per_minute), "{per_minute}");
+        let _ = render_and_analyze_for_smoke();
     }
 
     #[test]
