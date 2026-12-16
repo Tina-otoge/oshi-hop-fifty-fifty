@@ -127,7 +127,7 @@ impl Preview {
         let f = &cx.fonts;
         render::draw_text(
             &f.bold,
-            def.name,
+            content::item_name(def),
             22.0,
             v2(PANEL.x + PANEL.w / 2.0, NAME_Y),
             pal::INK,
