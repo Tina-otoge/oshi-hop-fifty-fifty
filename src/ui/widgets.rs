@@ -43,7 +43,7 @@ fn style_colors(style: Style, held: bool) -> (Color, Color, Color) {
     let (fill, border, text) = match style {
         Style::Primary => (pal::MINT, pal::INK, pal::INK),
         Style::Normal => (pal::CARD, pal::INK, pal::INK),
-        Style::Gold => (pal::rgb(0xFFFBEB), pal::RARITY_S, pal::INK),
+        Style::Gold => (pal::rgb(0xFFFBEB), pal::GOLD, pal::INK),
         Style::Danger => (pal::DANGER, pal::INK, pal::WHITE),
         Style::Disabled => (pal::rgb(0xE2E8F0), pal::MUTED, pal::MUTED),
     };
@@ -286,7 +286,7 @@ pub fn tag_icon(
     r
 }
 
-/// Small rarity / status pill with text, sized to fit; returns its rect.
+/// Small status/origin pill with text, sized to fit; returns its rect.
 pub fn tag(cx: &Ctx, text: &str, pos: Vec2, fill: Color, fg: Color, align: Align) -> Rect {
     let w = render::text_width(&cx.fonts.bold, text, 11.0) + 14.0;
     let x = match align {

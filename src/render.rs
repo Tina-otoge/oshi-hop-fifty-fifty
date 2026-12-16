@@ -25,7 +25,6 @@ use macroquad::window::{clear_background, screen_height, screen_width};
 pub use background::{draw_background, draw_background_id, draw_background_in};
 pub use characters::{Pose, draw_character, draw_character_outfit};
 pub use cosmetics::{SkinColors, draw_trail_particle, skin_colors};
-pub use palette::rarity_color;
 pub use platforms::{PlatformLook, draw_platform};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,

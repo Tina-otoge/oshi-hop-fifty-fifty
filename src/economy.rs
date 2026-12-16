@@ -1,30 +1,22 @@
-//! Pure gacha/economy logic: per-banner pulls, oshi-banner pity + 50/50, run
-//! payouts and achievement rewards. No SFML types; fully unit-tested.
+//! Pure gacha/economy logic: per-banner pulls, the oshi banner's 10-pull 50/50
+//! cycle, run payouts and achievement rewards. No SFML types; fully unit-tested.
 //!
 //! Achievement side effects: `pull` and `finish_run` call `check_achievements`
 //! themselves and return newly granted achievements in their result types.
 //! Callers may also call `check_achievements` directly.
 
-#[cfg(test)]
-use crate::content::Source;
-use crate::content::{self, AchievementDef, ItemDef, Rarity};
+use crate::content::{self, AchievementDef, ItemDef};
 use crate::rng::Rng;
 use crate::save::SaveData;
 
-pub const SINGLE_PULL_PRICE: u32 = 50;
-pub const TEN_PULL_PRICE: u32 = 450;
+pub const SINGLE_PULL_PRICE: u32 = 100;
+pub const TEN_PULL_PRICE: u32 = 900;
 
-pub const S_RATE: f32 = 0.04;
-pub const A_RATE: f32 = 0.22;
-pub const B_RATE: f32 = 0.74;
+/// Pulls per oshi-banner cycle: the 10th of each cycle is the 50/50.
+pub const OSHI_CYCLE: u32 = 10;
 
-pub const SOFT_PITY_START: u32 = 15;
-pub const SOFT_PITY_STEP: f32 = 0.08;
-pub const HARD_PITY: u32 = 25;
-pub const A_PITY: u32 = 10;
-
-/// The three gacha banners. Only the oshi banner has pity and the 50/50;
-/// the stage and BGM banners use flat rates.
+/// The three gacha banners. Only the oshi banner has the 50/50 cycle; every
+/// banner rolls uniformly over its own pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Banner {
     /// All gacha characters (oshis).
@@ -38,6 +30,14 @@ pub enum Banner {
 impl Banner {
     pub const ALL: [Banner; 3] = [Banner::Oshi, Banner::Stage, Banner::Bgm];
 
+    /// Pulls left in the current cycle until the 50/50; `None` with no target.
+    pub fn pity_countdown(self, save: &SaveData) -> Option<u32> {
+        if !self.has_pity() || save.target_oshi.is_empty() {
+            return None;
+        }
+        Some(OSHI_CYCLE - save.oshi_pity)
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Banner::Oshi => "STANDARD OSHI BANNER",
@@ -46,22 +46,15 @@ impl Banner {
         }
     }
 
-    /// Pity counters and the 50/50 target only exist on the oshi banner.
+    /// The 50/50 cycle and its target only exist on the oshi banner.
     pub fn has_pity(self) -> bool {
         self == Banner::Oshi
     }
 
-    /// Every item on this banner, any rarity (fallback when a tier is empty).
-    pub fn any_pool(self) -> Vec<&'static ItemDef> {
-        let mut v = self.pool(Rarity::B);
-        v.extend(self.pool(Rarity::A));
-        v.extend(self.pool(Rarity::S));
-        v
-    }
-
-    /// This banner's pool for a rarity tier.
-    pub fn pool(self, r: Rarity) -> Vec<&'static ItemDef> {
-        content::gacha_pool(r)
+    /// Every pullable item on this banner. Owned items stay in the pool on
+    /// purpose, so completing a collection takes longer.
+    pub fn pool(self) -> Vec<&'static ItemDef> {
+        content::gacha_pool()
             .into_iter()
             .filter(|d| match self {
                 Banner::Oshi => d.kind == content::ItemKind::Character,
@@ -101,14 +94,12 @@ pub struct RunStats {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PullResult {
     pub item_id: &'static str,
-    pub rarity: Rarity,
     pub is_new: bool,
-    /// `Some(new_level)` when this pull was a duplicate character (DESIGN §3.4).
+    /// `Some(new_level)` when this pull was a duplicate character (DESIGN §3.3).
     pub level_up: Option<u32>,
-    /// `Some(won)` only when this pull was an S-Rank.
+    /// `Some(won)` only on the oshi banner's 10th pull of a cycle.
     pub fifty_fifty: Option<bool>,
-    /// S-Rank delivered by the post-loss guarantee rather than a won 50/50
-    /// (DESIGN §7.4 shows a different line for it).
+    /// Target delivered by the post-loss guarantee rather than a won 50/50.
     pub guaranteed: bool,
 }
 
@@ -125,30 +116,7 @@ pub enum ShopError {
     CantAfford,
 }
 
-/// S-Rank chance for the upcoming pull, given `pity_s` = consecutive pulls since
-/// the last S-Rank. Soft pity starts at `pity_s >= 15` (12%, then +8% each pull);
-/// the 25th consecutive pull (pity_s == 24) is a guaranteed S.
-pub fn s_chance(pity_s: u32) -> f32 {
-    if pity_s + 1 >= HARD_PITY {
-        return 1.0;
-    }
-    if pity_s >= SOFT_PITY_START {
-        return (S_RATE + SOFT_PITY_STEP * (pity_s - SOFT_PITY_START + 1) as f32).min(1.0);
-    }
-    S_RATE
-}
-
-/// Expected number of pulls between S-Ranks (absorbing Markov chain).
-pub fn expected_pulls_per_s() -> f32 {
-    let mut e = [0.0f32; HARD_PITY as usize + 1];
-    for p in (0..HARD_PITY as usize).rev() {
-        let chance = s_chance(p as u32);
-        e[p] = 1.0 + (1.0 - chance) * e[p + 1];
-    }
-    e[0]
-}
-
-/// Grant an item, or handle a duplicate: characters gain a level (DESIGN §3.4),
+/// Grant an item, or handle a duplicate: characters gain a level (DESIGN §3.3),
 /// everything else is just a duplicate. Returns (is_new, level_up).
 fn grant(save: &mut SaveData, def: &ItemDef) -> (bool, Option<u32>) {
     if save.unlock(def.id) {
@@ -161,111 +129,67 @@ fn grant(save: &mut SaveData, def: &ItemDef) -> (bool, Option<u32>) {
     (false, None)
 }
 
-fn roll_rarity(save: &mut SaveData, rng: &mut Rng, banner: Banner) -> Rarity {
-    if !banner.has_pity() {
-        // Flat rates: no pity counters on the stage/BGM banners.
-        let s = S_RATE;
-        return if rng.chance(s) {
-            Rarity::S
-        } else if rng.chance(A_RATE / (1.0 - s).max(f32::EPSILON)) {
-            Rarity::A
-        } else {
-            Rarity::B
-        };
-    }
-    let next_pity_a = save.pity_a + 1;
-    let s = s_chance(save.pity_s);
-    let rarity = if rng.chance(s) {
-        Rarity::S
-    } else if next_pity_a >= A_PITY || rng.chance(A_RATE / (1.0 - s).max(f32::EPSILON)) {
-        Rarity::A
-    } else {
-        Rarity::B
-    };
-    save.pity_a = next_pity_a;
-    match rarity {
-        Rarity::S => {
-            save.pity_s = 0;
-            save.pity_a = 0;
-        }
-        Rarity::A => {
-            save.pity_s += 1;
-            save.pity_a = 0;
-        }
-        Rarity::B => save.pity_s += 1,
-    }
-    rarity
-}
-
-/// S-Rank items the 50/50 can target: characters only, so a bundled S-Rank
-/// BGM never becomes somebody's 50/50 target (it still drops as an ordinary S).
-pub(crate) fn s_targets(pool: &[&'static ItemDef]) -> Vec<&'static ItemDef> {
-    let chars: Vec<&'static ItemDef> = pool
-        .iter()
-        .copied()
-        .filter(|d| d.kind == content::ItemKind::Character)
-        .collect();
-    if chars.is_empty() {
-        pool.to_vec()
-    } else {
-        chars
-    }
-}
-
-/// Returns (item id, won the 50/50, delivered by the guarantee).
-fn pick_s_target(save: &mut SaveData, rng: &mut Rng) -> (&'static str, bool, bool) {
-    let pool = s_targets(&content::gacha_pool(Rarity::S));
+/// The oshi banner's 10th-pull 50/50: the target on a win or while guaranteed,
+/// else a uniform other oshi (which sets the guarantee for the next cycle's
+/// 10th). Returns (item, won, guaranteed).
+fn pick_50_50(
+    save: &mut SaveData,
+    rng: &mut Rng,
+    pool: &[&'static ItemDef],
+) -> (&'static ItemDef, bool, bool) {
+    let target = pool.iter().find(|d| d.id == save.target_oshi).copied();
     if save.guaranteed_target {
         save.guaranteed_target = false;
-        let target = save.target_s_character.clone();
-        if let Some(def) = pool.iter().find(|d| d.id == target) {
-            return (def.id, true, true);
+        if let Some(def) = target {
+            return (def, true, true);
         }
-        return (rng.pick(&pool).id, true, true);
+        return (*rng.pick(pool), true, true);
     }
-    if rng.chance(0.5) {
-        let target = save.target_s_character.clone();
-        if let Some(def) = pool.iter().find(|d| d.id == target) {
-            return (def.id, true, false);
-        }
+    if let Some(def) = target
+        && rng.chance(0.5)
+    {
+        return (def, true, false);
     }
-    // Lost the 50/50 (or the target id was invalid): random other S-Rank.
     save.guaranteed_target = true;
-    let target = save.target_s_character.clone();
-    let others: Vec<&'static ItemDef> = pool.iter().copied().filter(|d| d.id != target).collect();
+    let others: Vec<&'static ItemDef> = pool
+        .iter()
+        .copied()
+        .filter(|d| d.id != save.target_oshi)
+        .collect();
     if others.is_empty() {
-        return (rng.pick(&pool).id, false, false);
+        return (*rng.pick(pool), false, false);
     }
-    (rng.pick(&others).id, false, false)
+    (*rng.pick(&others), false, false)
 }
 
+/// One pull. The oshi banner's counter advances on every pull and the 10th of
+/// each cycle is the 50/50, but only while a pity target is set: with no
+/// target every pull is plain random and the counter is frozen. Other banners
+/// roll uniformly over their pool.
 fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut PullResult) {
     save.total_pulls += 1;
-    let rarity = roll_rarity(save, rng, banner);
-    let def = if rarity == Rarity::S && banner.has_pity() {
-        let (id, won, guaranteed) = pick_s_target(save, rng);
-        result.fifty_fifty = Some(won);
-        result.guaranteed = guaranteed;
-        content::item(id).expect("S pool id resolves")
-    } else {
-        let pool = banner.pool(rarity);
-        if pool.is_empty() {
-            // This banner has no items of the rolled rarity: stay on-banner.
-            *rng.pick(&banner.any_pool())
+    let def = if banner.has_pity() && !save.target_oshi.is_empty() {
+        save.oshi_pity = (save.oshi_pity + 1) % OSHI_CYCLE;
+        if save.oshi_pity == 0 {
+            let pool = banner.pool();
+            let (def, won, guaranteed) = pick_50_50(save, rng, &pool);
+            result.fifty_fifty = Some(won);
+            result.guaranteed = guaranteed;
+            def
         } else {
-            *rng.pick(&pool)
+            *rng.pick(&banner.pool())
         }
+    } else {
+        *rng.pick(&banner.pool())
     };
     let (is_new, level_up) = grant(save, def);
     result.item_id = def.id;
-    result.rarity = rarity;
     result.is_new = is_new;
     result.level_up = level_up;
 }
 
-/// Perform `count` pulls (1 or 10) on a banner, charging money up front. The
-/// oshi banner applies soft/hard pity, A-pity and the S-Rank 50/50 + guarantee;
-/// other banners use flat rates. Calls `check_achievements` (Gacha Addict).
+/// Perform `count` pulls (1 or 10) on a banner, charging money up front. Calls
+/// `check_achievements` (Gacha Addict).
 pub fn pull(
     save: &mut SaveData,
     rng: &mut Rng,
@@ -284,7 +208,6 @@ pub fn pull(
     for _ in 0..count {
         let mut r = PullResult {
             item_id: "",
-            rarity: Rarity::B,
             is_new: false,
             level_up: None,
             fifty_fifty: None,
@@ -434,6 +357,7 @@ pub fn check_achievements(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::content::Source;
 
     fn rich_save(money: u32) -> SaveData {
         SaveData {
@@ -449,79 +373,220 @@ mod tests {
         }
     }
 
-    #[test]
-    fn s_chance_curve() {
-        assert_eq!(s_chance(0), 0.04);
-        assert_eq!(s_chance(14), 0.04);
-        assert!((s_chance(15) - 0.12).abs() < 1e-6);
-        assert!((s_chance(16) - 0.20).abs() < 1e-6);
-        assert!((s_chance(19) - 0.44).abs() < 1e-6);
-        assert_eq!(s_chance(24), 1.0);
-        assert_eq!(s_chance(25), 1.0);
+    fn oshi(save: &mut SaveData, rng: &mut Rng, count: u32) -> Vec<PullResult> {
+        pull(save, rng, Banner::Oshi, count).unwrap()
+    }
+
+    fn four_star_target() -> String {
+        "twin_wan".to_string()
     }
 
     #[test]
-    fn expected_rate_is_above_base() {
-        let rate = 1.0 / expected_pulls_per_s();
-        assert!(rate > 0.04 && rate < 0.09, "expected S rate {rate}");
-    }
-
-    #[test]
-    fn hard_pity_s_by_pull_25() {
-        // Force maximum bad luck: a fresh save at pity 24 must S on next pull.
+    fn every_tenth_oshi_pull_is_the_fifty_fifty() {
         let mut save = rich_save(10_000);
-        save.pity_s = 24;
-        let mut rng = Rng::new(1);
-        let out = pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
-        assert_eq!(out[0].rarity, Rarity::S);
-        assert_eq!(save.pity_s, 0);
-    }
-
-    #[test]
-    fn no_more_than_25_pulls_between_s_ranks() {
-        let mut save = rich_save(50 * 1000 * 25);
-        let mut rng = Rng::new(12345);
-        let mut since = 0u32;
-        for _ in 0..1000 {
-            let out = pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
-            since += 1;
-            if out[0].rarity == Rarity::S {
-                assert!(since <= 25, "S after {since} pulls");
-                since = 0;
-            }
+        save.target_oshi = four_star_target();
+        let mut rng = Rng::new(5);
+        for i in 0..9 {
+            let out = oshi(&mut save, &mut rng, 1);
+            assert_eq!(out[0].fifty_fifty, None, "pull {}", i + 1);
+            assert_eq!(save.oshi_pity, i + 1);
         }
+        let out = oshi(&mut save, &mut rng, 1);
+        assert!(out[0].fifty_fifty.is_some(), "the 10th pull is the 50/50");
+        assert_eq!(save.oshi_pity, 0, "counter resets after the 10th pull");
     }
 
     #[test]
-    fn a_or_better_within_every_10() {
-        let mut save = rich_save(50 * 1000 * 10);
-        let mut rng = Rng::new(777);
-        let mut since = 0u32;
-        for _ in 0..2000 {
-            let out = pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
-            since += 1;
-            if out[0].rarity != Rarity::B {
-                assert!(since <= 10, "A+ after {since} pulls");
-                since = 0;
-            }
+    fn a_ten_pull_counts_like_ten_singles() {
+        let mut save = rich_save(10_000);
+        save.target_oshi = four_star_target();
+        let mut rng = Rng::new(77);
+        let batch = oshi(&mut save, &mut rng, 10);
+        for (i, r) in batch.iter().enumerate() {
+            assert_eq!(r.fifty_fifty.is_some(), i == 9, "card {i}");
         }
+        assert_eq!(save.oshi_pity, 0);
+
+        // A cycle already 4 pulls in: the 50/50 lands on the 6th card.
+        let mut save = rich_save(10_000);
+        save.target_oshi = four_star_target();
+        let mut rng = Rng::new(78);
+        oshi(&mut save, &mut rng, 1);
+        oshi(&mut save, &mut rng, 1);
+        oshi(&mut save, &mut rng, 1);
+        oshi(&mut save, &mut rng, 1);
+        let batch = oshi(&mut save, &mut rng, 10);
+        let at: Vec<usize> = batch
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.fifty_fifty.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(at, vec![5]);
+        assert_eq!(save.oshi_pity, 4);
     }
 
     #[test]
-    fn ten_pull_at_most_ten_since_a() {
-        let mut save = rich_save(50 * 1000 * 10);
-        let mut rng = Rng::new(4242);
-        for _ in 0..200 {
-            let out = pull(&mut save, &mut rng, Banner::Oshi, 10).unwrap();
-            assert_eq!(out.len(), 10);
-            let mut since = 0u32;
-            for r in &out {
-                since += 1;
-                if r.rarity != Rarity::B {
-                    assert!(since <= 10);
-                    since = 0;
+    fn lost_fifty_fifty_guarantees_the_next_tenth() {
+        let (mut won, mut lost) = (false, false);
+        for seed in 0..400u64 {
+            let mut save = rich_save(10_000);
+            save.target_oshi = four_star_target();
+            save.oshi_pity = OSHI_CYCLE - 1;
+            let mut rng = Rng::new(seed);
+            let out = oshi(&mut save, &mut rng, 1);
+            assert_eq!(save.oshi_pity, 0);
+            match out[0].fifty_fifty {
+                Some(true) => {
+                    won = true;
+                    assert_eq!(out[0].item_id, "twin_wan");
+                    assert!(!out[0].guaranteed);
+                    assert!(!save.guaranteed_target);
                 }
+                Some(false) => {
+                    lost = true;
+                    assert_ne!(out[0].item_id, "twin_wan");
+                    assert!(save.guaranteed_target, "a loss sets the guarantee");
+                    for _ in 0..9 {
+                        oshi(&mut save, &mut rng, 1);
+                    }
+                    let out = oshi(&mut save, &mut rng, 1);
+                    assert_eq!(out[0].item_id, "twin_wan");
+                    assert_eq!(out[0].fifty_fifty, Some(true));
+                    assert!(out[0].guaranteed, "guarantee must be reported");
+                    assert!(!save.guaranteed_target);
+                }
+                None => panic!("the 10th pull must report a 50/50"),
             }
+            if won && lost {
+                break;
+            }
+        }
+        assert!(won && lost, "expected both outcomes across seeds");
+    }
+
+    #[test]
+    fn no_target_freezes_the_counter_and_never_rolls_a_fifty_fifty() {
+        let mut save = rich_save(100 * 1000);
+        assert!(save.target_oshi.is_empty(), "fresh saves have no target");
+        let mut rng = Rng::new(404);
+        for _ in 0..45 {
+            let out = oshi(&mut save, &mut rng, 1);
+            assert_eq!(out[0].fifty_fifty, None);
+            assert!(!out[0].guaranteed);
+        }
+        assert_eq!(save.oshi_pity, 0, "the counter neither advances nor resets");
+
+        // A frozen counter (and a stale guarantee) survive target-less pulls.
+        save.oshi_pity = 4;
+        save.guaranteed_target = true;
+        for _ in 0..20 {
+            let out = oshi(&mut save, &mut rng, 1);
+            assert_eq!(out[0].fifty_fifty, None);
+        }
+        assert_eq!(save.oshi_pity, 4);
+        assert!(save.guaranteed_target);
+    }
+
+    #[test]
+    fn setting_and_clearing_the_target_keeps_the_count() {
+        let mut save = rich_save(100 * 1000);
+        let mut rng = Rng::new(405);
+        // No target: nothing accumulates.
+        oshi(&mut save, &mut rng, 1);
+        assert_eq!(save.oshi_pity, 0);
+
+        save.target_oshi = "racco".to_string();
+        oshi(&mut save, &mut rng, 1);
+        oshi(&mut save, &mut rng, 1);
+        assert_eq!(save.oshi_pity, 2);
+
+        // Switching targets keeps the count (no reset).
+        save.target_oshi = "twin_wan".to_string();
+        oshi(&mut save, &mut rng, 1);
+        assert_eq!(save.oshi_pity, 3);
+
+        // Clearing freezes it; the count resumes from where it stopped.
+        save.target_oshi.clear();
+        for _ in 0..5 {
+            oshi(&mut save, &mut rng, 1);
+        }
+        assert_eq!(save.oshi_pity, 3);
+        save.target_oshi = "twin_wan".to_string();
+        let out = oshi(&mut save, &mut rng, 1);
+        assert_eq!(save.oshi_pity, 4);
+        assert_eq!(out[0].fifty_fifty, None);
+    }
+
+    #[test]
+    fn pity_countdown_reports_the_next_fifty_fifty() {
+        let mut save = SaveData::default();
+        assert_eq!(Banner::Oshi.pity_countdown(&save), None);
+        assert_eq!(Banner::Stage.pity_countdown(&save), None);
+        save.target_oshi = "racco".to_string();
+        assert_eq!(Banner::Oshi.pity_countdown(&save), Some(10));
+        save.oshi_pity = 6;
+        assert_eq!(Banner::Oshi.pity_countdown(&save), Some(4));
+        assert_eq!(Banner::Bgm.pity_countdown(&save), None);
+    }
+
+    #[test]
+    fn oshi_banner_rolls_uniformly() {
+        // Rolls 1-9 of each cycle are uniform over every oshi, average included.
+        let pool = Banner::Oshi.pool();
+        let mut save = rich_save(SINGLE_PULL_PRICE * 30_000);
+        save.target_oshi = four_star_target();
+        let mut rng = Rng::new(0xB0B0_1234);
+        let mut counts: std::collections::HashMap<&str, u32> =
+            pool.iter().map(|d| (d.id, 0)).collect();
+        let mut rolls = 0u32;
+        for _ in 0..30_000 {
+            let out = oshi(&mut save, &mut rng, 1);
+            if out[0].fifty_fifty.is_some() {
+                continue;
+            }
+            *counts.get_mut(out[0].item_id).expect("on-banner pull") += 1;
+            rolls += 1;
+        }
+        let expected = rolls as f32 / pool.len() as f32;
+        for (id, &n) in &counts {
+            let ratio = n as f32 / expected;
+            assert!(
+                (0.88..1.12).contains(&ratio),
+                "{id} rolled {n} times ({ratio:.2}x)"
+            );
+        }
+    }
+
+    #[test]
+    fn stage_and_bgm_banners_roll_uniformly_and_keep_owned_items() {
+        for banner in [Banner::Stage, Banner::Bgm] {
+            let pool = banner.pool();
+            let mut save = rich_save(SINGLE_PULL_PRICE * 12_000);
+            for d in &pool {
+                save.unlock(d.id);
+            }
+            let mut rng = Rng::new(0xFEED_1234);
+            let mut counts: std::collections::HashMap<&str, u32> =
+                pool.iter().map(|d| (d.id, 0)).collect();
+            let n = 12_000u32;
+            for _ in 0..n {
+                let out = pull(&mut save, &mut rng, banner, 1).unwrap();
+                assert_eq!(out[0].fifty_fifty, None);
+                assert!(!out[0].guaranteed);
+                assert!(!out[0].is_new, "owned items stay in the pool");
+                *counts.get_mut(out[0].item_id).expect("on-banner pull") += 1;
+            }
+            let expected = n as f32 / pool.len() as f32;
+            for (id, &c) in &counts {
+                let ratio = c as f32 / expected;
+                assert!(
+                    (0.8..1.2).contains(&ratio),
+                    "{banner:?} {id}: {c} times ({ratio:.2}x)"
+                );
+            }
+            assert_eq!(save.oshi_pity, 0);
+            assert!(!save.guaranteed_target);
         }
     }
 
@@ -546,61 +611,31 @@ mod tests {
     }
 
     #[test]
-    fn insufficient_money_error() {
-        let mut save = rich_save(49);
+    fn pull_prices_and_poor_players() {
+        assert_eq!((SINGLE_PULL_PRICE, TEN_PULL_PRICE), (100, 900));
+        let mut save = rich_save(99);
         let mut rng = Rng::new(1);
         assert_eq!(
             pull(&mut save, &mut rng, Banner::Oshi, 1),
             Err(ShopError::CantAfford)
         );
-        assert_eq!(save.money, 49);
+        assert_eq!(save.money, 99);
         assert_eq!(save.total_pulls, 0);
-        save.money = 449;
+        save.money = 899;
         assert_eq!(
             pull(&mut save, &mut rng, Banner::Oshi, 10),
             Err(ShopError::CantAfford)
         );
-        assert_eq!(save.money, 449);
+        assert_eq!(save.money, 899);
+        save.money = 1000;
+        pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
+        assert_eq!(save.money, 900);
+        pull(&mut save, &mut rng, Banner::Oshi, 10).unwrap();
+        assert_eq!(save.money, 0);
         assert_eq!(
             pull(&mut save, &mut rng, Banner::Oshi, 3),
             Err(ShopError::NotForSale)
         );
-    }
-
-    #[test]
-    fn fifty_fifty_guarantee_after_loss() {
-        let mut found = false;
-        for seed in 0..200u64 {
-            let mut save = rich_save(10_000);
-            save.pity_s = 24; // force S
-            save.target_s_character = "twin_wan".to_string();
-            let mut rng = Rng::new(seed);
-            let out = pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
-            assert_eq!(out[0].rarity, Rarity::S);
-            match out[0].fifty_fifty {
-                Some(false) => {
-                    found = true;
-                    assert_ne!(out[0].item_id, "twin_wan");
-                    assert!(save.guaranteed_target, "loss must set guarantee");
-                    // Next S must be the target.
-                    save.pity_s = 24;
-                    let out2 = pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
-                    assert_eq!(out2[0].rarity, Rarity::S);
-                    assert_eq!(out2[0].item_id, "twin_wan");
-                    assert_eq!(out2[0].fifty_fifty, Some(true));
-                    assert!(out2[0].guaranteed, "guarantee must be reported");
-                    assert!(!save.guaranteed_target);
-                    break;
-                }
-                Some(true) => {
-                    assert_eq!(out[0].item_id, "twin_wan");
-                    assert!(!out[0].guaranteed, "a won 50/50 is not a guarantee");
-                    assert!(!save.guaranteed_target);
-                }
-                None => panic!("S pull must report 50/50"),
-            }
-        }
-        assert!(found, "expected at least one lost 50/50 across seeds");
     }
 
     #[test]
@@ -633,67 +668,29 @@ mod tests {
 
     #[test]
     fn banner_pools_split_by_kind() {
-        for r in [Rarity::B, Rarity::A, Rarity::S] {
-            let oshi = Banner::Oshi.pool(r);
-            assert!(oshi.iter().all(|d| d.kind == content::ItemKind::Character));
-            let stage = Banner::Stage.pool(r);
-            assert!(stage.iter().all(|d| !matches!(
-                d.kind,
-                content::ItemKind::Character | content::ItemKind::Bgm
-            )));
-            let bgm = Banner::Bgm.pool(r);
-            assert!(bgm.iter().all(|d| d.kind == content::ItemKind::Bgm));
-            // Pools partition the full gacha pool.
-            assert_eq!(
-                oshi.len() + stage.len() + bgm.len(),
-                content::gacha_pool(r).len()
-            );
-        }
+        let oshi = Banner::Oshi.pool();
+        assert!(oshi.iter().all(|d| d.kind == content::ItemKind::Character));
+        let stage = Banner::Stage.pool();
+        assert!(stage.iter().all(|d| !matches!(
+            d.kind,
+            content::ItemKind::Character | content::ItemKind::Bgm
+        )));
+        let bgm = Banner::Bgm.pool();
+        assert!(bgm.iter().all(|d| d.kind == content::ItemKind::Bgm));
+        // Pools partition the full gacha pool: no item on two banners.
+        assert_eq!(
+            oshi.len() + stage.len() + bgm.len(),
+            content::gacha_pool().len()
+        );
         assert!(Banner::Oshi.has_pity());
         assert!(!Banner::Stage.has_pity());
         assert!(!Banner::Bgm.has_pity());
-        // Known members land on the right banner.
-        assert!(
-            Banner::Oshi
-                .pool(Rarity::S)
-                .iter()
-                .any(|d| d.id == "twin_wan")
-        );
-        assert!(
-            Banner::Stage
-                .pool(Rarity::B)
-                .iter()
-                .any(|d| d.id == "shrine_stairs")
-        );
-        assert!(
-            Banner::Bgm
-                .pool(Rarity::A)
-                .iter()
-                .any(|d| d.kind == content::ItemKind::Bgm)
-        );
-    }
-
-    #[test]
-    fn non_oshi_banners_use_flat_rates_and_no_pity() {
-        let mut save = rich_save(SINGLE_PULL_PRICE * 4000);
-        let mut rng = Rng::new(31337);
-        for banner in [Banner::Stage, Banner::Bgm] {
-            for _ in 0..2000 {
-                let out = pull(&mut save, &mut rng, banner, 1).unwrap();
-                assert_eq!(out[0].fifty_fifty, None);
-                assert!(!out[0].guaranteed);
-                let def = content::item(out[0].item_id).unwrap();
-                assert!(
-                    banner.any_pool().iter().any(|d| d.id == def.id),
-                    "{} pulled off-banner {}",
-                    def.id,
-                    banner.title()
-                );
-            }
-            // Pity counters never moved.
-            assert_eq!(save.pity_s, 0);
-            assert_eq!(save.pity_a, 0);
-            assert!(!save.guaranteed_target);
+        assert!(oshi.iter().any(|d| d.id == "twin_wan"));
+        assert!(stage.iter().any(|d| d.id == "shrine_stairs"));
+        assert!(bgm.iter().any(|d| d.id == "heartbreak_5050"));
+        // Achievement items stay off every banner.
+        for banner in Banner::ALL {
+            assert!(banner.pool().iter().all(|d| d.id != "server_farm"));
         }
     }
 
@@ -802,7 +799,7 @@ mod tests {
 
     #[test]
     fn pull_grants_gacha_addict() {
-        let mut save = rich_save(50 * 30);
+        let mut save = rich_save(TEN_PULL_PRICE * 3);
         let mut rng = Rng::new(9);
         for _ in 0..3 {
             pull(&mut save, &mut rng, Banner::Oshi, 10).unwrap();
@@ -814,60 +811,6 @@ mod tests {
                 .any(|id| id == "gacha_addict")
         );
         assert!(save.is_unlocked("blue_envelope_stack"));
-    }
-
-    #[test]
-    fn statistical_s_rate_within_bounds() {
-        // 100k pulls from a fixed seed; the S rate must sit near the computed
-        // long-run expectation (1 / expected_pulls_per_s()).
-        let pulls = 100_000u32;
-        let mut save = rich_save(SINGLE_PULL_PRICE * pulls);
-        let mut rng = Rng::new(0xC0FF_EE12_3456_789A);
-        let mut s_count = 0u32;
-        let mut a_count = 0u32;
-        let mut since_a = 0u32;
-        for _ in 0..pulls {
-            let out = pull(&mut save, &mut rng, Banner::Oshi, 1).unwrap();
-            since_a += 1;
-            match out[0].rarity {
-                Rarity::S => s_count += 1,
-                Rarity::A => a_count += 1,
-                Rarity::B => {}
-            }
-            if out[0].rarity != Rarity::B {
-                assert!(since_a <= 10);
-                since_a = 0;
-            }
-        }
-        let expected = 1.0 / expected_pulls_per_s();
-        let observed = s_count as f32 / pulls as f32;
-        assert!(
-            (observed - expected).abs() < 0.005,
-            "S rate {observed} vs expected {expected}"
-        );
-        // A rate: base 22%, pushed down by S pulls; loose sanity bounds.
-        let a_rate = a_count as f32 / pulls as f32;
-        assert!(a_rate > 0.15 && a_rate < 0.25, "A rate {a_rate}");
-    }
-
-    #[test]
-    fn s_target_is_always_a_character() {
-        // Even with a synthetic S-Rank BGM in the pool, the 50/50 picks a character.
-        let mut pool: Vec<&'static ItemDef> = content::gacha_pool(Rarity::S);
-        let bgm: &'static ItemDef = Box::leak(Box::new(ItemDef {
-            id: "synthetic_bgm",
-            name: "Synthetic BGM",
-            kind: content::ItemKind::Bgm,
-            source: Source::Gacha(Rarity::S),
-        }));
-        pool.push(bgm);
-        let targets = s_targets(&pool);
-        assert!(!targets.is_empty());
-        assert!(
-            targets
-                .iter()
-                .all(|d| d.kind == content::ItemKind::Character)
-        );
     }
 
     #[test]
@@ -890,7 +833,7 @@ mod tests {
 
     #[test]
     fn rate_up_regular_grants_the_server_farm() {
-        let mut save = rich_save(300 * 100);
+        let mut save = rich_save(TEN_PULL_PRICE * 10);
         let mut rng = Rng::new(11);
         for _ in 0..10 {
             pull(&mut save, &mut rng, Banner::Oshi, 10).unwrap();
@@ -903,12 +846,7 @@ mod tests {
         );
         assert!(save.is_unlocked("server_farm"));
         // It is not on any banner's gacha pool.
-        assert!(
-            !Banner::Stage
-                .pool(Rarity::A)
-                .iter()
-                .any(|d| d.id == "server_farm")
-        );
+        assert!(!Banner::Stage.pool().iter().any(|d| d.id == "server_farm"));
     }
 
     #[test]
@@ -942,19 +880,17 @@ mod tests {
 
     #[test]
     fn backgrounds_join_the_stage_banner() {
-        let b = Banner::Stage.pool(Rarity::B);
-        assert!(b.iter().any(|d| d.id == "shrine_stairs"));
-        assert!(b.iter().any(|d| d.id == "city_pop_rooftop"));
-        let a = Banner::Stage.pool(Rarity::A);
-        assert!(a.iter().any(|d| d.id == "manga_final_chapter"));
-        assert!(a.iter().any(|d| d.id == "dome_tour_finale"));
+        let stage = Banner::Stage.pool();
+        for id in [
+            "shrine_stairs",
+            "city_pop_rooftop",
+            "manga_final_chapter",
+            "dome_tour_finale",
+        ] {
+            assert!(stage.iter().any(|d| d.id == id), "{id}");
+        }
         // Achievement items stay off every banner.
-        assert!(
-            Banner::Stage
-                .pool(Rarity::A)
-                .iter()
-                .all(|d| d.id != "streamer_bedroom")
-        );
+        assert!(stage.iter().all(|d| d.id != "streamer_bedroom"));
     }
 
     #[test]

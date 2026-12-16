@@ -7,7 +7,7 @@ use macroquad::math::Rect;
 
 use super::nav::wrap;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, item_rarity, lock_text, rarity_char};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, origin_label};
 use crate::audio::Sfx;
 use crate::content::backgrounds;
 use crate::content::{self, ItemDef, ItemKind, Source};
@@ -229,7 +229,7 @@ impl Wardrobe {
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
         let unlocked = cx.save.is_unlocked(def.id);
         let is_eq = equipped(cx, def.kind) == def.id;
-        let border = item_rarity(def).map_or(pal::INK, |r| render::rarity_color(rarity_char(r)));
+        let border = origin_color(def);
         let fill = if is_eq {
             pal::with_alpha(pal::MINT_LIGHT, 1.0)
         } else if unlocked {
@@ -262,7 +262,7 @@ impl Wardrobe {
         );
         let sub = match def.source {
             Source::Default => "DEFAULT".to_string(),
-            Source::Gacha(r) => format!("{}-RANK", rarity_char(r)),
+            Source::Gacha => origin_label(def).to_string(),
             Source::Achievement(_) => "MILESTONE".to_string(),
         };
         render::draw_text(

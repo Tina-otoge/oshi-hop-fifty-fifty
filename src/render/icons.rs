@@ -14,7 +14,7 @@ use super::shapes::{Mesh, arc_pts, ellipse_pts, rounded_rect_pts, v2};
 use super::{Align, draw_text, text_in_rect, text_width};
 
 /// Bar colors cycling across an equalizer.
-pub const EQ_COLORS: [Color; 3] = [pal::MINT, pal::MONEY, pal::RARITY_B];
+pub const EQ_COLORS: [Color; 3] = [pal::MINT, pal::MONEY, pal::SKY];
 /// Padlock body / shackle (DESIGN §15).
 pub const LOCK_BODY: Color = pal::rgb(0x94A3B8);
 pub const LOCK_SHACKLE: Color = pal::CARD_SHADOW;
@@ -60,51 +60,6 @@ fn ring(m: &mut Mesh, outer: &[Vec2], inner: &[Vec2], color: Color) {
 fn outlined(m: &mut Mesh, p: &[Vec2], fill: Color, ink_w: f32) {
     m.poly(p, fill);
     m.stroke(p, ink_w, pal::INK, true);
-}
-
-// --- Rarity / rank ------------------------------------------------------------------
-
-pub fn rank_color(rank: char) -> Color {
-    pal::rarity_color(rank)
-}
-
-fn hex_pts(c: Vec2, s: f32, r: f32) -> Vec<Vec2> {
-    (0..6)
-        .map(|i| {
-            let a = i as f32 * TAU / 6.0;
-            at(c, s, a.cos() * r, a.sin() * r)
-        })
-        .collect()
-}
-
-pub fn rank_badge(font: &Font, c: Vec2, s: f32, rank: char, t: f32) {
-    let rank = rank.to_ascii_uppercase();
-    let fill = rank_color(rank);
-    let mut m = Mesh::new();
-    let outer = hex_pts(c, s, 0.5);
-    outlined(&mut m, &outer, fill, ink_width(s));
-    m.stroke(&hex_pts(c, s, 0.36), 1.0, with_alpha(pal::WHITE, 0.4), true);
-    m.draw();
-    let size = 0.62 * s / CAP;
-    let letter = rank.to_string();
-    let (color, outline) = if rank == 'S' {
-        (pal::INK, None)
-    } else {
-        (pal::WHITE, Some((pal::INK, 1.5)))
-    };
-    draw_text(
-        font,
-        &letter,
-        size,
-        v2(c.x, c.y - 0.62 * s / 2.0),
-        color,
-        Align::Center,
-        outline,
-    );
-    if rank == 'S' {
-        let v = v2(c.x + 0.25 * s, c.y - 0.43 * s);
-        sparkle(v, 0.3 * s, pal::WHITE, t);
-    }
 }
 
 // --- Locks and direction ------------------------------------------------------------
@@ -372,7 +327,15 @@ pub fn sparkle(c: Vec2, s: f32, color: Color, t: f32) {
     m.draw();
 }
 
-pub fn sealed_card(c: Vec2, s: f32, rarity: Color, t: f32) {
+/// A filled pill in an item's origin accent (gallery demo of the origin tag).
+pub fn origin_pill(c: Vec2, s: f32, accent: Color) {
+    let r = Rect::new(c.x - 0.5 * s, c.y - 0.2 * s, s, 0.4 * s);
+    let mut m = Mesh::new();
+    outlined(&mut m, &rounded_rect_pts(r, 0.2 * s), accent, ink_width(s));
+    m.draw();
+}
+
+pub fn sealed_card(c: Vec2, s: f32, accent: Color, t: f32) {
     let card = Rect::new(c.x - 0.31 * s, c.y - 0.44 * s, 0.62 * s, 0.88 * s);
     let mut m = Mesh::new();
     outlined(
@@ -388,12 +351,12 @@ pub fn sealed_card(c: Vec2, s: f32, rarity: Color, t: f32) {
         card.w - 2.0 * inset,
         card.h - 2.0 * inset,
     );
-    m.stroke(&rounded_rect_pts(inner, 0.02 * s), 2.0, rarity, true);
+    m.stroke(&rounded_rect_pts(inner, 0.02 * s), 2.0, accent, true);
     m.disc(c, 0.16 * s, pal::INK);
     m.disc(
         c,
         (0.16 * s - 2.0).max(0.0),
-        fade(rarity, 0.9 + 0.1 * (t * TAU).sin()),
+        fade(accent, 0.9 + 0.1 * (t * TAU).sin()),
     );
     sparkle_shape(&mut m, c, 0.22 * s, 1.0, pal::WHITE);
     m.draw();
@@ -611,11 +574,11 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
     cell(1, 0, "back_arrow", &|c, s| back_arrow(c, s, pal::INK));
     cell(2, 0, "chevron_left", &|c, s| chevron_left(c, s, pal::INK));
     cell(3, 0, "chevron_right", &|c, s| chevron_right(c, s, pal::INK));
-    for (i, rank) in ['B', 'A', 'S'].into_iter().enumerate() {
-        cell(i, 1, "rank_badge", &|c, s| {
-            rank_badge(&fonts.bold, c, s, rank, t)
-        });
-    }
+    cell(0, 1, "sealed_card", &|c, s| {
+        sealed_card(c, s, pal::ORIGIN_ORIGINAL, t)
+    });
+    cell(1, 1, "sparkle", &|c, s| sparkle(c, s, pal::GOLD, t));
+    cell(2, 1, "check", &|c, s| check(c, s, pal::MINT));
     cell(3, 1, "notification_dot", &|c, s| {
         notification_dot(c, s, pal::DANGER, t)
     });
@@ -625,13 +588,17 @@ pub fn draw_qa_sheet(fonts: &super::Fonts, t: f32) {
         equalizer(c, s, &[0.9, 0.35, 0.65, 0.2])
     });
     cell(2, 2, "music_note", &|c, s| music_note(c, s, pal::INK));
-    cell(3, 2, "sparkle", &|c, s| sparkle(c, s, pal::RARITY_S, t));
+    cell(3, 2, "origin_original", &|c, s| {
+        origin_pill(c, s, pal::ORIGIN_ORIGINAL)
+    });
     cell(0, 3, "sealed_card", &|c, s| {
-        sealed_card(c, s, pal::RARITY_S, t)
+        sealed_card(c, s, pal::ORIGIN_PARODY, t)
     });
     cell(1, 3, "minus", &|c, s| minus(c, s, pal::INK));
     cell(2, 3, "plus", &|c, s| plus(c, s, pal::INK));
-    cell(3, 3, "check", &|c, s| check(c, s, pal::MINT));
+    cell(3, 3, "origin_parody", &|c, s| {
+        origin_pill(c, s, pal::ORIGIN_PARODY)
+    });
     cell(0, 4, "keycap L", &|c, s| {
         keycap(&fonts.bold, c, s.min(26.0), KeyDir::Left)
     });
@@ -700,16 +667,8 @@ mod tests {
     fn equalizer_colors_cycle() {
         assert_eq!(eq_color(0), pal::MINT);
         assert_eq!(eq_color(1), pal::MONEY);
-        assert_eq!(eq_color(2), pal::RARITY_B);
-        assert_eq!(eq_color(5), pal::RARITY_B);
-    }
-
-    #[test]
-    fn rank_colors_match_the_rarity_palette() {
-        assert_eq!(rank_color('B'), pal::RARITY_B);
-        assert_eq!(rank_color('a'), pal::RARITY_A);
-        assert_eq!(rank_color('S'), pal::RARITY_S);
-        assert_eq!(rank_color('?'), pal::MUTED);
+        assert_eq!(eq_color(2), pal::SKY);
+        assert_eq!(eq_color(5), pal::SKY);
     }
 
     #[test]

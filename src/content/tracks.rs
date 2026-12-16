@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::audio::midi::{self, ImportedSong, InstrumentPreset, MidiOptions};
 use crate::audio::synth::Song;
-use crate::content::{self, BgmDef, ItemDef, ItemKind, Rarity, Source};
+use crate::content::{self, BgmDef, ItemDef, ItemKind, Source};
 
 mod bundled {
     include!(concat!(env!("OUT_DIR"), "/bundled_midi.rs"));
@@ -139,10 +139,10 @@ impl Registry {
             .collect()
     }
 
-    pub fn gacha_items(&self, rarity: Rarity) -> Vec<&'static ItemDef> {
+    pub fn gacha_items(&self) -> Vec<&'static ItemDef> {
         self.tracks()
             .map(|t| t.item)
-            .filter(|i| i.source == Source::Gacha(rarity))
+            .filter(|i| i.source == Source::Gacha)
             .collect()
     }
 
@@ -187,7 +187,6 @@ struct ManifestEntry {
     #[serde(alias = "credits")]
     credit: Option<String>,
     composer: Option<String>,
-    rarity: Option<String>,
     unlock: Option<String>,
     bpm_scale: Option<f32>,
     channels: HashMap<String, String>,
@@ -245,7 +244,7 @@ pub fn build(
                     entry.and_then(|e| e.composer.as_deref()),
                     &imported,
                 );
-                let source = entry.map_or(Source::Gacha(Rarity::B), source_for);
+                let source = entry.map_or(Source::Gacha, source_for);
                 let base = match entry.and_then(|e| e.id.as_deref()).map(str::trim) {
                     Some(id) if !id.is_empty() => id.to_owned(),
                     _ => format!("midi_{}", snake(stem_of(file))),
@@ -423,18 +422,8 @@ fn options(entry: Option<&ManifestEntry>) -> MidiOptions {
 }
 
 fn source_for(entry: &ManifestEntry) -> Source {
-    let rarity = match entry.rarity.as_deref().map(str::trim) {
-        Some("B") | Some("b") => Rarity::B,
-        Some("A") | Some("a") => Rarity::A,
-        Some("S") | Some("s") => Rarity::S,
-        Some(other) => {
-            eprintln!("midi: {} has unknown rarity {other:?}; using B", entry.file);
-            Rarity::B
-        }
-        None => Rarity::B,
-    };
     match entry.unlock.as_deref().map(str::trim) {
-        None | Some("") | Some("gacha") => Source::Gacha(rarity),
+        None | Some("") | Some("gacha") => Source::Gacha,
         Some("default") => Source::Default,
         Some(id) => match content::achievement(id) {
             Some(a) => Source::Achievement(a.id),
@@ -443,7 +432,7 @@ fn source_for(entry: &ManifestEntry) -> Source {
                     "midi: {} unlocks with unknown achievement {id:?}; using gacha",
                     entry.file
                 );
-                Source::Gacha(rarity)
+                Source::Gacha
             }
         },
     }
@@ -712,13 +701,13 @@ mod tests {
             bundled("a_tune.mid", midi(None, None)),
             bundled("b_tune.mid", midi(None, None)),
         ]);
-        let json = r#"{"tracks":[{"file":"a_tune.mid","id":"a_song","rarity":"A"}]}"#;
+        let json = r#"{"tracks":[{"file":"a_tune.mid","id":"a_song"}]}"#;
         let reg = build(&files, manifest(json), Vec::new());
         let ids: Vec<_> = reg.bundled.iter().map(|t| t.def.id).collect();
         assert!(ids.contains(&"a_song"));
         assert!(ids.contains(&"midi_b_tune"));
         let a = reg.track("a_song").unwrap();
-        assert_eq!(a.item.source, Source::Gacha(Rarity::A));
+        assert_eq!(a.item.source, Source::Gacha);
     }
 
     #[test]
@@ -734,7 +723,7 @@ mod tests {
             let track = reg.track(id);
             assert_eq!(track.is_some(), present, "{id}");
             if let Some(track) = track {
-                assert_eq!(track.item.source, Source::Gacha(Rarity::A));
+                assert_eq!(track.item.source, Source::Gacha);
             }
         }
         assert!(reg.broken.is_empty());
@@ -760,13 +749,12 @@ mod tests {
     #[test]
     fn bundled_track_joins_the_gacha_pool() {
         let files = as_pairs(vec![bundled("bop.mid", midi(None, None))]);
-        let json = r#"{"tracks":[{"file":"bop.mid","rarity":"A","unlock":"gacha","title":"Bop"}]}"#;
+        let json = r#"{"tracks":[{"file":"bop.mid","unlock":"gacha","title":"Bop"}]}"#;
         let reg = build(&files, manifest(json), Vec::new());
         let id = reg.bundled[0].item.id;
-        let pool = reg.gacha_items(Rarity::A);
+        let pool = reg.gacha_items();
         assert!(pool.iter().any(|i| i.id == id));
-        assert!(!reg.gacha_items(Rarity::B).iter().any(|i| i.id == id));
-        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::A));
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha);
     }
 
     #[test]
@@ -775,7 +763,7 @@ mod tests {
         let json = r#"{"tracks":[{"file":"free.mid","unlock":"default","title":"Free"}]}"#;
         let reg = build(&files, manifest(json), Vec::new());
         assert_eq!(reg.bundled[0].item.source, Source::Default);
-        assert_eq!(reg.gacha_items(Rarity::B).len(), 0);
+        assert!(reg.gacha_items().is_empty());
     }
 
     #[test]
@@ -786,9 +774,7 @@ mod tests {
         assert_eq!(track.item.source, Source::Default);
         assert_eq!(track.item.kind, ItemKind::Bgm);
         assert!(track.def.id.starts_with("custom_my_tune"));
-        for r in [Rarity::B, Rarity::A, Rarity::S] {
-            assert!(reg.gacha_items(r).is_empty());
-        }
+        assert!(reg.gacha_items().is_empty());
         assert_eq!(reg.items_of_kind(ItemKind::Bgm)[0].id, track.def.id);
     }
 
@@ -872,14 +858,13 @@ mod tests {
     fn missing_bundled_files_are_hidden_and_never_break_the_build() {
         // A manifest entry whose file is absent must not add a row, a broken
         // row or a shop/gacha item.
-        let json =
-            r#"{"tracks":[{"file":"ghost.mid","id":"ghost","rarity":"A","unlock":"gacha"}]}"#;
+        let json = r#"{"tracks":[{"file":"ghost.mid","id":"ghost","unlock":"gacha"}]}"#;
         let reg = build(&[], manifest(json), Vec::new());
         assert!(reg.track("ghost").is_none());
         assert!(reg.broken.is_empty());
-        assert!(reg.gacha_items(Rarity::A).iter().all(|i| i.id != "ghost"));
+        assert!(reg.gacha_items().iter().all(|i| i.id != "ghost"));
         let files = as_pairs(vec![bundled("broken.mid", b"nope".to_vec())]);
-        let json = r#"{"tracks":[{"file":"broken.mid","id":"bad","rarity":"A","unlock":"gacha"}]}"#;
+        let json = r#"{"tracks":[{"file":"broken.mid","id":"bad","unlock":"gacha"}]}"#;
         let reg = build(&files, manifest(json), Vec::new());
         assert!(reg.track("bad").is_none());
         assert!(reg.broken.is_empty());
@@ -1078,6 +1063,6 @@ mod tests {
         let files = as_pairs(vec![bundled("x.mid", midi(None, None))]);
         let reg = build(&files, Some("{ not json"), Vec::new());
         assert_eq!(reg.bundled.len(), 1);
-        assert_eq!(reg.bundled[0].item.source, Source::Gacha(Rarity::B));
+        assert_eq!(reg.bundled[0].item.source, Source::Gacha);
     }
 }

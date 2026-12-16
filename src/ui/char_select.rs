@@ -5,7 +5,7 @@ use macroquad::math::Rect;
 
 use super::nav::grid_nav;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, item_rarity, lock_text, rarity_char};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, origin_label};
 use crate::audio::Sfx;
 use crate::content::{self, CHARACTERS};
 use crate::render::{self, Align, Pose, palette as pal, v2};
@@ -181,8 +181,7 @@ impl CharSelect {
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
         let unlocked = cx.save.is_unlocked(c.id);
         let def = content::item(c.id);
-        let rank = def.and_then(item_rarity).map(rarity_char);
-        let border = rank.map_or(pal::INK, render::rarity_color);
+        let border = def.map_or(pal::INK, origin_color);
         let fill = if unlocked { pal::CARD } else { pal::LOCKED };
         render::panel_colored(rr, fill, border);
         let mut pose = Pose::new(v2(rr.x + 52.0, rr.y + 80.0));
@@ -263,25 +262,22 @@ impl CharSelect {
             None,
         );
         let def = content::item(c.id);
-        match def.and_then(item_rarity) {
-            Some(r) => {
-                let rank = rarity_char(r);
-                render::icons::rank_badge(&f.bold, v2(205.0, 119.0), 18.0, rank, cx.time);
-                render::draw_text(
-                    &f.bold,
-                    &format!("{rank}-RANK"),
-                    11.0,
-                    v2(220.0, 113.0),
-                    render::rarity_color(rank),
+        match def {
+            Some(d) => {
+                widgets::tag(
+                    cx,
+                    origin_label(d),
+                    v2(196.0, 106.0),
+                    pal::with_alpha(origin_color(d), 0.16),
+                    origin_color(d),
                     Align::Left,
-                    None,
                 );
             }
             None => {
                 widgets::tag(
                     cx,
                     "STARTER",
-                    v2(196.0, 110.0),
+                    v2(196.0, 106.0),
                     pal::MINT_LIGHT,
                     pal::INK,
                     Align::Left,

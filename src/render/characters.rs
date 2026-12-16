@@ -1,4 +1,4 @@
-//! Chibi characters (DESIGN §3.4). Local coordinates: feet at the origin, y up is negative,
+//! Chibi characters (DESIGN §3.3). Local coordinates: feet at the origin, y up is negative,
 //! base size ~36x46 px. `Pose` places, squashes, flips details and fades the whole sticker.
 
 mod roster_a;

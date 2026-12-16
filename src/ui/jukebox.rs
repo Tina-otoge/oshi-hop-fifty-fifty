@@ -7,7 +7,7 @@ use macroquad::math::Rect;
 
 use super::nav::wrap;
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, Scroll, item_rarity, rarity_char};
+use super::{Ctx, Dest, Nav, Scroll, origin_color};
 use crate::audio::{Sfx, spectrum};
 use crate::content::{self, BgmDef, tracks};
 use crate::render::{self, Align, palette as pal, v2};
@@ -154,9 +154,7 @@ impl Jukebox {
         let playing = cx.audio.current_bgm() == Some(b.id);
         let is_eq = cx.save.equipped_bgm == b.id;
         let def = content::item(b.id);
-        let border = def
-            .and_then(item_rarity)
-            .map_or(pal::INK, |r| render::rarity_color(rarity_char(r)));
+        let border = def.map_or(pal::INK, origin_color);
         let fill = if playing {
             pal::rgb(0xECFEFF)
         } else if unlocked {

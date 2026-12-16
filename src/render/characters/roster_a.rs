@@ -1,4 +1,4 @@
-//! Starter + A-rank recipes: Mochi-tan, Racco, Pebbo, Sensei-Chan (DESIGN §3.4).
+//! Starter + A-rank recipes: Mochi-tan, Racco, Pebbo, Sensei-Chan (DESIGN §3.3).
 
 use macroquad::math::{Rect, Vec2};
 
