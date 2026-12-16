@@ -19,6 +19,21 @@ const TILTS: [f32; 8] = [-5.0, 3.0, -2.5, 4.0, 6.0, -4.0, 2.5, -3.0];
 /// Per-letter vertical bob (px) for "OSHI HOP".
 const BOWS: [f32; 8] = [0.0, -3.0, -1.5, -4.0, -2.0, -4.5, -1.0, -3.5];
 
+const PLATE_TILT_DEG: f32 = -6.0;
+
+fn rotate_about(pts: Vec<Vec2>, pivot: Vec2, deg: f32) -> Vec<Vec2> {
+    let (sin, cos) = deg.to_radians().sin_cos();
+    pts.into_iter()
+        .map(|p| {
+            let d = p - pivot;
+            v2(
+                pivot.x + d.x * cos - d.y * sin,
+                pivot.y + d.x * sin + d.y * cos,
+            )
+        })
+        .collect()
+}
+
 /// Draw the logo centered at `c` (cap-top line of the wordmark) at `scale` (1.0 = title size
 /// 46 px letters, ~452 px wide total). `t` is time in seconds for the idle wobble.
 /// Returns the wordmark's bounding rect (cap top to baseline of the letters).
@@ -88,21 +103,22 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         plate_w,
         plate_h,
     );
-    let mut m = Mesh::new();
     let pr = plate;
+    let pivot = v2(pr.x + pr.w / 2.0, pr.y + pr.h / 2.0);
+    let tilt = |pts: Vec<Vec2>| rotate_about(pts, pivot, PLATE_TILT_DEG);
+    let mut m = Mesh::new();
     m.poly(
-        &rounded_rect_pts(Rect::new(pr.x + 2.5, pr.y + 3.5, pr.w, pr.h), 8.0 * scale),
+        &tilt(rounded_rect_pts(
+            Rect::new(pr.x + 2.5, pr.y + 3.5, pr.w, pr.h),
+            8.0 * scale,
+        )),
         pal::CARD_SHADOW,
     );
-    m.poly(&rounded_rect_pts(pr, 8.0 * scale), pal::RARITY_S);
-    m.stroke(
-        &rounded_rect_pts(pr, 8.0 * scale),
-        2.2 * scale,
-        pal::INK,
-        true,
-    );
+    let body = tilt(rounded_rect_pts(pr, 8.0 * scale));
+    m.poly(&body, pal::GOLD);
+    m.stroke(&body, 2.2 * scale, pal::INK, true);
     m.poly(
-        &rounded_rect_pts(
+        &tilt(rounded_rect_pts(
             Rect::new(
                 pr.x + 3.0 * scale,
                 pr.y + 3.0 * scale,
@@ -110,7 +126,7 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
                 pr.h * 0.32,
             ),
             5.0 * scale,
-        ),
+        )),
         with_alpha(pal::GOLD_LIGHT, 0.85),
     );
     m.draw();
@@ -118,9 +134,9 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
         font,
         plate_txt,
         ps,
-        v2(pr.x + pr.w / 2.0, pr.y + pr.h / 2.0 - ps * 0.73 / 2.0),
+        v2(pivot.x, pivot.y - ps * 0.73 / 2.0),
         pal::INK,
-        -6.0,
+        PLATE_TILT_DEG,
         None,
     );
 

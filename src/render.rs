@@ -132,9 +132,14 @@ pub fn draw_text_rot(
     outline: Option<(Color, f32)>,
 ) -> Rect {
     let w = text_width(font, s, size);
-    let x = pos.x - w / 2.0;
-    let base = pos.y + size * CAP_HEIGHT;
+    let cap = size * CAP_HEIGHT;
     let rot = rot_deg.to_radians();
+    // macroquad rotates around the draw origin (left end of the baseline); shift the
+    // origin so the rotation pivots on the text's own center instead.
+    let (sin, cos) = rot.sin_cos();
+    let (dx, dy) = (w / 2.0, -cap / 2.0);
+    let x = pos.x - (dx * cos - dy * sin);
+    let base = pos.y + cap / 2.0 - (dx * sin + dy * cos);
     let mut p = text_params(font, size, color);
     p.rotation = rot;
     if let Some((oc, t)) = outline {
@@ -150,7 +155,7 @@ pub fn draw_text_rot(
         }
     }
     draw_text_ex(s, x, base, p);
-    Rect::new(x, pos.y, w, size * CAP_HEIGHT)
+    Rect::new(pos.x - w / 2.0, pos.y, w, cap)
 }
 
 /// `$` money glyph centered on `c` (cap-height centered), with a stamped ink outline.
