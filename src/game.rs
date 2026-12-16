@@ -1235,11 +1235,9 @@ impl GameState {
         }
     }
 
-    /// Start the shatter animation. Chat only reacts to glass if the run dies on it; the
-    /// break count sets how frantic that death burst gets.
+    /// Start the shatter animation. Chat only reacts to glass if the run dies on it.
     fn shatter_glass(&mut self, i: usize) {
         self.platforms[i].shatter = Some(0.0);
-        self.chat.count_glass_break();
     }
 
     fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
@@ -2163,7 +2161,7 @@ mod tests {
             !g.chat
                 .comments()
                 .iter()
-                .any(|c| crate::content::copy::glass_break().contains(&c.text)),
+                .any(|c| crate::content::copy::cause_glass().contains(&c.text)),
             "glass lines wait for a glass death"
         );
         assert!(g.baited, "the decoy is the last pad touched");

@@ -217,12 +217,6 @@ chat_pools! {
     cause_glass => "assets/chat/cause_glass.md",
     /// Game over screen held for more than 10 s.
     waiting => "assets/chat/waiting.md",
-    /// Glass decoy breaks 1-2 in the same run.
-    glass_break => "assets/chat/glass_break.md",
-    /// Glass decoy breaks 3-5 in the same run.
-    glass_break_hot => "assets/chat/glass_break_hot.md",
-    /// Glass decoy breaks 6 and up.
-    glass_break_frenzy => "assets/chat/glass_break_frenzy.md",
     /// Special-event announcements and the completion superchat surge.
     event => "assets/chat/event.md",
     /// The fresh-pad combo reaches exactly 67; fires every time.
@@ -500,13 +494,6 @@ mod tests {
         assert!(!cause_enemy().is_empty());
         assert!(!cause_glass().is_empty());
         assert!(!waiting().is_empty());
-    }
-
-    #[test]
-    fn glass_break_pools_grow_with_intensity() {
-        assert!(!glass_break().is_empty());
-        assert!(!glass_break_hot().is_empty());
-        assert!(!glass_break_frenzy().is_empty());
     }
 
     #[test]
