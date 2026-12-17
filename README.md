@@ -58,18 +58,28 @@ intended to be read by other humans should never be written by an LLM.
   - Student Halo (fly up)
   - Last Spurt boot (fly up but longer)
   - Shield (absorbs 1 hit)
+- Random events:
+  - Dangerous sections with many enemies
+  - Skillful platforming across moving platforms
+  - Master warping around the screen to pass a seemingly impossible jump section
+  - Test your reaction time, survive a challenge of only breaking platforms
+  - Spam of Bunny springs
+  - Stream raid! Many chatters incoming!
+  - Money rush! Everybody is sending superchats??
+  - Power-ups spam
 - Collectibles:
-  - 18 parody characters from popular games and anime to gacha
+  - 22 parody characters from popular games and anime to gacha
   - Accessories for your character, hat, ribbons, to gacha or unlock
-  - Game backgrounds, to gacha
-  - BGM tracks, to gacha or unlock
+  - Game backgrounds, BGM tracks, character trails, and platform skins to gacha
+    or unlock
+- Achievements, lots of them. If you are completionist, you are in for a ride.
 - Scrolling niconico-style comments that react to your gameplay, and
   YouTube-style superchats
 - Combo tracking, reusing a platform twice breaks your combo.
 - Viewer count that reacts to your gameplay. The more viewers you have, the
-  more you get comments and superchats.
+  more you get comments and superchats. Doing cool stuff hypes the chat!
 - Crossplatform: Windows, Mac, Linux, Android, Web
-- Very small size: Whole game is a 5.6MB executable, songs and fonts included.
+- Very small size: Whole game is a 7MB executable, songs and fonts included!
 
 ![gameplay demo](.github/readme/demo.png)
 
@@ -97,6 +107,13 @@ make smoke        # headless smoke test
 make web-online   # dist/web-online: needs an http server (make web-serve)
 make web-offline  # dist/web-offline + dist/oshi-hop-web-offline.zip: open index.html from disk
 make web          # both
+make android
+make fmt
+make clean
+make web-lint
+make web-serve
+make web-online-smoke
+make web-offline-smoke
 ```
 
 ## Debug
@@ -121,8 +138,20 @@ Capture a game screen. Available options:
 title, main_menu, char_select, char_select_locked, gacha, gacha_page2,
 gacha_stage, gacha_preview, gacha_preview_5, gacha_results, wardrobe, jukebox,
 achievements, settings, play, play_demo, play_doomed, game_over, icons,
-game_over_pb, wardrobe_backgrounds
-<br>Used for AI agents testing, but also for the showcase in this README.
+game_over_pb, wardrobe_backgrounds, stats, gacha_preview_skin, play_superchat,
+play_superstar, wardrobe_platforms.
+<br>Used by AI agents testing, but also for the showcase in this README.
+
+`--event <kind>`: Custom run where this specific event happens repeatedly.
+Available options:
+all, break, moving, wrap, money, enemy, power, raid, bunny.
+
+`--banner-shot <path>`: Renders the logo on top of a gameplay section. Useful
+for social media opengraph banners.
+
+`--characters <path>`: Renders the characters list.
+
+`--stats`: Comments, superchats, and money statistics pulled from game values.
 
 `--test-music-render`: Verify all music and SFX render properly, without
 touching the graphics stack.
