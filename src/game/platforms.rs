@@ -29,6 +29,8 @@ pub const MAX_GAP: f32 = 136.0;
 pub const CHAIN_GAP: (f32, f32) = (200.0, 400.0);
 /// Share of glass decoys that carry a bunny: hit the bunny and the glass breaks too.
 const GLASS_BUNNY_CHANCE: f32 = 0.35;
+/// Minimum vertical distance between any two bunnies (px, 20 m).
+const BUNNY_MIN_SPACING: f32 = 200.0;
 const CHAIN_LONG_CHANCE: f32 = 0.03;
 const CHAIN_ENEMY_CLEARANCE: f32 = 90.0;
 const CHAIN_MAX_DX: f32 = 150.0;
@@ -259,6 +261,7 @@ pub struct Generator {
     /// chain's latest pad.
     chain_pending: VecDeque<f32>,
     chain_x: f32,
+    bunny_ys: VecDeque<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,6 +292,7 @@ impl Generator {
             event: None,
             chain_pending: VecDeque::new(),
             chain_x: 240.0,
+            bunny_ys: VecDeque::new(),
         }
     }
 
@@ -429,7 +433,8 @@ impl Generator {
         let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
         let bunny_everywhere = event == Some(EventKind::BunnyParadise);
         let mut chain_len = 0;
-        if springy && (bunny_everywhere || self.rng.chance(band.spring)) {
+        if springy && (bunny_everywhere || (self.bunny_clear(y) && self.rng.chance(band.spring))) {
+            self.note_bunny(y);
             // Events theme the path layout (gauntlets, paradise), so chains only run in normal
             // play, and not before the first-screen intro pads are out.
             if event.is_none()
@@ -490,7 +495,8 @@ impl Generator {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
             let dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
             let mut glass = Platform::new(PlatformKind::BreakImmediately, dx, dy);
-            if self.rng.chance(GLASS_BUNNY_CHANCE) {
+            if self.bunny_clear(dy) && self.rng.chance(GLASS_BUNNY_CHANCE) {
+                self.note_bunny(dy);
                 glass.spring = Some(BunnySpring {
                     offset: self.rng.range_f32(-22.0, 22.0),
                     anim: SPRING_ANIM,
@@ -516,6 +522,22 @@ impl Generator {
         }
         out.platforms.push(p);
         self.emit_chain(out);
+    }
+
+    /// No bunny may sit within `BUNNY_MIN_SPACING` of another, chain pads still to come
+    /// included.
+    fn bunny_clear(&self, y: f32) -> bool {
+        self.bunny_ys
+            .iter()
+            .chain(&self.chain_pending)
+            .all(|b| (b - y).abs() >= BUNNY_MIN_SPACING)
+    }
+
+    fn note_bunny(&mut self, y: f32) {
+        self.bunny_ys.push_back(y);
+        if self.bunny_ys.len() > 16 {
+            self.bunny_ys.pop_front();
+        }
     }
 
     /// Bunnies in a chain: 1 to 4 most of the time, 5 to 10 only now and then.
@@ -561,6 +583,7 @@ impl Generator {
                 break;
             };
             self.chain_x = x;
+            self.note_bunny(y);
             let mut pad = Platform::new(PlatformKind::Regular, x, y);
             pad.guaranteed = false;
             pad.spring = Some(BunnySpring {
@@ -829,6 +852,26 @@ mod tests {
             (0.35..=0.65).contains(&two_share),
             "two-hit share {two_share:.2} of {total} pads should be near 50/50"
         );
+    }
+
+    #[test]
+    fn no_two_bunnies_are_within_20_m() {
+        for seed in 0..8u64 {
+            let (platforms, _) = generate_to(seed, 5_000.0);
+            let mut ys: Vec<f32> = platforms
+                .iter()
+                .filter(|p| p.spring.is_some())
+                .map(|p| p.y)
+                .collect();
+            ys.sort_by(f32::total_cmp);
+            assert!(ys.len() > 10);
+            for w in ys.windows(2) {
+                assert!(
+                    w[1] - w[0] >= BUNNY_MIN_SPACING - 0.01,
+                    "seed {seed}: {w:?}"
+                );
+            }
+        }
     }
 
     #[test]

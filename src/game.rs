@@ -115,6 +115,9 @@ struct Landable {
     x_lo: f32,
     x_hi: f32,
     launch_vy: f32,
+    /// On the guaranteed path (not an optional bunny chain pad or an enemy), so it can
+    /// count as the frontier the climb must reach.
+    on_path: bool,
 }
 
 impl Landable {
@@ -123,6 +126,7 @@ impl Landable {
         x_lo: 0.0,
         x_hi: 0.0,
         launch_vy: 0.0,
+        on_path: false,
     };
 }
 
@@ -1778,7 +1782,12 @@ impl GameState {
         let mut nodes = [Landable::EMPTY; MAX_LANDABLES];
         let count = self.fill_landables(&mut nodes);
         let nodes = &nodes[..count];
-        let Some(top) = nodes.iter().map(|n| n.top).reduce(f32::min) else {
+        let Some(top) = nodes
+            .iter()
+            .filter(|n| n.on_path)
+            .map(|n| n.top)
+            .reduce(f32::min)
+        else {
             return false;
         };
         // `top` is the highest node's top: the frontier pad or a spring that sits on it.
@@ -1854,6 +1863,7 @@ impl GameState {
                 x_lo,
                 x_hi,
                 launch_vy,
+                on_path: p.guaranteed,
             });
             if let Some(sx) = p.spring_x() {
                 let (lo, hi) = if moving {
@@ -1869,6 +1879,7 @@ impl GameState {
                     x_lo: lo,
                     x_hi: hi,
                     launch_vy: self.tune.spring_vy,
+                    on_path: p.guaranteed,
                 });
             }
         }
@@ -1890,6 +1901,7 @@ impl GameState {
                 x_lo: lo,
                 x_hi: hi,
                 launch_vy: player::STOMP_VY,
+                on_path: false,
             });
         }
         n
@@ -3211,7 +3223,19 @@ mod tests {
                 };
                 let before = g.cam_top;
                 g.update(&input);
-                assert!(!g.doomed(), "seed {seed} step {step}: false doom");
+                if g.doomed() {
+                    // The blind script can genuinely miss every pad: then it must die soon.
+                    let doomed_at = step;
+                    for _ in 0..120 {
+                        g.update(&input);
+                    }
+                    assert!(
+                        g.is_over(),
+                        "seed {seed} step {doomed_at}: false doom\n{}",
+                        doomed_snapshot(&g)
+                    );
+                    break;
+                }
                 if g.cam_top < before {
                     // Only the camera following the player upward may raise it here.
                     assert!(
