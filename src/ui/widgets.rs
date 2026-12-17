@@ -321,27 +321,17 @@ pub fn button_with_counts(
     }
     let bw = if style == Style::Gold { 3.0 } else { 2.0 };
     render::rounded_rect(rr, 12.0, fill, Some((border, bw)));
-    // The title stays centered in the space above the counts strip.
+    // The title is centered in the full button rect, exactly like `button_ex`, so it
+    // sits on the same px as the plain buttons' titles; the counts hug the bottom.
+    render::text_in_rect(&cx.fonts.bold, label, 16.0, rr, text);
     let n = counts.len();
-    let cols = if n > 2 { 2 } else { n.max(1) };
-    let rows = n.div_ceil(cols);
-    let row_h = 15.0;
-    let gap = 3.0;
-    let counts_h = if n > 0 {
-        rows as f32 * row_h + (rows - 1) as f32 * gap
-    } else {
-        0.0
-    };
-    let title_h = rr.h - counts_h - 2.0;
-    render::text_in_rect(
-        &cx.fonts.bold,
-        label,
-        16.0,
-        Rect::new(rr.x, rr.y, rr.w, title_h),
-        text,
-    );
     if n > 0 {
-        let area = Rect::new(rr.x + 8.0, rr.y + title_h + 2.0, rr.w - 16.0, counts_h);
+        let cols = if n > 2 { 2 } else { n };
+        let rows = n.div_ceil(cols);
+        let row_h = 15.0;
+        let gap = 3.0;
+        let counts_h = rows as f32 * row_h + (rows - 1) as f32 * gap;
+        let area = Rect::new(rr.x + 8.0, rr.y + rr.h - counts_h, rr.w - 16.0, counts_h);
         let cw = (area.w - gap * (cols - 1) as f32) / cols as f32;
         for (i, (lab, cur, total)) in counts.iter().enumerate() {
             let lr = Rect::new(
