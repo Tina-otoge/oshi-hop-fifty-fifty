@@ -55,7 +55,7 @@ def main() -> None:
     b64 = base64.b64encode(wasm.read_bytes()).decode("ascii")
     (OUT_DIR / "oshi-hop-wasm.js").write_text(f'window.OSHI_HOP_WASM_B64 = "{b64}";\n', encoding="ascii")
     shutil.copyfile(LOADER, OUT_DIR / LOADER.name)
-    for name in ("mq_js_bundle.js", "oshi_storage.js", "oshi_download.js", "oshi_clipboard.js"):
+    for name in ("mq_js_bundle.js", "oshi_storage.js", "oshi_download.js", "oshi_clipboard.js", "oshi_clock.js"):
         shutil.copyfile(DIST / name, OUT_DIR / name)
     (OUT_DIR / "index.html").write_text(index.replace(LOAD_LINE, INLINE_SCRIPTS), encoding="utf-8")
 

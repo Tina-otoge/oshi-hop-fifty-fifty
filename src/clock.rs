@@ -1,4 +1,4 @@
-//! Wall clock in Unix seconds and its UTC calendar breakdown (no date crate).
+//! Wall clock in Unix seconds, the device's UTC offset, and the calendar breakdown.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn now_unix_secs() -> u64 {
@@ -12,6 +12,27 @@ pub fn now_unix_secs() -> u64 {
 #[cfg(target_arch = "wasm32")]
 pub fn now_unix_secs() -> u64 {
     macroquad::miniquad::date::now() as u64
+}
+
+/// Seconds east of UTC of the device's timezone at `unix` (DST included), or
+/// `None` when the platform can't tell.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn local_offset_secs(unix: u64) -> Option<i32> {
+    use chrono::{Offset, TimeZone};
+    let at = chrono::Local
+        .timestamp_opt(i64::try_from(unix).ok()?, 0)
+        .single()?;
+    Some(at.offset().fix().local_minus_utc())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn local_offset_secs(unix: u64) -> Option<i32> {
+    crate::web::utc_offset_minutes(unix).map(|m| m * 60)
+}
+
+/// `unix` shifted by `offset_secs`, for feeding a local time into [`civil_from_unix`].
+pub fn shift(unix: u64, offset_secs: i32) -> u64 {
+    unix.saturating_add_signed(i64::from(offset_secs))
 }
 
 /// Unix seconds -> (year, month, day, hour, minute, second) in UTC.

@@ -21,6 +21,11 @@ arboard = "3"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 image = { version = "0.24", default-features = false, features = ["png"] }
 
+# Device timezone for the STATS dates (src/clock.rs); wasm asks the browser
+# instead (web/oshi_clock.js).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+
 [profile.release]
 opt-level = 3
 

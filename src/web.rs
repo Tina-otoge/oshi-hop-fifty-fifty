@@ -7,6 +7,7 @@ unsafe extern "C" {
     fn oshi_storage_set(key: *const u8, key_len: u32, val: *const u8, val_len: u32) -> i32;
     fn oshi_download(data: *const u8, data_len: u32, name: *const u8, name_len: u32) -> i32;
     fn oshi_clipboard_copy(data: *const u8, data_len: u32) -> i32;
+    fn oshi_utc_offset_minutes(unix_secs: f64) -> i32;
 }
 
 #[unsafe(no_mangle)]
@@ -22,6 +23,21 @@ pub extern "C" fn oshi_download_crate_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn oshi_clipboard_crate_version() -> u32 {
     1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oshi_clock_crate_version() -> u32 {
+    1
+}
+
+/// Must match `NO_OFFSET` in web/oshi_clock.js.
+const NO_OFFSET: i32 = i32::MIN;
+
+/// Minutes east of UTC of the browser's timezone at `unix` (web/oshi_clock.js plugin).
+pub fn utc_offset_minutes(unix: u64) -> Option<i32> {
+    // SAFETY: plain number in, plain number out; no memory is shared.
+    let minutes = unsafe { oshi_utc_offset_minutes(unix as f64) };
+    (minutes != NO_OFFSET).then_some(minutes)
 }
 
 const INITIAL_CAP: usize = 16 * 1024;

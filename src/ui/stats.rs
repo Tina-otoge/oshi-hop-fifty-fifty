@@ -65,13 +65,22 @@ fn playtime(seconds: u64) -> String {
     }
 }
 
-/// `2026-12-17 14:03 UTC`, or `Unknown` for 0 (saves from before launches were recorded).
+/// `unix` in the device's timezone, or `Unknown` for 0 (saves from before launches
+/// were recorded).
 fn datetime(unix: u64) -> String {
     if unix == 0 {
         return "Unknown".to_string();
     }
-    let (y, mo, d, hh, mi, _) = clock::civil_from_unix(unix);
-    format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02} UTC")
+    format_datetime(unix, clock::local_offset_secs(unix))
+}
+
+/// `2026-12-17 14:03` at `offset_secs` east of UTC, or `2026-12-17 14:03 UTC` when
+/// the device's timezone is unknown.
+fn format_datetime(unix: u64, offset_secs: Option<i32>) -> String {
+    let (y, mo, d, hh, mi, _) =
+        clock::civil_from_unix(clock::shift(unix, offset_secs.unwrap_or(0)));
+    let zone = if offset_secs.is_some() { "" } else { " UTC" };
+    format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02}{zone}")
 }
 
 fn of(cur: u32, total: u32) -> String {
@@ -306,12 +315,30 @@ mod tests {
             ..SaveData::default()
         };
         let s = sections(&save, 951_782_400);
-        assert_eq!(row(&s, "First launch"), "2024-12-31 23:59 UTC");
-        assert_eq!(row(&s, "Last launch"), "2000-02-29 00:00 UTC");
+        assert_eq!(row(&s, "First launch"), datetime(1_735_689_599));
+        assert_eq!(row(&s, "Last launch"), datetime(951_782_400));
         assert_eq!(row(&s, "Time in game"), "2h 05m");
         assert_eq!(row(&s, "Time in menus"), "7m 12s");
         assert_eq!(row(&s, "Total time"), "2h 12m");
         assert_eq!(playtime(40), "40s");
+    }
+
+    #[test]
+    fn dates_use_the_device_offset_or_say_utc() {
+        assert_eq!(format_datetime(1_735_689_599, None), "2024-12-31 23:59 UTC");
+        assert_eq!(format_datetime(1_735_689_599, Some(0)), "2024-12-31 23:59");
+        assert_eq!(
+            format_datetime(1_735_689_599, Some(3_600)),
+            "2025-01-01 00:59"
+        );
+        assert_eq!(
+            format_datetime(1_735_689_599, Some(-5 * 3_600)),
+            "2024-12-31 18:59"
+        );
+        assert_eq!(
+            format_datetime(951_782_400, Some(19_800)),
+            "2000-02-29 05:30"
+        );
     }
 
     #[test]
