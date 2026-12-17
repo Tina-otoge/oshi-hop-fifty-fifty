@@ -297,17 +297,17 @@ pub fn progress_bar_sized(cx: &Ctx, r: Rect, cur: u32, total: u32, size: f32) {
     }
 }
 
-/// A regular-sized menu button that carries mini progress bars inside it: the
-/// `label` in the top strip, the bars split across the remaining width (two per
-/// row, so two bars sit half/half the width instead of stacked). Returns true
-/// when tapped.
-pub fn button_with_bars(
+/// A regular-sized menu button that carries collection counts inside it, under the
+/// `label`: each `(label, cur, total)` is drawn as plain `LABEL n/m` text (no bar),
+/// split across the remaining width (two per row, so two counts sit half/half the
+/// width instead of stacked). Returns true when tapped.
+pub fn button_with_counts(
     cx: &Ctx,
     r: Rect,
     label: &str,
     style: Style,
     focused: bool,
-    bars: &[(&str, u32, u32)],
+    counts: &[(&str, u32, u32)],
 ) -> bool {
     let p = &cx.input.pointer;
     let held = p.held(r);
@@ -328,7 +328,7 @@ pub fn button_with_bars(
         Rect::new(rr.x, rr.y, rr.w, 20.0),
         text,
     );
-    let n = bars.len();
+    let n = counts.len();
     if n > 0 {
         let cols = if n > 2 { 2 } else { n };
         let rows = n.div_ceil(cols);
@@ -336,14 +336,15 @@ pub fn button_with_bars(
         let gap = 4.0;
         let cw = (area.w - gap * (cols - 1) as f32) / cols as f32;
         let ch = (area.h - gap * (rows - 1) as f32) / rows as f32;
-        for (i, (lab, cur, total)) in bars.iter().enumerate() {
+        for (i, (lab, cur, total)) in counts.iter().enumerate() {
             let lr = Rect::new(
                 area.x + (i % cols) as f32 * (cw + gap),
                 area.y + (i / cols) as f32 * (ch + gap),
                 cw,
                 ch,
             );
-            progress_line_sized(cx, lr, lab, *cur, *total, 9.0);
+            let s = format!("{lab} {cur}/{total}");
+            render::text_in_rect(&cx.fonts.bold, &s, 9.0, lr, pal::MUTED);
         }
     }
     if focused {

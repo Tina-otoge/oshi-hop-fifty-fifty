@@ -66,7 +66,7 @@ pub struct MainMenu {
     greeted: bool,
 }
 
-/// Wardrobe kinds shown as mini bars inside the WARDROBE menu button.
+/// Wardrobe kinds shown as counts inside the WARDROBE menu button.
 const WARDROBE_BAR_KINDS: [(&str, content::ItemKind); 4] = [
     ("PROPS", content::ItemKind::Hat),
     ("TRAILS", content::ItemKind::Trail),
@@ -88,9 +88,9 @@ fn rects() -> [Rect; 8] {
     ]
 }
 
-/// The mini progress bars shown inside the CHARACTERS / WARDROBE / JUKEBOX menu
-/// buttons (indices 1, 3, 4).
-fn menu_bars(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u32)> {
+/// The collection counts shown inside the CHARACTERS / WARDROBE / JUKEBOX menu
+/// buttons (indices 1, 3, 4), as `(label, cur, total)`.
+fn menu_counts(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u32)> {
     match i {
         1 => {
             let ((own, total), (lv_max, _)) = character_collection(s);
@@ -264,16 +264,16 @@ impl MainMenu {
                 _ => Style::Normal,
             };
             let size = if i == 0 { 22.0 } else { 16.0 };
-            // CHARACTERS / WARDROBE / JUKEBOX carry their collection bars inside
-            // the regular-sized button.
+            // CHARACTERS / WARDROBE / JUKEBOX carry their collection counts inside
+            // the regular-sized button, under the title (no bars).
             let tapped = if matches!(i, 1 | 3 | 4) {
-                widgets::button_with_bars(
+                widgets::button_with_counts(
                     cx,
                     r,
                     &labels[i],
                     style,
                     i == self.focus,
-                    &menu_bars(i, s),
+                    &menu_counts(i, s),
                 )
             } else {
                 widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false)
