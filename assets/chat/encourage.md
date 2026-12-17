@@ -27,7 +27,6 @@ wholesome run incoming
 the win is coming
 you deserve the pb
 never alone
-kind to yourself
 ┬─┬ノ( º _ ºノ) calm down chat
 (ﾉ´ー`)ﾉ there there
 (っ´ω`)っ hug
