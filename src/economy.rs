@@ -57,12 +57,14 @@ impl Banner {
     }
 
     /// Every pullable item on this banner. Owned items stay in the pool on
-    /// purpose, so completing a collection takes longer.
-    pub fn pool(self) -> Vec<&'static ItemDef> {
+    /// purpose, so completing a collection takes longer — except characters
+    /// at the level cap (DESIGN §3.2/§3.3): they can no longer be pulled, so
+    /// they are not in the oshi pool at all.
+    pub fn pool(self, save: &SaveData) -> Vec<&'static ItemDef> {
         content::gacha_pool()
             .into_iter()
             .filter(|d| match self {
-                Banner::Oshi => d.kind == content::ItemKind::Character,
+                Banner::Oshi => d.kind == content::ItemKind::Character && !save.is_max_level(d.id),
                 Banner::Stage => matches!(
                     d.kind,
                     content::ItemKind::PlatformSkin
@@ -170,6 +172,16 @@ fn grant(save: &mut SaveData, def: &ItemDef) -> (bool, Option<u32>) {
     (false, None)
 }
 
+/// A character that just hit the level cap can no longer be pulled, so it also
+/// stops being the pity target (DESIGN §3.2): clear the target and any pending
+/// guarantee.
+fn clear_target_if_maxed(save: &mut SaveData, id: &str) {
+    if save.is_max_level(id) && save.target_oshi == id {
+        save.target_oshi.clear();
+        save.guaranteed_target = false;
+    }
+}
+
 /// The oshi banner's 10th-pull 50/50: the target on a win or while guaranteed,
 /// else a uniform other oshi (which sets the guarantee for the next cycle's
 /// 10th). Returns (item, won, guaranteed).
@@ -212,16 +224,16 @@ fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut Pull
     let def = if banner.has_pity() && !save.target_oshi.is_empty() {
         save.oshi_pity = (save.oshi_pity + 1) % OSHI_CYCLE;
         if save.oshi_pity == 0 {
-            let pool = banner.pool();
+            let pool = banner.pool(save);
             let (def, won, guaranteed) = pick_50_50(save, rng, &pool);
             result.fifty_fifty = Some(won);
             result.guaranteed = guaranteed;
             def
         } else {
-            *rng.pick(&banner.pool())
+            *rng.pick(&banner.pool(save))
         }
     } else {
-        *rng.pick(&banner.pool())
+        *rng.pick(&banner.pool(save))
     };
     let (is_new, level_up) = grant(save, def);
     result.item_id = def.id;
@@ -235,6 +247,7 @@ fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut Pull
     if is_new && def.kind == content::ItemKind::Character {
         result.set_unlocked = save.grant_owned_set_unlocks();
     }
+    clear_target_if_maxed(save, def.id);
 }
 
 /// Pull sizes offered on a banner: the oshi banner has 1x and a discounted 10x, the
@@ -269,6 +282,11 @@ pub fn pull(
     let Some(cost) = pull_price(banner, count) else {
         return Err(ShopError::NotForSale);
     };
+    // Nothing left to pull on this banner (every oshi at the level cap): refuse
+    // before charging (DESIGN §3.2).
+    if banner.pool(save).is_empty() {
+        return Err(ShopError::NotForSale);
+    }
     if !save.spend(cost) {
         return Err(ShopError::CantAfford);
     }
@@ -757,8 +775,10 @@ mod tests {
     #[test]
     fn oshi_banner_rolls_uniformly() {
         // Rolls 1-9 of each cycle are uniform over every oshi, average included.
-        let pool = Banner::Oshi.pool();
+        // force-unlock keeps the pool from shrinking as oshi hit the level cap.
         let mut save = rich_save(SINGLE_PULL_PRICE * 30_000);
+        save.force_unlock = true;
+        let pool = Banner::Oshi.pool(&save);
         save.target_oshi = four_star_target();
         let mut rng = Rng::new(0xB0B0_1234);
         let mut counts: std::collections::HashMap<&str, u32> =
@@ -785,8 +805,8 @@ mod tests {
     #[test]
     fn stage_and_bgm_banners_roll_uniformly_and_keep_owned_items() {
         for banner in [Banner::Stage, Banner::Bgm] {
-            let pool = banner.pool();
             let mut save = rich_save(MERCH_PULL_PRICE * 12_000);
+            let pool = banner.pool(&save);
             for d in &pool {
                 save.unlock(d.id);
             }
@@ -891,10 +911,83 @@ mod tests {
     }
 
     #[test]
+    fn maxed_oshis_leave_the_banner_pool() {
+        let mut save = SaveData::default();
+        save.unlock("twin_wan");
+        while save.level_up_character("twin_wan").is_some() {}
+        assert!(save.is_max_level("twin_wan"));
+        let full = Banner::Oshi.pool(&SaveData::default());
+        let pool = Banner::Oshi.pool(&save);
+        assert!(full.iter().any(|d| d.id == "twin_wan"));
+        assert!(pool.iter().all(|d| d.id != "twin_wan"));
+        assert_eq!(pool.len(), full.len() - 1);
+        // Only the oshi banner filters; the merch and BGM pools are untouched.
+        let fresh = SaveData::default();
+        assert_eq!(
+            Banner::Stage.pool(&save).len(),
+            Banner::Stage.pool(&fresh).len()
+        );
+        assert_eq!(
+            Banner::Bgm.pool(&save).len(),
+            Banner::Bgm.pool(&fresh).len()
+        );
+        // Under force-unlock nothing reads as maxed, so the pool stays full.
+        let fu = SaveData {
+            force_unlock: true,
+            ..SaveData::default()
+        };
+        assert_eq!(Banner::Oshi.pool(&fu).len(), full.len());
+    }
+
+    #[test]
+    fn an_empty_oshi_pool_refuses_pulls_without_charging() {
+        let mut save = rich_save(SINGLE_PULL_PRICE * 10);
+        for d in content::gacha_pool() {
+            if d.kind == content::ItemKind::Character {
+                save.unlock(d.id);
+                while save.level_up_character(d.id).is_some() {}
+            }
+        }
+        assert!(Banner::Oshi.pool(&save).is_empty());
+        let money = save.money;
+        let mut rng = Rng::new(1);
+        assert_eq!(
+            pull(&mut save, &mut rng, Banner::Oshi, 1),
+            Err(ShopError::NotForSale)
+        );
+        assert_eq!(
+            pull(&mut save, &mut rng, Banner::Oshi, 10),
+            Err(ShopError::NotForSale)
+        );
+        assert_eq!(save.money, money, "no charge when nothing is left to pull");
+        assert_eq!(save.total_pulls, 0);
+    }
+
+    #[test]
+    fn maxing_the_pity_target_clears_the_target() {
+        let mut save = SaveData::default();
+        save.unlock("racco");
+        save.target_oshi = "racco".into();
+        save.guaranteed_target = true;
+        while save.level_up_character("racco").is_some() {}
+        clear_target_if_maxed(&mut save, "racco");
+        assert_eq!(save.target_oshi, "");
+        assert!(!save.guaranteed_target);
+        // A different maxed character leaves the target alone.
+        let mut save = SaveData::default();
+        save.unlock("racco");
+        save.unlock("twin_wan");
+        while save.level_up_character("twin_wan").is_some() {}
+        save.target_oshi = "racco".into();
+        clear_target_if_maxed(&mut save, "twin_wan");
+        assert_eq!(save.target_oshi, "racco");
+    }
+
+    #[test]
     fn signature_items_stay_off_every_banner() {
         let everything: Vec<&str> = Banner::ALL
             .iter()
-            .flat_map(|b| b.pool())
+            .flat_map(|b| b.pool(&SaveData::default()))
             .map(|d| d.id)
             .collect();
         for (hat, _) in content::SIGNATURE_ITEMS {
@@ -968,14 +1061,15 @@ mod tests {
 
     #[test]
     fn banner_pools_split_by_kind() {
-        let oshi = Banner::Oshi.pool();
+        let fresh = SaveData::default();
+        let oshi = Banner::Oshi.pool(&fresh);
         assert!(oshi.iter().all(|d| d.kind == content::ItemKind::Character));
-        let stage = Banner::Stage.pool();
+        let stage = Banner::Stage.pool(&fresh);
         assert!(stage.iter().all(|d| !matches!(
             d.kind,
             content::ItemKind::Character | content::ItemKind::Bgm
         )));
-        let bgm = Banner::Bgm.pool();
+        let bgm = Banner::Bgm.pool(&fresh);
         assert!(bgm.iter().all(|d| d.kind == content::ItemKind::Bgm));
         // Pools partition the full gacha pool: no item on two banners.
         assert_eq!(
@@ -994,7 +1088,7 @@ mod tests {
         );
         // Achievement items stay off every banner.
         for banner in Banner::ALL {
-            assert!(banner.pool().iter().all(|d| d.id != "server_farm"));
+            assert!(banner.pool(&fresh).iter().all(|d| d.id != "server_farm"));
         }
     }
 
@@ -1329,7 +1423,12 @@ mod tests {
         assert!(save.is_unlocked("golden_whale_crown"));
         assert!(save.is_unlocked("server_farm"));
         // It is not on any banner's gacha pool.
-        assert!(!Banner::Stage.pool().iter().any(|d| d.id == "server_farm"));
+        assert!(
+            !Banner::Stage
+                .pool(&save)
+                .iter()
+                .any(|d| d.id == "server_farm")
+        );
     }
 
     #[test]
@@ -1368,7 +1467,7 @@ mod tests {
 
     #[test]
     fn backgrounds_join_the_stage_banner() {
-        let stage = Banner::Stage.pool();
+        let stage = Banner::Stage.pool(&SaveData::default());
         for id in [
             "shrine_stairs",
             "city_pop_rooftop",

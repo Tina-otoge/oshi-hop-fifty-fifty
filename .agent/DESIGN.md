@@ -168,6 +168,7 @@ Event reveal (start line in view) also fires a 3-line `Event` chat burst and a f
 ### 3.2 Gacha Banners
 - **Prices** (owner, 2026-12-16): the **Oshi Banner** offers `1x PULL = 100` and a discounted `10x PULL = 900`. The **Merch** and **BGM** banners offer `1x = 1,000`, `5x = 5,000` and `10x = 10,000`: a flat 1K per pull, no discount (`economy::pull_counts` / `pull_price`).
 - **No rarity.** Every banner item has equal odds and there are no tiers, rates or rarity colors. Owned items stay in the pool on purpose, so a full collection takes longer. Duplicates: characters level up (§3.3), every other duplicate is just a duplicate.
+  - Exception (owner, 2026-12-16): a character at the level cap (§3.3) **leaves the Oshi Banner pool entirely** — it can no longer be pulled from any banner, single or 10-pull, 50/50 included. If the maxed character was the pity target, the target is cleared (and any pending guarantee dropped). When the pool is empty the banner shows the `all_owned` line and pulls are refused. Other owned items (merch, BGM) stay in their pools.
 - **Banners**:
   - **Oshi Banner** (characters only): the player picks any gacha oshi as the **pity target**. A counter advances on every oshi-banner pull, single or 10-pull. Pulls 1-9 of a cycle are uniform random over every gacha oshi, target included. The **10th pull of a cycle is a 50/50**: win -> the target; lose -> a uniform random other oshi, and the next cycle's 10th pull is guaranteed to be the target (hard pity). The counter resets after every 10th pull. With **no target set** every pull is plain random and the counter is frozen (it neither advances nor resets).
     - Counter rules: setting, switching or clearing the target never resets the count; clearing freezes it and it resumes from the same value when a target is set again. Clearing also drops any pending guarantee.
@@ -192,7 +193,7 @@ Shared base chibi geometry (`36 x 46 px`, `2 px` `#24222E` outline):
 - **Body**: `20 x 16 px` rounded-look trapezoid/rect from `y = -18` to `y = -2`, two tiny `5 x 4 px` feet at bottom.
 - **Squash & Stretch**: On bounce, set `scale = (1.22, 0.78)` lerping back to `(1.0, 1.0)` over `0.10 s`. While `vy < -500`, gently stretch to `(0.90, 1.12)`.
 
-**Character levels (owner, 2026-12-15)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap 5). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips, the next unlock, and an OUTFIT button; gacha dupe cards show `LV n`.
+**Character levels (owner, 2026-12-15; cap raised owner, 2026-12-16)**: every owned character starts at level 1; a duplicate pull of a character raises its level by 1 (cap **10**). Level 2 unlocks alt outfit 1 and level 5 unlocks alt outfit 2 (perks removed, owner 2026-12-16: no level-3 skill); levels 6-10 unlock nothing new, they only count copies. At level 10 the character **cannot level up and can no longer be pulled from the Oshi Banner** (§3.2: it leaves the pool, and a pity target at the cap is cleared). Outfits are hue-shifted costume variants (skin/blush/eyes/neutrals kept) selectable per character on the Character Select stage. Char select shows level pips (10), the next unlock, and an OUTFIT button; gacha dupe cards show `LV n`.
 
 > Since 2026-12-16, 14 signature accessories that used to be part of a sprite (Racco's trashcan lid
 > included) are signature hats unlocked by owning 5 copies of their oshi, never by gacha
@@ -979,7 +980,7 @@ Saved automatically on: run end, gacha pull, equipment change, achievement unloc
 Data persisted:
 - `money`, `best_height_m`, `total_enemies_defeated`, `total_springs_hit`, `total_pulls`
 - `oshi_pity` (`0..=9`, the oshi banner's 50/50 cycle counter), `guaranteed_target`, `target_oshi` ("" = no target)
-- `unlocked_characters`, `character_levels` (id -> level 1..=5), `character_outfits` (id -> selected outfit), `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
+- `unlocked_characters`, `character_levels` (id -> level 1..=10), `character_outfits` (id -> selected outfit), `unlocked_bgms`, `unlocked_hats`, `unlocked_trails`, `unlocked_platforms`, `unlocked_achievements`
 - `equipped_character`, `equipped_hat`, `equipped_trail`, `equipped_platform`, `equipped_bgm`, `bgm_shuffle`
 - `master_volume`, `bgm_volume`, `sfx_volume`, `touch_control_mode` (`"zones"` | `"drag"` | `"tilt"`), `tilt_sensitivity` (`1.0`), `touch_hud_mode` (`"auto"` | `"on"` | `"off"`)
 

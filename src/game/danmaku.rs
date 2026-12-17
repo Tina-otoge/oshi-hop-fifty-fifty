@@ -82,6 +82,12 @@ const NEAR_MILESTONE_BURST: usize = 2;
 /// Ambient share from `NearMilestone` inside a window; `0.4` when combo hot also applies.
 const NEAR_MILESTONE_SHARE: f32 = 0.6;
 const NEAR_MILESTONE_SHARE_WITH_COMBO: f32 = 0.4;
+/// Anticipation cadence inside a window ramps with proximity to the milestone:
+/// `NEAR_RATE_MIN` lines/s at the window edge, up to `NEAR_RATE_MAX` from
+/// `NEAR_RATE_FULL_P` of the way in — at 975 m of the 850..1,000 window that is ~1.9/s.
+const NEAR_RATE_MIN: f32 = 0.25;
+const NEAR_RATE_MAX: f32 = 2.0;
+const NEAR_RATE_FULL_P: f32 = 0.85;
 /// Waiting/lurker lines only once the player has sat on the game over screen this long.
 const DEATH_WAITING_AFTER: f32 = 20.0;
 /// The run counts as stuck once its height has not gone up for this long.
@@ -531,6 +537,9 @@ pub struct Danmaku {
     next_near: usize,
     /// The milestone whose anticipation window the run is inside, if any.
     near_window: Option<u32>,
+    /// Seconds until the next proximity-ramped `NearMilestone` line; only used while
+    /// `near_window` is set.
+    near_t: f32,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
     /// `time` of the last superchat that actually spawned; drives the combo > 40
@@ -601,6 +610,7 @@ impl Danmaku {
             combo_hot_step: None,
             next_near: 0,
             near_window: None,
+            near_t: 0.0,
             superchat_spawns: Vec::new(),
             last_superchat_t: 0.0,
             doomed_fired: false,
@@ -678,12 +688,14 @@ impl Danmaku {
         0.45 + 0.4 * t
     }
 
-    /// Track big-milestone anticipation windows: entering one queues its opener burst.
+    /// Track big-milestone anticipation windows: entering one queues its opener burst
+    /// and arms the proximity-ramped cadence.
     fn update_near_window(&mut self, height_m: u32) {
         while let Some(&(start, at)) = NEAR_MILESTONES.get(self.next_near) {
             if height_m < at {
                 if height_m >= start && self.near_window != Some(at) {
                     self.near_window = Some(at);
+                    self.near_t = self.near_interval(at, height_m);
                     self.burst_mixed(Pool::NearMilestone, NEAR_MILESTONE_BURST, &[]);
                 }
                 break;
@@ -757,6 +769,9 @@ impl Danmaku {
         self.best_m = prior_best_m;
         if self.death.is_none() {
             self.update_near_window(height_m);
+            if let Some(at) = self.near_window {
+                self.near_tick(dt, at);
+            }
             while let Some(&(at, pool)) = MILESTONES.get(self.next_milestone) {
                 if height_m < at {
                     break;
@@ -1316,6 +1331,31 @@ impl Danmaku {
         self.push_extras(pool, 0.0);
     }
 
+    /// Proximity-ramped anticipation cadence: the closer the run gets to the milestone,
+    /// the shorter the interval between `NearMilestone` lines (docs/chat-triggers.md
+    /// "Nearing milestone rules"). Ignores the quiet budget like the entry burst; the
+    /// lane guard still applies, and the CHAT frequency thins these like any line.
+    fn near_tick(&mut self, dt: f32, at: u32) {
+        self.near_t -= dt;
+        if self.near_t > 0.0 {
+            return;
+        }
+        self.near_t = self.near_interval(at, self.height_m);
+        self.near_ambient(at);
+    }
+
+    /// Seconds until the next `NearMilestone` line at `height_m`, jittered like the
+    /// ambient interval: `1 / near_rate(proximity)` across the window.
+    fn near_interval(&mut self, at: u32, height_m: u32) -> f32 {
+        let start = NEAR_MILESTONES
+            .iter()
+            .find_map(|&(s, m)| (m == at).then_some(s))
+            .unwrap_or(at);
+        let span = (at - start).max(1) as f32;
+        let p = ((height_m.saturating_sub(start)) as f32 / span).clamp(0.0, 1.0);
+        (1.0 / near_rate(p)) * self.rng.range_f32(0.75, 1.25)
+    }
+
     /// A `NearMilestone` ambient line with `{k}` filled in for `at`.
     fn near_ambient(&mut self, at: u32) {
         let Some(&i) = self
@@ -1726,6 +1766,14 @@ pub fn activity(height_m: u32) -> f32 {
     } else {
         (height_m as f32 / ACTIVITY_CAP_M).min(1.0)
     }
+}
+
+/// `NearMilestone` lines per second at proximity `p` across an anticipation window
+/// (0 at the edge, 1 at the milestone): a quadratic ramp already at full rate from
+/// `NEAR_RATE_FULL_P` on, so 975 m of the 850..1,000 window gets almost 2 lines/s.
+fn near_rate(p: f32) -> f32 {
+    let t = (p / NEAR_RATE_FULL_P).clamp(0.0, 1.0);
+    NEAR_RATE_MIN + (NEAR_RATE_MAX - NEAR_RATE_MIN) * t * t
 }
 
 /// Short label for a big milestone, substituted for `{k}` in anticipation lines.
@@ -2458,19 +2506,26 @@ mod tests {
 
     /// Ambient lines spawned over `secs` at a fixed height with no combo or events. One
     /// warm-up update fires (and is discarded with) the height's milestones so they do
-    /// not count as ambient.
+    /// not count as ambient. Proximity-ramped `NearMilestone` lines are excluded too:
+    /// this helper measures the ambient curve, not the anticipation surge.
     fn ambient_lines(seed: u64, secs: f32, height: u32) -> usize {
         let mut d = Danmaku::new(seed);
         d.update(DT, height, 0);
         d.comments.clear();
         d.queue.clear();
         let mut spawned = 0;
-        let mut known = d.messages as usize;
+        let mut seen: Vec<&'static str> = Vec::new();
         for _ in 0..(secs / DT) as usize {
             d.update(DT, height, 0);
-            let now = d.messages as usize;
-            spawned += now.saturating_sub(known);
-            known = now;
+            for c in &d.comments {
+                let is_near = [1000u32, 2500, 5000, 7500]
+                    .iter()
+                    .any(|&at| near_lines_for(at).iter().any(|l| l.as_str() == c.text));
+                if !seen.contains(&c.text) && !is_near {
+                    seen.push(c.text);
+                    spawned += 1;
+                }
+            }
         }
         spawned
     }
@@ -2720,6 +2775,63 @@ mod tests {
         let want = NEAR_MILESTONE_SHARE_WITH_COMBO;
         assert!((near - want).abs() < 0.15, "{near}");
         assert!((hot - (1.0 - want) * 0.85).abs() < 0.15, "{hot}");
+    }
+
+    #[test]
+    fn near_milestone_cadence_ramps_with_proximity() {
+        // The rate function: monotonic, a trickle at the window edge, capped at max.
+        assert!((near_rate(0.0) - NEAR_RATE_MIN).abs() < 1e-6);
+        let mut prev = near_rate(0.0);
+        for i in 1..=100 {
+            let r = near_rate(i as f32 / 100.0);
+            assert!(r >= prev - 1e-6, "rate dropped at p={i}/100");
+            prev = r;
+        }
+        assert!((near_rate(1.0) - NEAR_RATE_MAX).abs() < 1e-6);
+        // At 975 m of the 850..1,000 window (p = 125/150) the cadence is almost 2 lines/s.
+        let at_975 = near_rate(125.0 / 150.0);
+        assert!(
+            (1.8..2.0).contains(&at_975),
+            "975 m should be almost 2 lines/s, got {at_975}"
+        );
+    }
+
+    #[test]
+    fn near_milestone_lines_surge_in_the_final_stretch() {
+        let near = near_lines_for(1000);
+        for seed in 0..8 {
+            let mut d = Danmaku::new(seed);
+            // Climb 850 -> 1,000 m at 20 m/s (~7.5 s), recording when each near line spawns.
+            let mut seen: Vec<&'static str> = Vec::new();
+            let mut spawned: Vec<(f32, u32)> = Vec::new();
+            let mut acc = 0.0_f32;
+            loop {
+                acc += DT;
+                let h = 850 + (acc * 20.0) as u32;
+                if h >= 1000 {
+                    break;
+                }
+                d.update(DT, h, 0);
+                for c in &d.comments {
+                    if !seen.contains(&c.text) && near.iter().any(|l| l == c.text) {
+                        seen.push(c.text);
+                        spawned.push((d.time, h));
+                    }
+                }
+            }
+            // A few lines from 900 m on, then a surge in the last 25 m (975..1,000 = 1.25 s).
+            let from_900 = spawned.iter().filter(|&&(_, h)| h >= 900).count();
+            assert!(
+                (2..=12).contains(&from_900),
+                "seed {seed}: {from_900} near lines from 900 m: {spawned:?}"
+            );
+            let surge = spawned.iter().filter(|&&(_, h)| h >= 975).count();
+            let rate = surge as f32 / 1.25;
+            assert!(
+                rate >= 1.5,
+                "seed {seed}: only {rate}/s in the 975-1,000 m stretch: {spawned:?}"
+            );
+        }
     }
 
     #[test]
