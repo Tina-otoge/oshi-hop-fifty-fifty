@@ -421,8 +421,8 @@ mod tests {
             assert!(rs[i].y + rs[i].h <= render::LOGICAL_H);
         }
         // All grid buttons are the regular size again (bars live inside them).
-        for i in 1..7 {
-            assert_eq!(rs[i].h, 56.0, "button {i} grew");
+        for (i, r) in rs.iter().enumerate().take(7).skip(1) {
+            assert_eq!(r.h, 56.0, "button {i} grew");
         }
     }
 }
