@@ -155,6 +155,9 @@ pub struct SaveData {
     pub target_oshi: String,
 
     pub unlocked_characters: Vec<String>,
+    /// Stashed cosmetics of every character but the equipped one (absent = defaults).
+    #[serde(default)]
+    pub character_loadouts: std::collections::BTreeMap<String, Loadout>,
     /// Duplicate-pull levels per character id (absent = level 1).
     #[serde(default)]
     pub character_levels: std::collections::BTreeMap<String, u32>,
@@ -169,6 +172,9 @@ pub struct SaveData {
     pub unlocked_achievements: Vec<String>,
 
     pub equipped_character: String,
+    /// The four equipped cosmetics below belong to `equipped_character`. Every
+    /// other character keeps its own set in `character_loadouts`, swapped in
+    /// and out when the character changes.
     pub equipped_hat: String,
     pub equipped_trail: String,
     pub equipped_platform: String,
@@ -203,6 +209,27 @@ pub struct SaveData {
     /// serialized, so restarting without the flag restores the real state.
     #[serde(skip)]
     pub force_unlock: bool,
+}
+
+/// Props, trail, platform skin and background one character wears.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Loadout {
+    pub hat: String,
+    pub trail: String,
+    pub platform: String,
+    pub background: String,
+}
+
+impl Default for Loadout {
+    fn default() -> Self {
+        Self {
+            hat: DEFAULT_HAT.to_string(),
+            trail: DEFAULT_TRAIL.to_string(),
+            platform: DEFAULT_PLATFORM.to_string(),
+            background: DEFAULT_BACKGROUND.to_string(),
+        }
+    }
 }
 
 fn default_background() -> String {
@@ -246,6 +273,7 @@ impl Default for SaveData {
             guaranteed_target: false,
             target_oshi: NO_TARGET_OSHI.to_string(),
             unlocked_characters: vec![DEFAULT_CHARACTER.to_string()],
+            character_loadouts: std::collections::BTreeMap::new(),
             character_levels: std::collections::BTreeMap::new(),
             character_outfits: std::collections::BTreeMap::new(),
             unlocked_bgms: vec![DEFAULT_BGM.to_string()],
@@ -753,6 +781,37 @@ impl SaveData {
         true
     }
 
+    /// Cosmetics worn by `id`: the live fields for the equipped character, the
+    /// stash for everyone else.
+    pub fn loadout(&self, id: &str) -> Loadout {
+        if id == self.equipped_character {
+            Loadout {
+                hat: self.equipped_hat.clone(),
+                trail: self.equipped_trail.clone(),
+                platform: self.equipped_platform.clone(),
+                background: self.equipped_background.clone(),
+            }
+        } else {
+            self.character_loadouts.get(id).cloned().unwrap_or_default()
+        }
+    }
+
+    fn switch_character(&mut self, id: &str) {
+        if id == self.equipped_character {
+            return;
+        }
+        let incoming = self.character_loadouts.remove(id).unwrap_or_default();
+        let outgoing = self.loadout(&self.equipped_character);
+        let previous = std::mem::replace(&mut self.equipped_character, id.to_string());
+        if outgoing != Loadout::default() {
+            self.character_loadouts.insert(previous, outgoing);
+        }
+        self.equipped_hat = incoming.hat;
+        self.equipped_trail = incoming.trail;
+        self.equipped_platform = incoming.platform;
+        self.equipped_background = incoming.background;
+    }
+
     /// Equip an item if it exists and is unlocked. Returns whether it is equipped.
     pub fn equip(&mut self, id: &str) -> bool {
         if !self.is_unlocked(id) {
@@ -762,7 +821,7 @@ impl SaveData {
             return false;
         };
         match def.kind {
-            ItemKind::Character => self.equipped_character = id.to_string(),
+            ItemKind::Character => self.switch_character(id),
             ItemKind::Bgm => self.equipped_bgm = id.to_string(),
             ItemKind::Hat => self.equipped_hat = id.to_string(),
             ItemKind::Trail => self.equipped_trail = id.to_string(),
@@ -770,6 +829,27 @@ impl SaveData {
             ItemKind::Background => self.equipped_background = id.to_string(),
         }
         true
+    }
+
+    fn sanitize_loadouts(&mut self) {
+        let equipped = self.equipped_character.clone();
+        let mut stash = std::mem::take(&mut self.character_loadouts);
+        stash.retain(|id, _| *id != equipped && content::is_character(id));
+        for l in stash.values_mut() {
+            let fix = |slot: &mut String, kind: ItemKind, default: &str| {
+                let ok =
+                    self.is_unlocked(slot) && content::item(slot).map(|d| d.kind) == Some(kind);
+                if !ok {
+                    *slot = default.to_string();
+                }
+            };
+            fix(&mut l.hat, ItemKind::Hat, DEFAULT_HAT);
+            fix(&mut l.trail, ItemKind::Trail, DEFAULT_TRAIL);
+            fix(&mut l.platform, ItemKind::PlatformSkin, DEFAULT_PLATFORM);
+            fix(&mut l.background, ItemKind::Background, DEFAULT_BACKGROUND);
+        }
+        stash.retain(|_, l| *l != Loadout::default());
+        self.character_loadouts = stash;
     }
 
     /// Drop unknown/duplicate ids, restore starter unlocks, clamp volumes and
@@ -849,6 +929,8 @@ impl SaveData {
         if self.target_oshi.is_empty() {
             self.guaranteed_target = false;
         }
+
+        self.sanitize_loadouts();
 
         // Levels/outfits only exist for real characters; clamp to their ranges.
         self.character_levels.retain(|id, lvl| {
@@ -1382,6 +1464,26 @@ mod tests {
         assert!(!s.unlock("mochi_tan"), "starter already unlocked");
         assert!(!s.unlock("bogus_id"));
         assert!(s.is_unlocked("racco"));
+    }
+
+    #[test]
+    fn cosmetics_are_saved_per_character() {
+        let mut s = SaveData::default();
+        s.unlock("twin_wan");
+        s.unlock("shrine_stairs");
+        assert!(s.equip("shrine_stairs"));
+        assert!(s.equip("twin_wan"));
+        assert_eq!(s.equipped_background, DEFAULT_BACKGROUND, "fresh loadout");
+        assert_eq!(s.loadout("mochi_tan").background, "shrine_stairs");
+        assert!(s.equip("mochi_tan"));
+        assert_eq!(s.equipped_background, "shrine_stairs");
+        assert_eq!(s.loadout("twin_wan").background, DEFAULT_BACKGROUND);
+        s.sanitize();
+        assert!(
+            s.character_loadouts
+                .values()
+                .all(|l| *l != Loadout::default())
+        );
     }
 
     #[test]

@@ -23,11 +23,15 @@ const BLURB_Y: f32 = 164.0;
 const BLURB_SIZE: f32 = 12.0;
 const BLURB_LINE_H: f32 = 16.0;
 const BLURB_W: f32 = 262.0;
+/// Two stacked collection lines (OWNED, LV.MAX) between the status line and the grid.
+const BARS_Y: f32 = 276.0;
+const BAR_H: f32 = 16.0;
+const BAR_GAP: f32 = 4.0;
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 280.0,
+    y: 318.0,
     w: 480.0,
-    h: 510.0,
+    h: 472.0,
 };
 
 #[derive(Default)]
@@ -171,6 +175,11 @@ impl CharSelect {
         // The stage (panel plus its fixed lock/status and blurb lines) is
         // drawn over the paper mask above and below the grid viewport.
         self.draw_stage(cx);
+        let ((own, total), (lv_max, _)) = super::character_collection(&cx.save);
+        for (i, (label, cur)) in [("OWNED", own), ("LV.MAX", lv_max)].into_iter().enumerate() {
+            let y = BARS_Y + i as f32 * (BAR_H + BAR_GAP);
+            widgets::progress_line(cx, Rect::new(18.0, y, 444.0, BAR_H), label, cur, total);
+        }
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
         }
@@ -192,7 +201,12 @@ impl CharSelect {
         let mut pose = Pose::new(v2(rr.x + 52.0, rr.y + 80.0));
         pose.scale = v2(1.25, 1.25);
         pose.time = cx.time + i as f32 * 0.4;
-        render::draw_character_outfit(c.id, "none", cx.save.character_outfit(c.id), &pose);
+        render::draw_character_outfit(
+            c.id,
+            &cx.save.loadout(c.id).hat,
+            cx.save.character_outfit(c.id),
+            &pose,
+        );
         let tc = if unlocked { pal::INK } else { pal::CARD_SHADOW };
         render::draw_text(
             &cx.fonts.bold,
@@ -238,23 +252,28 @@ impl CharSelect {
         let unlocked = cx.save.is_unlocked(c.id);
         let stage = Rect::new(12.0, 64.0, 456.0, 180.0);
         render::panel(stage);
-        let mut pose = Pose::new(v2(100.0, 210.0 - ((cx.time * 3.5).sin().abs() * 18.0)));
+        let look = cx.save.loadout(c.id);
+        let inner = Rect::new(stage.x + 3.0, stage.y + 3.0, stage.w - 6.0, stage.h - 6.0);
+        let (_, height) = super::wardrobe::band_cycle(cx.time);
+        render::draw_background_in(inner, cx.time * 40.0, height, cx.time, &look.background);
+        render::fill_rect(
+            Rect::new(188.0, inner.y, inner.x + inner.w - 188.0, inner.h),
+            pal::with_alpha(pal::CARD, 0.78),
+        );
+        let feet = v2(100.0, 210.0 - ((cx.time * 3.5).sin().abs() * 18.0));
+        let mut pose = Pose::new(feet);
         pose.scale = v2(2.0, 2.0);
         pose.time = cx.time;
         pose.rising = true;
         render::draw_platform(
             render::PlatformLook::SketchPad,
-            &cx.save.equipped_platform,
+            &look.platform,
             v2(100.0, 217.0),
             96.0,
             cx.time,
         );
-        let hat = if cx.save.equipped_character == c.id {
-            cx.save.equipped_hat.as_str()
-        } else {
-            "none"
-        };
-        render::draw_character_outfit(c.id, hat, cx.save.character_outfit(c.id), &pose);
+        super::wardrobe::trail_particles(cx.time, &look.trail, feet);
+        render::draw_character_outfit(c.id, &look.hat, cx.save.character_outfit(c.id), &pose);
 
         let f = &cx.fonts;
         render::draw_text(

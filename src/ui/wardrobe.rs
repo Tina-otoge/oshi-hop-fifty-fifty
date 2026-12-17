@@ -474,6 +474,18 @@ pub(crate) fn band_cycle(time: f32) -> (usize, f32) {
     }
 }
 
+/// Twelve trail particles streaming down from a chibi whose feet are at `feet`.
+pub fn trail_particles(t: f32, trail: &str, feet: macroquad::math::Vec2) {
+    for k in 0..12u32 {
+        let age = ((t * 2.2 + k as f32 / 12.0).fract()).min(0.99);
+        let pos = v2(
+            feet.x + ((k * 37) % 13) as f32 - 6.0 + (age * 6.0 + k as f32).sin() * 4.0,
+            feet.y - 14.0 + age * 46.0,
+        );
+        render::draw_trail_particle(trail, pos, age, k * 11 + 3);
+    }
+}
+
 /// Chibi jumping on a sample pad with trail particles (feet rest on `base`).
 pub fn preview(
     cx: &Ctx,
@@ -510,14 +522,7 @@ pub fn preview(
         88.0,
         t,
     );
-    for k in 0..12u32 {
-        let age = ((t * 2.2 + k as f32 / 12.0).fract()).min(0.99);
-        let pos = v2(
-            feet.x + ((k * 37) % 13) as f32 - 6.0 + (age * 6.0 + k as f32).sin() * 4.0,
-            feet.y - 14.0 + age * 46.0,
-        );
-        render::draw_trail_particle(trail, pos, age, k * 11 + 3);
-    }
+    trail_particles(t, trail, feet);
     let mut pose = Pose::new(feet);
     pose.scale = if ph < 0.06 {
         v2(2.3, 1.7)
