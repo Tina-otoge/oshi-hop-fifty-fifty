@@ -299,7 +299,7 @@ impl Wardrobe {
             Source::Default => "DEFAULT",
             Source::Gacha => "GACHA",
             Source::Achievement(_) => "MILESTONE",
-            Source::Signature(_) => "5 COPIES",
+            Source::Signature(_) => "LV.5",
             Source::Owns(_) => "OSHI SET",
         };
         render::draw_text(
@@ -327,7 +327,7 @@ impl Wardrobe {
             )
         } else if matches!(def.source, Source::Signature(_)) {
             (
-                "LOCKED - 5 COPIES",
+                "LOCKED - LV.5",
                 pal::CARD_SHADOW,
                 Some(&|c, s, col| render::icons::padlock(c, s, col)),
             )

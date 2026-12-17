@@ -258,7 +258,7 @@ impl PullAnim {
         } else if res.level_up == Some(crate::content::SIGNATURE_COPIES) {
             widgets::tag(
                 cx,
-                "5 COPIES",
+                "LV.5",
                 v2(cxp, tag_y),
                 pal::ORIGIN_SIGNATURE,
                 pal::WHITE,

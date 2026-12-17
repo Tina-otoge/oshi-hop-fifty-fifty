@@ -290,11 +290,11 @@ pub fn signature_unlock_text(hat_id: &str) -> String {
     format!("NEW PROP: {}", name.to_uppercase())
 }
 
-/// Lock hint for a signature item: "LOCKED - 5 COPIES OF <OSHI NAME>".
+/// Lock hint for a signature item: "LOCKED - LV.5 <OSHI NAME>".
 pub fn signature_lock_text(oshi_id: &str) -> String {
     let name = content::item(oshi_id).map_or("", content::item_name);
     format!(
-        "LOCKED - {} COPIES OF {}",
+        "LOCKED - LV.{} {}",
         content::SIGNATURE_COPIES,
         name.to_uppercase()
     )
@@ -369,7 +369,7 @@ pub fn obtained_text(def: &ItemDef) -> Option<String> {
         Source::Signature(oshi) => {
             let name = content::item(oshi).map_or("", content::item_name);
             format!(
-                "From {} COPIES OF {}",
+                "From LV.{} {}",
                 content::SIGNATURE_COPIES,
                 name.to_uppercase()
             )
@@ -623,7 +623,7 @@ mod tests {
         let g = content::item("shrine_stairs").unwrap();
         assert_eq!(obtained_text(g).unwrap(), "From MERCH BANNER");
         let hat = content::item("lucky_gems").unwrap();
-        assert_eq!(obtained_text(hat).unwrap(), "From 5 COPIES OF PEBBO");
+        assert_eq!(obtained_text(hat).unwrap(), "From LV.5 PEBBO");
     }
 
     #[test]
@@ -640,9 +640,9 @@ mod tests {
     #[test]
     fn signature_lock_text_names_the_oshi_and_the_copy_count() {
         let hat = content::item("lucky_gems").unwrap();
-        assert_eq!(lock_text(hat), "LOCKED - 5 COPIES OF PEBBO");
+        assert_eq!(lock_text(hat), "LOCKED - LV.5 PEBBO");
         let lid = content::item("trashcan_lid_hat").unwrap();
-        assert_eq!(lock_text(lid), "LOCKED - 5 COPIES OF RACCO");
+        assert_eq!(lock_text(lid), "LOCKED - LV.5 RACCO");
         assert_eq!(signature_unlock_text("x_hair_clip"), "NEW PROP: X CLIP");
     }
 
