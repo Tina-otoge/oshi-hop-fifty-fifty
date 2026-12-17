@@ -368,8 +368,17 @@ fn draw_enemy(e: &Enemy, cam_top: f32) {
                 pal::with_alpha(pal::WHITE, 0.85),
             );
             m.disc(c + v2(-3.5, -7.5), 1.4, pal::with_alpha(pal::WHITE, 0.85));
-            for x in [-6.0, 6.0] {
-                m.ellipse(c + v2(x, 3.0), 1.6, 3.4, pal::INK);
+            for s in [-1.0, 1.0] {
+                m.ellipse(c + v2(11.0 * s, 6.5), 3.6, 2.2, pal::BLUSH);
+                let eye = [
+                    c + v2(2.5 * s, 3.5),
+                    c + v2(5.0 * s, 2.0),
+                    c + v2(8.5 * s, 2.5),
+                ];
+                m.stroke(&eye, 1.4, pal::EYE, false);
+                let tip = eye[2];
+                m.segment(tip, tip + v2(2.2 * s, -1.6), 1.1, pal::EYE);
+                m.segment(tip, tip + v2(2.6 * s, 0.6), 1.1, pal::EYE);
             }
         }
         EnemyKind::Cloud => {

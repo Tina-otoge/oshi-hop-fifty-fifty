@@ -139,7 +139,7 @@ First appears above `350 m`. Spawn rules: max `1` enemy per `420 px` vertical ba
 
 | Enemy | Nod (code comment only) | Visual Recipe | Behavior & Defeat |
 |---|---|---|---|
-| **Slime** | Artifact / Echo RNG | `38 x 28 px` pale-blue teardrop slime (`#7DD3FC` fill, `#38BDF8` base shade, white gloss, two small dark oval eyes) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops. |
+| **Slime** | Artifact / Echo RNG | `38 x 28 px` pale-blue teardrop slime (`#7DD3FC` fill, `#38BDF8` base shade, white gloss, closed happy eyes with lashes, pink blush) | Bobs vertically `+/- 8 px` in place. **Stomp** from above (`vy > 0`, player feet above enemy center) -> bounces player `vy = -820 px/s`, enemy squashes & pops. |
 | **Cloud** | Gacha salt | `48 x 30 px` 3-circle puffy cloud (`#64748B`, dark brow `#1E293B`, 2 light-blue `#38BDF8` tear drops below) | Patrols horizontally across `x = 40..440` at `95 px/s`. Stompable (`vy = -820 px/s`). |
 
 ### 2.6 Difficulty Ramp & Guaranteed-Solvable Generator
