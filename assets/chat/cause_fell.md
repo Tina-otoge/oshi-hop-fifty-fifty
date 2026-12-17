@@ -19,7 +19,6 @@ landing not found
 thats a long way down
 the gap was too wide
 the jump was greedy
-the arc was wrong
 bad trajectory
 the void claims another
 clip the fall in 4K
