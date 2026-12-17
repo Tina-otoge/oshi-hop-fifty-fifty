@@ -33,7 +33,7 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
         draw_power_up(p, g.cam_top, g.time);
     }
     for e in &g.enemies {
-        draw_enemy(e, g.cam_top, fonts);
+        draw_enemy(e, g.cam_top);
     }
     g.particles.draw_trail(g.cam_top, g.loadout.trail, g.time);
     draw_player(g, 0.0);
@@ -348,23 +348,28 @@ fn draw_power_up(p: &PowerUp, cam_top: f32, time: f32) {
     }
 }
 
-fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
+fn draw_enemy(e: &Enemy, cam_top: f32) {
     let c = e.center() - v2(0.0, cam_top);
     if !visible(c.y) {
         return;
     }
     let mut m = Mesh::new();
     match e.kind {
+        // nod: Tensura (Rimuru's slime form)
         EnemyKind::Slime => {
-            let base = c + v2(0.0, 14.0);
-            let dome = arc_pts(base, 19.0, 28.0, PI, 2.0 * PI, 18);
-            outlined(&mut m, &dome, rgb(0x7C3AED));
-            m.ellipse(c + v2(-7.0, -6.0), 5.0, 3.0, rgb(0xA78BFA));
-            for (x, s) in [(-7.0, 1.0), (7.0, -1.0)] {
-                let e0 = c + v2(x - 3.0 * s, -1.0);
-                let e1 = c + v2(x + 2.0 * s, 1.5);
-                let e2 = c + v2(x - 3.0 * s, 4.0);
-                m.stroke(&[e0, e1, e2], 1.8, pal::EYE, false);
+            let body = slime_drop(c);
+            m.fan(&body, rgb(0x7DD3FC));
+            m.ellipse(c + v2(0.0, 10.0), 14.0, 3.0, rgb(0x38BDF8));
+            m.stroke(&body, 2.0, pal::INK, true);
+            m.ellipse(
+                c + v2(-8.0, -2.0),
+                3.5,
+                2.2,
+                pal::with_alpha(pal::WHITE, 0.85),
+            );
+            m.disc(c + v2(-3.5, -7.5), 1.4, pal::with_alpha(pal::WHITE, 0.85));
+            for x in [-6.0, 6.0] {
+                m.ellipse(c + v2(x, 3.0), 1.6, 3.4, pal::INK);
             }
         }
         EnemyKind::Cloud => {
@@ -404,17 +409,28 @@ fn draw_enemy(e: &Enemy, cam_top: f32, fonts: &Fonts) {
         m.transform(&xf);
     }
     m.draw();
-    if e.kind == EnemyKind::Slime && e.knock.is_none() {
-        render::draw_text(
-            &fonts.bold,
-            "DEF",
-            7.0,
-            c + v2(0.0, 6.0),
-            pal::WHITE,
-            Align::Center,
-            None,
-        );
+}
+
+/// Teardrop outline: wide flat-bottomed base, sides tapering to a soft point on top.
+fn slime_drop(c: Vec2) -> Vec<Vec2> {
+    const SIDE: [Vec2; 3] = [v2(-14.2, -5.0), v2(-4.0, -9.0), v2(0.0, -15.0)];
+    let mut pts = arc_pts(c + v2(0.0, 5.0), 19.0, 9.0, -0.25, PI + 0.25, 16);
+    let p0 = pts[pts.len() - 1] - c;
+    let cubic = |t: f32| {
+        let u = 1.0 - t;
+        p0 * (u * u * u)
+            + SIDE[0] * (3.0 * u * u * t)
+            + SIDE[1] * (3.0 * u * t * t)
+            + SIDE[2] * (t * t * t)
+    };
+    for i in 1..=6 {
+        pts.push(c + cubic(i as f32 / 6.0));
     }
+    for i in (1..6).rev() {
+        let q = cubic(i as f32 / 6.0);
+        pts.push(c + v2(-q.x, q.y));
+    }
+    pts
 }
 
 fn draw_player(g: &GameState, dx: f32) {
