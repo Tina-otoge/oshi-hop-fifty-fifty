@@ -720,6 +720,12 @@ impl GameState {
         self.chat.take_memory()
     }
 
+    /// Ambient lines for the run's BGM when it has an `assets/chat/bgm/<id>.md`
+    /// (docs/chat-triggers.md "Per-BGM ambient").
+    pub fn set_bgm_chat(&mut self, bgm_id: &str) {
+        self.chat.set_bgm(bgm_id);
+    }
+
     /// Queue a chat burst right away (debug screenshots).
     pub fn chat_burst(&mut self, pool: danmaku::Pool) {
         self.chat.burst_direct(pool);

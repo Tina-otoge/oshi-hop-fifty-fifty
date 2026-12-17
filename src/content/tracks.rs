@@ -940,6 +940,26 @@ mod tests {
         );
     }
 
+    /// Every `assets/chat/bgm/<stem>.md` must name a real BGM id, so a renamed
+    /// track cannot orphan its chat lines.
+    #[test]
+    fn every_bgm_chat_file_names_a_track() {
+        let reg = build(bundled::BUNDLED, Vec::new());
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/chat/bgm");
+        let mut found = false;
+        for entry in std::fs::read_dir(&dir).expect("assets/chat/bgm exists") {
+            let path = entry.unwrap().path();
+            assert_eq!(path.extension().and_then(|e| e.to_str()), Some("md"));
+            let stem = path.file_stem().unwrap().to_string_lossy();
+            assert!(
+                reg.track(&stem).is_some() || content::BGMS.iter().any(|b| b.id == stem),
+                "{stem} is not a BGM id"
+            );
+            found = true;
+        }
+        assert!(found, "no bgm chat files");
+    }
+
     #[test]
     fn own_unlock_rule_lists_the_oshis() {
         let sidecar = parse_sidecar(Some("unlock = own peli_can chen_ching"), "30k.webm");
