@@ -66,7 +66,7 @@ pub const EVENT_KINDS: [EventKind; 6] = [
 /// Kinds the per-screen height roll picks from. Money Rush is excluded: it is
 /// time-bound and triggers on its own random timer instead (see `update_event`).
 const ZONE_KINDS: [EventKind; 5] = [
-    EventKind::GlassGauntlet,
+    EventKind::BreakGauntlet,
     EventKind::MovingGauntlet,
     EventKind::LoopGauntlet,
     EventKind::EnemySwarm,
