@@ -2,7 +2,6 @@
 
 <!-- First pass of 1,500 m in a run. -->
 
-SUNSET ARC!!
 pretty sky www
 1500m locked in
 golden hour buff

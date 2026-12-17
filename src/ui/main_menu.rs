@@ -66,12 +66,13 @@ pub struct MainMenu {
     greeted: bool,
 }
 
-/// Wardrobe kinds shown as counts inside the WARDROBE menu button.
-const WARDROBE_BAR_KINDS: [(&str, content::ItemKind); 4] = [
-    ("PROPS", content::ItemKind::Hat),
-    ("TRAILS", content::ItemKind::Trail),
-    ("PLATFORMS", content::ItemKind::PlatformSkin),
-    ("BG", content::ItemKind::Background),
+/// The cosmetic kinds summed into the single total shown inside the WARDROBE
+/// menu button.
+const WARDROBE_KINDS: [content::ItemKind; 4] = [
+    content::ItemKind::Hat,
+    content::ItemKind::Trail,
+    content::ItemKind::PlatformSkin,
+    content::ItemKind::Background,
 ];
 
 fn rects() -> [Rect; 8] {
@@ -89,24 +90,25 @@ fn rects() -> [Rect; 8] {
 }
 
 /// The collection counts shown inside the CHARACTERS / WARDROBE / JUKEBOX menu
-/// buttons (indices 1, 3, 4), as `(label, cur, total)`.
+/// buttons (indices 1, 3, 4), as `(label, cur, total)`. Wardrobe shows one
+/// combined total over all cosmetic kinds, not per-category counts.
 fn menu_counts(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u32)> {
     match i {
         1 => {
             let ((own, total), (lv_max, _)) = character_collection(s);
-            vec![("OWN", own, total), ("LV.MAX", lv_max, total)]
+            vec![("OWNED", own, total), ("LV.MAX", lv_max, total)]
         }
-        3 => WARDROBE_BAR_KINDS
-            .iter()
-            .map(|(label, kind)| {
-                let (owned, total) = owned_of_kind(s, *kind);
-                (*label, owned, total)
-            })
-            .collect(),
+        3 => {
+            let (owned, total) = WARDROBE_KINDS.iter().fold((0, 0), |(o, t), kind| {
+                let (oo, tt) = owned_of_kind(s, *kind);
+                (o + oo, t + tt)
+            });
+            vec![("OWNED", owned, total)]
+        }
         4 => {
             let all = content::tracks::all_bgms();
             let owned = all.iter().filter(|b| s.is_unlocked(b.id)).count() as u32;
-            vec![("OWN", owned, all.len() as u32)]
+            vec![("OWNED", owned, all.len() as u32)]
         }
         _ => Vec::new(),
     }

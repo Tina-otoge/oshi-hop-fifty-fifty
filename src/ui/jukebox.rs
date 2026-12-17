@@ -200,7 +200,7 @@ impl Jukebox {
         widgets::mask_outside(VIEW);
         widgets::scrollbar(VIEW, self.scroll.offset, content_h);
         let owned = bgms.iter().filter(|b| cx.save.is_unlocked(b.id)).count() as u32;
-        widgets::progress_line(cx, OWN_BAR, "OWN", owned, bgms.len() as u32);
+        widgets::progress_line(cx, OWN_BAR, "OWNED", owned, bgms.len() as u32);
         if let Some((i, tap)) = action {
             self.focus = i;
             match tap {

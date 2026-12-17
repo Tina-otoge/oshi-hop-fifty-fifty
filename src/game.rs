@@ -650,7 +650,7 @@ impl GameState {
             power_ups: Vec::new(),
             enemies: Vec::new(),
             particles: Particles::default(),
-            generator: Generator::new(seed, tune.ghost_bounces),
+            generator: Generator::new(seed),
             rng: Rng::new(seed ^ 0x5EED_F00D),
             cam_top: 0.0,
             time: 0.0,
@@ -1985,9 +1985,12 @@ impl GameState {
         self.enemies.clear();
         self.generate();
         self.cull();
-        // Keep the spring pad the only landable in its band, so the player always
-        // bounces on it (a generated pad would crack the combo instead).
-        self.platforms.retain(|p| (p.y - pad_y).abs() > 100.0);
+        // Keep the spring pad the only landable in its whole bounce band (everything
+        // from the pad up to the spring apex), so the player always bounces on it and
+        // a generated pad can never crack the combo or lift the demo height.
+        let band_top = pad_y - spring_apex - 40.0;
+        self.platforms
+            .retain(|p| p.y > pad_y + 100.0 || p.y < band_top);
         let mut pad = Platform::new(PlatformKind::Regular, 240.0, pad_y);
         pad.spring = Some(platforms::BunnySpring {
             offset: 0.0,
@@ -2353,7 +2356,7 @@ mod tests {
         for character in ["mochi_tan", "shore_echo"] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::BreakAfterUse, false);
-            g.platforms[0].bounces_left = g.tune.ghost_bounces;
+            g.platforms[0].bounces_left = 1;
             let mut bounces = 0;
             for _ in 0..400 {
                 let ev = g.update(&GameInput::default());
@@ -2600,7 +2603,7 @@ mod tests {
         let mut g = with_char("mochi_tan");
         empty_fall(&mut g, 240.0, 600.0, 200.0);
         let mut pad = pad_at(PlatformKind::BreakAfterUse, 240.0, 760.0);
-        pad.bounces_left = platforms::BREAK_GAUNTLET_BOUNCES;
+        pad.bounces_left = 2;
         g.platforms.push(pad);
         assert!(g.rescue_below_fall_line(), "the break pad is a rescue");
 
@@ -3571,7 +3574,7 @@ mod tests {
 
     #[test]
     fn generator_spawns_only_power_up_pickups() {
-        let mut generator = Generator::new(77, 1);
+        let mut generator = Generator::new(77);
         let (mut platforms, mut power_ups, mut enemies) = (Vec::new(), Vec::new(), Vec::new());
         let mut out = Spawns {
             platforms: &mut platforms,
@@ -4807,11 +4810,10 @@ mod tests {
     }
 
     #[test]
-    fn break_gauntlet_pad_bounces_until_its_budget_is_spent() {
+    fn a_two_hit_break_pad_bounces_twice_then_vanishes() {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::BreakAfterUse, false);
-        g.platforms[0].bounces_left = platforms::BREAK_GAUNTLET_BOUNCES;
-        let budget = platforms::BREAK_GAUNTLET_BOUNCES as usize;
+        g.platforms[0].bounces_left = 2;
         let mut bounces = 0;
         for _ in 0..600 {
             let ev = g.update(&GameInput::default());
@@ -4822,17 +4824,14 @@ mod tests {
             if bounces == 1 {
                 assert!(
                     g.platforms[0].solid(),
-                    "a gauntlet pad survives its first bounce"
+                    "a two-hit break pad survives its first bounce"
                 );
             }
-            if bounces >= budget {
+            if bounces >= 2 {
                 break;
             }
         }
-        assert_eq!(
-            bounces, budget,
-            "the gauntlet pad bounces once per budget pip, then breaks"
-        );
+        assert_eq!(bounces, 2, "the pad bounces once per hit, then breaks");
         assert!(
             g.platforms[0].vanish.is_some(),
             "the last bounce spends the pad"
