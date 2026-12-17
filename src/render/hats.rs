@@ -339,6 +339,29 @@ pub(crate) fn draw_front(sk: &mut Sketch, hat_id: &str, cx: &Ctx, a: Vec2) {
                 sk.circle(v2(bat.x + s * 0.9, bat.y - 0.6), 0.5, pal::WHITE);
             }
         }
+        "tower_shield" => {
+            let h = hand(cx);
+            let c = v2(h.x + cx.f * 3.0, h.y - 3.0);
+            let body = [
+                (c.x - 7.0, c.y - 9.0),
+                (c.x + 7.0, c.y - 9.0),
+                (c.x + 7.0, c.y + 2.0),
+                (c.x, c.y + 10.0),
+                (c.x - 7.0, c.y + 2.0),
+            ];
+            sk.sil(pts(&body), rgb(0x64748B));
+            sk.line(
+                pts(&[(c.x, c.y - 8.0), (c.x, c.y + 8.0)]),
+                1.2,
+                rgb(0xCBD5E1),
+            );
+            sk.line(
+                pts(&[(c.x - 6.0, c.y - 2.0), (c.x + 6.0, c.y - 2.0)]),
+                1.2,
+                rgb(0xCBD5E1),
+            );
+            sk.sil_circle(c, 2.0, pal::GOLD);
+        }
         "pastel_mic" => {
             let h = hand(cx);
             let dir = if cx.rising {

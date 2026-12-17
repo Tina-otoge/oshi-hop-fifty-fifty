@@ -831,6 +831,12 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Achievement("pulls_100"),
     },
     ItemDef {
+        id: "tower_shield",
+        name: "Tower Shield",
+        kind: ItemKind::Hat,
+        source: Source::Achievement("shields_100"),
+    },
+    ItemDef {
         id: "blue_envelope_stack",
         name: "Blue Envelope Stack",
         kind: ItemKind::PlatformSkin,
@@ -1182,6 +1188,7 @@ mod tests {
             "pastel_mic",
             "bass_guitar",
             "pocket_bat",
+            "tower_shield",
             "ink_dust",
             "sakura_petals",
             "blue_envelope_tears",
@@ -1367,7 +1374,7 @@ mod tests {
         assert!(item("nope").is_none());
         assert!(is_character("mochi_tan"));
         assert!(!is_character("ink_dust"));
-        assert_eq!(items_of_kind(ItemKind::Hat).count(), 20);
+        assert_eq!(items_of_kind(ItemKind::Hat).count(), 21);
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 31);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);

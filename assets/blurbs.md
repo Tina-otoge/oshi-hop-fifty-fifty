@@ -24,6 +24,7 @@ stream_headphones: Neon-pink band with cyan earcups. Ready to go live.
 copium_tank: Emerald canister strapped to your back. Huff responsibly.
 trashcan_lid_hat: A tilted silver lid with a little arch handle.
 golden_whale_crown: Gleaming gold crown with a crimson center diamond.
+tower_shield: A big steel shield held at your side. Nothing gets past it, probably.
 <!-- nod: Re:Zero (Rem) -->
 x_hair_clip: The white X clip that won chat's best-girl poll.
 <!-- nod: Zenless Zone Zero (Ellen Joe) -->
