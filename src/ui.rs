@@ -24,6 +24,7 @@ use crate::audio::{AudioSystem, Sfx};
 use crate::content::backgrounds as background;
 use crate::content::{self, ItemDef, Source};
 use crate::game::danmaku::ChatMemory;
+use crate::game::events::DebugEvent;
 use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
 use crate::rng::Rng;
 use crate::save::{self, SaveData};
@@ -77,6 +78,9 @@ pub struct Ctx {
     pub chat_memory: ChatMemory,
     /// This launch's splash line from `assets/subtitles.md`.
     pub subtitle: &'static str,
+    /// `--event <kind>` debug mode: the run forces the event cycle, implies
+    /// `--force-unlock`, and never writes the save (see `flush`).
+    pub debug_event: Option<DebugEvent>,
     dirty: bool,
 }
 
@@ -98,6 +102,7 @@ impl Ctx {
             toasts: Toasts::default(),
             chat_memory: ChatMemory::default(),
             subtitle,
+            debug_event: None,
             dirty: false,
         };
         cx.apply_volumes();
@@ -114,11 +119,15 @@ impl Ctx {
     }
 
     /// Write the save now if anything changed. Errors are logged, never fatal.
+    /// `--event` debug sessions never save progress.
     pub fn flush(&mut self) {
         if !self.dirty {
             return;
         }
         self.dirty = false;
+        if self.debug_event.is_some() {
+            return;
+        }
         if let Err(e) = self.save.save(&self.save_path) {
             eprintln!("save: could not write {}: {e}", self.save_path.display());
         }

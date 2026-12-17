@@ -13,6 +13,7 @@ use macroquad::texture::get_screen_data;
 
 use crate::audio::{AudioSystem, LoadProgress};
 use crate::economy;
+use crate::game::events::DebugEvent;
 use crate::render::{self, Align, Fonts, palette as pal, v2};
 use crate::rng::Rng;
 use crate::save::{self, SaveData};
@@ -354,11 +355,13 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
     }
 }
 
-/// The game. Desktop: `Window::from_config(conf, app::run(force_unlock))`.
+/// The game. Desktop: `Window::from_config(conf, app::run(force_unlock, debug_event))`.
 /// `force_unlock` is the `--force-unlock` flag: every item reads as unlocked and
 /// money reads as a pinned amount for this session only; nothing is persisted.
-pub async fn run(force_unlock: bool) {
-    run_app(None, force_unlock).await;
+/// `debug_event` is the `--event <kind>` debug flag: the run forces the event cycle,
+/// implies force-unlock and never saves.
+pub async fn run(force_unlock: bool, debug_event: Option<DebugEvent>) {
+    run_app(None, force_unlock, debug_event).await;
 }
 
 /// Debug capture: boot with a throwaway save (`OSHI_HOP_SAVE` if set, else a fresh
@@ -382,6 +385,7 @@ pub async fn run_shot(
             banner: false,
         }),
         false,
+        None,
     )
     .await;
 }
@@ -400,6 +404,7 @@ pub async fn run_banner_shot(png: String, skin: Option<String>, background: Opti
             banner: true,
         }),
         false,
+        None,
     )
     .await;
 }
@@ -415,7 +420,7 @@ struct ShotRequest {
     banner: bool,
 }
 
-async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
+async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Option<DebugEvent>) {
     prevent_quit();
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -449,8 +454,10 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool) {
     economy::grant_missing_achievement_items(&mut data);
     // `--force-unlock` overlays the session only; the flag is serde-skipped and all
     // unlock/money writes no-op, so the flushed save stays exactly as loaded.
-    data.force_unlock = force_unlock;
+    // `--event` implies it and additionally never saves (see `Ctx::flush`).
+    data.force_unlock = force_unlock || debug_event.is_some();
     let mut cx = Ctx::new(fonts, audio, data, path);
+    cx.debug_event = debug_event;
     let mut app = App {
         screen: Screen::Title(Title),
         play: None,
