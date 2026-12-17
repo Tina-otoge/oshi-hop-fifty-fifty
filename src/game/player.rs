@@ -35,7 +35,6 @@ pub struct Tuning {
     pub accel: f32,
     pub last_spurt_time: f32,
     pub student_halo_time: f32,
-    pub ghost_bounces: u8,
     /// Hits a Shield absorbs before it breaks.
     pub shield_hits: u8,
 }
@@ -50,7 +49,6 @@ impl Default for Tuning {
             accel: 2600.0,
             last_spurt_time: 2.6,
             student_halo_time: 1.6,
-            ghost_bounces: 1,
             shield_hits: 1,
         }
     }
@@ -260,7 +258,6 @@ mod tests {
         assert_eq!(t.accel, 2600.0);
         assert_eq!(t.last_spurt_time, 2.6);
         assert_eq!(t.student_halo_time, 1.6);
-        assert_eq!(t.ghost_bounces, 1);
         assert_eq!(t.shield_hits, 1);
     }
 }
