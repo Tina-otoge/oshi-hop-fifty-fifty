@@ -1185,23 +1185,6 @@ impl GameState {
         hits.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (top, i, spring) in hits {
             let kind = self.platforms[i].kind;
-            // Glass Gauntlet pads bounce once like a normal pad, then shatter.
-            if !spring
-                && kind == PlatformKind::BreakImmediately
-                && self.platforms[i].bounce_then_break
-            {
-                self.player.pos.y = top;
-                self.baited = false;
-                self.spring_chain = 0;
-                self.last_bounce = Some((kind, true));
-                self.count_fresh_landing(i);
-                self.shatter_glass(i);
-                let vy = self.superstar_launch(self.tune.jump_vy);
-                self.player.bounce(vy);
-                ev.push(GameEvent::Sfx(Sfx::Jump));
-                ev.push(GameEvent::Sfx(Sfx::BreakPad));
-                return;
-            }
             if !spring && kind == PlatformKind::BreakImmediately {
                 self.shatter_glass(i);
                 self.baited = true;
@@ -1670,9 +1653,9 @@ impl GameState {
         // the fall line is still landable until the feet pass `fall_y + HITBOX_H`.
         let fall_y = self.cam_top + FALL_LINE + HITBOX_H + LANDING_SLACK;
         for p in &self.platforms {
-            // Ordinary glass decoys shatter on contact, but a Glass Gauntlet pad bounces
-            // once before it shatters, so it is still a rescue while it is solid.
-            if !p.solid() || (p.kind == PlatformKind::BreakImmediately && !p.bounce_then_break) {
+            // Ordinary glass decoys shatter on contact and are no rescue; ghost pads
+            // count while they still have bounces left (they are solid until they vanish).
+            if !p.solid() || p.kind == PlatformKind::BreakImmediately {
                 continue;
             }
             let half = platforms::PAD_W / 2.0;
@@ -1770,9 +1753,8 @@ impl GameState {
                 continue;
             }
             let launch_vy = match p.kind {
-                // Glass Gauntlet pads bounce once before shattering, so they still carry
-                // the guaranteed path upward; ordinary decoys do not.
-                PlatformKind::BreakImmediately if p.bounce_then_break => self.tune.jump_vy,
+                // Glass decoys shatter on contact and cannot launch; ghost pads carry
+                // the path upward while they still have bounces left.
                 PlatformKind::BreakImmediately => continue,
                 PlatformKind::Bumper => self.tune.bumper_vy,
                 PlatformKind::BreakAfterUse if p.bounces_left == 0 => continue,
@@ -2573,16 +2555,16 @@ mod tests {
         assert!(g.doomed(), "the closed loop must doom");
     }
 
-    /// Regression: a Glass Gauntlet pad bounces once before it shatters, so a fall onto a
-    /// still-solid one is a rescue; ordinary glass decoys are not.
+    /// A break-after-use pad with bounces left is a fall rescue; an ordinary glass
+    /// decoy shatters on contact and is not.
     #[test]
-    fn a_glass_gauntlet_pad_is_a_fall_rescue_decoy_is_not() {
+    fn a_break_pad_with_bounces_left_is_a_fall_rescue_a_glass_decoy_is_not() {
         let mut g = with_char("mochi_tan");
         empty_fall(&mut g, 240.0, 600.0, 200.0);
-        let mut glass = pad_at(PlatformKind::BreakImmediately, 240.0, 760.0);
-        glass.bounce_then_break = true;
-        g.platforms.push(glass);
-        assert!(g.rescue_below_fall_line(), "the bounce pad is a rescue");
+        let mut pad = pad_at(PlatformKind::BreakAfterUse, 240.0, 760.0);
+        pad.bounces_left = platforms::BREAK_GAUNTLET_BOUNCES;
+        g.platforms.push(pad);
+        assert!(g.rescue_below_fall_line(), "the break pad is a rescue");
 
         let mut decoy = with_char("mochi_tan");
         empty_fall(&mut decoy, 240.0, 600.0, 200.0);
@@ -2848,7 +2830,10 @@ mod tests {
             }
         };
         for p in &g.platforms {
-            if !p.solid() || (p.kind == PlatformKind::BreakImmediately && !p.bounce_then_break) {
+            if !p.solid()
+                || p.kind == PlatformKind::BreakImmediately
+                || (p.kind == PlatformKind::BreakAfterUse && p.bounces_left == 0)
+            {
                 continue;
             }
             consider(p.y, p.x, p.speed);
@@ -2903,7 +2888,7 @@ mod tests {
                 continue;
             }
             s += &format!(
-                "\n  pad {:?} x={:.1} y={:.1} solid={} used={} bounces={} spring={} gtd={} btbreak={}",
+                "\n  pad {:?} x={:.1} y={:.1} solid={} used={} bounces={} spring={} gtd={}",
                 pl.kind,
                 pl.x,
                 pl.y,
@@ -2912,7 +2897,6 @@ mod tests {
                 pl.bounces_left,
                 pl.spring.is_some(),
                 pl.guaranteed,
-                pl.bounce_then_break,
             );
         }
         for e in &g.enemies {
@@ -4736,21 +4720,35 @@ mod tests {
     }
 
     #[test]
-    fn glass_gauntlet_pad_bounces_once_then_shatters() {
+    fn break_gauntlet_pad_bounces_until_its_budget_is_spent() {
         let mut g = with_char("mochi_tan");
-        single_pad(&mut g, PlatformKind::BreakImmediately, false);
-        g.platforms[0].bounce_then_break = true;
-        g.platforms[0].guaranteed = true;
-        let mut bounced = false;
-        for _ in 0..30 {
+        single_pad(&mut g, PlatformKind::BreakAfterUse, false);
+        g.platforms[0].bounces_left = platforms::BREAK_GAUNTLET_BOUNCES;
+        let budget = platforms::BREAK_GAUNTLET_BOUNCES as usize;
+        let mut bounces = 0;
+        for _ in 0..600 {
             let ev = g.update(&GameInput::default());
-            if ev.contains(&GameEvent::Sfx(Sfx::Jump)) {
-                bounced = true;
+            bounces += ev
+                .iter()
+                .filter(|e| **e == GameEvent::Sfx(Sfx::Jump))
+                .count();
+            if bounces == 1 {
+                assert!(
+                    g.platforms[0].solid(),
+                    "a gauntlet pad survives its first bounce"
+                );
+            }
+            if bounces >= budget {
                 break;
             }
         }
-        assert!(bounced, "gauntlet glass must bounce");
-        assert_eq!(g.player.vel.y, -730.0);
-        assert!(g.platforms[0].shatter.is_some(), "and then shatter");
+        assert_eq!(
+            bounces, budget,
+            "the gauntlet pad bounces once per budget pip, then breaks"
+        );
+        assert!(
+            g.platforms[0].vanish.is_some(),
+            "the last bounce spends the pad"
+        );
     }
 }
