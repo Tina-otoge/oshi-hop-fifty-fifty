@@ -3181,24 +3181,27 @@ mod tests {
 
     #[test]
     fn enemy_death_trickle_mixes_generic_and_killer_lines() {
-        let mut d = Danmaku::new(23);
-        d.end_run(DeathContext {
-            height_m: 5000,
-            pb: false,
-            short: false,
-            high: true,
-            cause: super::super::DeathCause::Enemy,
-            killer: Some(EnemyKind::Cloud),
-            peak_viewers: 0,
-        });
-        d.queue.clear();
-        d.comments.clear();
+        // Cause lines only draw inside the early window, so one seed yields a handful.
         let mut seen: Vec<&'static str> = Vec::new();
-        for _ in 0..60 * 240 {
-            d.update(DT, 5000, 0);
-            for c in &d.comments {
-                if !seen.contains(&c.text) {
-                    seen.push(c.text);
+        for seed in 0..20 {
+            let mut d = Danmaku::new(seed);
+            d.end_run(DeathContext {
+                height_m: 5000,
+                pb: false,
+                short: false,
+                high: true,
+                cause: super::super::DeathCause::Enemy,
+                killer: Some(EnemyKind::Cloud),
+                peak_viewers: 0,
+            });
+            d.queue.clear();
+            d.comments.clear();
+            for _ in 0..60 * 20 {
+                d.update(DT, 5000, 0);
+                for c in &d.comments {
+                    if !seen.contains(&c.text) {
+                        seen.push(c.text);
+                    }
                 }
             }
         }
