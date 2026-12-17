@@ -11,3 +11,6 @@ other side clear
 how did she aim that
 infinite map strat
 left in right out
+YOU CAN DO THAT???
+wait what just happened??
+HUHHH??
