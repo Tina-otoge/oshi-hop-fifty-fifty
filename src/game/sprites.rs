@@ -358,27 +358,25 @@ fn draw_enemy(e: &Enemy, cam_top: f32) {
         // nod: Tensura (Rimuru's slime form)
         EnemyKind::Slime => {
             let body = slime_drop(c);
-            m.fan(&body, rgb(0x7DD3FC));
-            m.ellipse(c + v2(0.0, 10.0), 14.0, 3.0, rgb(0x38BDF8));
+            m.fan(&body, rgb(0xF87171));
+            m.ellipse(c + v2(0.0, 10.0), 14.0, 3.0, rgb(0xDC2626));
             m.stroke(&body, 2.0, pal::INK, true);
             m.ellipse(
-                c + v2(-8.0, -2.0),
-                3.5,
-                2.2,
-                pal::with_alpha(pal::WHITE, 0.85),
+                c + v2(-13.0, 2.0),
+                2.6,
+                1.8,
+                pal::with_alpha(pal::WHITE, 0.75),
             );
-            m.disc(c + v2(-3.5, -7.5), 1.4, pal::with_alpha(pal::WHITE, 0.85));
+            m.disc(c + v2(-3.5, -7.5), 1.4, pal::with_alpha(pal::WHITE, 0.75));
             for s in [-1.0, 1.0] {
-                m.ellipse(c + v2(11.0 * s, 6.5), 3.6, 2.2, pal::BLUSH);
                 let eye = [
-                    c + v2(2.5 * s, 3.5),
-                    c + v2(5.0 * s, 2.0),
-                    c + v2(8.5 * s, 2.5),
+                    c + v2(2.0 * s, 4.5),
+                    c + v2(9.0 * s, 0.5),
+                    c + v2(8.0 * s, 4.5),
                 ];
-                m.stroke(&eye, 1.4, pal::EYE, false);
-                let tip = eye[2];
-                m.segment(tip, tip + v2(2.2 * s, -1.6), 1.1, pal::EYE);
-                m.segment(tip, tip + v2(2.6 * s, 0.6), 1.1, pal::EYE);
+                m.poly(&eye, pal::EYE);
+                m.segment(c + v2(1.0 * s, 1.5), c + v2(9.5 * s, -2.5), 1.6, pal::EYE);
+                m.disc(c + v2(6.5 * s, 3.4), 0.8, pal::WHITE);
             }
         }
         EnemyKind::Cloud => {

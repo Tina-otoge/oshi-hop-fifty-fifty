@@ -1435,7 +1435,7 @@ impl GameState {
         self.chat.event(ChatEvent::EnemyPop);
         ev.push(GameEvent::Sfx(Sfx::EnemyPop));
         let color = match kind {
-            EnemyKind::Slime => rgb(0x7DD3FC),
+            EnemyKind::Slime => rgb(0xF87171),
             EnemyKind::Cloud => rgb(0x94A3B8),
         };
         let seed = self.seed();

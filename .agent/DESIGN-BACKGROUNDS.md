@@ -39,7 +39,7 @@ the parallax factor (`1.0` moves with platforms, `0.0` is screen-fixed). `span =
    x 40..440. Horizontal background lines are <= 3 px thick and <= 0.35 alpha.
 5. **Reserved hues.** No background detail in red/coral (hue 340..20 deg, saturation > 50%): that is
    Last Spurt boot `#EF4444` and the LIVE dot. No filled discs/orbs or 4-point stars
-   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Cloud). No blue teardrops (Slime).
+   > 6 px in pickup colors (`#FACC15`, `#F472B6`, `#22D3EE`) at > 0.5 alpha. No grey 3-circle puffs (Cloud). No red teardrops (Slime).
 6. **Glass decoy safety.** The decoy is a pale icy pad (skin normal lerped 45% toward `#7DD3FC`, 0.72 alpha,
    ink outline, white sheen streaks). Therefore: no background base or large shape in pale cyan/ice
    (hue 180..215 deg with luminance > 0.5), and light-regime bases are warm or neutral (hue 15..60 deg, or
