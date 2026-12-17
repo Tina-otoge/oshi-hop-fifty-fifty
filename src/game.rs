@@ -1104,9 +1104,9 @@ impl GameState {
         self.start_event(kind);
     }
 
-    /// Start an event: theme the generator from the frontier on and arm the alert.
-    /// Zone events also leave a mark for the ruler's dashed start / checkered finish
-    /// lines; time-bound events have no height zone and no lines.
+    /// Start an event: theme the generator and arm the alert. Zone events also leave
+    /// a mark for the ruler's dashed start / checkered finish lines; time-bound events
+    /// have no height zone, no lines and no layout theme.
     fn start_event(&mut self, kind: EventKind) {
         self.stats.events_seen[kind.index()] += 1;
         let start_m = if kind.time_bound() {
@@ -1116,9 +1116,13 @@ impl GameState {
             // pads spawn from now on; the roll itself stays a screen below.
             platforms::height_m_at(self.generator.highest_y()).ceil() as u32
         };
-        self.generator.set_event(Some(kind));
         let active = ActiveEvent::new(kind, &mut self.rng, start_m, self.time);
         if !active.time_bound() {
+            // Theme the generator only inside the zone: pads above the finish line
+            // generate normal again, so the event stops at the checkered line instead
+            // of running on for the generator's lookahead.
+            let finish_y = FLOOR_Y - active.end_m() as f32 * PX_PER_M;
+            self.generator.set_event(Some((kind, finish_y)));
             self.event_marks.push(active);
         }
         self.event = Some(active);

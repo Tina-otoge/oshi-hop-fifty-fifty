@@ -242,8 +242,11 @@ pub struct Generator {
     /// Teaching pads still to place on the first screen (owner request): a
     /// Break-after-use pad, then a glass decoy, each beside the guaranteed path.
     intro: IntroPads,
-    /// Active special event forcing the layout theme (DESIGN §2.7), set by the game.
-    event: Option<EventKind>,
+    /// Active special event forcing the layout theme (DESIGN §2.7), set by the game,
+    /// as `(kind, finish_y)`: `finish_y` is the world y of the event's checkered
+    /// finish line, and pads above it generate normal again, so the theme stops at the
+    /// line instead of running on for the generator's lookahead past it.
+    event: Option<(EventKind, f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,9 +278,19 @@ impl Generator {
         }
     }
 
-    /// Force (or clear) the special-event layout theme.
-    pub fn set_event(&mut self, event: Option<EventKind>) {
+    /// Force (or clear) the special-event layout theme. `finish_y` is the world y of
+    /// the event's finish line; content above it is normal.
+    pub fn set_event(&mut self, event: Option<(EventKind, f32)>) {
         self.event = event;
+    }
+
+    /// The event theme that applies at world height `y` (`None` at/above the finish
+    /// line, or when no event runs).
+    fn event_at(&self, y: f32) -> Option<EventKind> {
+        match self.event {
+            Some((kind, finish_y)) if y > finish_y => Some(kind),
+            _ => None,
+        }
     }
 
     /// Starting floor: 5 evenly spaced pads at y = 740 plus one at y = 660 over the spawn.
@@ -330,12 +343,12 @@ impl Generator {
         }
     }
 
-    fn pick_x(&mut self, gap: f32) -> f32 {
+    fn pick_x(&mut self, gap: f32, event: Option<EventKind>) -> f32 {
         let Some(px) = self.prev_x else {
             return self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
         };
         let reach = max_reach_dx(gap);
-        if self.event == Some(EventKind::LoopGauntlet) {
+        if event == Some(EventKind::LoopGauntlet) {
             // The wrap must be the short way and the direct jump must be out of reach.
             for _ in 0..16 {
                 let x = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
@@ -360,9 +373,12 @@ impl Generator {
 
     fn step(&mut self, out: &mut Spawns) {
         let band = *band_for(height_m_at(self.prev_y));
+        // The theme is evaluated at the current frontier; the new pad lands one gap
+        // higher, which can only cross the finish line by a few meters at most.
+        let event = self.event_at(self.prev_y);
         // Wrap Loop forces a big gap so the horizontal reach stays under half a wrap,
         // making the screen wrap genuinely required (LOOP_MIN_GAP derivation in DESIGN §2.7).
-        let gap = if self.event == Some(EventKind::LoopGauntlet) {
+        let gap = if event == Some(EventKind::LoopGauntlet) {
             self.rng
                 .range_f32(LOOP_MIN_GAP, band.gap.1.max(LOOP_MIN_GAP + 4.0))
                 .min(MAX_GAP)
@@ -371,7 +387,7 @@ impl Generator {
         };
         let y = self.prev_y - gap;
         let mut kind = self.pick_kind(&band);
-        match self.event {
+        match event {
             Some(EventKind::BreakGauntlet) => kind = PlatformKind::BreakAfterUse,
             Some(EventKind::MovingGauntlet) => kind = PlatformKind::Moving,
             // Loop pads must be static so the forced wrap placement applies.
@@ -385,7 +401,7 @@ impl Generator {
             p.dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             p
         } else {
-            let x = self.pick_x(gap);
+            let x = self.pick_x(gap, event);
             Platform::new(kind, x, y)
         };
         if kind == PlatformKind::BreakAfterUse {
@@ -400,7 +416,7 @@ impl Generator {
             });
         }
         // Power Shower: a power-up on every plain pad plus one extra floating nearby.
-        let power_chance = if self.event == Some(EventKind::PowerShower) {
+        let power_chance = if event == Some(EventKind::PowerShower) {
             1.0
         } else {
             band.power
@@ -419,7 +435,7 @@ impl Generator {
                 kind: pk,
                 phase: self.rng.range_f32(0.0, std::f32::consts::TAU),
             });
-            if self.event == Some(EventKind::PowerShower) {
+            if event == Some(EventKind::PowerShower) {
                 let r = self.rng.next_f32();
                 let pk = if r < 0.30 {
                     PowerUpKind::LastSpurt
@@ -439,7 +455,7 @@ impl Generator {
             }
         }
         // While an event is active its themed layout reads clean: no glass decoys.
-        let decoys_allowed = self.event.is_none();
+        let decoys_allowed = event.is_none();
         if decoys_allowed && band.break_immediately > 0.0 && self.rng.chance(band.break_immediately)
         {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
@@ -498,7 +514,7 @@ impl Generator {
             return;
         }
         // Enemy Swarm event: several enemies per band instead of one.
-        let count = if self.event == Some(EventKind::EnemySwarm) {
+        let count = if self.event_at(bottom - ENEMY_BAND / 2.0) == Some(EventKind::EnemySwarm) {
             SWARM_PER_BAND
         } else {
             1
@@ -673,7 +689,8 @@ mod tests {
         let mut platforms = Generator::initial_platforms();
         let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
         let mut g = Generator::new(seed);
-        g.set_event(Some(event));
+        // Unbounded finish line: the whole generated column is event-themed.
+        g.set_event(Some((event, f32::NEG_INFINITY)));
         let mut out = Spawns {
             platforms: &mut platforms,
             power_ups: &mut power_ups,
@@ -799,6 +816,50 @@ mod tests {
             regular.len()
         );
         assert!(swarm.len() >= 10, "swarm should be dense: {}", swarm.len());
+    }
+
+    #[test]
+    fn event_theme_stops_at_the_finish_line() {
+        let finish_y = FLOOR_Y - 600.0 * 10.0;
+        let mut g = Generator::new(7);
+        g.set_event(Some((EventKind::MovingGauntlet, finish_y)));
+        // Unit level: the theme applies below the line, not at/above it.
+        assert_eq!(g.event_at(finish_y + 1.0), Some(EventKind::MovingGauntlet));
+        assert_eq!(g.event_at(finish_y), None);
+        assert_eq!(g.event_at(finish_y - 100.0), None);
+        g.set_event(None);
+        assert_eq!(g.event_at(finish_y + 1.0), None);
+
+        // Generated level: every path pad inside the zone is moving, and above the
+        // finish line the pads are back to the normal mix (not all moving).
+        let mut g = Generator::new(7);
+        g.set_event(Some((EventKind::MovingGauntlet, finish_y)));
+        let mut platforms = Generator::initial_platforms();
+        let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
+        let mut out = Spawns {
+            platforms: &mut platforms,
+            power_ups: &mut power_ups,
+            enemies: &mut enemies,
+        };
+        g.fill(FLOOR_Y - 900.0 * 10.0, false, &mut out);
+        // Generated pads only: the starting floor below START_PAD_Y is never themed.
+        let inside: Vec<&Platform> = platforms
+            .iter()
+            .filter(|p| p.guaranteed && p.y > finish_y && p.y < START_PAD_Y)
+            .collect();
+        let above: Vec<&Platform> = platforms
+            .iter()
+            .filter(|p| p.guaranteed && p.y < finish_y)
+            .collect();
+        assert!(!inside.is_empty() && !above.is_empty());
+        assert!(
+            inside.iter().all(|p| p.kind == PlatformKind::Moving),
+            "all path pads inside the zone are moving"
+        );
+        assert!(
+            above.iter().any(|p| p.kind != PlatformKind::Moving),
+            "pads above the finish line are the normal mix again"
+        );
     }
 
     #[test]
