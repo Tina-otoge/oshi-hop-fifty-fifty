@@ -108,7 +108,7 @@ impl EventKind {
     pub fn label(self) -> &'static str {
         match self {
             EventKind::BreakGauntlet => "BREAK PLATFORMS GAUNTLET",
-            EventKind::MovingGauntlet => "CONVEYOR ONLY",
+            EventKind::MovingGauntlet => "MOVING PLATFORMS MADNESS",
             EventKind::LoopGauntlet => "WRAP LOOP",
             EventKind::MoneyRush => "MONEY RUSH",
             EventKind::EnemySwarm => "ENEMY SWARM",
@@ -120,7 +120,7 @@ impl EventKind {
     pub fn chat_name(self) -> &'static str {
         match self {
             EventKind::BreakGauntlet => "break gauntlet",
-            EventKind::MovingGauntlet => "conveyor",
+            EventKind::MovingGauntlet => "moving platforms madness",
             EventKind::LoopGauntlet => "wrap loop",
             EventKind::MoneyRush => "money rush",
             EventKind::EnemySwarm => "enemy swarm",
