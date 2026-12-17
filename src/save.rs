@@ -751,15 +751,16 @@ impl SaveData {
             .min(self.max_outfit(id))
     }
 
-    /// Cycle to the next unlocked outfit; returns the new index. Under
-    /// `--force-unlock` the selection cycles without touching the stored map.
-    pub fn cycle_outfit(&mut self, id: &str) -> u8 {
-        let max = self.max_outfit(id);
-        let next = (self.character_outfit(id) + 1) % (max + 1);
-        if !self.force_unlock {
-            self.character_outfits.insert(id.to_string(), next);
+    /// Select an outfit if the character's level unlocks it. Under
+    /// `--force-unlock` the selection is not stored.
+    pub fn set_outfit(&mut self, id: &str, outfit: u8) -> bool {
+        if outfit > self.max_outfit(id) {
+            return false;
         }
-        next
+        if !self.force_unlock {
+            self.character_outfits.insert(id.to_string(), outfit);
+        }
+        true
     }
 
     /// Unlock an item. Returns true only if it was not unlocked before; a no-op
@@ -1372,17 +1373,20 @@ mod tests {
     }
 
     #[test]
-    fn outfit_cycle_stays_within_unlocked() {
+    fn set_outfit_stays_within_unlocked() {
         let mut s = SaveData::default();
         assert_eq!(s.max_outfit("mochi_tan"), 0);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        assert!(s.set_outfit("mochi_tan", 0));
+        assert!(!s.set_outfit("mochi_tan", 1));
         s.character_levels.insert("mochi_tan".into(), 2);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        assert!(s.set_outfit("mochi_tan", 1));
+        assert_eq!(s.character_outfit("mochi_tan"), 1);
+        assert!(!s.set_outfit("mochi_tan", 2));
         s.character_levels.insert("mochi_tan".into(), 5);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 2);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 0);
+        assert!(s.set_outfit("mochi_tan", 2));
+        assert_eq!(s.character_outfit("mochi_tan"), 2);
+        assert!(s.set_outfit("mochi_tan", 0));
+        assert_eq!(s.character_outfit("mochi_tan"), 0);
     }
 
     #[test]
@@ -1606,7 +1610,7 @@ mod tests {
         assert_eq!(s.level_up_character("mochi_tan"), None);
         assert!(s.character_levels.is_empty());
         assert_eq!(s.character_level("mochi_tan"), content::MAX_CHARACTER_LEVEL);
-        assert_eq!(s.cycle_outfit("mochi_tan"), 1);
+        assert!(s.set_outfit("mochi_tan", 1));
         assert!(!s.character_outfits.contains_key("mochi_tan"));
     }
 

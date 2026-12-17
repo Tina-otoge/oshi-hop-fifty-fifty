@@ -142,6 +142,15 @@ pub fn max_outfit(level: u32) -> u8 {
     }
 }
 
+/// Character level that unlocks outfit `outfit` (0 = default look).
+pub fn outfit_unlock_level(outfit: u8) -> u32 {
+    match outfit {
+        0 => 1,
+        1 => OUTFIT_LEVEL,
+        _ => OUTFIT2_LEVEL,
+    }
+}
+
 /// What reaching `level` unlocks for a character ("" = nothing new).
 pub fn unlock_at(level: u32) -> &'static str {
     match level {

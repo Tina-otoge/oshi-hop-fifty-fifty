@@ -71,13 +71,19 @@ fn can_equip(save: &SaveData, id: &str) -> bool {
 
 const LOCK_LABEL: &str = "LOCKED";
 
-/// Stage button cycling the focused character's unlocked outfits.
-const OUTFIT_BTN: Rect = Rect {
-    x: 348.0,
-    y: 210.0,
-    w: 112.0,
-    h: 26.0,
-};
+const OUTFIT_COUNT: u8 = 3;
+const OUTFIT_BTN_W: f32 = 84.0;
+const OUTFIT_BTN_GAP: f32 = 6.0;
+
+/// Stage buttons, one per outfit, laid out under the blurb.
+fn outfit_btn(i: u8) -> Rect {
+    Rect::new(
+        196.0 + f32::from(i) * (OUTFIT_BTN_W + OUTFIT_BTN_GAP),
+        210.0,
+        OUTFIT_BTN_W,
+        26.0,
+    )
+}
 
 fn lock_badge_width(cx: &Ctx) -> f32 {
     render::text_width(&cx.fonts.bold, LOCK_LABEL, 11.0) + 25.0
@@ -164,13 +170,17 @@ impl CharSelect {
             }
         }
         let focus_id = characters()[self.focus].id;
-        if can_equip(&cx.save, focus_id)
-            && cx.save.max_outfit(focus_id) > 0
-            && cx.input.pointer.tapped(OUTFIT_BTN)
-        {
-            cx.save.cycle_outfit(focus_id);
-            cx.sfx(Sfx::UiConfirm);
-            cx.persist();
+        if can_equip(&cx.save, focus_id) {
+            for i in 0..OUTFIT_COUNT {
+                if cx.input.pointer.tapped(outfit_btn(i)) {
+                    if cx.save.set_outfit(focus_id, i) {
+                        cx.sfx(Sfx::UiConfirm);
+                        cx.persist();
+                    } else {
+                        cx.sfx(Sfx::UiDenied);
+                    }
+                }
+            }
         }
         // The stage (panel plus its fixed lock/status and blurb lines) is
         // drawn over the paper mask above and below the grid viewport.
@@ -345,18 +355,36 @@ impl CharSelect {
             }
         }
 
-        if unlocked && cx.save.max_outfit(c.id) > 0 {
-            let label = format!("OUTFIT {}", cx.save.character_outfit(c.id) + 1);
-            render::pill(OUTFIT_BTN, pal::INK, Some((pal::MINT, 1.5)));
-            render::draw_text(
-                &f.bold,
-                &label,
-                12.0,
-                v2(OUTFIT_BTN.x + OUTFIT_BTN.w / 2.0, OUTFIT_BTN.y + 6.0),
-                pal::WHITE,
-                Align::Center,
-                None,
-            );
+        if unlocked {
+            let current = cx.save.character_outfit(c.id);
+            let max = cx.save.max_outfit(c.id);
+            for i in 0..OUTFIT_COUNT {
+                let r = outfit_btn(i);
+                let (label, fill, ring, color) = if i > max {
+                    let need = content::outfit_unlock_level(i);
+                    (
+                        format!("UNLOCK AT LV.{need}"),
+                        pal::CARD,
+                        pal::CARD_SHADOW,
+                        pal::MUTED,
+                    )
+                } else if i == current {
+                    (format!("OUTFIT {}", i + 1), pal::INK, pal::MINT, pal::WHITE)
+                } else {
+                    (format!("OUTFIT {}", i + 1), pal::CARD, pal::INK, pal::INK)
+                };
+                render::pill(r, fill, Some((ring, 1.5)));
+                let size = if i > max { 9.0 } else { 12.0 };
+                render::draw_text(
+                    &f.bold,
+                    &label,
+                    size,
+                    v2(r.x + r.w / 2.0, r.y + (r.h - size) / 2.0 - 1.0),
+                    color,
+                    Align::Center,
+                    None,
+                );
+            }
         }
         if !unlocked {
             let how = def.map_or(String::new(), lock_text);
