@@ -417,3 +417,81 @@ pub(crate) fn mili_mu(sk: &mut Sketch, cx: &Ctx) {
         );
     }
 }
+
+/// Tall white rabbit ears (the front one folds), pale twin braids with carrot ties,
+/// a fluffy white collar, a buck tooth and a carrot in hand.
+/// nod: hololive (Usada Pekora)
+pub(crate) fn usa_peko(sk: &mut Sketch, cx: &Ctx) {
+    let hair = rgb(0xEFF6FF);
+    let tips = rgb(0x93C5FD);
+    let dress = rgb(0x1E3A8A);
+    let fluff = rgb(0xFFFFFF);
+    let boots = rgb(0x7DD3FC);
+    let inner = rgb(0xBFDBFE);
+    let carrot = rgb(0xF97316);
+    let leaf = rgb(0x22C55E);
+    let f = cx.f;
+    let b = cx.back();
+    let sway = (cx.t * 3.0).sin() * 1.2;
+
+    sk.sil_circle(v2(b * 10.0, -6.0), 3.0, fluff);
+    for s in [-1.0f32, 1.0] {
+        let end = v2(s * 13.5 + sway, -12.0);
+        sk.sil_line(
+            pts(&[(s * 10.5, -31.0), (s * 13.0, -22.0), (end.x, end.y)]),
+            3.6,
+            hair,
+        );
+        sk.sil_ellipse(end + v2(0.0, 1.0), 2.0, 2.6, 0.0, tips);
+        let tie = v2(s * 12.4, -19.5);
+        sk.sil(
+            pts(&[
+                (tie.x - 1.8, tie.y),
+                (tie.x + 1.8, tie.y),
+                (tie.x, tie.y + 4.0),
+            ]),
+            carrot,
+        );
+        sk.ellipse(tie + v2(0.0, -1.0), 1.4, 0.8, 0.0, leaf);
+    }
+
+    body(sk, cx, dress, fluff, boots);
+    sk.line(pts(&[(-9.6, -4.0), (9.6, -4.0)]), 1.2, fluff);
+    for x in [-4.5f32, 0.0, 4.5] {
+        sk.sil_circle(v2(x, -17.8), 2.8, fluff);
+    }
+
+    let twitch = (cx.t * 2.2).sin() * 1.0;
+    for s in [-1.0f32, 1.0] {
+        let tip = if s == f {
+            [(s * 7.0, -50.0), (s * 11.5, -49.0)]
+        } else {
+            [(s * 6.8 + twitch, -53.0), (s * 7.2 + twitch, -56.0)]
+        };
+        let ear = [(s * 4.8, -37.0), (s * 6.0, -45.0), tip[0], tip[1]];
+        sk.sil_line(pts(&ear), 5.0, hair);
+        sk.line(pts(&ear[..3]), 1.8, inner);
+    }
+
+    head(sk, 12.0);
+    let eyes = if cx.rising { Eyes::Smug } else { Eyes::Normal };
+    face(sk, cx, eyes);
+    sk.detail(
+        rounded_rect_pts(Rect::new(f * 1.2 - 0.9, -21.0, 1.8, 1.7), 0.3),
+        fluff,
+    );
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 5, 2.6);
+    side_locks(sk, hair, 7.0);
+
+    let h = hand(cx);
+    sk.sil(
+        pts(&[
+            (h.x - 1.6, h.y - 1.0),
+            (h.x + 1.6, h.y - 1.0),
+            (h.x + f * 1.0, h.y + 5.5),
+        ]),
+        carrot,
+    );
+    sk.ellipse(h + v2(0.0, -2.2), 1.4, 0.9, 0.0, leaf);
+}

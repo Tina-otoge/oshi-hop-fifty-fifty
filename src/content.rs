@@ -825,6 +825,12 @@ pub static ITEMS: &[ItemDef] = &[
         source: Source::Achievement("slimes_100"),
     },
     ItemDef {
+        id: "usa_peko",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Achievement("springs_500"),
+    },
+    ItemDef {
         id: "pulling_at_3am",
         name: "Pulling At 3AM",
         kind: ItemKind::Bgm,
@@ -1189,6 +1195,7 @@ mod tests {
             "chen_ching",
             "visor_rin",
             "mili_mu",
+            "usa_peko",
         ] {
             assert!(character(id).is_some(), "missing character {id}");
         }
@@ -1299,6 +1306,7 @@ mod tests {
             let expected = match c.id {
                 "visor_rin" => Source::Achievement("combo_full_573"),
                 "mili_mu" => Source::Achievement("slimes_100"),
+                "usa_peko" => Source::Achievement("springs_500"),
                 _ => Source::Gacha,
             };
             assert_eq!(item(c.id).map(|i| i.source), Some(expected), "{}", c.id);
@@ -1417,7 +1425,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 31);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 21);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 22);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 8);
     }
 

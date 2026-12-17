@@ -266,6 +266,7 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         "chen_ching" => roster_new::chen_ching(&mut sk, &cx),
         "visor_rin" => roster_new::visor_rin(&mut sk, &cx),
         "mili_mu" => roster_new::mili_mu(&mut sk, &cx),
+        "usa_peko" => roster_new::usa_peko(&mut sk, &cx),
         _ => roster_a::mochi_tan(&mut sk, &cx),
     }
     if let Some(tint) = outfit_tint(outfit) {
