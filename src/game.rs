@@ -923,13 +923,19 @@ impl GameState {
     /// fluctuates but converges.
     fn update_viewers(&mut self) {
         let target = (viewer_target(self.height_m()) + self.stats.enemies_defeated as f32 * 15.0)
-            * (1.0 + self.hype);
+            * (1.0 + self.hype)
+            * if self.raid_running() { 2.0 } else { 1.0 };
         self.viewer_noise = (self.viewer_noise
             + self.rng.range_f32(-1.0, 1.0) * target * VIEWER_NOISE * 0.5)
             * 0.90;
         let goal = (target + self.viewer_noise).max(1.0);
         self.viewers_f += (goal - self.viewers_f) * VIEWER_SPRING;
         self.peak_viewers = self.peak_viewers.max(self.viewers_f as u32);
+    }
+
+    fn raid_running(&self) -> bool {
+        self.event
+            .is_some_and(|e| e.kind == EventKind::StreamRaid && e.announced)
     }
 
     pub fn money(&self) -> u32 {
@@ -4701,6 +4707,31 @@ mod tests {
             spawns >= 4,
             "money rush should stream superchats, got {spawns}"
         );
+    }
+
+    #[test]
+    fn stream_raid_doubles_the_viewer_target_but_money_rush_does_not() {
+        let settle = |kind: Option<events::EventKind>| {
+            let mut g = with_char("mochi_tan");
+            g.max_climb = 20_000.0;
+            g.event = kind.map(|kind| events::ActiveEvent {
+                kind,
+                start_m: 0,
+                duration_m: 0,
+                start_t: 0.0,
+                end_t: 1e9,
+                announced: true,
+            });
+            for _ in 0..900 {
+                g.update_viewers();
+            }
+            g.viewers_f
+        };
+        let plain = settle(None);
+        let raid = settle(Some(events::EventKind::StreamRaid));
+        let rush = settle(Some(events::EventKind::MoneyRush));
+        assert!(raid > plain * 1.7, "raid {raid} vs plain {plain}");
+        assert!(rush < plain * 1.3, "rush {rush} vs plain {plain}");
     }
 
     #[test]
