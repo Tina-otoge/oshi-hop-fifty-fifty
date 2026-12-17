@@ -24,6 +24,11 @@ pub const STATIC_MIN_X: f32 = 44.0;
 pub const STATIC_MAX_X: f32 = 436.0;
 /// DESIGN §2.6: never above 136 (and §10 hard cap 138).
 pub const MAX_GAP: f32 = 136.0;
+/// A bunny spring may be followed by more bunnies, each this far above the last (px, 10 px = 1 m).
+/// The spring apex is ~450 px, so the upper end still leaves room to land.
+pub const CHAIN_GAP: (f32, f32) = (200.0, 400.0);
+pub const CHAIN_MAX_LEN: i32 = 10;
+const CHAIN_MAX_DX: f32 = 150.0;
 pub const VANISH_TIME: f32 = 0.20;
 pub const SHATTER_TIME: f32 = 0.6;
 /// Pads are generated this far above the camera top. Must exceed `ENEMY_BAND + 80`
@@ -414,7 +419,13 @@ impl Generator {
         }
         let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
         let bunny_everywhere = event == Some(EventKind::BunnyParadise);
+        let mut chain_len = 0;
         if springy && (bunny_everywhere || self.rng.chance(band.spring)) {
+            // Events theme the path layout (gauntlets, paradise), so chains only run in normal
+            // play, and not before the first-screen intro pads are out.
+            if event.is_none() && matches!(self.intro, IntroPads::Done) {
+                chain_len = self.rng.range_i32(1, CHAIN_MAX_LEN) - 1;
+            }
             p.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),
                 anim: SPRING_ANIM,
@@ -476,7 +487,30 @@ impl Generator {
         if self.recent.len() > 48 {
             self.recent.pop_front();
         }
+        let (mut last_x, mut last_y) = (p.x, y);
         out.platforms.push(p);
+        for _ in 0..chain_len {
+            last_y -= self.rng.range_f32(CHAIN_GAP.0, CHAIN_GAP.1);
+            last_x = self
+                .rng
+                .range_f32(last_x - CHAIN_MAX_DX, last_x + CHAIN_MAX_DX)
+                .clamp(STATIC_MIN_X, STATIC_MAX_X);
+            let mut pad = Platform::new(PlatformKind::Regular, last_x, last_y);
+            pad.spring = Some(BunnySpring {
+                offset: self.rng.range_f32(-22.0, 22.0),
+                anim: SPRING_ANIM,
+                endless: false,
+            });
+            self.recent.push_back(pad.center());
+            if self.recent.len() > 48 {
+                self.recent.pop_front();
+            }
+            out.platforms.push(pad);
+        }
+        if chain_len > 0 {
+            self.prev_x = Some(last_x);
+            self.prev_y = last_y;
+        }
     }
 
     /// Off-path extras (not `guaranteed`) at the height of path pad `p`, on the far side.
@@ -601,6 +635,14 @@ mod tests {
             assert!(height_m_at(path.last().unwrap().y) >= 20_000.0);
             for w in path.windows(2) {
                 let gap = w[0].y - w[1].y;
+                if w[0].spring.is_some() && gap > MAX_GAP {
+                    assert!(
+                        (CHAIN_GAP.0..=CHAIN_GAP.1).contains(&gap),
+                        "seed {seed}: chain gap {gap}"
+                    );
+                    assert!((w[0].x - w[1].x).abs() <= CHAIN_MAX_DX + 0.01);
+                    continue;
+                }
                 assert!(gap <= MAX_GAP, "seed {seed}: gap {gap} at y {}", w[1].y);
                 if let (
                     PlatformKind::Regular | PlatformKind::BreakAfterUse | PlatformKind::Bumper,
@@ -732,6 +774,43 @@ mod tests {
             (0.35..=0.65).contains(&two_share),
             "two-hit share {two_share:.2} of {total} pads should be near 50/50"
         );
+    }
+
+    #[test]
+    fn bunny_chains_roll_one_to_ten_bunnies() {
+        let mut longest = 0;
+        let mut shortest = i32::MAX;
+        for seed in 0..16u64 {
+            let (platforms, _) = generate_to(seed, 20_000.0);
+            let mut path: Vec<&Platform> = platforms
+                .iter()
+                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
+                .collect();
+            path.sort_by(|a, b| b.y.total_cmp(&a.y));
+            let mut run = 0;
+            for (i, p) in path.iter().enumerate() {
+                let chained = i > 0
+                    && path[i - 1].spring.is_some()
+                    && path[i - 1].y - p.y > MAX_GAP
+                    && p.spring.is_some();
+                if p.spring.is_some() {
+                    run = if chained { run + 1 } else { 1 };
+                    let ends = path
+                        .get(i + 1)
+                        .is_none_or(|n| p.y - n.y <= MAX_GAP || n.spring.is_none());
+                    if ends {
+                        longest = longest.max(run);
+                        shortest = shortest.min(run);
+                    }
+                }
+            }
+        }
+        assert!(longest <= CHAIN_MAX_LEN, "chain of {longest}");
+        assert!(
+            longest >= 5,
+            "chains should reach well past 1, got {longest}"
+        );
+        assert_eq!(shortest, 1);
     }
 
     #[test]
