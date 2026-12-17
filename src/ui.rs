@@ -320,6 +320,7 @@ fn reward_item_text(item: &ItemDef) -> String {
     match item.kind {
         content::ItemKind::Background => format!("NEW BACKGROUND: {name}! Equip it in WARDROBE."),
         content::ItemKind::Bgm => format!("NEW BGM: {name}! Play it in JUKEBOX."),
+        content::ItemKind::Character => format!("NEW OSHI: {name}! Pick it on character select."),
         _ => format!("NEW ITEM: {name}! Equip it in WARDROBE."),
     }
 }

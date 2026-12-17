@@ -31,6 +31,8 @@ pub const ORDER: &[&str] = &[
     "vamp_pip",
     "peli_can",
     "chen_ching",
+    "visor_rin",
+    "mili_mu",
 ];
 
 /// Extra `revealN` slots accepted from the INI (the first one is `reveal`).

@@ -813,6 +813,18 @@ pub static ITEMS: &[ItemDef] = &[
     },
     // Achievement-exclusive items.
     ItemDef {
+        id: "visor_rin",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Achievement("combo_full_573"),
+    },
+    ItemDef {
+        id: "mili_mu",
+        name: "",
+        kind: ItemKind::Character,
+        source: Source::Achievement("slimes_100"),
+    },
+    ItemDef {
         id: "pulling_at_3am",
         name: "Pulling At 3AM",
         kind: ItemKind::Bgm,
@@ -830,12 +842,6 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Hat,
         source: Source::Achievement("pulls_100"),
     },
-    ItemDef {
-        id: "tower_shield",
-        name: "Tower Shield",
-        kind: ItemKind::Hat,
-        source: Source::Achievement("shields_100"),
-    },
     // nod: Undertale (Sans) for the skull mask.
     ItemDef {
         id: "grinning_skull_mask",
@@ -849,6 +855,12 @@ pub static ITEMS: &[ItemDef] = &[
         name: "Green Striped Sweater",
         kind: ItemKind::Hat,
         source: Source::Achievement("genocide_run"),
+    },
+    ItemDef {
+        id: "tower_shield",
+        name: "Tower Shield",
+        kind: ItemKind::Hat,
+        source: Source::Achievement("shields_100"),
     },
     ItemDef {
         id: "blue_envelope_stack",
@@ -1169,6 +1181,8 @@ mod tests {
             "vamp_pip",
             "peli_can",
             "chen_ching",
+            "visor_rin",
+            "mili_mu",
         ] {
             assert!(character(id).is_some(), "missing character {id}");
         }
@@ -1277,12 +1291,12 @@ mod tests {
         );
         assert_eq!(item("mochi_tan").map(|i| i.source), Some(Source::Default));
         for c in &characters()[1..] {
-            assert_eq!(
-                item(c.id).map(|i| i.source),
-                Some(Source::Gacha),
-                "{}",
-                c.id
-            );
+            let expected = match c.id {
+                "visor_rin" => Source::Achievement("combo_full_573"),
+                "mili_mu" => Source::Achievement("slimes_100"),
+                _ => Source::Gacha,
+            };
+            assert_eq!(item(c.id).map(|i| i.source), Some(expected), "{}", c.id);
         }
     }
 
@@ -1398,7 +1412,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 31);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
-        assert_eq!(items_of_kind(ItemKind::Character).count(), 19);
+        assert_eq!(items_of_kind(ItemKind::Character).count(), 21);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 8);
     }
 

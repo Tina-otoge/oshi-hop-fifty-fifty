@@ -14,7 +14,7 @@ use super::trail_paths;
 use super::{Align, Fonts, begin_logical, draw_background, draw_text, panel, v2};
 
 /// Roster order, shown `PER_PAGE` at a time.
-pub const CHARACTER_IDS: [&str; 19] = [
+pub const CHARACTER_IDS: [&str; 21] = [
     "mochi_tan",
     "twin_wan",
     "gnomie_roo",
@@ -34,6 +34,8 @@ pub const CHARACTER_IDS: [&str; 19] = [
     "vamp_pip",
     "peli_can",
     "chen_ching",
+    "visor_rin",
+    "mili_mu",
 ];
 
 pub const PER_PAGE: usize = 8;

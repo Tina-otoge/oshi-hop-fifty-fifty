@@ -262,3 +262,158 @@ pub(crate) fn chen_ching(sk: &mut Sketch, cx: &Ctx) {
         sk.circle(v2(s * 11.5, -31.0), 1.3, tip);
     }
 }
+
+/// Long magenta ponytails, headphones, a green checkered visor and white-and-cyan armor.
+/// nod: DDR (Rinon)
+pub(crate) fn visor_rin(sk: &mut Sketch, cx: &Ctx) {
+    let hair = rgb(0xEC2F7B);
+    let armor = rgb(0xE0F2FE);
+    let suit = rgb(0x1E1B2E);
+    let cyan = rgb(0x22D3EE);
+    let boots = rgb(0x67E8F9);
+    let band = rgb(0x7C3AED);
+    let cup = rgb(0xF1F5F9);
+    let visor = rgb(0x4ADE80);
+    let visor_dark = rgb(0x16A34A);
+    let gum = rgb(0xF9A8D4);
+    let f = cx.f;
+    let b = cx.back();
+    let sway = (cx.t * 3.2).sin() * 2.0;
+
+    for (i, len) in [24.0f32, 19.0].into_iter().enumerate() {
+        let i = i as f32;
+        sk.sil(
+            pts(&[
+                (b * 7.0, -33.0 + i * 3.0),
+                (b * 12.0, -30.0),
+                (b * (16.0 + len * 0.45) + sway, -18.0 + len * 0.25 + i * 3.0),
+                (b * 9.0, -20.0 + i * 4.0),
+            ]),
+            hair,
+        );
+    }
+
+    body(sk, cx, suit, armor, boots);
+    sk.detail(
+        pts(&[(-7.0, -18.5), (7.0, -18.5), (8.4, -14.5), (-8.4, -14.5)]),
+        armor,
+    );
+    sk.line(pts(&[(0.0, -18.0), (0.0, -3.5)]), 1.2, cyan);
+    for s in [-1.0f32, 1.0] {
+        sk.circle(v2(s * 6.0, -16.5), 1.0, cyan);
+    }
+
+    head(sk, 12.0);
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 5, 2.6);
+    side_locks(sk, hair, 9.0);
+
+    let vy = -26.5;
+    let vx = f * 1.2;
+    sk.sil_front(
+        rounded_rect_pts(Rect::new(vx - 10.0, vy - 3.4, 20.0, 6.8), 2.2),
+        visor,
+    );
+    for i in 0..5 {
+        for j in 0..2 {
+            if (i + j) % 2 == 0 {
+                sk.detail(
+                    rounded_rect_pts(
+                        Rect::new(
+                            vx - 9.0 + i as f32 * 3.6,
+                            vy - 2.6 + j as f32 * 2.6,
+                            3.6,
+                            2.6,
+                        ),
+                        0.2,
+                    ),
+                    visor_dark,
+                );
+            }
+        }
+    }
+    let mouth = v2(f * 1.4, -20.8);
+    let bubble = if cx.rising { 2.6 } else { 1.6 };
+    sk.circle(mouth, bubble, gum);
+
+    sk.line(
+        pts(&[(-12.0, -33.0), (-9.0, -41.0), (9.0, -41.0), (12.0, -33.0)]),
+        1.6,
+        band,
+    );
+    for s in [-1.0f32, 1.0] {
+        sk.sil_ellipse(v2(s * 12.4, -27.5), 2.8, 4.2, 0.0, cup);
+        sk.ellipse(v2(s * 12.8, -27.5), 1.2, 2.6, 0.0, band);
+    }
+}
+
+/// Pink high twin-tails with an ahoge, a fanged grin, a cropped black jacket and red greaves.
+/// nod: TenSura (Milim)
+pub(crate) fn mili_mu(sk: &mut Sketch, cx: &Ctx) {
+    let hair = rgb(0xF472B6);
+    let jacket = rgb(0x1F1B24);
+    let top = rgb(0xF8FAFC);
+    let boots = rgb(0xDC2626);
+    let stripe = rgb(0xFBCFE8);
+    let gem = rgb(0x22C55E);
+    let fang = rgb(0xFFFFFF);
+    let f = cx.f;
+    let b = cx.back();
+    let sway = (cx.t * 3.4).sin() * 2.5;
+
+    for s in [-1.0f32, 1.0] {
+        sk.sil(
+            pts(&[
+                (s * 8.0, -37.0),
+                (s * 13.0, -36.0),
+                (s * 21.0 + sway * s, -22.0),
+                (s * 18.0 + sway * s, -12.0),
+                (s * 12.0, -24.0),
+            ]),
+            hair,
+        );
+        sk.circle(v2(s * 10.0, -36.5), 1.5, jacket);
+    }
+
+    body(sk, cx, jacket, jacket, boots);
+    sk.detail(
+        pts(&[(-6.5, -18.5), (6.5, -18.5), (7.4, -14.5), (-7.4, -14.5)]),
+        top,
+    );
+    for i in 0..3 {
+        let y = -11.0 + i as f32 * 2.6;
+        sk.line(
+            pts(&[(-5.0, y), (-1.0, y)]),
+            1.2,
+            if i % 2 == 0 { stripe } else { top },
+        );
+    }
+    sk.circle(v2(b * 8.4, -17.0), 1.5, gem);
+
+    head(sk, 12.0);
+    let eyes = if cx.rising { Eyes::Smug } else { Eyes::Normal };
+    face(sk, cx, eyes);
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 5, 2.8);
+    side_locks(sk, hair, 8.0);
+    sk.line(
+        pts(&[
+            (0.0, -40.5),
+            (f * 2.0, -46.0),
+            (f * 6.5, -48.0),
+            (f * 8.0, -45.5),
+        ]),
+        1.0,
+        hair,
+    );
+    for s in [-1.0f32, 1.0] {
+        sk.detail(
+            pts(&[
+                (f * 1.4 + s * 1.6, -21.6),
+                (f * 1.4 + s * 2.6, -21.6),
+                (f * 1.4 + s * 2.1, -19.8),
+            ]),
+            fang,
+        );
+    }
+}
