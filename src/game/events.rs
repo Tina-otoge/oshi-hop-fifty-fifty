@@ -58,9 +58,11 @@ pub enum EventKind {
     PowerShower,
     /// Chat floods with comments, superchats get rarer.
     StreamRaid,
+    /// Every pad carries a bunny spring.
+    BunnyParadise,
 }
 
-pub const EVENT_KINDS: [EventKind; 7] = [
+pub const EVENT_KINDS: [EventKind; 8] = [
     EventKind::BreakGauntlet,
     EventKind::MovingGauntlet,
     EventKind::LoopGauntlet,
@@ -68,16 +70,18 @@ pub const EVENT_KINDS: [EventKind; 7] = [
     EventKind::EnemySwarm,
     EventKind::PowerShower,
     EventKind::StreamRaid,
+    EventKind::BunnyParadise,
 ];
 
 /// Kinds the per-screen height roll picks from. Money Rush is excluded: it is
 /// time-bound and triggers on its own random timer instead (see `update_event`).
-const ZONE_KINDS: [EventKind; 5] = [
+const ZONE_KINDS: [EventKind; 6] = [
     EventKind::BreakGauntlet,
     EventKind::MovingGauntlet,
     EventKind::LoopGauntlet,
     EventKind::EnemySwarm,
     EventKind::PowerShower,
+    EventKind::BunnyParadise,
 ];
 
 impl EventKind {
@@ -109,6 +113,7 @@ impl EventKind {
             EventKind::EnemySwarm => "enemy_swarm",
             EventKind::PowerShower => "power_shower",
             EventKind::StreamRaid => "stream_raid",
+            EventKind::BunnyParadise => "bunny_paradise",
         }
     }
 
@@ -130,6 +135,7 @@ impl EventKind {
             EventKind::EnemySwarm => "ENEMY SWARM",
             EventKind::PowerShower => "POWER SHOWER",
             EventKind::StreamRaid => "STREAM RAID",
+            EventKind::BunnyParadise => "BNUY PARADISE",
         }
     }
 
@@ -137,12 +143,13 @@ impl EventKind {
     pub fn chat_name(self) -> &'static str {
         match self {
             EventKind::BreakGauntlet => "break gauntlet",
-            EventKind::MovingGauntlet => "moving platforms madness",
+            EventKind::MovingGauntlet => "moving madness",
             EventKind::LoopGauntlet => "wrap loop",
             EventKind::MoneyRush => "money rush",
             EventKind::EnemySwarm => "enemy swarm",
             EventKind::PowerShower => "power shower",
             EventKind::StreamRaid => "stream raid",
+            EventKind::BunnyParadise => "bnuy paradise",
         }
     }
 
@@ -156,6 +163,7 @@ impl EventKind {
             EventKind::EnemySwarm => rgb(0xF43F5E),
             EventKind::PowerShower => rgb(0xA3E635),
             EventKind::StreamRaid => rgb(0x9146FF),
+            EventKind::BunnyParadise => rgb(0xF9A8D4),
         }
     }
 
@@ -190,6 +198,7 @@ impl DebugEvent {
             "enemy" | "swarm" | "enemy_swarm" => EventKind::EnemySwarm,
             "power" | "shower" | "power_shower" => EventKind::PowerShower,
             "raid" | "stream_raid" => EventKind::StreamRaid,
+            "bunny" | "bnuy" | "bunny_paradise" => EventKind::BunnyParadise,
             _ => return None,
         };
         Some(DebugEvent::Kind(kind))
@@ -197,7 +206,7 @@ impl DebugEvent {
 
     /// Accepted `--event` values for the usage line.
     pub fn usage() -> &'static str {
-        "all|break|moving|wrap|money|enemy|power|raid"
+        "all|break|moving|wrap|money|enemy|power|raid|bunny"
     }
 
     /// The kind to start this cycle.
