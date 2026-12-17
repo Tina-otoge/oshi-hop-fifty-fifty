@@ -250,6 +250,9 @@ pub enum DeathCause {
     Glass,
     /// The run ended by an enemy hit (tumble-out).
     Enemy,
+    /// The doomed state was active when the run ended (docs/chat-triggers.md
+    /// "Doomed rules"): no rescue was left, so the run could no longer be saved.
+    Doomed,
     Fell,
 }
 
@@ -258,6 +261,7 @@ impl DeathCause {
         match self {
             DeathCause::Glass => danmaku::Pool::CauseGlass,
             DeathCause::Enemy => danmaku::Pool::CauseEnemy,
+            DeathCause::Doomed => danmaku::Pool::CauseDoomed,
             DeathCause::Fell => danmaku::Pool::CauseFell,
         }
     }
@@ -2004,6 +2008,7 @@ impl GameState {
                 Some(EnemyKind::Cloud) => "enemy_cloud",
                 _ => "enemy_slime",
             },
+            DeathCause::Doomed => "doomed",
             _ if self.soft_locked => "soft_lock",
             DeathCause::Glass => "glass",
             DeathCause::Fell => "fell",
@@ -2016,6 +2021,8 @@ impl GameState {
         let pb = self.best_m >= 100 && height_m > self.best_m;
         let cause = if self.enemy_death {
             DeathCause::Enemy
+        } else if self.doomed {
+            DeathCause::Doomed
         } else if self.baited {
             DeathCause::Glass
         } else {
@@ -2672,7 +2679,9 @@ mod tests {
             (60.0 * 3.0) as usize <= steps && steps <= (60.0 * 9.0) as usize,
             "{steps} steps"
         );
-        assert_eq!(g.death_context().unwrap().cause, DeathCause::Fell);
+        // The run ends via the fall line, but the doomed state was active, so the
+        // tracked cause is Doomed, not a plain Fell.
+        assert_eq!(g.death_context().unwrap().cause, DeathCause::Doomed);
     }
 
     /// Queued + on-screen chat lines.
@@ -2751,9 +2760,9 @@ mod tests {
             }
         }
         assert!(fired, "the soft-lock fires Doomed");
-        // The run later ends as a Fell with its own after-death burst.
+        // The run later ends with its own after-death burst, tracked as Doomed.
         assert!(g.is_over());
-        assert_eq!(g.death_context().unwrap().cause, DeathCause::Fell);
+        assert_eq!(g.death_context().unwrap().cause, DeathCause::Doomed);
     }
 
     #[test]
@@ -4137,9 +4146,30 @@ mod tests {
         g.enemy_death = true;
         g.killer = Some(EnemyKind::Cloud);
         assert_eq!(g.death_cause_key(), "enemy_cloud");
-        for key in ["fell", "soft_lock", "glass", "enemy_slime", "enemy_cloud"] {
+        for key in [
+            "fell",
+            "soft_lock",
+            "doomed",
+            "glass",
+            "enemy_slime",
+            "enemy_cloud",
+        ] {
             assert!(!crate::content::copy::death_cause(key).is_empty(), "{key}");
         }
+    }
+
+    #[test]
+    fn doomed_state_marks_the_death_cause() {
+        let mut g = with_char("mochi_tan");
+        g.shot_height(400);
+        g.doomed = true;
+        assert_eq!(g.context().cause, DeathCause::Doomed);
+        assert_eq!(g.death_cause_key(), "doomed");
+        // An enemy hit is still the direct killer.
+        g.enemy_death = true;
+        g.killer = Some(EnemyKind::Slime);
+        assert_eq!(g.context().cause, DeathCause::Enemy);
+        assert_eq!(g.death_cause_key(), "enemy_slime");
     }
 
     #[test]

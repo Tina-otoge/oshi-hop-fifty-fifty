@@ -58,7 +58,7 @@ background (DESIGN-BACKGROUNDS §6).
 | `Doomed` / `DoomedVanished` | `doomed.md`, `doomed_vanished.md` | Doomed burst |
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
-| `CauseFell` / `CauseEnemy` / `CauseGlass` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md` | Cause of death |
+| `CauseFell` / `CauseEnemy` / `CauseGlass` / `CauseDoomed` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md`, `cause_doomed.md` | Cause of death |
 | `CauseSlime` / `CauseCloud` | `cause_slime.md`, `cause_cloud.md` | Enemy death, mixed with `CauseEnemy` lines (burst and trickle) |
 | `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
 | `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
@@ -262,7 +262,9 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   fall game over ends the run (roughly 4-7 s in total; the exact time depends on how far
   the player is from the line). It stops if the run becomes savable again and never moves
   back down; the run is not ended early.
-- The after-death chat keeps its normal cause (`Fell`).
+- The after-death cause is the normal one (`Fell`), except when the doomed state was active at
+  death: that is tracked as the `Doomed` cause (`cause_doomed.md`, game over key `doomed`,
+  "Softlocked yourself"). A soft-lock implies doomed, so it reports `doomed` too.
 
 ### Near-miss rules
 

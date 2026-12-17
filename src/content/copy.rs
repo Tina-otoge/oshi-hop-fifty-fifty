@@ -215,6 +215,8 @@ chat_pools! {
     cause_cloud => "assets/chat/cause_cloud.md",
     /// A glass decoy was the last pad touched before the fall.
     cause_glass => "assets/chat/cause_glass.md",
+    /// The doomed state was active when the run ended (no rescue left).
+    cause_doomed => "assets/chat/cause_doomed.md",
     /// Game over screen held for more than 20 s.
     waiting => "assets/chat/waiting.md",
     /// In-run height has not gone up for 5 s.
@@ -357,7 +359,14 @@ mod tests {
 
     #[test]
     fn quips_and_chat_are_filled() {
-        for key in ["fell", "soft_lock", "glass", "enemy_slime", "enemy_cloud"] {
+        for key in [
+            "fell",
+            "soft_lock",
+            "doomed",
+            "glass",
+            "enemy_slime",
+            "enemy_cloud",
+        ] {
             assert!(!death_cause(key).is_empty(), "missing death cause {key}");
         }
         assert!(!ambient().is_empty());
@@ -493,6 +502,7 @@ mod tests {
         assert!(!cause_slime().is_empty());
         assert!(!cause_cloud().is_empty());
         assert!(!cause_glass().is_empty());
+        assert!(!cause_doomed().is_empty());
         assert!(!waiting().is_empty());
         assert!(!stuck().is_empty());
     }

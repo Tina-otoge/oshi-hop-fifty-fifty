@@ -175,6 +175,9 @@ pub enum Pool {
     CauseSlime,
     /// The killing enemy was a cloud; mixed with `CauseEnemy` on an enemy death.
     CauseCloud,
+    /// The doomed state was active when the run ended (docs/chat-triggers.md
+    /// "Doomed rules").
+    CauseDoomed,
     Waiting,
     /// Height has not gone up for `STUCK_AFTER` seconds.
     Stuck,
@@ -243,6 +246,7 @@ impl Pool {
             Pool::CauseGlass => copy::cause_glass(),
             Pool::CauseSlime => copy::cause_slime(),
             Pool::CauseCloud => copy::cause_cloud(),
+            Pool::CauseDoomed => copy::cause_doomed(),
             Pool::Waiting => copy::waiting(),
             Pool::Stuck => copy::stuck(),
             Pool::Combo67 => copy::combo_67(),
@@ -1453,6 +1457,7 @@ impl Danmaku {
         let cause = match ctx.cause {
             super::DeathCause::Glass => Pool::CauseGlass,
             super::DeathCause::Enemy => Pool::CauseEnemy,
+            super::DeathCause::Doomed => Pool::CauseDoomed,
             super::DeathCause::Fell => Pool::CauseFell,
         };
         let n_cause = n.div_ceil(2);
@@ -2922,6 +2927,14 @@ mod tests {
         assert!(glass.iter().any(|t| copy::cause_glass().contains(t)));
         let fell = death_lines(super::super::DeathCause::Fell);
         assert!(!fell.iter().any(|t| copy::cause_glass().contains(t)));
+    }
+
+    #[test]
+    fn doomed_lines_only_come_with_a_doomed_death() {
+        let doomed = death_lines(super::super::DeathCause::Doomed);
+        assert!(doomed.iter().any(|t| copy::cause_doomed().contains(t)));
+        let fell = death_lines(super::super::DeathCause::Fell);
+        assert!(!fell.iter().any(|t| copy::cause_doomed().contains(t)));
     }
 
     fn queued(d: &Danmaku) -> Vec<&'static str> {
