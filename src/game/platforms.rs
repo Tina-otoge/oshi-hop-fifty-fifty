@@ -40,10 +40,18 @@ pub const WRAP_SPAN: f32 = 512.0;
 pub const LOOP_MIN_GAP: f32 = 124.0;
 /// Enemy Swarm event: enemies per 420 px band instead of the usual single roll.
 pub const SWARM_PER_BAND: i32 = 4;
-/// Break Platforms Gauntlet event: bounces each path pad grants before it breaks.
-/// Above 1 a mistimed hop can be recovered by falling back onto the same pad, which
-/// is what makes the gauntlet playable (a 1-bounce path is a one-life ladder).
-pub const BREAK_GAUNTLET_BOUNCES: u8 = 2;
+/// Highest hit budget a break-after-use pad can roll on spawn.
+pub const BREAK_PAD_MAX_HITS: u8 = 2;
+
+/// Spawn roll for a break-after-use pad's hit budget: a 50/50 between a one-hit and a
+/// two-hit break. The Break Platforms Gauntlet path uses this same roll.
+fn roll_break_hits(rng: &mut Rng) -> u8 {
+    if rng.chance(0.5) {
+        BREAK_PAD_MAX_HITS
+    } else {
+        1
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
@@ -231,8 +239,7 @@ pub struct Generator {
     /// Bottom world y of the next 420 px enemy band to roll.
     next_band_bottom: f32,
     recent: VecDeque<Vec2>,
-    pub ghost_bounces: u8,
-    /// Teaching pads still to place on the first screen (owner request): a one-time
+    /// Teaching pads still to place on the first screen (owner request): a
     /// Break-after-use pad, then a glass decoy, each beside the guaranteed path.
     intro: IntroPads,
     /// Active special event forcing the layout theme (DESIGN §2.7), set by the game.
@@ -254,7 +261,7 @@ const INTRO_BREAK_IMMEDIATELY_MAX_Y: f32 = 470.0;
 const INTRO_SIDE_DX: f32 = 190.0;
 
 impl Generator {
-    pub fn new(seed: u64, ghost_bounces: u8) -> Self {
+    pub fn new(seed: u64) -> Self {
         let mut recent = VecDeque::new();
         recent.push_back(Vec2::new(240.0, START_PAD_Y + PAD_H / 2.0));
         Generator {
@@ -263,7 +270,6 @@ impl Generator {
             prev_x: Some(240.0),
             next_band_bottom: FLOOR_Y - ENEMY_MIN_M * 10.0,
             recent,
-            ghost_bounces,
             intro: IntroPads::BreakAfterUse,
             event: None,
         }
@@ -383,11 +389,7 @@ impl Generator {
             Platform::new(kind, x, y)
         };
         if kind == PlatformKind::BreakAfterUse {
-            p.bounces_left = if self.event == Some(EventKind::BreakGauntlet) {
-                BREAK_GAUNTLET_BOUNCES
-            } else {
-                self.ghost_bounces
-            };
+            p.bounces_left = roll_break_hits(&mut self.rng);
         }
         let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
         if springy && self.rng.chance(band.spring) {
@@ -481,7 +483,7 @@ impl Generator {
         let mut pad = Platform::new(kind, x.clamp(STATIC_MIN_X, STATIC_MAX_X), p.y);
         pad.guaranteed = false;
         if kind == PlatformKind::BreakAfterUse {
-            pad.bounces_left = self.ghost_bounces;
+            pad.bounces_left = roll_break_hits(&mut self.rng);
         }
         out.platforms.push(pad);
         self.intro = next;
@@ -550,7 +552,7 @@ mod tests {
     fn generate_full_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<PowerUp>, Vec<Enemy>) {
         let mut platforms = Generator::initial_platforms();
         let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
-        let mut g = Generator::new(seed, 1);
+        let mut g = Generator::new(seed);
         let mut out = Spawns {
             platforms: &mut platforms,
             power_ups: &mut power_ups,
@@ -637,7 +639,7 @@ mod tests {
         for seed in 0..16u64 {
             let mut platforms = Generator::initial_platforms();
             let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
-            let mut g = Generator::new(seed, 1);
+            let mut g = Generator::new(seed);
             let mut cam_top = 0.0f32;
             while cam_top > FLOOR_Y - 10_000.0 {
                 let before = enemies.len();
@@ -670,7 +672,7 @@ mod tests {
     ) -> (Vec<Platform>, Vec<PowerUp>, Vec<Enemy>) {
         let mut platforms = Generator::initial_platforms();
         let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
-        let mut g = Generator::new(seed, 1);
+        let mut g = Generator::new(seed);
         g.set_event(Some(event));
         let mut out = Spawns {
             platforms: &mut platforms,
@@ -682,7 +684,37 @@ mod tests {
     }
 
     #[test]
-    fn break_gauntlet_path_is_break_pads_with_a_bounce_budget() {
+    fn break_pads_roll_one_or_two_hits_on_spawn() {
+        // Normal play (no event): every BreakAfterUse pad spawns with a 50/50 1-or-2
+        // hit budget, and both values show up at roughly that rate.
+        let mut ones = 0;
+        let mut twos = 0;
+        for seed in 0..8u64 {
+            let (platforms, _) = generate_to(seed, 6000.0);
+            for p in platforms
+                .iter()
+                .filter(|p| p.kind == PlatformKind::BreakAfterUse)
+            {
+                match p.bounces_left {
+                    1 => ones += 1,
+                    2 => twos += 1,
+                    n => panic!("seed {seed}: break pad rolled {n} hits"),
+                }
+            }
+        }
+        let total = ones + twos;
+        assert!(total > 40, "expected plenty of break pads, got {total}");
+        let two_share = twos as f32 / total as f32;
+        assert!(
+            (0.35..=0.65).contains(&two_share),
+            "two-hit share {two_share:.2} of {total} pads should be near 50/50"
+        );
+    }
+
+    #[test]
+    fn break_gauntlet_path_is_break_pads_with_the_same_spawn_roll() {
+        let mut ones = 0;
+        let mut twos = 0;
         for seed in 0..32u64 {
             let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::BreakGauntlet);
             let path: Vec<&Platform> = platforms
@@ -692,10 +724,11 @@ mod tests {
             assert!(path.len() > 10);
             for p in &path {
                 assert_eq!(p.kind, PlatformKind::BreakAfterUse, "seed {seed}: {p:?}");
-                assert_eq!(
-                    p.bounces_left, BREAK_GAUNTLET_BOUNCES,
-                    "seed {seed}: gauntlet pad must keep a bounce budget"
-                );
+                match p.bounces_left {
+                    1 => ones += 1,
+                    2 => twos += 1,
+                    n => panic!("seed {seed}: gauntlet pad rolled {n} hits"),
+                }
             }
             // Still a solvable chain: gaps and reach respected.
             let mut sorted: Vec<&Platform> = path.clone();
@@ -706,6 +739,10 @@ mod tests {
                 assert!(wrap_dist(w[0].x, w[1].x) <= max_reach_dx(gap) + 0.01);
             }
         }
+        assert!(
+            ones > 0 && twos > 0,
+            "the gauntlet uses the same 1-or-2 roll"
+        );
     }
 
     #[test]
@@ -770,7 +807,7 @@ mod tests {
         for seed in [1, 7, 42, 1337, 0xDEAD_BEEF] {
             let mut platforms = Generator::initial_platforms();
             let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
-            let mut g = Generator::new(seed, 1);
+            let mut g = Generator::new(seed);
             let mut out = Spawns {
                 platforms: &mut platforms,
                 power_ups: &mut power_ups,

@@ -20,8 +20,8 @@ pub enum PlatformLook {
     Conveyor { dir: f32 },
     /// Breakable decoy; `shatter` 0 = intact, 0..1 = shards falling/fading after touch.
     CopiumGlass { shatter: f32 },
-    /// One-shot pad; `bounces_left` (1, or 2 for Shore-Echo) shows as pips,
-    /// `vanish` 0..1 flashes white and fades (0.20 s in-game).
+    /// Break-after-use pad; `bounces_left` (1 or 2, rolled 50/50 on spawn) shows as
+    /// pips, `vanish` 0..1 flashes white and fades (0.20 s in-game).
     GhostPing { bounces_left: u8, vanish: f32 },
     /// Mega-bounce pylon (72x16, ignores skins).
     Zipline,
