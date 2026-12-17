@@ -1,8 +1,10 @@
 //! Rare special events (owner request, DESIGN §2.7): above 1,000 m a per-screen roll
 //! can start a short gauntlet that forces the generator into one theme. The event zone
 //! begins at the generation frontier (a screen or so above the roll), and the alert and
-//! screen glow fire only once that start line scrolls into view; a surge of superchats
-//! pays out when the climb passes the finish line.
+//! screen glow fire only once the player reaches that start line; a surge of superchats
+//! pays out when the climb passes the finish line. Money Rush is the exception: it is
+//! time-bound, triggers at random times on its own timer and lasts a fixed number of
+//! seconds, so standing still never farms it.
 
 use macroquad::color::Color;
 
@@ -23,6 +25,14 @@ pub const EVENT_SURGE_LINES: usize = 8;
 /// Money Rush: forced superchats while the event is active.
 pub const MONEY_RUSH_TICK_S: f32 = 0.5;
 pub const MONEY_RUSH_PER_TICK: usize = 2;
+/// Money Rush is time-bound, not height-bound: it triggers on its own random timer
+/// (one roll every `MONEY_RUSH_ROLL_EVERY_S` above `EVENT_MIN_M`, after a
+/// `MONEY_RUSH_COOLDOWN_S` quiet stretch) and lasts a fixed `MONEY_RUSH_DURATION_S`
+/// no matter the height, so standing still never farms it.
+pub const MONEY_RUSH_ROLL_EVERY_S: f32 = 1.0;
+pub const MONEY_RUSH_CHANCE: f32 = 1.0 / 90.0;
+pub const MONEY_RUSH_COOLDOWN_S: f32 = 60.0;
+pub const MONEY_RUSH_DURATION_S: f32 = 10.0;
 /// Debug `--event` cycle: the first this many meters are normal, then an event is
 /// forced, then this many meters of normal after it finishes, and so on forever.
 pub const DEBUG_EVENT_MIN_M: u32 = 100;
@@ -53,9 +63,25 @@ pub const EVENT_KINDS: [EventKind; 6] = [
     EventKind::PowerShower,
 ];
 
+/// Kinds the per-screen height roll picks from. Money Rush is excluded: it is
+/// time-bound and triggers on its own random timer instead (see `update_event`).
+const ZONE_KINDS: [EventKind; 5] = [
+    EventKind::GlassGauntlet,
+    EventKind::MovingGauntlet,
+    EventKind::LoopGauntlet,
+    EventKind::EnemySwarm,
+    EventKind::PowerShower,
+];
+
 impl EventKind {
+    /// A random height-bound kind for the per-screen roll (never Money Rush).
     pub fn roll(rng: &mut Rng) -> Self {
-        *rng.pick(&EVENT_KINDS)
+        *rng.pick(&ZONE_KINDS)
+    }
+
+    /// Money Rush ends on the clock, not at a height.
+    pub fn time_bound(self) -> bool {
+        self == EventKind::MoneyRush
     }
 
     /// Stable name in milestone conditions (`cleared_<id>`, `seen_<id>`) and the save.
@@ -114,7 +140,8 @@ impl EventKind {
         }
     }
 
-    /// Duration range in screens (owner: gauntlets 3-5 screens, wrap loop 2-3).
+    /// Zone duration range in screens (owner: gauntlets 3-5 screens, wrap loop 2-3).
+    /// Height-bound kinds only; Money Rush lasts `MONEY_RUSH_DURATION_S` instead.
     pub fn screens(self) -> (i32, i32) {
         match self {
             EventKind::LoopGauntlet => (2, 3),
@@ -162,46 +189,75 @@ impl DebugEvent {
     }
 }
 
-/// A running event: starts at `start_m`, completes at `start_m + duration_m`.
+/// A running event. Height-bound kinds ("zones") start at `start_m` and complete at
+/// `start_m + duration_m`; Money Rush is time-bound and completes at `end_t`.
 #[derive(Clone, Copy, Debug)]
 pub struct ActiveEvent {
     pub kind: EventKind,
     pub start_m: u32,
     pub duration_m: u32,
-    /// Set once the start line has scrolled into view; the alert, chat burst and
-    /// screen glow fire then, not at the roll a screen below.
+    /// Run-time window of a time-bound event (`start_t`..`end_t`).
+    pub start_t: f32,
+    pub end_t: f32,
+    /// Set once the start line is reached (zone events) or at once (time-bound ones);
+    /// the alert, chat burst and screen glow fire then, not at the roll.
     pub announced: bool,
 }
 
 impl ActiveEvent {
-    /// `start_m` is where the event begins: the generation frontier at the roll,
+    /// `start_m` is where a zone event begins: the generation frontier at the roll,
     /// above the visible screen, where the event-themed content starts spawning.
-    pub fn new(kind: EventKind, rng: &mut Rng, start_m: u32) -> Self {
+    /// `start_t` is the run time the event started (for time-bound events).
+    pub fn new(kind: EventKind, rng: &mut Rng, start_m: u32, start_t: f32) -> Self {
         let (lo, hi) = kind.screens();
         let screens = rng.range_i32(lo, hi + 1) as u32;
+        let (duration_m, end_t) = if kind.time_bound() {
+            (0, start_t + MONEY_RUSH_DURATION_S)
+        } else {
+            (screens * SCREEN_M, 0.0)
+        };
         ActiveEvent {
             kind,
             start_m,
-            duration_m: screens * SCREEN_M,
+            duration_m,
+            start_t,
+            end_t,
             announced: false,
         }
     }
 
-    /// Height of the checkered finish line at the end of the event.
+    /// Time-bound events (Money Rush) end on the clock, not at a height.
+    pub fn time_bound(&self) -> bool {
+        self.kind.time_bound()
+    }
+
+    /// Height of the checkered finish line at the end of a zone event.
     pub fn end_m(&self) -> u32 {
         self.start_m + self.duration_m
     }
 
     /// 0.0 at the start, 1.0 at completion.
-    pub fn progress(&self, height_m: u32) -> f32 {
-        if self.duration_m == 0 {
-            return 1.0;
+    pub fn progress(&self, height_m: u32, now_t: f32) -> f32 {
+        if self.time_bound() {
+            let span = self.end_t - self.start_t;
+            if span <= 0.0 {
+                return 1.0;
+            }
+            ((now_t - self.start_t) / span).clamp(0.0, 1.0)
+        } else if self.duration_m == 0 {
+            1.0
+        } else {
+            ((height_m.saturating_sub(self.start_m)) as f32 / self.duration_m as f32)
+                .clamp(0.0, 1.0)
         }
-        ((height_m.saturating_sub(self.start_m)) as f32 / self.duration_m as f32).clamp(0.0, 1.0)
     }
 
-    pub fn finished(&self, height_m: u32) -> bool {
-        height_m >= self.end_m()
+    pub fn finished(&self, height_m: u32, now_t: f32) -> bool {
+        if self.time_bound() {
+            now_t >= self.end_t
+        } else {
+            height_m >= self.end_m()
+        }
     }
 }
 
@@ -255,5 +311,32 @@ mod tests {
             DebugEvent::Kind(EventKind::EnemySwarm).roll(&mut rng),
             EventKind::EnemySwarm
         );
+    }
+
+    #[test]
+    fn height_roll_never_picks_money_rush() {
+        let mut rng = Rng::new(11);
+        for _ in 0..300 {
+            assert_ne!(EventKind::roll(&mut rng), EventKind::MoneyRush);
+        }
+    }
+
+    #[test]
+    fn money_rush_is_time_bound_not_height_bound() {
+        let mut rng = Rng::new(1);
+        let rush = ActiveEvent::new(EventKind::MoneyRush, &mut rng, 1000, 50.0);
+        assert!(rush.time_bound());
+        assert_eq!(rush.duration_m, 0);
+        // Any height is "reached" before the clock runs out...
+        assert!(!rush.finished(u32::MAX, 50.0));
+        assert!(!rush.finished(0, 50.0 + MONEY_RUSH_DURATION_S - 0.1));
+        // ...and it ends on the clock even at height 0.
+        assert!(rush.finished(0, 50.0 + MONEY_RUSH_DURATION_S));
+        let p = rush.progress(0, 50.0 + MONEY_RUSH_DURATION_S / 2.0);
+        assert!((0.49..=0.51).contains(&p), "{p}");
+        let zone = ActiveEvent::new(EventKind::EnemySwarm, &mut rng, 1000, 0.0);
+        assert!(!zone.time_bound());
+        assert!(zone.finished(zone.end_m(), 0.0));
+        assert!(!zone.finished(zone.end_m() - 1, 9999.0));
     }
 }

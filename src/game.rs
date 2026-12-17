@@ -590,6 +590,9 @@ pub struct GameState {
     event_cooldown_until_m: u32,
     /// Money Rush event: time accumulator for the forced-superchat ticks.
     money_rush_t: f32,
+    /// Next run time at which the random Money Rush timer may roll (time-bound
+    /// events are not height-bound; see `events::MONEY_RUSH_*`).
+    money_rush_next_t: f32,
     /// Pinned superchat ticker chips (DESIGN §7.3.1), newest first.
     hype_banner: Vec<Hype>,
     /// Hype-train level: consecutive superchats inside each other's windows.
@@ -677,6 +680,7 @@ impl GameState {
             event_roll_m: EVENT_MIN_M,
             event_cooldown_until_m: 0,
             money_rush_t: 0.0,
+            money_rush_next_t: 0.0,
             hype_banner: Vec::new(),
             hype_train: 0,
             hype_tag: String::new(),
@@ -1007,7 +1011,9 @@ impl GameState {
 
     /// Special events (DESIGN §2.7): one rare roll per screen above 1,000 m starts a
     /// gauntlet; when the climb passes its duration the event completes with a surge of
-    /// superchats. Must run before `generate` so new pads follow the active theme.
+    /// superchats. Money Rush is the exception: it is time-bound, triggered at random
+    /// times on its own timer and lasting a fixed number of seconds, so it never waits
+    /// on (or pays for) height. Must run before `generate` so new pads follow the theme.
     fn update_event(&mut self, ev: &mut Vec<GameEvent>) {
         let h = self.height_m();
         // `--event <kind>` debug cycle: first 100 m normal, then a forced event, 100 m
@@ -1017,10 +1023,10 @@ impl GameState {
             None => (EVENT_MIN_M, EVENT_COOLDOWN_M),
         };
         if let Some(mut active) = self.event {
-            // The event content spawns at the generation frontier, above the visible
-            // screen, so the alert, chat burst and glow wait until the start line has
-            // scrolled into view and land with the first event content.
-            if !active.announced && ruler::line_in_view(self, active.start_m) {
+            // Zone events alert once the player reaches the start line (the same
+            // crossing the milestone confetti uses); time-bound ones alert at once,
+            // they have no line to reach.
+            if !active.announced && (active.time_bound() || h >= active.start_m) {
                 active.announced = true;
                 self.chat.event_burst(active.kind, 3);
                 self.particles.popup(
@@ -1030,12 +1036,15 @@ impl GameState {
                 );
                 ev.push(GameEvent::Sfx(Sfx::PowerupStart));
             }
-            if active.finished(h) {
+            if active.finished(h, self.time) {
                 self.event = None;
                 self.stats.events_cleared[active.kind.index()] += 1;
                 self.generator.set_event(None);
                 self.event_cooldown_until_m = h + cooldown_m;
                 self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
+                if active.time_bound() {
+                    self.money_rush_next_t = self.time + events::MONEY_RUSH_COOLDOWN_S;
+                }
                 self.chat.superchat_surge(EVENT_SURGE_LINES);
                 self.particles.popup(
                     self.player.center() - Vec2::new(0.0, 60.0),
@@ -1056,6 +1065,16 @@ impl GameState {
             self.event = Some(active);
             return;
         }
+        // Time-bound Money Rush: one small roll per second at random times above
+        // EVENT_MIN_M while no other event runs. Never height-bound, so pausing the
+        // climb cannot farm it. The `--event` debug cycle forces it instead.
+        if self.debug_event.is_none() && h >= EVENT_MIN_M && self.time >= self.money_rush_next_t {
+            self.money_rush_next_t = self.time + events::MONEY_RUSH_ROLL_EVERY_S;
+            if self.rng.chance(events::MONEY_RUSH_CHANCE) {
+                self.start_event(EventKind::MoneyRush);
+                return;
+            }
+        }
         if h < min_m
             || h < self.event_cooldown_until_m
             || (self.debug_event.is_none() && h < self.event_roll_m)
@@ -1072,13 +1091,26 @@ impl GameState {
             Some(d) => d.roll(&mut self.rng),
             None => EventKind::roll(&mut self.rng),
         };
+        self.start_event(kind);
+    }
+
+    /// Start an event: theme the generator from the frontier on and arm the alert.
+    /// Zone events also leave a mark for the ruler's dashed start / checkered finish
+    /// lines; time-bound events have no height zone and no lines.
+    fn start_event(&mut self, kind: EventKind) {
         self.stats.events_seen[kind.index()] += 1;
-        // The event zone starts at the generation frontier, where the event-themed
-        // pads spawn from now on; the roll itself stays a screen below and unannounced.
-        let start_m = platforms::height_m_at(self.generator.highest_y()).ceil() as u32;
+        let start_m = if kind.time_bound() {
+            self.height_m()
+        } else {
+            // The zone starts at the generation frontier, where the event-themed
+            // pads spawn from now on; the roll itself stays a screen below.
+            platforms::height_m_at(self.generator.highest_y()).ceil() as u32
+        };
         self.generator.set_event(Some(kind));
-        let active = ActiveEvent::new(kind, &mut self.rng, start_m);
-        self.event_marks.push(active);
+        let active = ActiveEvent::new(kind, &mut self.rng, start_m, self.time);
+        if !active.time_bound() {
+            self.event_marks.push(active);
+        }
         self.event = Some(active);
     }
 
@@ -1088,12 +1120,12 @@ impl GameState {
         self.debug_event = debug;
     }
 
-    /// The running special event once its start line has scrolled into view, as
-    /// `(kind, progress 0..1)` for the screen glow; `None` before the reveal.
+    /// The running special event once it is announced, as `(kind, progress 0..1)` for
+    /// the screen glow; `None` before the reveal.
     pub fn active_event(&self) -> Option<(EventKind, f32)> {
         self.event
             .filter(|a| a.announced)
-            .map(|a| (a.kind, a.progress(self.height_m())))
+            .map(|a| (a.kind, a.progress(self.height_m(), self.time)))
     }
 
     /// Events rolled this run whose marker lines may still be on screen.
@@ -4513,6 +4545,7 @@ mod tests {
     #[test]
     fn event_alert_waits_for_the_start_line_and_completion_surges_superchats() {
         let mut g = with_char("mochi_tan");
+        g.money_rush_next_t = f32::MAX; // keep the random money-rush timer out of this test
         let mut started = None;
         for m in 0..6000u32 {
             climb_to(&mut g, m); // climb 1 m per step
@@ -4534,18 +4567,17 @@ mod tests {
             "start line at {} must sit above the roll at {roll_m}",
             active.start_m
         );
-        // ...so nothing is announced while the start line is still off-screen.
+        // ...so nothing is announced before the player reaches the start line.
         assert!(!active.announced);
         assert!(
             g.active_event().is_none(),
-            "no glow before the start line is in view"
+            "no glow before the start line is reached"
         );
         assert!(ev.is_empty(), "no alert at the roll itself");
         let duration_m = active.duration_m;
         assert!((2 * events::SCREEN_M..=5 * events::SCREEN_M).contains(&duration_m));
         assert_eq!(g.event_marks().len(), 1);
-        // Scroll the start line into view: the alert and glow fire now, with the
-        // first event content.
+        // Reach the start line: the alert and glow fire now, with the event content.
         climb_to(&mut g, active.start_m);
         let mut ev = Vec::new();
         g.update_event(&mut ev);
@@ -4554,7 +4586,7 @@ mod tests {
         assert!(ev.contains(&GameEvent::Sfx(Sfx::PowerupStart)));
         let (glow_kind, progress) = g
             .active_event()
-            .expect("glow once the start line is in view");
+            .expect("glow once the start line is reached");
         assert_eq!(glow_kind, kind);
         assert!((0.0..=1.0).contains(&progress));
         // Finish it at the checkered line: the surge of superchats pays out.
@@ -4588,7 +4620,7 @@ mod tests {
     #[test]
     fn event_marks_are_culled_once_the_finish_line_leaves_the_screen() {
         let mut g = with_char("mochi_tan");
-        let mark = events::ActiveEvent::new(events::EventKind::EnemySwarm, &mut g.rng, 2000);
+        let mark = events::ActiveEvent::new(events::EventKind::EnemySwarm, &mut g.rng, 2000, 0.0);
         g.event_marks.push(mark);
         climb_to(&mut g, 1900);
         g.update_camera();
@@ -4607,7 +4639,9 @@ mod tests {
         g.event = Some(events::ActiveEvent {
             kind: events::EventKind::MoneyRush,
             start_m: 1000,
-            duration_m: 400,
+            duration_m: 0,
+            start_t: 0.0,
+            end_t: 1000.0, // far away: the rush ends on the clock, not at a height
             announced: true,
         });
         g.max_climb = 1100.0 * 10.0;
@@ -4627,24 +4661,66 @@ mod tests {
     }
 
     #[test]
-    fn money_rush_stays_quiet_until_the_start_line_is_in_view() {
+    fn money_rush_alerts_at_once_and_ends_on_the_clock_not_height() {
         let mut g = with_char("mochi_tan");
-        g.event = Some(events::ActiveEvent {
-            kind: events::EventKind::MoneyRush,
-            start_m: 5000,
-            duration_m: 400,
-            announced: false,
-        });
-        g.max_climb = 1100.0 * 10.0; // below the event zone, start line off-screen
-        for _ in 0..120 {
-            let mut ev = Vec::new();
-            g.update_event(&mut ev);
-            assert!(ev.is_empty(), "no alert before the reveal");
-        }
-        assert_eq!(
-            g.money_rush_t, 0.0,
-            "no forced superchat ticks before the reveal"
+        g.set_debug_event(Some(events::DebugEvent::Kind(events::EventKind::MoneyRush)));
+        climb_to(&mut g, events::DEBUG_EVENT_MIN_M);
+        g.update_event(&mut Vec::new());
+        let active = g.event.expect("debug cycle forces the money rush at 100 m");
+        assert_eq!(active.kind, events::EventKind::MoneyRush);
+        assert!(active.time_bound());
+        assert!(
+            !active.announced,
+            "the alert fires on the step after the roll"
         );
+        let mut ev = Vec::new();
+        g.update_event(&mut ev);
+        let active = g.event.unwrap();
+        assert!(
+            active.announced,
+            "time-bound events alert at once, there is no line to reach"
+        );
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::PowerupStart)));
+        assert!(
+            g.event_marks().is_empty(),
+            "no ruler lines for a time-bound event"
+        );
+        // It ends on the clock even if the player never climbs again (no farming).
+        let h = g.height_m();
+        g.time = active.end_t + 0.1;
+        let mut ev = Vec::new();
+        g.update_event(&mut ev);
+        assert!(g.event.is_none(), "money rush ends by time, not height");
+        assert_eq!(g.height_m(), h, "the climb never moved");
+        assert_eq!(
+            g.stats().events_cleared[events::EventKind::MoneyRush.index()],
+            1
+        );
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Superchat)));
+    }
+
+    #[test]
+    fn money_rush_rolls_at_random_times_above_1000m() {
+        let mut g = with_char("mochi_tan");
+        g.event_roll_m = u32::MAX; // disable the per-screen zone roll for this test
+        climb_to(&mut g, 1000);
+        let mut triggered = None;
+        for _ in 0..3000 {
+            g.time += events::MONEY_RUSH_ROLL_EVERY_S;
+            g.update_event(&mut Vec::new());
+            if let Some(active) = g.event {
+                triggered = Some(active);
+                break;
+            }
+        }
+        let active = triggered.expect("the per-second timer must eventually roll a money rush");
+        assert_eq!(active.kind, events::EventKind::MoneyRush);
+        assert!(active.time_bound());
+        // Announced on the next step even though no start line was ever reached.
+        let mut ev = Vec::new();
+        g.update_event(&mut ev);
+        assert!(g.event.unwrap().announced);
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::PowerupStart)));
     }
 
     #[test]
@@ -4695,11 +4771,16 @@ mod tests {
             if let Some(active) = g.event {
                 assert!(events::EVENT_KINDS.contains(&active.kind));
                 seen += 1;
-                // Run it out so the next cycle can start.
-                m = active.end_m() + 1;
-                climb_to(&mut g, m);
+                // Run it out so the next cycle can start: zone events end at their
+                // finish line, time-bound ones on the clock.
+                if active.time_bound() {
+                    g.time = active.end_t + 0.1;
+                } else {
+                    m = active.end_m() + 1;
+                    climb_to(&mut g, m);
+                }
                 g.update_event(&mut Vec::new());
-                assert!(g.event.is_none(), "event completed at the finish line");
+                assert!(g.event.is_none(), "event completed");
             }
         }
         assert!(seen >= 2, "the cycle triggers repeatedly, saw {seen}");

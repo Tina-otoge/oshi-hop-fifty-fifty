@@ -42,18 +42,12 @@ fn screen_y(g: &GameState, m: u32) -> f32 {
 }
 
 /// Visible meter band on screen as `(lo, hi)` (bottom..top of the screen); the range
-/// `draw` uses for ticks and marker lines, and what `line_in_view` checks against.
+/// `draw` uses for ticks and marker lines.
 pub fn visible_band(g: &GameState) -> (u32, u32) {
     let h = render::LOGICAL_H;
     let lo = ((FLOOR_Y - g.cam_top - h) / PX_PER_M).floor().max(0.0) as u32;
     let hi = ((FLOOR_Y - g.cam_top) / PX_PER_M).ceil().max(0.0) as u32;
     (lo, hi)
-}
-
-/// Whether a marker line at height `m` is currently on screen.
-pub fn line_in_view(g: &GameState, m: u32) -> bool {
-    let (lo, hi) = visible_band(g);
-    m >= lo && m <= hi
 }
 
 pub fn draw(g: &GameState, fonts: &Fonts) {
@@ -247,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn line_in_view_tracks_the_visible_band() {
+    fn visible_band_covers_the_screen() {
         let mut g = GameState::new(
             crate::game::Loadout {
                 character: "mochi_tan",
@@ -261,14 +255,7 @@ mod tests {
         );
         g.cam_top = 0.0;
         assert_eq!(visible_band(&g), (0, 74));
-        assert!(line_in_view(&g, 0));
-        assert!(line_in_view(&g, 74));
-        assert!(!line_in_view(&g, 75));
         g.cam_top = FLOOR_Y - 1000.0 * PX_PER_M;
         assert_eq!(visible_band(&g), (920, 1000));
-        assert!(line_in_view(&g, 920));
-        assert!(line_in_view(&g, 1000));
-        assert!(!line_in_view(&g, 919));
-        assert!(!line_in_view(&g, 1001));
     }
 }
