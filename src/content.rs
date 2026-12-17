@@ -582,6 +582,128 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Background,
         source: Source::Gacha,
     },
+    // Second trail and platform batch.
+    // nod: Rainbow Road 64 (the banded rainbow pattern) for both rainbow items.
+    ItemDef {
+        id: "rainbow_trail",
+        name: "Rainbow",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "ember_flicks",
+        name: "Ember Flicks",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "frost_flakes",
+        name: "Frost Flakes",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "bubble_pop",
+        name: "Bubble Pop",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "pixel_confetti",
+        name: "Pixel Confetti",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "crescent_moons",
+        name: "Crescent Moons",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "leaf_drift",
+        name: "Leaf Drift",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "static_bolts",
+        name: "Static Bolts",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "paw_prints",
+        name: "Paw Prints",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "scribble_hearts",
+        name: "Scribble Hearts",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "rainbow_platform",
+        name: "Rainbow",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "cardboard_box",
+        name: "Cardboard Box",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "candy_swirl",
+        name: "Candy Swirl",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "frozen_pond",
+        name: "Frozen Pond",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "mossy_stone",
+        name: "Mossy Stone",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "circuit_board",
+        name: "Circuit Board",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "lava_crust",
+        name: "Lava Crust",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "wooden_plank",
+        name: "Wooden Plank",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "cloud_puff",
+        name: "Cloud Puff",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "vaporwave_grid",
+        name: "Vaporwave Grid",
+        kind: ItemKind::PlatformSkin,
+        source: Source::Gacha,
+    },
     // Achievement-exclusive items.
     ItemDef {
         id: "pulling_at_3am",
@@ -1131,8 +1253,8 @@ mod tests {
         assert!(is_character("mochi_tan"));
         assert!(!is_character("ink_dust"));
         assert_eq!(items_of_kind(ItemKind::Hat).count(), 20);
-        assert_eq!(items_of_kind(ItemKind::Trail).count(), 5);
-        assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 5);
+        assert_eq!(items_of_kind(ItemKind::Trail).count(), 15);
+        assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
         assert_eq!(items_of_kind(ItemKind::Character).count(), 19);
         assert_eq!(items_of_kind(ItemKind::Background).count(), 7);

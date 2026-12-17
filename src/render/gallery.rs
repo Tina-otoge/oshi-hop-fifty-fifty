@@ -269,7 +269,8 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, pa
     }
 
     for (i, id) in TRAIL_IDS.iter().enumerate() {
-        let x = 48.0 + i as f32 * 96.0;
+        let step = 480.0 / TRAIL_IDS.len() as f32;
+        let x = step / 2.0 + i as f32 * step;
         for k in 0..9u32 {
             let age = ((t * 2.5 + k as f32 / 9.0).fract()).min(0.99);
             let pos = v2(
@@ -278,12 +279,7 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, pa
             );
             draw_trail_particle(id, pos, age, k * 7 + i as u32);
         }
-        label(
-            fonts,
-            id.split('_').next().unwrap_or(id),
-            v2(x, 668.0),
-            11.0,
-        );
+        label(fonts, id.split('_').next().unwrap_or(id), v2(x, 668.0), 8.0);
     }
 
     panel(macroquad::math::Rect::new(16.0, 694.0, 448.0, 92.0));

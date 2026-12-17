@@ -6,13 +6,25 @@ use macroquad::math::{Rect, Vec2};
 use super::palette::{self as pal, rgb};
 use super::shapes::{Affine, Mesh, ellipse_pts, star_pts, v2};
 
-pub const TRAIL_IDS: [&str; 5] = [
+pub const TRAIL_IDS: [&str; 15] = [
     "ink_dust",
     "sakura_petals",
     "blue_envelope_tears",
     "gacha_gold_sparks",
     "rgb_gamer_trail",
+    "rainbow_trail",
+    "ember_flicks",
+    "frost_flakes",
+    "bubble_pop",
+    "pixel_confetti",
+    "crescent_moons",
+    "leaf_drift",
+    "static_bolts",
+    "paw_prints",
+    "scribble_hearts",
 ];
+
+const RAINBOW: [u32; 6] = [0xEF4444, 0xF97316, 0xFACC15, 0x22C55E, 0x38BDF8, 0xA855F7];
 
 fn hash01(seed: u32, k: u32) -> f32 {
     let mut x = seed.wrapping_mul(0x9E37_79B9) ^ k.wrapping_mul(0x85EB_CA6B);
@@ -88,6 +100,160 @@ pub fn draw_trail_particle(trail_id: &str, pos: Vec2, age01: f32, seed: u32) {
             let s = 3.0 * (0.7 + 0.3 * life);
             m.rect(Rect::new(-s, -s, 2.0 * s, 2.0 * s), c);
         }
+        // nod: Mario Kart 64 (Rainbow Road's banded track)
+        "rainbow_trail" => {
+            xf = Affine::translate(pos.x, pos.y + age * 8.0);
+            let (w, h) = (7.0, 1.6);
+            for (i, c) in RAINBOW.iter().enumerate() {
+                m.rect(
+                    Rect::new(-w, -h * 3.0 + i as f32 * h, 2.0 * w, h),
+                    pal::with_alpha(rgb(*c), life),
+                );
+            }
+            let twinkle = (age * 18.0 + spin).sin().max(0.0) * life;
+            if twinkle > 0.0 {
+                m.fan(
+                    &star_pts(v2(w + 2.0, -h * 3.0), 3.0, 1.0, 4, 0.0),
+                    pal::with_alpha(pal::WHITE, twinkle),
+                );
+            }
+        }
+        "ember_flicks" => {
+            let sway = (age * 9.0 + spin).sin() * 3.0;
+            xf = Affine::translate(pos.x + sway, pos.y - age * 14.0);
+            let r = 3.4 * (0.4 + 0.6 * life);
+            let drop = [v2(0.0, -r * 1.7), v2(r, 0.0), v2(0.0, r), v2(-r, 0.0)];
+            m.poly(&drop, pal::with_alpha(rgb(0xEA580C), life));
+            let r2 = r * 0.55;
+            m.poly(
+                &[v2(0.0, -r2 * 1.5), v2(r2, 0.0), v2(0.0, r2), v2(-r2, 0.0)],
+                pal::with_alpha(rgb(0xFDE047), life),
+            );
+        }
+        "frost_flakes" => {
+            xf = Affine::translate(pos.x + side * age * 5.0, pos.y + age * 14.0)
+                .then(&Affine::rotate_about(spin + age * 120.0 * side, Vec2::ZERO));
+            let c = pal::with_alpha(rgb(0xBAE6FD), life);
+            let r = 4.4;
+            for i in 0..3 {
+                let a = (i as f32 * 60.0).to_radians();
+                let d = v2(a.cos() * r, a.sin() * r);
+                m.stroke(&[-d, d], 1.1, c, false);
+            }
+            m.disc(Vec2::ZERO, 1.2, pal::with_alpha(pal::WHITE, life));
+        }
+        "bubble_pop" => {
+            let wobble = (age * 8.0 + spin).sin() * 3.0;
+            xf = Affine::translate(pos.x + wobble, pos.y - age * 16.0);
+            let r = 2.6 + 2.2 * age;
+            m.poly(
+                &ellipse_pts(Vec2::ZERO, r, r, 0.0, 14),
+                pal::with_alpha(rgb(0x7DD3FC), 0.35 * life),
+            );
+            m.stroke(
+                &ellipse_pts(Vec2::ZERO, r, r, 0.0, 14),
+                0.9,
+                pal::with_alpha(rgb(0x38BDF8), 0.8 * life),
+                true,
+            );
+            m.disc(
+                v2(-r * 0.4, -r * 0.4),
+                0.9,
+                pal::with_alpha(pal::WHITE, life),
+            );
+        }
+        "pixel_confetti" => {
+            const CONFETTI: [u32; 5] = [0xF472B6, 0xFACC15, 0x34D399, 0x60A5FA, 0xFB923C];
+            xf = Affine::translate(pos.x + side * age * 10.0, pos.y + age * 18.0)
+                .then(&Affine::rotate_about(spin + age * 400.0 * side, Vec2::ZERO));
+            let c = CONFETTI[(seed % CONFETTI.len() as u32) as usize];
+            let flip = (age * 12.0 + spin).cos().abs().max(0.25);
+            m.rect(
+                Rect::new(-3.0, -1.6 * flip, 6.0, 3.2 * flip),
+                pal::with_alpha(rgb(c), life),
+            );
+        }
+        "crescent_moons" => {
+            xf = Affine::translate(pos.x + (age * 7.0 + spin).sin() * 5.0, pos.y + age * 9.0).then(
+                &Affine::rotate_about((age * 5.0 + spin).sin() * 35.0, Vec2::ZERO),
+            );
+            let r = 4.4;
+            let arc = |rx: f32, k: u32| {
+                let a = (90.0 + 180.0 * k as f32 / 8.0).to_radians();
+                v2(a.cos() * rx, -a.sin() * r)
+            };
+            let c = pal::with_alpha(rgb(0xFDE68A), life);
+            let mut outline = Vec::new();
+            for k in 0..=8 {
+                let a = arc(r, k);
+                let b = arc(r * 0.4, k);
+                if k > 0 {
+                    m.quad(arc(r, k - 1), a, b, arc(r * 0.4, k - 1), c);
+                }
+                outline.push(a);
+            }
+            outline.extend((0..=8).rev().map(|k| arc(r * 0.4, k)));
+            m.stroke(&outline, 0.9, pal::with_alpha(pal::INK, 0.6 * life), true);
+        }
+        "leaf_drift" => {
+            let sway = (age * 7.0 + hash01(seed, 2) * 6.0).sin() * 7.0;
+            xf = Affine::translate(pos.x + sway, pos.y + age * 16.0)
+                .then(&Affine::rotate_about(spin + sway * 6.0, Vec2::ZERO));
+            m.poly(
+                &[v2(-4.0, 0.0), v2(0.0, -2.4), v2(4.2, 0.0), v2(0.0, 2.4)],
+                pal::with_alpha(rgb(0x4ADE80), life),
+            );
+            m.stroke(
+                &[v2(-4.0, 0.0), v2(4.0, 0.0)],
+                0.8,
+                pal::with_alpha(rgb(0x15803D), life),
+                false,
+            );
+        }
+        "static_bolts" => {
+            xf = Affine::translate(pos.x, pos.y + age * 4.0).then(&Affine::rotate_about(
+                (hash01(seed, 3) - 0.5) * 60.0,
+                Vec2::ZERO,
+            ));
+            let jitter = if ((age * 10.0) as u32).is_multiple_of(2) {
+                1.0
+            } else {
+                -1.0
+            };
+            let bolt = [
+                v2(1.5 * jitter, -5.0),
+                v2(-1.5, -0.5),
+                v2(1.5, 0.5),
+                v2(-1.5 * jitter, 5.0),
+            ];
+            m.stroke(&bolt, 2.4, pal::with_alpha(pal::INK, 0.5 * life), false);
+            m.stroke(&bolt, 1.4, pal::with_alpha(rgb(0xFACC15), life), false);
+        }
+        "paw_prints" => {
+            xf = Affine::translate(pos.x, pos.y + age * 2.0).then(&Affine::rotate_about(
+                (hash01(seed, 4) - 0.5) * 50.0,
+                Vec2::ZERO,
+            ));
+            let c = pal::with_alpha(rgb(0xF472B6), 0.9 * life);
+            m.poly(&ellipse_pts(v2(0.0, 1.4), 3.0, 2.4, 0.0, 12), c);
+            for (x, y) in [(-3.4, -1.6), (-1.2, -3.2), (1.2, -3.2), (3.4, -1.6)] {
+                m.disc(v2(x, y), 1.1, c);
+            }
+        }
+        "scribble_hearts" => {
+            xf = Affine::translate(pos.x + (age * 6.0 + spin).sin() * 4.0, pos.y - age * 14.0);
+            let s = 3.2 * (0.6 + 0.4 * life);
+            let heart = [
+                v2(0.0, s),
+                v2(-s * 1.1, -s * 0.1),
+                v2(-s * 0.6, -s * 0.9),
+                v2(0.0, -s * 0.4),
+                v2(s * 0.6, -s * 0.9),
+                v2(s * 1.1, -s * 0.1),
+            ];
+            m.poly(&heart, pal::with_alpha(rgb(0xF9A8D4), life));
+            m.stroke(&heart, 1.0, pal::with_alpha(rgb(0xDB2777), life), true);
+        }
         _ => {
             xf = Affine::translate(pos.x + side * age * 3.0, pos.y + age * 4.0);
             let c = pal::with_alpha(rgb(0x94A3B8), 0.6 * life);
@@ -101,12 +267,22 @@ pub fn draw_trail_particle(trail_id: &str, pos: Vec2, age01: f32, seed: u32) {
     m.draw();
 }
 
-pub const SKIN_IDS: [&str; 5] = [
+pub const SKIN_IDS: [&str; 15] = [
     "sketchbook_mint",
     "endfield_industrial",
     "idol_stage_pastel",
     "hollow_crt_neon",
     "blue_envelope_stack",
+    "rainbow_platform",
+    "cardboard_box",
+    "candy_swirl",
+    "frozen_pond",
+    "mossy_stone",
+    "circuit_board",
+    "lava_crust",
+    "wooden_plank",
+    "cloud_puff",
+    "vaporwave_grid",
 ];
 
 /// Colors for the re-skinnable platforms. `*_edge` is the outline color per type
@@ -207,6 +383,105 @@ pub fn skin_colors(skin_id: &str) -> SkinColors {
             0xDC2626,
             false,
         ),
+        "rainbow_platform" => SkinColors {
+            crack: rgb(0x020617),
+            ..skin(
+                [
+                    0x1E1B4B, 0x0F0D2E, 0x312E81, 0x1E1B4B, 0x3B1F6B, 0x1E1B4B, 0x1E1B4B, 0x0F0D2E,
+                ],
+                [rgb(0xA855F7), rgb(0x38BDF8), rgb(0xF472B6), rgb(0xFACC15)],
+                0xFFFFFF,
+                0xFACC15,
+                true,
+            )
+        },
+        "cardboard_box" => skin(
+            [
+                0xD6A878, 0xB08050, 0xC08A5A, 0x8F6038, 0xE2BE95, 0xC49A6C, 0xB08050, 0x8F6038,
+            ],
+            INK4,
+            0xF5E6C8,
+            0xF5E6C8,
+            false,
+        ),
+        "candy_swirl" => skin(
+            [
+                0xFDA4AF, 0xFB7185, 0xFFFFFF, 0xFECDD3, 0xFDE68A, 0xFBBF24, 0xF9A8D4, 0xEC4899,
+            ],
+            INK4,
+            0xFFFFFF,
+            0xE11D48,
+            false,
+        ),
+        "frozen_pond" => skin(
+            [
+                0xBAE6FD, 0x7DD3FC, 0xE0F2FE, 0x93C5FD, 0xDDD6FE, 0xA5B4FC, 0xCFFAFE, 0x67E8F9,
+            ],
+            INK4,
+            0xFFFFFF,
+            0x0EA5E9,
+            false,
+        ),
+        "mossy_stone" => skin(
+            [
+                0x94A3B8, 0x64748B, 0x78716C, 0x57534E, 0xA8A29E, 0x78716C, 0x84CC16, 0x4D7C0F,
+            ],
+            INK4,
+            0x65A30D,
+            0xA3E635,
+            false,
+        ),
+        "circuit_board" => skin(
+            [
+                0x15803D, 0x14532D, 0x166534, 0x052E16, 0x1D4ED8, 0x1E3A8A, 0x854D0E, 0x422006,
+            ],
+            INK4,
+            0xFACC15,
+            0xFDE68A,
+            false,
+        ),
+        "lava_crust" => SkinColors {
+            crack: rgb(0x020617),
+            ..skin(
+                [
+                    0x292524, 0x1C1917, 0x44403C, 0x292524, 0x3F2A22, 0x1C1917, 0x292524, 0x1C1917,
+                ],
+                [rgb(0xF97316), rgb(0xFACC15), rgb(0xEF4444), rgb(0xFB923C)],
+                0xF97316,
+                0xFACC15,
+                true,
+            )
+        },
+        "wooden_plank" => skin(
+            [
+                0xB45309, 0x78350F, 0xD97706, 0x92400E, 0xA16207, 0x713F12, 0x9A6B3C, 0x6B4423,
+            ],
+            INK4,
+            0x78350F,
+            0xE5E7EB,
+            false,
+        ),
+        "cloud_puff" => skin(
+            [
+                0xFFFFFF, 0xE0F2FE, 0xF1F5F9, 0xBAE6FD, 0xE2E8F0, 0xCBD5E1, 0xFEF3C7, 0xFDE68A,
+            ],
+            INK4,
+            0xBAE6FD,
+            0x7DD3FC,
+            false,
+        ),
+        "vaporwave_grid" => SkinColors {
+            crack: rgb(0x020617),
+            ..skin(
+                [
+                    0x4C1D95, 0x2E1065, 0x5B21B6, 0x2E1065, 0x6D28D9, 0x2E1065, 0x4C1D95, 0x2E1065,
+                ],
+                [rgb(0xF0ABFC), rgb(0x22D3EE), rgb(0xF472B6), rgb(0xFB7185)],
+                0xF0ABFC,
+                0x22D3EE,
+                true,
+            )
+        },
         _ => skin(
             [
                 0x6EE7B7, 0x34D399, 0x38BDF8, 0x0284C7, 0xC084FC, 0x9333EA, 0xF59E0B, 0xB45309,

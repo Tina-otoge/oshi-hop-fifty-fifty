@@ -59,6 +59,17 @@ rgb_gamer_trail: Crisp squares cycling the full gamer rainbow.
 sakura_petals: Pastel pink diamonds drifting softly behind you.
 <!-- nod: Blue Archive -->
 blue_envelope_tears: Fluttering blue envelopes. You know exactly why.
+<!-- nod: Mario Kart 64 (Rainbow Road) -->
+rainbow_trail: Banded rainbow tiles streaming off every bounce, twinkling as they fade.
+ember_flicks: Little orange flames that flicker up and die out.
+frost_flakes: Six-armed snowflakes tumbling down behind you.
+bubble_pop: Soap bubbles drifting up, each with a bright glint.
+pixel_confetti: Tumbling party confetti in every color of the pack.
+crescent_moons: Pale gold crescents that swing like a lullaby.
+leaf_drift: Green leaves swaying down on a lazy breeze.
+static_bolts: Tiny yellow zigzags that crackle and fade.
+paw_prints: Pink paw prints left in mid-air. Who's a good jumper?
+scribble_hearts: Hand-doodled hearts floating up in marker pink.
 
 ## Platform skins
 
@@ -69,6 +80,17 @@ endfield_industrial: Steel-grey platforms with yellow corner brackets.
 idol_stage_pastel: Strawberry and sky pastel platforms with a gold star.
 <!-- nod: Blue Archive -->
 blue_envelope_stack: Crisp white envelopes with blue flap lines and wax seals.
+<!-- nod: Mario Kart 64 (Rainbow Road) -->
+rainbow_platform: Midnight pads with a banded rainbow stripe and twinkling stars.
+cardboard_box: Flattened brown cardboard with a strip of packing tape.
+candy_swirl: Peppermint pink and white pads with a candy stripe.
+frozen_pond: Pale icy pads with frosty ticks and a glossy shine.
+mossy_stone: Grey stone slabs with tufts of green moss on top.
+circuit_board: Green PCB pads with gold traces and solder pads.
+lava_crust: Dark cooled rock lit by glowing orange cracks.
+wooden_plank: Warm wooden boards with grain lines and nail heads.
+cloud_puff: Fluffy white clouds, bumpy on top. Surprisingly solid.
+vaporwave_grid: Purple pads with a pink and cyan neon grid.
 
 ## Backgrounds
 

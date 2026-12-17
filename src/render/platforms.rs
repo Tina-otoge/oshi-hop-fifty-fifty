@@ -10,6 +10,7 @@ use super::shapes::{Affine, Mesh, rounded_rect_pts, star_pts, v2};
 pub const PLATFORM_W: f32 = 72.0;
 pub const PLATFORM_H: f32 = 14.0;
 pub const ZIPLINE_H: f32 = 16.0;
+const RAINBOW_BANDS: [u32; 6] = [0xEF4444, 0xF97316, 0xFACC15, 0x22C55E, 0x38BDF8, 0xA855F7];
 
 /// Visual state of one platform. `draw_platform` centers it on `center`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,6 +142,165 @@ fn normal_trim(m: &mut Mesh, r: Rect, skin_id: &str, sk: &SkinColors) {
                 false,
             );
             m.disc(mid, 2.3, sk.accent);
+        }
+        // nod: Mario Kart 64 (Rainbow Road's banded track)
+        "rainbow_platform" => {
+            let band = (r.w - 8.0) / RAINBOW_BANDS.len() as f32;
+            for (i, c) in RAINBOW_BANDS.iter().enumerate() {
+                m.rect(
+                    Rect::new(l + 4.0 + i as f32 * band, t + 4.0, band, 3.0),
+                    rgb(*c),
+                );
+            }
+            m.fan(
+                &star_pts(v2(l + 9.0, t + 2.0), 2.4, 0.8, 4, 0.0),
+                pal::WHITE,
+            );
+            m.fan(
+                &star_pts(v2(rr - 12.0, b - 2.5), 1.8, 0.6, 4, 0.0),
+                pal::WHITE,
+            );
+        }
+        "cardboard_box" => {
+            let c = v2(r.x + r.w / 2.0, t);
+            m.rect(
+                Rect::new(c.x - 7.0, t, 14.0, r.h - 4.0),
+                pal::with_alpha(sk.trim, 0.8),
+            );
+            for dx in [-2.0, 2.0] {
+                m.rect(
+                    Rect::new(c.x + dx, t + 1.0, 0.7, r.h - 6.0),
+                    pal::with_alpha(pal::INK, 0.2),
+                );
+            }
+            m.rect(
+                Rect::new(l + 5.0, b - 2.5, 14.0, 0.8),
+                pal::with_alpha(pal::INK, 0.25),
+            );
+        }
+        "candy_swirl" => {
+            let mut x = l + 4.0;
+            while x < rr - 8.0 {
+                m.poly(
+                    &[
+                        v2(x, b),
+                        v2(x + 3.5, b),
+                        v2(x + 8.5, t + 1.5),
+                        v2(x + 5.0, t + 1.5),
+                    ],
+                    pal::with_alpha(sk.accent, 0.85),
+                );
+                x += 11.0;
+            }
+        }
+        "frozen_pond" => {
+            for (x, len) in [(0.18, 7.0), (0.5, 10.0), (0.74, 6.0)] {
+                let x = l + r.w * x;
+                m.stroke(&[v2(x, t + 4.0), v2(x + len, t + 7.0)], 1.0, sk.trim, false);
+            }
+            m.fan(&star_pts(v2(rr - 9.0, t + 5.0), 2.6, 0.9, 4, 0.0), sk.trim);
+        }
+        "mossy_stone" => {
+            for (x, w) in [(0.1, 14.0), (0.46, 10.0), (0.74, 16.0)] {
+                let x = l + r.w * x;
+                m.poly(
+                    &[
+                        v2(x, t + 1.0),
+                        v2(x + w * 0.25, t - 2.5),
+                        v2(x + w * 0.5, t + 0.5),
+                        v2(x + w * 0.75, t - 3.0),
+                        v2(x + w, t + 1.0),
+                    ],
+                    sk.trim,
+                );
+            }
+            m.rect(
+                Rect::new(l + 8.0, b - 3.0, 12.0, 0.9),
+                pal::with_alpha(pal::INK, 0.22),
+            );
+        }
+        "circuit_board" => {
+            let y = t + 5.0;
+            m.stroke(
+                &[
+                    v2(l + 4.0, y),
+                    v2(l + 22.0, y),
+                    v2(l + 28.0, y + 3.5),
+                    v2(rr - 24.0, y + 3.5),
+                    v2(rr - 18.0, y),
+                    v2(rr - 4.0, y),
+                ],
+                1.2,
+                sk.trim,
+                false,
+            );
+            m.disc(v2(l + 4.0, y), 1.6, sk.accent);
+            m.disc(v2(rr - 4.0, y), 1.6, sk.accent);
+        }
+        "lava_crust" => {
+            let glow = pal::with_alpha(sk.trim, 0.9);
+            m.stroke(
+                &[
+                    v2(l + 6.0, t + 3.5),
+                    v2(l + 16.0, t + 7.0),
+                    v2(l + 24.0, t + 4.0),
+                    v2(l + 36.0, t + 8.0),
+                ],
+                1.3,
+                glow,
+                false,
+            );
+            m.stroke(
+                &[
+                    v2(rr - 20.0, t + 3.0),
+                    v2(rr - 12.0, t + 7.0),
+                    v2(rr - 5.0, t + 4.0),
+                ],
+                1.1,
+                glow,
+                false,
+            );
+        }
+        "wooden_plank" => {
+            for (x, w) in [(0.12, 22.0), (0.45, 18.0), (0.7, 14.0)] {
+                let x = l + r.w * x;
+                m.rect(
+                    Rect::new(x, t + 4.5, w, 0.8),
+                    pal::with_alpha(sk.trim, 0.55),
+                );
+            }
+            for x in [l + 4.0, rr - 4.0] {
+                m.disc(v2(x, t + 5.0), 1.3, sk.accent);
+            }
+        }
+        "cloud_puff" => {
+            let white = pal::with_alpha(pal::WHITE, 0.95);
+            for (x, rad) in [(0.22, 5.0), (0.5, 7.0), (0.78, 5.0)] {
+                let c = v2(l + r.w * x, t - 1.0);
+                m.disc(c + v2(0.0, 0.8), rad + 1.6, pal::INK);
+                m.disc(c, rad, white);
+            }
+            m.rect(
+                Rect::new(l + 8.0, b - 3.0, r.w - 16.0, 1.2),
+                pal::with_alpha(sk.accent, 0.5),
+            );
+        }
+        "vaporwave_grid" => {
+            for i in 0..3 {
+                let y = t + 3.0 + i as f32 * 3.0;
+                m.rect(
+                    Rect::new(l + 3.0, y, r.w - 6.0, 0.8),
+                    pal::with_alpha(sk.trim, 0.5),
+                );
+            }
+            let mut x = l + 8.0;
+            while x < rr - 6.0 {
+                m.rect(
+                    Rect::new(x, t + 2.0, 0.8, b - t - 3.0),
+                    pal::with_alpha(sk.accent, 0.4),
+                );
+                x += 10.0;
+            }
         }
         _ => {
             m.rect(
