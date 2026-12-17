@@ -367,6 +367,7 @@ mod tests {
         "new_background",
         "not_enough_money",
         "all_owned",
+        "too_few_left",
         "locked_oshi",
         "locked_cosmetic",
         "locked_bgm",

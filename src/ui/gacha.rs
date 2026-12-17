@@ -455,8 +455,8 @@ impl Gacha {
         );
 
         let money = cx.save.money();
-        let style = |cost: u32| {
-            if money >= cost {
+        let style = |count: u32, cost: u32| {
+            if money >= cost && banner.can_pull(&cx.save, count) {
                 Style::Gold
             } else {
                 Style::Disabled
@@ -480,19 +480,19 @@ impl Gacha {
                 pull_rect(i, counts.len()),
                 &label,
                 size,
-                style(price),
+                style(count, price),
                 focused,
                 false,
             ) {
                 taps.pull = Some(count);
             }
         }
-        super::caption(
-            &f,
-            "Duplicates: characters level up, other items stay duplicates.",
-            240.0,
-            676.0,
-        );
+        let dupes = if banner.gives_duplicates() {
+            "Duplicates level the oshi up."
+        } else {
+            "No duplicates: every pull is something new."
+        };
+        super::caption(&f, dupes, 240.0, 676.0);
         taps
     }
 
@@ -568,13 +568,19 @@ impl Gacha {
     }
 
     pub(crate) fn do_pull(&mut self, cx: &mut Ctx, banner: Banner, count: u32) {
-        let pool = banner.pool(&cx.save);
-        // Nothing left to pull on this banner (every oshi at the level cap): buzz
-        // and say so instead of charging (DESIGN §3.2).
+        let pool = banner.pullable(&cx.save);
+        // Nothing (or not enough) left to pull on this banner: buzz and say so
+        // instead of charging (DESIGN §3.2).
         if pool.is_empty() {
             cx.sfx(Sfx::UiDenied);
             cx.toasts
                 .push(copy::gacha_line("all_owned"), pal::ORIGIN_ORIGINAL);
+            return;
+        }
+        if !banner.can_pull(&cx.save, count) {
+            cx.sfx(Sfx::UiDenied);
+            cx.toasts
+                .push(copy::gacha_line("too_few_left"), pal::ORIGIN_ORIGINAL);
             return;
         }
         let all_owned = pool.iter().all(|d| cx.save.is_unlocked(d.id));

@@ -972,7 +972,8 @@ Snack about +5, Stuffed Cheeks +2 on average).
 
 The old per-tier pools, S/A/B rates, soft/hard pity, A-pity and the Spark Shop are gone. Current
 rules, in brief:
-- **No rarity.** Every banner item has equal odds; owned items stay in the pool. There is no per-tier
+- **No rarity.** Every banner item has equal odds; owned oshis stay in the pool (merch and BGM never
+  repeat an owned item). There is no per-tier
   pool, so roster size only changes the oshi-banner pool (uniform over every gacha character).
 - **Oshi banner**: pick any gacha oshi as the pity target. Every pull advances a 10-pull cycle; the
   10th is a 50/50 (win -> target, lose -> a random other oshi) and a loss guarantees the target on the

@@ -56,10 +56,15 @@ impl Banner {
         self == Banner::Oshi
     }
 
-    /// Every pullable item on this banner. Owned items stay in the pool on
-    /// purpose, so completing a collection takes longer — except characters
-    /// at the level cap (DESIGN §3.2/§3.3): they can no longer be pulled, so
-    /// they are not in the oshi pool at all.
+    /// Only the oshi banner gives duplicates (they level the oshi up). The merch
+    /// and BGM banners never repeat an owned item (owner rule, 2026-12-17).
+    pub fn gives_duplicates(self) -> bool {
+        self == Banner::Oshi
+    }
+
+    /// Every item shown on this banner's grid, owned ones included — except
+    /// characters at the level cap (DESIGN §3.2/§3.3): they can no longer be
+    /// pulled, so they are not in the oshi pool at all.
     pub fn pool(self, save: &SaveData) -> Vec<&'static ItemDef> {
         content::gacha_pool()
             .into_iter()
@@ -75,6 +80,26 @@ impl Banner {
                 Banner::Bgm => d.kind == content::ItemKind::Bgm,
             })
             .collect()
+    }
+
+    /// Items the next pull can land on: the pool minus owned items on banners
+    /// without duplicates. Under force-unlock everything reads as owned and
+    /// nothing is written, so those banners keep their full pool.
+    pub fn pullable(self, save: &SaveData) -> Vec<&'static ItemDef> {
+        let pool = self.pool(save);
+        if self.gives_duplicates() || save.force_unlock {
+            return pool;
+        }
+        pool.into_iter()
+            .filter(|d| !save.is_unlocked(d.id))
+            .collect()
+    }
+
+    /// Whether every one of `count` pulls has something to land on. A banner
+    /// without duplicates refuses a pull bigger than what is left to win.
+    pub fn can_pull(self, save: &SaveData, count: u32) -> bool {
+        let left = self.pullable(save).len();
+        left > 0 && (self.gives_duplicates() || count as usize <= left)
     }
 }
 
@@ -218,22 +243,22 @@ fn pick_50_50(
 /// One pull. The oshi banner's counter advances on every pull and the 10th of
 /// each cycle is the 50/50, but only while a pity target is set: with no
 /// target every pull is plain random and the counter is frozen. Other banners
-/// roll uniformly over their pool.
+/// roll uniformly over what is still unowned.
 fn do_pull(save: &mut SaveData, rng: &mut Rng, banner: Banner, result: &mut PullResult) {
     save.total_pulls += 1;
     let def = if banner.has_pity() && !save.target_oshi.is_empty() {
         save.oshi_pity = (save.oshi_pity + 1) % OSHI_CYCLE;
         if save.oshi_pity == 0 {
-            let pool = banner.pool(save);
+            let pool = banner.pullable(save);
             let (def, won, guaranteed) = pick_50_50(save, rng, &pool);
             result.fifty_fifty = Some(won);
             result.guaranteed = guaranteed;
             def
         } else {
-            *rng.pick(&banner.pool(save))
+            *rng.pick(&banner.pullable(save))
         }
     } else {
-        *rng.pick(&banner.pool(save))
+        *rng.pick(&banner.pullable(save))
     };
     let (is_new, level_up) = grant(save, def);
     result.item_id = def.id;
@@ -282,9 +307,9 @@ pub fn pull(
     let Some(cost) = pull_price(banner, count) else {
         return Err(ShopError::NotForSale);
     };
-    // Nothing left to pull on this banner (every oshi at the level cap): refuse
-    // before charging (DESIGN §3.2).
-    if banner.pool(save).is_empty() {
+    // Nothing (or not enough) left to pull on this banner: refuse before
+    // charging (DESIGN §3.2).
+    if !banner.can_pull(save, count) {
         return Err(ShopError::NotForSale);
     }
     if !save.spend(cost) {
@@ -829,22 +854,17 @@ mod tests {
     }
 
     #[test]
-    fn stage_and_bgm_banners_roll_uniformly_and_keep_owned_items() {
+    fn stage_and_bgm_banners_roll_uniformly() {
         for banner in [Banner::Stage, Banner::Bgm] {
-            let mut save = rich_save(MERCH_PULL_PRICE * 12_000);
-            let pool = banner.pool(&save);
-            for d in &pool {
-                save.unlock(d.id);
-            }
-            let mut rng = Rng::new(0xFEED_1234);
+            let pool = banner.pool(&SaveData::default());
             let mut counts: std::collections::HashMap<&str, u32> =
                 pool.iter().map(|d| (d.id, 0)).collect();
-            let n = 12_000u32;
-            for _ in 0..n {
-                let out = pull(&mut save, &mut rng, banner, 1).unwrap();
+            let n = 12_000u64;
+            for seed in 0..n {
+                let mut save = rich_save(MERCH_PULL_PRICE);
+                let out = pull(&mut save, &mut Rng::new(seed), banner, 1).unwrap();
                 assert_eq!(out[0].fifty_fifty, None);
                 assert!(!out[0].guaranteed);
-                assert!(!out[0].is_new, "owned items stay in the pool");
                 *counts.get_mut(out[0].item_id).expect("on-banner pull") += 1;
             }
             let expected = n as f32 / pool.len() as f32;
@@ -855,8 +875,70 @@ mod tests {
                     "{banner:?} {id}: {c} times ({ratio:.2}x)"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn stage_and_bgm_banners_never_give_duplicates() {
+        for banner in [Banner::Stage, Banner::Bgm] {
+            let size = banner.pool(&SaveData::default()).len();
+            let mut save = veteran_save(MERCH_PULL_PRICE * size as u32);
+            let mut rng = Rng::new(0xFEED_1234);
+            let mut seen = std::collections::HashSet::new();
+            while banner.can_pull(&save, 1) {
+                let out = pull(&mut save, &mut rng, banner, 1).unwrap();
+                assert!(out[0].is_new, "{banner:?} repeated {}", out[0].item_id);
+                assert!(seen.insert(out[0].item_id));
+            }
+            assert_eq!(seen.len(), size, "{banner:?}: every item won once");
+            assert!(banner.pullable(&save).is_empty());
+            assert_eq!(save.money, 0);
+            assert_eq!(
+                pull(&mut save, &mut rng, banner, 1),
+                Err(ShopError::NotForSale)
+            );
+            assert_eq!(save.total_pulls, size as u32);
             assert_eq!(save.oshi_pity, 0);
             assert!(!save.guaranteed_target);
+        }
+    }
+
+    #[test]
+    fn a_pull_bigger_than_what_is_left_is_refused_without_charging() {
+        let mut save = veteran_save(MERCH_PULL_PRICE * 10);
+        let pool = Banner::Stage.pool(&save);
+        for d in &pool[3..] {
+            save.unlock(d.id);
+        }
+        assert!(Banner::Stage.can_pull(&save, 1));
+        assert!(!Banner::Stage.can_pull(&save, 5));
+        let mut rng = Rng::new(2);
+        assert_eq!(
+            pull(&mut save, &mut rng, Banner::Stage, 5),
+            Err(ShopError::NotForSale)
+        );
+        assert_eq!(save.money, MERCH_PULL_PRICE * 10);
+        assert_eq!(save.total_pulls, 0);
+
+        // A ten-pull with exactly ten left wins all ten, no repeats.
+        let mut save = rich_save(MERCH_PULL_PRICE * 10);
+        for d in &pool[10..] {
+            save.unlock(d.id);
+        }
+        let out = pull(&mut save, &mut rng, Banner::Stage, 10).unwrap();
+        assert!(out.iter().all(|r| r.is_new));
+        assert!(!Banner::Stage.can_pull(&save, 1));
+    }
+
+    #[test]
+    fn force_unlock_keeps_the_no_duplicate_banners_pullable() {
+        let save = SaveData {
+            force_unlock: true,
+            ..SaveData::default()
+        };
+        for banner in [Banner::Stage, Banner::Bgm] {
+            assert_eq!(banner.pullable(&save).len(), banner.pool(&save).len());
+            assert!(banner.can_pull(&save, 1));
         }
     }
 
