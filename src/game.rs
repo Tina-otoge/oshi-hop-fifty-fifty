@@ -1307,11 +1307,13 @@ impl GameState {
                 ev.push(GameEvent::Shake(3.0, 0.10));
                 self.particles
                     .burst(feet_pos, 8, 220.0, 9.0, pal::LIME, Shape::Star, 0.5, seed);
-                self.particles.popup(
-                    feet_pos - Vec2::new(0.0, 50.0),
-                    "BUNNY SPRING!",
-                    rgb(0x65A30D),
-                );
+                let text = if self.spring_chain >= 2 {
+                    format!("BUNNY x{}!", self.spring_chain)
+                } else {
+                    "BUNNY JUMP!".to_string()
+                };
+                self.particles
+                    .popup(feet_pos - Vec2::new(0.0, 50.0), &text, rgb(0x65A30D));
                 return;
             }
             match kind {
