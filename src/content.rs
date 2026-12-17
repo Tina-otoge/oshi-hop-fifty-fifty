@@ -886,6 +886,12 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Background,
         source: Source::Achievement("all_milestones"),
     },
+    ItemDef {
+        id: "legend_trophy",
+        name: "Legend Trophy",
+        kind: ItemKind::Hat,
+        source: Source::Achievement("all_milestones"),
+    },
 ];
 
 pub fn item(id: &str) -> Option<&'static ItemDef> {
@@ -1239,7 +1245,7 @@ mod tests {
     #[test]
     fn achievement_items_resolve() {
         for a in achievements() {
-            if let Some(id) = a.reward_item {
+            for id in a.reward_items {
                 assert!(
                     item(id).is_some(),
                     "achievement {} -> missing item {id}",
@@ -1249,9 +1255,8 @@ mod tests {
         }
         for i in ITEMS {
             if let Source::Achievement(aid) = i.source {
-                assert_eq!(
-                    achievement(aid).and_then(|a| a.reward_item),
-                    Some(i.id),
+                assert!(
+                    achievement(aid).is_some_and(|a| a.reward_items.contains(&i.id)),
                     "item {} -> milestone {aid} must exist and grant it",
                     i.id
                 );
@@ -1408,7 +1413,7 @@ mod tests {
         assert!(item("nope").is_none());
         assert!(is_character("mochi_tan"));
         assert!(!is_character("ink_dust"));
-        assert_eq!(items_of_kind(ItemKind::Hat).count(), 23);
+        assert_eq!(items_of_kind(ItemKind::Hat).count(), 24);
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 31);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);

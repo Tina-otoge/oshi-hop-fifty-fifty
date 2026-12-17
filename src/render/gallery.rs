@@ -44,7 +44,7 @@ pub fn page_count() -> usize {
     CHARACTER_IDS.len().div_ceil(PER_PAGE)
 }
 
-pub const HAT_IDS: [&str; 23] = [
+pub const HAT_IDS: [&str; 24] = [
     "none",
     "cardboard_crown",
     "stream_headphones",
@@ -68,6 +68,7 @@ pub const HAT_IDS: [&str; 23] = [
     "bass_guitar",
     "pocket_bat",
     "tower_shield",
+    "legend_trophy",
 ];
 
 /// Interactive gallery. Left/Right: skin, Up/Down: sky height, F: facing, Esc: quit.

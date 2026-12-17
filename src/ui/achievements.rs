@@ -183,15 +183,24 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
         Align::Left,
         None,
     );
-    let mut reward = format!("+${}", fmt_thousands(a.reward_money));
-    if let Some(item) = a.reward_item.and_then(content::item) {
-        let name = content::item_name(item);
-        reward = if item.kind == content::ItemKind::Background {
-            format!("{reward} + Background: {name}")
-        } else {
-            format!("{reward} + {name}")
-        };
-    }
+    let money = (a.reward_money > 0).then(|| format!("+${}", fmt_thousands(a.reward_money)));
+    let items = a
+        .reward_items
+        .iter()
+        .filter_map(|id| content::item(id))
+        .map(|item| {
+            let name = content::item_name(item);
+            if item.kind == content::ItemKind::Background {
+                format!("Background: {name}")
+            } else {
+                name.to_string()
+            }
+        });
+    let reward = money
+        .into_iter()
+        .chain(items)
+        .collect::<Vec<_>>()
+        .join(" + ");
     let rc = if done { pal::MUTED } else { pal::MONEY };
     render::draw_text(
         &f.bold,

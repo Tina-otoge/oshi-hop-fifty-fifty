@@ -182,9 +182,8 @@ impl Ctx {
             .to_vec();
         for id in new {
             if let Some(a) = content::achievement(&id) {
-                let text = format!("MILESTONE: {} +${}", a.title, a.reward_money);
-                self.toasts.push(text, pal::GOLD);
-                if let Some(item) = a.reward_item.and_then(content::item) {
+                self.toasts.push(milestone_line(a), pal::GOLD);
+                for item in a.reward_items.iter().filter_map(|id| content::item(id)) {
                     self.toasts.push(reward_item_text(item), pal::MINT);
                 }
             }
@@ -312,6 +311,15 @@ pub fn owned_set_lock_text(ids: &[&'static str]) -> String {
         })
         .collect();
     format!("LOCKED - OWN {}", names.join(" & "))
+}
+
+/// `MILESTONE: <title>`, plus the money paid when there is any.
+pub fn milestone_line(a: &content::AchievementDef) -> String {
+    if a.reward_money == 0 {
+        format!("MILESTONE: {}", a.title)
+    } else {
+        format!("MILESTONE: {} +${}", a.title, a.reward_money)
+    }
 }
 
 /// Toast line for an item a milestone just unlocked, naming where to use it.

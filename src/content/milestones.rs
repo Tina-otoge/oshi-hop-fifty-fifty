@@ -1,6 +1,6 @@
 //! Every milestone lives in `assets/milestones.ini`, one `[[item]]` block each,
 //! listed in display order. Keys: `id`, `title`, `description`, `condition`,
-//! `reward_money` and an optional `reward_item`.
+//! `reward_money` (0 for none) and an optional `reward_item` list (comma-separated ids).
 //!
 //! `condition` is one or more `stat op number` clauses joined by ` and `, e.g.
 //! `run_height >= 1000 and run_stomps == 0`. Ops: `>=`, `<=`, `==`, `>`, `<`.
@@ -181,7 +181,8 @@ pub struct AchievementDef {
     /// Every clause must hold.
     pub condition: &'static [Clause],
     pub reward_money: u32,
-    pub reward_item: Option<&'static str>,
+    /// Items unlocked with it, in file order; empty for money-only milestones.
+    pub reward_items: &'static [&'static str],
 }
 
 /// Milestones in file order. A malformed block is reported and skipped.
@@ -228,14 +229,21 @@ fn parse(ini: &Ini) -> Result<AchievementDef, String> {
     let reward_money = required("reward_money")?
         .parse()
         .map_err(|_| format!("{id}: `reward_money` is not a whole number"))?;
-    let reward_item = ini.get("reward_item").filter(|v| !v.is_empty()).map(leak);
+    let reward_items: Vec<&'static str> = ini
+        .get("reward_item")
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(leak)
+        .collect();
     Ok(AchievementDef {
         id: leak(id),
         title: leak(title),
         description: leak(description),
         condition: Box::leak(condition.into_boxed_slice()),
         reward_money,
-        reward_item,
+        reward_items: Box::leak(reward_items.into_boxed_slice()),
     })
 }
 
@@ -308,6 +316,17 @@ mod tests {
         assert_eq!(c.stat, Stat::EventCleared(EventKind::BreakGauntlet));
         let c = parse_clause("seen_money_rush >= 1").unwrap();
         assert_eq!(c.stat, Stat::EventSeen(EventKind::MoneyRush));
+    }
+
+    #[test]
+    fn reward_item_takes_a_list() {
+        let ini = Ini::parse(
+            "id = x\ntitle = X\ndescription = D\ncondition = total_pulls >= 1\n\
+             reward_money = 0\nreward_item = a_bg, b_prop\n",
+        );
+        let def = parse(&ini).unwrap();
+        assert_eq!(def.reward_items, ["a_bg", "b_prop"]);
+        assert_eq!(def.reward_money, 0);
     }
 
     #[test]

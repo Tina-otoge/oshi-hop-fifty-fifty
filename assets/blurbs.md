@@ -55,6 +55,7 @@ pastel_mic: A marker-pen mic for the lullaby outro.
 bass_guitar: A bass headstock over the shoulder. Closet shows only.
 <!-- nod: Shadowverse (Vampy) -->
 pocket_bat: A tiny bat bobbing beside you. Bloodkin approved.
+legend_trophy: Solid gold, engraved with every milestone. Hold it high.
 
 ## Trails
 

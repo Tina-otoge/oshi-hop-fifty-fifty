@@ -430,6 +430,42 @@ pub(crate) fn draw_front(sk: &mut Sketch, hat_id: &str, cx: &Ctx, a: Vec2) {
             sk.sil_circle(tip, 1.7, rgb(0xF472B6));
             sk.circle(tip + v2(cx.f * 0.9, -0.9), 0.6, rgb(0x374151));
         }
+        "legend_trophy" => {
+            let lift = if cx.rising { -4.0 } else { 0.0 };
+            let b = hand(cx) + v2(cx.f * 1.5, -1.0 + lift);
+            let rim = b.y - 11.0;
+            let deep = rgb(0xCA8A04);
+            for (side, a0) in [(-1.0f32, PI / 2.0), (1.0, -PI / 2.0)] {
+                let handle = arc_pts(v2(b.x + side * 5.2, rim + 2.6), 2.4, 2.4, a0, a0 + PI, 8);
+                sk.sil_line(handle, 1.2, pal::GOLD);
+            }
+            sk.sil_line(pts(&[(b.x, b.y), (b.x, rim + 5.0)]), 1.8, pal::GOLD);
+            sk.sil(
+                rounded_rect_pts(Rect::new(b.x - 4.0, b.y - 1.2, 8.0, 2.6), 1.0),
+                deep,
+            );
+            sk.sil(arc_pts(v2(b.x, rim), 5.5, 6.5, 0.0, PI, 10), pal::GOLD);
+            sk.detail(
+                pts(&[
+                    (b.x - 3.6, rim + 0.8),
+                    (b.x - 2.2, rim + 0.8),
+                    (b.x - 1.6, rim + 4.4),
+                    (b.x - 2.6, rim + 4.0),
+                ]),
+                pal::GOLD_LIGHT,
+            );
+            sk.line(
+                pts(&[(b.x - 5.0, rim + 0.4), (b.x + 5.0, rim + 0.4)]),
+                0.9,
+                deep,
+            );
+            let phase = (cx.t % 0.8) / 0.8;
+            let s = (phase * PI).sin() * 3.0;
+            if s > 0.3 {
+                let at = v2(b.x + cx.f * 4.5, rim - 2.5);
+                sk.detail(star_pts(at, s, s * 0.3, 4, 0.0), pal::WHITE);
+            }
+        }
         _ => {}
     }
 }

@@ -372,10 +372,10 @@ pub fn grant_missing_achievement_items(save: &mut SaveData) -> usize {
         if !save.unlocked_achievements.iter().any(|id| id == a.id) {
             continue;
         }
-        if let Some(item_id) = a.reward_item
-            && save.unlock(item_id)
-        {
-            granted += 1;
+        for item_id in a.reward_items {
+            if save.unlock(item_id) {
+                granted += 1;
+            }
         }
     }
     granted
@@ -528,7 +528,7 @@ pub fn check_achievements(
             if meets(a, save, stats) {
                 save.unlocked_achievements.push(a.id.to_string());
                 save.earn(a.reward_money);
-                if let Some(item_id) = a.reward_item {
+                for item_id in a.reward_items {
                     save.unlock(item_id);
                 }
                 if let Some(reg) = content::tracks::registry() {
@@ -1514,6 +1514,7 @@ mod tests {
         let ids: Vec<&str> = got.iter().map(|a| a.id).collect();
         assert_eq!(ids, ["runs_1", capstone]);
         assert!(save.is_unlocked("hall_of_legends"));
+        assert!(save.is_unlocked("legend_trophy"));
         assert_eq!(stat_value(Stat::MilestonesPercent, &save, None), Some(100));
     }
 

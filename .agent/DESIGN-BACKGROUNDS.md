@@ -89,7 +89,8 @@ Gacha: backgrounds join the Merch Banner's uniform pool (§3.2 of DESIGN). A dup
 
 Milestone rewards (2026-12-17 rework, see `assets/milestones.ini`): **Partner Verified** (2,000 live viewers)
 grants Just Chatting Corner, **Gacha Addict** (50 pulls) grants Rate-Up Server Farm, **Certified Legend**
-(`milestones_percent >= 100`, the last block of the file) grants Hall of Legends. Saves that already
+(`milestones_percent >= 100`, the last block of the file) pays no money and grants Hall of Legends
+plus the Legend Trophy prop (a gold cup held in the front hand, raised while rising). Saves that already
 completed a milestone receive its item on load (no money re-paid).
 
 ---
