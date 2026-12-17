@@ -89,6 +89,7 @@ pub struct Player {
     pub invuln: f32,
     /// `Some(seconds)` once hit: collisions off, spinning, falling out.
     pub tumble: Option<f32>,
+    pub wrapped: bool,
 }
 
 impl Player {
@@ -103,6 +104,7 @@ impl Player {
             shield: false,
             invuln: 0.0,
             tumble: None,
+            wrapped: false,
         }
     }
 
@@ -152,8 +154,10 @@ impl Player {
     pub fn wrap(&mut self) {
         if self.pos.x < WRAP_MIN {
             self.pos.x = WRAP_MAX;
+            self.wrapped = true;
         } else if self.pos.x > WRAP_MAX {
             self.pos.x = WRAP_MIN;
+            self.wrapped = true;
         }
     }
 

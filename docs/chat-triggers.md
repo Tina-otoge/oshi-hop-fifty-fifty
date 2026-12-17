@@ -159,6 +159,7 @@ treatment (off at levels 0-1, full at 9).
 | Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |
 | Stomp combo | 2+ enemy stomps without touching a pad in between; 8 s cooldown | Up to 3 lines, `Combo` | planned |
 | Clutch glass save | A glass decoy shatters under the player and they land on a pad within 1.5 s; 10 s cooldown | 2 lines, `Clutch` | planned |
+| **Wrap jump** | A jump that wrapped through a screen border lands on a pad or bunny spring; 6 s cooldown (the hidden hype bonus below still applies every time) | Up to 2 lines, `Wrap Jump` (normal activity rules) | live |
 | Wrap frenzy | 3 screen wraps within 4 s; 15 s cooldown | 1-2 lines, `Dizzy` | planned |
 | Moving-pad streak | Landings in a row on moving pads (`moving_streak.md`): 4 = 1-2 lines, 7 = 3 lines, then every +3 = 3 lines; landing on any other pad resets it; 6 s cooldown between reactions | `Moving Streak`, steps scale | planned |
 | **Moving-pad streak 10** (loud) | 10 moving pads in a row | 5 lines, `Moving Streak`, 50% colored | planned |

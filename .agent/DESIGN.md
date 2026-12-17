@@ -62,6 +62,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
   - **Combo hype** (owner request, 2026-12-16): a hidden run-scoped multiplier on that target, `target * (1 + hype)`, never shown in the UI.
     - `hype` starts at `0` each run. Every fresh-pad combo step (including spring bounces that extend the combo) adds `0.005` while the combo is at most `100`; steps past 100 add nothing (the combo keeps counting, but stops feeding viewers). So one clean 100 combo is worth `+50%` viewers.
     - Breaking a combo (the streak resets to 0) **halves** `hype`, it never zeroes it. A crack that holds the streak changes nothing.
+    - A jump that wrapped through a screen border and lands on a pad or bunny spring adds `0.02` hype (four combo steps), whatever the combo; a `WRAP!` popup marks it.
     - `hype` is capped at `1.0` (`x2` viewers), so several long combos stack up to the cap.
     - The displayed count keeps rubber-banding (spring `0.08`), so hype gains and losses ease in and out instead of jumping. Since the superchat roll scales with Live Viewers (§7.3.1), long combos also pay a little more.
 - **Run-End Conditions**:

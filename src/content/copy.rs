@@ -245,6 +245,8 @@ chat_pools! {
     combo_break => "assets/chat/combo_break.md",
     /// A Shield picked up while one is already active (Superstar).
     superstar => "assets/chat/superstar.md",
+    /// A jump that wrapped through a screen border ended on a pad.
+    wrap_jump => "assets/chat/wrap_jump.md",
 
     // Extra ambient lines per equipped background (DESIGN-BACKGROUNDS §6).
     /// Extra ambient lines for `shrine_stairs`.

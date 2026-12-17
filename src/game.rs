@@ -215,6 +215,9 @@ pub fn superchat_duration(amount: u32) -> f32 {
 /// Combo hype added per fresh-pad combo step, up to the rainbow tier (DESIGN §2.2
 /// "Combo hype").
 pub const HYPE_PER_STEP: f32 = 0.005;
+/// Hidden hype added when a jump that wrapped through a screen border lands on a pad
+/// (DESIGN §2.2 "Combo hype"): four fresh-pad steps' worth.
+pub const WRAP_JUMP_HYPE: f32 = 4.0 * HYPE_PER_STEP;
 /// Combo hype cap: `x2` live viewers (DESIGN §2.2 "Combo hype").
 pub const HYPE_MAX: f32 = 1.0;
 
@@ -1257,6 +1260,12 @@ impl GameState {
             }
             self.player.pos.y = top;
             self.baited = false;
+            if std::mem::take(&mut self.player.wrapped) {
+                self.hype = (self.hype + WRAP_JUMP_HYPE).min(HYPE_MAX);
+                self.chat.event(ChatEvent::WrapJump);
+                self.particles
+                    .popup(self.player.pos - Vec2::new(0.0, 80.0), "WRAP!", pal::GOLD);
+            }
             if spring {
                 // A bunny bounce always extends the combo, even when the pad
                 // underneath was already landed on this run.

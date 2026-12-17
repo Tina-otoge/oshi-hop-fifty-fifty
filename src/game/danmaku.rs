@@ -208,9 +208,11 @@ pub enum Pool {
     ComboBreak,
     /// Superstar started (a Shield picked up while already shielded).
     Superstar,
+    /// A jump that wrapped through a screen border ended on a pad.
+    WrapJump,
 }
 
-const POOL_COUNT: usize = Pool::Superstar as usize + 1;
+const POOL_COUNT: usize = Pool::WrapJump as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -265,6 +267,7 @@ impl Pool {
             Pool::SpringChain => copy::spring_chain(),
             Pool::ComboBreak => copy::combo_break(),
             Pool::Superstar => copy::superstar(),
+            Pool::WrapJump => copy::wrap_jump(),
         }
     }
 
@@ -278,7 +281,7 @@ impl Pool {
             Pool::M1000 | Pool::M2500 | Pool::M3000 | Pool::NewPb => 6,
             Pool::M5000 | Pool::M7500 => 8,
             Pool::SpringStreak | Pool::Event => 3,
-            Pool::EnemyPop => 2,
+            Pool::EnemyPop | Pool::WrapJump => 2,
             Pool::Combo67 => 8,
             Pool::ComboHot => COMBO_HOT_STEP_BURST_LATER,
             Pool::NearMilestone => NEAR_MILESTONE_BURST,
@@ -325,13 +328,15 @@ pub enum ChatEvent {
     ShieldLost,
     /// Shield lost under 10 s after equipping (docs/chat-triggers.md "Shield quick loss").
     ShieldQuickLoss,
+    /// A jump that wrapped through a screen border ended on a pad.
+    WrapJump,
 }
 
 impl ChatEvent {
     fn cooldown(self) -> f32 {
         match self {
             ChatEvent::Boost | ChatEvent::NearDeath => 8.0,
-            ChatEvent::PowerUp => 6.0,
+            ChatEvent::PowerUp | ChatEvent::WrapJump => 6.0,
             ChatEvent::EnemyPop => 1.5,
             ChatEvent::ShieldLost | ChatEvent::ShieldQuickLoss => 6.0,
         }
@@ -345,6 +350,7 @@ impl ChatEvent {
             ChatEvent::NearDeath => Pool::NearDeath,
             ChatEvent::ShieldLost => Pool::ShieldLost,
             ChatEvent::ShieldQuickLoss => Pool::ShieldQuickLoss,
+            ChatEvent::WrapJump => Pool::WrapJump,
         }
     }
 
@@ -935,7 +941,8 @@ impl Danmaku {
             ChatEvent::PowerUp
             | ChatEvent::NearDeath
             | ChatEvent::ShieldLost
-            | ChatEvent::ShieldQuickLoss => true,
+            | ChatEvent::ShieldQuickLoss
+            | ChatEvent::WrapJump => true,
         };
         if !fire || self.time < self.ready_at[ev.slot()] {
             return;
