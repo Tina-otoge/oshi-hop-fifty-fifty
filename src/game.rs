@@ -24,8 +24,8 @@ use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
 use entities::{Enemy, EnemyKind, PowerUp, PowerUpKind, SHIELD_INVULN};
 use events::{
-    ActiveEvent, EVENT_COOLDOWN_M, EVENT_MIN_M, EVENT_ROLL_CHANCE, EVENT_SURGE_LINES, EventKind,
-    MONEY_RUSH_PER_TICK, MONEY_RUSH_TICK_S, SCREEN_M,
+    ActiveEvent, DebugEvent, EVENT_COOLDOWN_M, EVENT_MIN_M, EVENT_ROLL_CHANCE, EVENT_SURGE_LINES,
+    EventKind, MONEY_RUSH_PER_TICK, MONEY_RUSH_TICK_S, SCREEN_M,
 };
 use particles::{Particles, Shape, TRAIL_INTERVAL};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
@@ -578,6 +578,9 @@ pub struct GameState {
     peak_viewers: u32,
     /// Special event (DESIGN §2.7) currently forcing the generator, if any.
     event: Option<ActiveEvent>,
+    /// `--event <kind>` debug mode: force the 100 m event cycle instead of the rare
+    /// per-screen roll (and never save while it is on).
+    debug_event: Option<DebugEvent>,
     /// Events rolled this run, kept (even after completion) while their marker lines
     /// can be on screen, for the ruler's dashed start line and checkered finish line.
     event_marks: Vec<ActiveEvent>,
@@ -669,6 +672,7 @@ impl GameState {
             viewer_noise: 0.0,
             peak_viewers: viewer_target(0) as u32,
             event: None,
+            debug_event: None,
             event_marks: Vec::new(),
             event_roll_m: EVENT_MIN_M,
             event_cooldown_until_m: 0,
@@ -1006,6 +1010,12 @@ impl GameState {
     /// superchats. Must run before `generate` so new pads follow the active theme.
     fn update_event(&mut self, ev: &mut Vec<GameEvent>) {
         let h = self.height_m();
+        // `--event <kind>` debug cycle: first 100 m normal, then a forced event, 100 m
+        // of normal after it finishes, and so on; otherwise the rare per-screen roll.
+        let (min_m, cooldown_m) = match self.debug_event {
+            Some(_) => (events::DEBUG_EVENT_MIN_M, events::DEBUG_EVENT_COOLDOWN_M),
+            None => (EVENT_MIN_M, EVENT_COOLDOWN_M),
+        };
         if let Some(mut active) = self.event {
             // The event content spawns at the generation frontier, above the visible
             // screen, so the alert, chat burst and glow wait until the start line has
@@ -1024,7 +1034,7 @@ impl GameState {
                 self.event = None;
                 self.stats.events_cleared[active.kind.index()] += 1;
                 self.generator.set_event(None);
-                self.event_cooldown_until_m = h + EVENT_COOLDOWN_M;
+                self.event_cooldown_until_m = h + cooldown_m;
                 self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
                 self.chat.superchat_surge(EVENT_SURGE_LINES);
                 self.particles.popup(
@@ -1046,14 +1056,22 @@ impl GameState {
             self.event = Some(active);
             return;
         }
-        if h < EVENT_MIN_M || h < self.event_cooldown_until_m || h < self.event_roll_m {
+        if h < min_m
+            || h < self.event_cooldown_until_m
+            || (self.debug_event.is_none() && h < self.event_roll_m)
+        {
             return;
         }
-        self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
-        if !self.rng.chance(EVENT_ROLL_CHANCE) {
-            return;
+        if self.debug_event.is_none() {
+            self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
+            if !self.rng.chance(EVENT_ROLL_CHANCE) {
+                return;
+            }
         }
-        let kind = EventKind::roll(&mut self.rng);
+        let kind = match self.debug_event {
+            Some(d) => d.roll(&mut self.rng),
+            None => EventKind::roll(&mut self.rng),
+        };
         self.stats.events_seen[kind.index()] += 1;
         // The event zone starts at the generation frontier, where the event-themed
         // pads spawn from now on; the roll itself stays a screen below and unannounced.
@@ -1062,6 +1080,12 @@ impl GameState {
         let active = ActiveEvent::new(kind, &mut self.rng, start_m);
         self.event_marks.push(active);
         self.event = Some(active);
+    }
+
+    /// `--event <kind>` debug mode (owner QA): the forced event cycle replaces the rare
+    /// roll. The session never saves while this is on.
+    pub fn set_debug_event(&mut self, debug: Option<DebugEvent>) {
+        self.debug_event = debug;
     }
 
     /// The running special event once its start line has scrolled into view, as
@@ -4605,6 +4629,64 @@ mod tests {
             g.money_rush_t, 0.0,
             "no forced superchat ticks before the reveal"
         );
+    }
+
+    #[test]
+    fn debug_event_cycles_100m_normal_then_event_forever() {
+        let mut g = with_char("mochi_tan");
+        g.set_debug_event(Some(events::DebugEvent::Kind(
+            events::EventKind::EnemySwarm,
+        )));
+        // The first 100 m are normal.
+        climb_to(&mut g, events::DEBUG_EVENT_MIN_M - 1);
+        g.update_event(&mut Vec::new());
+        assert!(g.event.is_none(), "no event inside the first 100 m");
+        // At 100 m the event is forced, no roll chance involved.
+        climb_to(&mut g, events::DEBUG_EVENT_MIN_M);
+        g.update_event(&mut Vec::new());
+        let first = g.event.expect("debug event triggers at 100 m");
+        assert_eq!(first.kind, events::EventKind::EnemySwarm);
+        // Finish it: the next 100 m are normal again...
+        let end = first.end_m();
+        climb_to(&mut g, end + 1);
+        g.update_event(&mut Vec::new());
+        assert!(g.event.is_none(), "event completed at the finish line");
+        assert_eq!(
+            g.event_cooldown_until_m,
+            end + 1 + events::DEBUG_EVENT_COOLDOWN_M
+        );
+        climb_to(&mut g, end + events::DEBUG_EVENT_COOLDOWN_M);
+        g.update_event(&mut Vec::new());
+        assert!(g.event.is_none(), "still quiet inside the 100 m gap");
+        // ...then another one triggers, and the cycle repeats.
+        climb_to(&mut g, end + 1 + events::DEBUG_EVENT_COOLDOWN_M);
+        g.update_event(&mut Vec::new());
+        let second = g.event.expect("the cycle repeats after the gap");
+        assert_eq!(second.kind, events::EventKind::EnemySwarm);
+        assert!(g.event_marks().len() >= 2, "both events leave ruler marks");
+    }
+
+    #[test]
+    fn debug_event_all_rolls_random_kinds_each_cycle() {
+        let mut g = with_char("mochi_tan");
+        g.set_debug_event(Some(events::DebugEvent::All));
+        let mut seen = 0;
+        let mut m = 0u32;
+        while m <= 1200 {
+            m += 10;
+            climb_to(&mut g, m);
+            g.update_event(&mut Vec::new());
+            if let Some(active) = g.event {
+                assert!(events::EVENT_KINDS.contains(&active.kind));
+                seen += 1;
+                // Run it out so the next cycle can start.
+                m = active.end_m() + 1;
+                climb_to(&mut g, m);
+                g.update_event(&mut Vec::new());
+                assert!(g.event.is_none(), "event completed at the finish line");
+            }
+        }
+        assert!(seen >= 2, "the cycle triggers repeatedly, saw {seen}");
     }
 
     #[test]

@@ -23,6 +23,10 @@ pub const EVENT_SURGE_LINES: usize = 8;
 /// Money Rush: forced superchats while the event is active.
 pub const MONEY_RUSH_TICK_S: f32 = 0.5;
 pub const MONEY_RUSH_PER_TICK: usize = 2;
+/// Debug `--event` cycle: the first this many meters are normal, then an event is
+/// forced, then this many meters of normal after it finishes, and so on forever.
+pub const DEBUG_EVENT_MIN_M: u32 = 100;
+pub const DEBUG_EVENT_COOLDOWN_M: u32 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
@@ -119,6 +123,45 @@ impl EventKind {
     }
 }
 
+/// Debug `--event <kind>` mode: forces the event cycle (100 m normal, event, 100 m
+/// normal, ...) instead of the rare per-screen roll. `All` rolls a random kind each
+/// cycle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DebugEvent {
+    All,
+    Kind(EventKind),
+}
+
+impl DebugEvent {
+    /// CLI names: a short alias per kind plus the internal ids, and `all`.
+    pub fn parse(s: &str) -> Option<Self> {
+        let kind = match s {
+            "all" => return Some(DebugEvent::All),
+            "break" | "break_gauntlet" => EventKind::BreakGauntlet,
+            "moving" | "conveyor" | "conveyor_gauntlet" => EventKind::MovingGauntlet,
+            "wrap" | "loop" | "wrap_loop" => EventKind::LoopGauntlet,
+            "money" | "money_rush" => EventKind::MoneyRush,
+            "enemy" | "swarm" | "enemy_swarm" => EventKind::EnemySwarm,
+            "power" | "shower" | "power_shower" => EventKind::PowerShower,
+            _ => return None,
+        };
+        Some(DebugEvent::Kind(kind))
+    }
+
+    /// Accepted `--event` values for the usage line.
+    pub fn usage() -> &'static str {
+        "all|break|moving|wrap|money|enemy|power"
+    }
+
+    /// The kind to start this cycle.
+    pub fn roll(self, rng: &mut Rng) -> EventKind {
+        match self {
+            DebugEvent::All => EventKind::roll(rng),
+            DebugEvent::Kind(k) => k,
+        }
+    }
+}
+
 /// A running event: starts at `start_m`, completes at `start_m + duration_m`.
 #[derive(Clone, Copy, Debug)]
 pub struct ActiveEvent {
@@ -159,5 +202,58 @@ impl ActiveEvent {
 
     pub fn finished(&self, height_m: u32) -> bool {
         height_m >= self.end_m()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_event_flag_parses_aliases_and_ids() {
+        assert_eq!(DebugEvent::parse("all"), Some(DebugEvent::All));
+        assert_eq!(
+            DebugEvent::parse("break"),
+            Some(DebugEvent::Kind(EventKind::BreakGauntlet))
+        );
+        assert_eq!(
+            DebugEvent::parse("moving"),
+            Some(DebugEvent::Kind(EventKind::MovingGauntlet))
+        );
+        assert_eq!(
+            DebugEvent::parse("wrap"),
+            Some(DebugEvent::Kind(EventKind::LoopGauntlet))
+        );
+        assert_eq!(
+            DebugEvent::parse("money"),
+            Some(DebugEvent::Kind(EventKind::MoneyRush))
+        );
+        assert_eq!(
+            DebugEvent::parse("enemy"),
+            Some(DebugEvent::Kind(EventKind::EnemySwarm))
+        );
+        assert_eq!(
+            DebugEvent::parse("power"),
+            Some(DebugEvent::Kind(EventKind::PowerShower))
+        );
+        // Internal ids work too.
+        for kind in EVENT_KINDS {
+            assert_eq!(DebugEvent::parse(kind.id()), Some(DebugEvent::Kind(kind)));
+        }
+        assert_eq!(DebugEvent::parse("nope"), None);
+        assert_eq!(DebugEvent::parse(""), None);
+    }
+
+    #[test]
+    fn debug_event_all_rolls_a_real_kind() {
+        let mut rng = Rng::new(7);
+        for _ in 0..20 {
+            let kind = DebugEvent::All.roll(&mut rng);
+            assert!(EVENT_KINDS.contains(&kind));
+        }
+        assert_eq!(
+            DebugEvent::Kind(EventKind::EnemySwarm).roll(&mut rng),
+            EventKind::EnemySwarm
+        );
     }
 }

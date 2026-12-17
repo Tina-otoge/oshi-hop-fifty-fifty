@@ -10,7 +10,6 @@ so close...
 floor gang floor gang
 
 missed the pad
-gravity check failed
 where was the platform
 just one more pixel
 jumped into the void
@@ -34,5 +33,4 @@ she trusted the wind
 the drop was clean tho
 ground speedrun any%
 hold up where'd she go
-cooked by gravity
 the floor cooked her

@@ -24,7 +24,7 @@ fn window_conf() -> Conf {
 #[cfg(target_os = "android")]
 #[macroquad::main(window_conf)]
 async fn main() {
-    app::run(false).await;
+    app::run(false, None).await;
 }
 
 #[cfg(not(target_os = "android"))]
@@ -149,14 +149,31 @@ fn main() {
         return;
     }
     let force_unlock = args.iter().any(|a| a == "--force-unlock");
-    Window::from_config(window_conf(), app::run(force_unlock));
+    let debug_event = match arg_string(&args, "--event") {
+        Some(value) => match slop_doodlejump::game::events::DebugEvent::parse(&value) {
+            Some(d) => Some(d),
+            None => {
+                eprintln!(
+                    "usage: --event <{}>",
+                    slop_doodlejump::game::events::DebugEvent::usage()
+                );
+                std::process::exit(2);
+            }
+        },
+        None => None,
+    };
+    // `--event` debug sessions always run force-unlocked and never save.
+    Window::from_config(
+        window_conf(),
+        app::run(force_unlock || debug_event.is_some(), debug_event),
+    );
 }
 
 #[cfg(not(target_os = "android"))]
 fn print_help() {
     let screens = app::SHOT_SCREENS.join(", ");
     // Flag order mirrors the Debug section of README.md.
-    let rows: [(&str, &str, &[&str]); 11] = [
+    let rows: [(&str, &str, &[&str]); 12] = [
         ("--help", "show this help and exit", &[]),
         (
             "--volume <0..1>",
@@ -167,6 +184,11 @@ fn print_help() {
             "--force-unlock",
             "run the game with everything unlocked (not saved)",
             &[],
+        ),
+        (
+            "--event <kind>",
+            "debug: force events (100 m normal, event, 100 m normal, ...), unlocked, never saved",
+            &["kinds: all, break, moving, wrap, money, enemy, power"],
         ),
         ("--gallery", "interactive sprites gallery", &[]),
         (

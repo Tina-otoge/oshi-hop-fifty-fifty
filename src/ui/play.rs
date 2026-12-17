@@ -88,6 +88,7 @@ impl Play {
     pub fn new(cx: &mut Ctx) -> Play {
         let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
         let mut game = GameState::new(cx.loadout(), seed);
+        game.set_debug_event(cx.debug_event);
         game.set_best_m(cx.save.best_height_m);
         game.set_chat(std::mem::take(&mut cx.chat_memory));
         game.set_chat_frequency(ChatFrequency::from_id(&cx.save.chat_frequency).multiplier());
