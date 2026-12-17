@@ -31,6 +31,9 @@ pub const CHAIN_GAP: (f32, f32) = (200.0, 400.0);
 const GLASS_BUNNY_CHANCE: f32 = 0.35;
 /// Minimum vertical distance between any two bunnies (px, 20 m).
 const BUNNY_MIN_SPACING: f32 = 200.0;
+/// Free air above a bunny's pad (px): no other pad may sit closer than this.
+const BUNNY_HEADROOM: f32 = 60.0;
+const BUNNY_PAD_CLEARANCE: f32 = 24.0;
 const CHAIN_LONG_CHANCE: f32 = 0.03;
 const CHAIN_ENEMY_CLEARANCE: f32 = 90.0;
 const CHAIN_MAX_DX: f32 = 150.0;
@@ -403,6 +406,7 @@ impl Generator {
         } else {
             self.rng.range_f32(band.gap.0, band.gap.1).min(MAX_GAP)
         };
+        let gap = self.clear_of_bunnies(gap);
         let y = self.prev_y - gap;
         let mut kind = self.pick_kind(&band);
         match event {
@@ -490,12 +494,18 @@ impl Generator {
         }
         // While an event is active its themed layout reads clean: no glass decoys.
         let decoys_allowed = event.is_none();
-        if decoys_allowed && band.break_immediately > 0.0 && self.rng.chance(band.break_immediately)
+        let dy = y + gap * self.rng.range_f32(0.35, 0.65);
+        if decoys_allowed
+            && band.break_immediately > 0.0
+            && self.rng.chance(band.break_immediately)
+            && !self.under_bunny(dy)
         {
-            let dy = y + gap * self.rng.range_f32(0.35, 0.65);
             let dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
             let mut glass = Platform::new(PlatformKind::BreakImmediately, dx, dy);
-            if self.bunny_clear(dy) && self.rng.chance(GLASS_BUNNY_CHANCE) {
+            if dy - y >= BUNNY_HEADROOM
+                && self.bunny_clear(dy)
+                && self.rng.chance(GLASS_BUNNY_CHANCE)
+            {
                 self.note_bunny(dy);
                 glass.spring = Some(BunnySpring {
                     offset: self.rng.range_f32(-22.0, 22.0),
@@ -531,6 +541,32 @@ impl Generator {
             .iter()
             .chain(&self.chain_pending)
             .all(|b| (b - y).abs() >= BUNNY_MIN_SPACING)
+    }
+
+    /// Is `y` just above a bunny's pad, where the pod and its launch need free air?
+    fn under_bunny(&self, y: f32) -> bool {
+        self.bunny_ys
+            .iter()
+            .chain(&self.chain_pending)
+            .any(|&b| y > b - BUNNY_HEADROOM && y <= b)
+    }
+
+    /// Adjust a path gap so the next pad never sits right above a bunny: clear of its
+    /// headroom, or when that is out of jump range, just under the bunny's pad.
+    fn clear_of_bunnies(&self, gap: f32) -> f32 {
+        let mut gap = gap;
+        for &b in self.bunny_ys.iter().chain(&self.chain_pending) {
+            let y = self.prev_y - gap;
+            if y > b - BUNNY_HEADROOM && y <= b {
+                let over = self.prev_y - (b - BUNNY_HEADROOM);
+                gap = if over <= MAX_GAP {
+                    over
+                } else {
+                    self.prev_y - b - BUNNY_PAD_CLEARANCE
+                };
+            }
+        }
+        gap
     }
 
     fn note_bunny(&mut self, y: f32) {
@@ -870,6 +906,25 @@ mod tests {
                     w[1] - w[0] >= BUNNY_MIN_SPACING - 0.01,
                     "seed {seed}: {w:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn no_pad_sits_right_above_a_bunny() {
+        for seed in 0..8u64 {
+            let (platforms, _) = generate_to(seed, 5_000.0);
+            for b in platforms.iter().filter(|p| p.spring.is_some()) {
+                for o in &platforms {
+                    assert!(
+                        !(o.y > b.y - BUNNY_HEADROOM + 0.01 && o.y < b.y - 0.01),
+                        "seed {seed}: {:?} pad at {} right above the bunny {:?} at {}",
+                        o.kind,
+                        o.y,
+                        b.kind,
+                        b.y
+                    );
+                }
             }
         }
     }
