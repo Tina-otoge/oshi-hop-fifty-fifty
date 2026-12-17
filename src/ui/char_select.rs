@@ -296,10 +296,15 @@ impl CharSelect {
             None,
         );
         let def = content::item(c.id);
-        if !matches!(def.map(|d| d.source), Some(content::Source::Gacha)) {
+        let tag = match def.map(|d| d.source) {
+            Some(content::Source::Gacha) => None,
+            Some(content::Source::Achievement(_)) => Some("MILESTONE"),
+            _ => Some("STARTER"),
+        };
+        if let Some(tag) = tag {
             widgets::tag(
                 cx,
-                "STARTER",
+                tag,
                 v2(196.0, 106.0),
                 pal::MINT_LIGHT,
                 pal::INK,
