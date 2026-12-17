@@ -5,7 +5,7 @@ use macroquad::math::Rect;
 
 use super::nav::grid_nav;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, obtained_text, origin_color};
 use crate::audio::Sfx;
 use crate::content::{self, characters};
 use crate::render::{self, Align, Pose, palette as pal, v2};
@@ -431,6 +431,17 @@ impl CharSelect {
                     None,
                 );
                 y += BLURB_LINE_H;
+            }
+            if let Some(how) = unlocked.then(|| obtained_text(d)).flatten() {
+                render::draw_text(
+                    &f.bold,
+                    &how,
+                    11.0,
+                    v2(196.0, y + 2.0),
+                    pal::MUTED,
+                    Align::Left,
+                    None,
+                );
             }
         }
     }

@@ -7,7 +7,7 @@ use macroquad::math::{Rect, Vec2};
 
 use super::nav::wrap;
 use super::widgets;
-use super::{Ctx, Dest, Nav, Scroll, lock_text, origin_color, owned_of_kind};
+use super::{Ctx, Dest, Nav, Scroll, lock_text, obtained_text, origin_color, owned_of_kind};
 use crate::audio::Sfx;
 use crate::content::backgrounds;
 use crate::content::{self, ItemDef, ItemKind, Source};
@@ -403,7 +403,19 @@ impl Wardrobe {
             );
             y += 17.0;
         }
-        if !s.is_unlocked(sel.id) {
+        if s.is_unlocked(sel.id) {
+            if let Some(how) = obtained_text(sel) {
+                render::draw_text(
+                    &f.bold,
+                    &how,
+                    11.0,
+                    v2(262.0, y + 2.0),
+                    pal::MUTED,
+                    Align::Left,
+                    None,
+                );
+            }
+        } else {
             render::icons::padlock(v2(270.0, y + 8.0), 12.0, pal::DANGER);
             let lines = render::wrap_text(&f.bold, &lock_text(sel), 11.0, 180.0);
             for line in lines.iter().take(2) {

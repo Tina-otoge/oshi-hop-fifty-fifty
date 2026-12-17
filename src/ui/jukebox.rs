@@ -266,7 +266,10 @@ impl Jukebox {
             None,
         );
         let sub = if unlocked {
-            format!("{} BPM", b.bpm)
+            match def.and_then(super::obtained_text) {
+                Some(how) => format!("{} BPM - {how}", b.bpm),
+                None => format!("{} BPM", b.bpm),
+            }
         } else if let Some(content::Source::Owns(ids)) = def.map(|d| d.source) {
             super::owned_set_lock_text(ids)
         } else if matches!(def.map(|d| d.source), Some(content::Source::Achievement(_))) {

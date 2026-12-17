@@ -341,6 +341,46 @@ pub fn lock_text(def: &ItemDef) -> String {
     }
 }
 
+/// How an item was obtained, shown once it is unlocked ("From MERCH BANNER").
+/// `None` for items the player starts with.
+pub fn obtained_text(def: &ItemDef) -> Option<String> {
+    let text = match def.source {
+        Source::Default => return None,
+        Source::Gacha => {
+            let banner = match def.kind {
+                content::ItemKind::Character => "OSHI BANNER",
+                content::ItemKind::Bgm => "BGM BANNER",
+                _ => "MERCH BANNER",
+            };
+            format!("From {banner}")
+        }
+        Source::Achievement(id) => match content::achievement(id) {
+            Some(a) => format!("From {} milestone", a.title),
+            None => "From a milestone".to_string(),
+        },
+        Source::Signature(oshi) => {
+            let name = content::item(oshi).map_or("", content::item_name);
+            format!(
+                "From {} COPIES OF {}",
+                content::SIGNATURE_COPIES,
+                name.to_uppercase()
+            )
+        }
+        Source::Owns(ids) => {
+            let names: Vec<String> = ids
+                .iter()
+                .map(|id| {
+                    content::item(id)
+                        .map_or(*id, content::item_name)
+                        .to_uppercase()
+                })
+                .collect();
+            format!("From owning {}", names.join(" & "))
+        }
+    };
+    Some(text)
+}
+
 /// Resolve a saved id to the `'static` content id (falls back to `default`).
 pub fn static_id(id: &str, default: &'static str) -> &'static str {
     content::item(id).map_or(default, |d| d.id)
@@ -566,6 +606,16 @@ mod tests {
         );
         let g = content::item("shrine_stairs").unwrap();
         assert_eq!(lock_text(g), copy::gacha_line("locked_cosmetic"));
+    }
+
+    #[test]
+    fn obtained_text_names_the_source() {
+        let m = content::item("streamer_bedroom").unwrap();
+        assert_eq!(obtained_text(m).unwrap(), "From Partner Verified milestone");
+        let g = content::item("shrine_stairs").unwrap();
+        assert_eq!(obtained_text(g).unwrap(), "From MERCH BANNER");
+        let hat = content::item("lucky_gems").unwrap();
+        assert_eq!(obtained_text(hat).unwrap(), "From 5 COPIES OF PEBBO");
     }
 
     #[test]
