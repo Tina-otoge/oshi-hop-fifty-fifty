@@ -866,7 +866,7 @@ pub static ITEMS: &[ItemDef] = &[
         id: "blue_envelope_stack",
         name: "Blue Envelope Stack",
         kind: ItemKind::PlatformSkin,
-        source: Source::Achievement("oshi_ten_pull"),
+        source: Source::Achievement("sensei_level_9"),
     },
     ItemDef {
         id: "streamer_bedroom",

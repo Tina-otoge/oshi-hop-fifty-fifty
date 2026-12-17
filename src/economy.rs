@@ -472,6 +472,7 @@ pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Opti
         Stat::TotalChatMessages => save.total_chat_messages,
         Stat::MilestonesPercent => milestones_percent(save),
         Stat::EventSeen(kind) => event_tally(&save.events_seen, kind),
+        Stat::CharacterLevel(id) => save.character_level(id),
         Stat::EventCleared(kind) => event_tally(&save.events_cleared, kind),
         Stat::RunHeight => stats?.height_m,
         Stat::RunStomps => stats?.enemies_stomped,
@@ -1384,6 +1385,17 @@ mod tests {
     }
 
     #[test]
+    fn sensei_level_9_unlocks_blue_envelope_stack() {
+        let mut save = SaveData::default();
+        save.character_levels.insert("sensei_chan".into(), 8);
+        check_achievements(&mut save, None);
+        assert!(!save.is_unlocked("blue_envelope_stack"));
+        save.character_levels.insert("sensei_chan".into(), 9);
+        check_achievements(&mut save, None);
+        assert!(save.is_unlocked("blue_envelope_stack"));
+    }
+
+    #[test]
     fn pull_grants_gacha_milestones() {
         let mut save = rich_save(TEN_PULL_PRICE * 5);
         let mut rng = Rng::new(9);
@@ -1403,7 +1415,6 @@ mod tests {
         for id in ["oshi_ten_pull", "pulls_50"] {
             assert!(save.unlocked_achievements.iter().any(|u| u == id), "{id}");
         }
-        assert!(save.is_unlocked("blue_envelope_stack"));
         assert!(save.is_unlocked("server_farm"));
     }
 

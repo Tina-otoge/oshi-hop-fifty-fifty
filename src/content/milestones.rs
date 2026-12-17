@@ -64,6 +64,8 @@ pub enum Stat {
     EventSeen(EventKind),
     /// `cleared_<event id>`: times that special event was climbed to the end.
     EventCleared(EventKind),
+    /// `level_<character id>`: that character's level (1 while unowned).
+    CharacterLevel(&'static str),
     /// `run_height`: height reached this run.
     RunHeight,
     /// `run_stomps`: enemies stomped this run.
@@ -114,6 +116,9 @@ impl Stat {
         }
         if let Some(id) = name.strip_prefix("cleared_") {
             return EventKind::from_id(id).map(Self::EventCleared);
+        }
+        if let Some(id) = name.strip_prefix("level_") {
+            return super::character(id).map(|c| Self::CharacterLevel(c.id));
         }
         Self::NAMES
             .iter()
