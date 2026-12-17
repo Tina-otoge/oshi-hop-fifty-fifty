@@ -37,6 +37,11 @@ use player::{
 /// World pixels per displayed meter.
 pub const PX_PER_M: f32 = 10.0;
 pub const CAMERA_LEAD: f32 = 340.0;
+/// Extra lead while Last Spurt flies: the camera runs ahead of the player (player sits
+/// lower on screen) so oncoming enemies are visible before the flight ends.
+const SPURT_CAMERA_EXTRA: f32 = 220.0;
+const SPURT_CAMERA_RISE_SPEED: f32 = 500.0;
+const SPURT_CAMERA_SETTLE_SPEED: f32 = 120.0;
 /// Run ends when the player top drops below `camera_top + FALL_LINE`.
 pub const FALL_LINE: f32 = 830.0;
 pub const LANDING_SLACK: f32 = 4.0;
@@ -538,6 +543,7 @@ pub struct GameState {
     generator: Generator,
     rng: Rng,
     pub cam_top: f32,
+    cam_extra: f32,
     pub time: f32,
     max_climb: f32,
     /// Height already checked for milestone confetti.
@@ -653,6 +659,7 @@ impl GameState {
             generator: Generator::new(seed),
             rng: Rng::new(seed ^ 0x5EED_F00D),
             cam_top: 0.0,
+            cam_extra: 0.0,
             time: 0.0,
             max_climb: 0.0,
             ruler_m: 0,
@@ -1587,7 +1594,21 @@ impl GameState {
     }
 
     fn update_camera(&mut self) {
-        self.cam_top = self.cam_top.min(self.player.top() - CAMERA_LEAD);
+        let spurt = matches!(
+            self.player.power,
+            Some(Power {
+                kind: Flight::LastSpurt,
+                ..
+            })
+        );
+        self.cam_extra = if spurt {
+            (self.cam_extra + SPURT_CAMERA_RISE_SPEED * DT).min(SPURT_CAMERA_EXTRA)
+        } else {
+            (self.cam_extra - SPURT_CAMERA_SETTLE_SPEED * DT).max(0.0)
+        };
+        self.cam_top = self
+            .cam_top
+            .min(self.player.top() - CAMERA_LEAD - self.cam_extra);
         if self.player.tumble.is_none() {
             self.max_climb = self.max_climb.max(FLOOR_Y - self.player.pos.y);
         }
@@ -3192,7 +3213,7 @@ mod tests {
                 if g.cam_top < before {
                     // Only the camera following the player upward may raise it here.
                     assert!(
-                        g.cam_top >= g.player.top() - CAMERA_LEAD - 1.0,
+                        g.cam_top >= g.player.top() - CAMERA_LEAD - g.cam_extra - 1.0,
                         "seed {seed}: camera rose past the player"
                     );
                 }
@@ -4083,7 +4104,7 @@ mod tests {
             steps.abs_diff((g.tune.last_spurt_time / DT).round() as usize) <= 1,
             "{steps}"
         );
-        assert_eq!(g.player.vel.y, player::POWER_EXIT_VY);
+        assert_eq!(g.player.vel.y, player::SPURT_EXIT_VY);
         assert!(g.height_m() >= 200, "{}", g.height_m());
         let memory = g.take_chat_memory();
         let used = memory.recent(danmaku::Pool::M250).len();
