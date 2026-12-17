@@ -270,7 +270,7 @@ impl Jukebox {
         );
         let sub = if unlocked {
             let bpm = format!("{} BPM", b.bpm);
-            let room = check_center(r).x - CHECK_TARGET / 2.0 - 6.0 - (text_x + 0.0);
+            let room = check_center(r).x - CHECK_TARGET / 2.0 - 6.0 - (r.x + 14.0);
             match def.and_then(super::obtained_text) {
                 Some(how) => {
                     let full = format!("{bpm} - {how}");
