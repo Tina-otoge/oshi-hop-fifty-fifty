@@ -313,11 +313,11 @@ impl Preview {
         }
     }
 
-    /// Copy-count arrows and the "1 COPY" / "5 COPIES" subtitle. An arrow is drawn
+    /// Level arrows and the "LV.1" / "LV.5" subtitle. An arrow is drawn
     /// only when it switches to the other version.
     fn draw_versions(&self, cx: &Ctx) {
         let f = &cx.fonts;
-        let label = if self.signature { "5 COPIES" } else { "1 COPY" };
+        let label = if self.signature { "LV.5" } else { "LV.1" };
         if self.signature {
             widgets::icon_button(
                 cx,
