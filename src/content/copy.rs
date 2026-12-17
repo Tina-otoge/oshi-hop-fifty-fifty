@@ -261,11 +261,6 @@ chat_pools! {
     background_streamer_bedroom => "assets/chat/background/streamer_bedroom.md",
     /// Extra ambient lines for `server_farm`.
     background_server_farm => "assets/chat/background/server_farm.md",
-
-    // Extra ambient lines while a specific BGM plays (docs/chat-triggers.md "Per-BGM ambient").
-    // nod: "Can You Send Me 30K?" — the `30k` lines quote the hook; the id stays `30k`.
-    /// Extra ambient lines while `30k` is the playing BGM.
-    bgm_30k => "assets/chat/bgm/30k.md",
 }
 
 /// Ambient lines added while a specific background is equipped.
@@ -281,13 +276,24 @@ pub fn background_chat(bg_id: &str) -> &'static [&'static str] {
     }
 }
 
+include!(concat!(env!("OUT_DIR"), "/bgm_chat_files.rs"));
+
 /// Ambient lines added while a specific BGM is playing; a track without an
-/// `assets/chat/bgm/<bgm_id>.md` adds nothing.
+/// `assets/chat/bgm/<bgm_id>.md` adds nothing. Files are embedded by `build.rs`,
+/// so dropping one in the folder is all it takes.
 pub fn bgm_chat(bgm_id: &str) -> &'static [&'static str] {
-    match bgm_id {
-        "30k" => bgm_30k(),
-        _ => &[],
-    }
+    static POOLS: std::sync::OnceLock<Vec<(&'static str, Vec<&'static str>)>> =
+        std::sync::OnceLock::new();
+    POOLS
+        .get_or_init(|| {
+            BGM_CHAT_FILES
+                .iter()
+                .map(|&(id, text)| (id, chat_file(text)))
+                .collect()
+        })
+        .iter()
+        .find(|(id, _)| *id == bgm_id)
+        .map_or(&[], |(_, lines)| lines.as_slice())
 }
 
 /// True when every char of `s` can be drawn: ASCII and Latin-1 are in Liberation
@@ -551,6 +557,7 @@ mod tests {
                 }
             }
         }
+        out.retain(|path| !path.starts_with("assets/chat/bgm/"));
         out.sort();
         out
     }
@@ -587,18 +594,12 @@ mod tests {
 
     #[test]
     fn every_bgm_chat_file_resolves_through_bgm_chat() {
-        let mut found = false;
-        for path in CHAT_FILE_PATHS {
-            if let Some(stem) = path
-                .strip_prefix("assets/chat/bgm/")
-                .and_then(|p| p.strip_suffix(".md"))
-            {
-                assert!(!bgm_chat(stem).is_empty(), "{stem} has no pool");
-                found = true;
-            }
+        assert!(!BGM_CHAT_FILES.is_empty(), "no assets/chat/bgm files");
+        for (stem, _) in BGM_CHAT_FILES {
+            assert!(!bgm_chat(stem).is_empty(), "{stem} has no pool");
         }
-        assert!(found, "no assets/chat/bgm files");
-        assert_eq!(bgm_chat("30k"), bgm_30k());
+        assert!(!bgm_chat("30k").is_empty());
+        assert!(!bgm_chat("hologram_tubers").is_empty());
         assert!(bgm_chat("heartbreak_5050").is_empty(), "no file, no lines");
         assert!(bgm_chat("").is_empty());
     }
