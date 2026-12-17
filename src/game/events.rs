@@ -2,9 +2,9 @@
 //! can start a short gauntlet that forces the generator into one theme. The event zone
 //! begins at the generation frontier (a screen or so above the roll), and the alert and
 //! screen glow fire only once the player reaches that start line; a surge of superchats
-//! pays out when the climb passes the finish line. Money Rush is the exception: it is
-//! time-bound, triggers at random times on its own timer and lasts a fixed number of
-//! seconds, so standing still never farms it.
+//! pays out when the climb passes the finish line. The time-bound kinds (Money Rush,
+//! Stream Raid) are the exception: they trigger at random times on their own timer and
+//! last a fixed number of seconds, so standing still never farms them.
 
 use macroquad::color::Color;
 
@@ -25,13 +25,14 @@ pub const EVENT_SURGE_LINES: usize = 8;
 /// Money Rush: forced superchats while the event is active.
 pub const MONEY_RUSH_TICK_S: f32 = 0.5;
 pub const MONEY_RUSH_PER_TICK: usize = 2;
-/// Money Rush is time-bound, not height-bound: it triggers on its own random timer
-/// (one roll every `MONEY_RUSH_ROLL_EVERY_S` above `EVENT_MIN_M`, after a
-/// `MONEY_RUSH_COOLDOWN_S` quiet stretch) and lasts a fixed `MONEY_RUSH_DURATION_S`
-/// no matter the height, so standing still never farms it.
-pub const MONEY_RUSH_ROLL_EVERY_S: f32 = 1.0;
+/// Time-bound events (Money Rush, Stream Raid) are not height-bound: they trigger on
+/// their own random timer (one roll every `TIMED_EVENT_ROLL_EVERY_S` above
+/// `EVENT_MIN_M`, after a `TIMED_EVENT_COOLDOWN_S` quiet stretch) and last a fixed
+/// `duration_s()` no matter the height, so standing still never farms them.
+pub const TIMED_EVENT_ROLL_EVERY_S: f32 = 1.0;
+pub const TIMED_EVENT_COOLDOWN_S: f32 = 60.0;
+/// Money Rush: forced superchats while the event is active.
 pub const MONEY_RUSH_CHANCE: f32 = 1.0 / 90.0;
-pub const MONEY_RUSH_COOLDOWN_S: f32 = 60.0;
 pub const MONEY_RUSH_DURATION_S: f32 = 10.0;
 /// Stream Raid: time-bound like Money Rush, rolled on the same timer right after the
 /// Money Rush roll. The chat floods with comments but superchats get rarer.
@@ -209,10 +210,11 @@ impl DebugEvent {
         "all|break|moving|wrap|money|enemy|power|raid|bunny"
     }
 
-    /// The kind to start this cycle.
+    /// The kind to start this cycle; `all` covers every kind, including the
+    /// time-bound ones.
     pub fn roll(self, rng: &mut Rng) -> EventKind {
         match self {
-            DebugEvent::All => EventKind::roll(rng),
+            DebugEvent::All => *rng.pick(&EVENT_KINDS),
             DebugEvent::Kind(k) => k,
         }
     }

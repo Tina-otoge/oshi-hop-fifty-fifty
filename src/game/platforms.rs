@@ -413,7 +413,7 @@ impl Generator {
             p.bounces_left = roll_break_hits(&mut self.rng);
         }
         let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
-        let bunny_everywhere = self.event == Some(EventKind::BunnyParadise);
+        let bunny_everywhere = event == Some(EventKind::BunnyParadise);
         if springy && (bunny_everywhere || self.rng.chance(band.spring)) {
             p.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),

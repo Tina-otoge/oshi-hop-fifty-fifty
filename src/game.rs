@@ -594,9 +594,9 @@ pub struct GameState {
     event_cooldown_until_m: u32,
     /// Money Rush event: time accumulator for the forced-superchat ticks.
     money_rush_t: f32,
-    /// Next run time at which the random Money Rush timer may roll (time-bound
-    /// events are not height-bound; see `events::MONEY_RUSH_*`).
-    money_rush_next_t: f32,
+    /// Next run time at which a random time-bound event (Money Rush, Stream Raid)
+    /// may roll; they are not height-bound (see `events::MONEY_RUSH_*`).
+    timed_event_next_t: f32,
     /// Pinned superchat ticker chips (DESIGN §7.3.1), newest first.
     hype_banner: Vec<Hype>,
     /// Hype-train level: consecutive superchats inside each other's windows.
@@ -684,7 +684,7 @@ impl GameState {
             event_roll_m: EVENT_MIN_M,
             event_cooldown_until_m: 0,
             money_rush_t: 0.0,
-            money_rush_next_t: 0.0,
+            timed_event_next_t: 0.0,
             hype_banner: Vec::new(),
             hype_train: 0,
             hype_tag: String::new(),
@@ -1053,7 +1053,7 @@ impl GameState {
                 self.event_cooldown_until_m = h + cooldown_m;
                 self.event_roll_m = (h / SCREEN_M + 1) * SCREEN_M;
                 if active.time_bound() {
-                    self.money_rush_next_t = self.time + events::MONEY_RUSH_COOLDOWN_S;
+                    self.timed_event_next_t = self.time + events::TIMED_EVENT_COOLDOWN_S;
                 }
                 self.chat.set_raid(false);
                 if active.kind == EventKind::StreamRaid {
@@ -1086,11 +1086,12 @@ impl GameState {
             self.event = Some(active);
             return;
         }
-        // Time-bound Money Rush: one small roll per second at random times above
-        // EVENT_MIN_M while no other event runs. Never height-bound, so pausing the
-        // climb cannot farm it. The `--event` debug cycle forces it instead.
-        if self.debug_event.is_none() && h >= EVENT_MIN_M && self.time >= self.money_rush_next_t {
-            self.money_rush_next_t = self.time + events::MONEY_RUSH_ROLL_EVERY_S;
+        // Time-bound events (Money Rush, Stream Raid): one small roll per second at
+        // random times above EVENT_MIN_M while no other event runs. Never
+        // height-bound, so pausing the climb cannot farm them. The `--event` debug
+        // cycle forces them instead.
+        if self.debug_event.is_none() && h >= EVENT_MIN_M && self.time >= self.timed_event_next_t {
+            self.timed_event_next_t = self.time + events::TIMED_EVENT_ROLL_EVERY_S;
             if self.rng.chance(events::MONEY_RUSH_CHANCE) {
                 self.start_event(EventKind::MoneyRush);
                 return;
@@ -4587,7 +4588,7 @@ mod tests {
     #[test]
     fn event_alert_waits_for_the_start_line_and_completion_surges_superchats() {
         let mut g = with_char("mochi_tan");
-        g.money_rush_next_t = f32::MAX; // keep the random money-rush timer out of this test
+        g.timed_event_next_t = f32::MAX; // keep the random time-bound timer out of this test
         let mut started = None;
         for m in 0..6000u32 {
             climb_to(&mut g, m); // climb 1 m per step
@@ -4778,7 +4779,7 @@ mod tests {
         climb_to(&mut g, 1000);
         let mut triggered = None;
         for _ in 0..3000 {
-            g.time += events::MONEY_RUSH_ROLL_EVERY_S;
+            g.time += events::TIMED_EVENT_ROLL_EVERY_S;
             g.update_event(&mut Vec::new());
             if let Some(active) = g.event {
                 triggered = Some(active);
