@@ -24,6 +24,7 @@ use crate::ui::jukebox::Jukebox;
 use crate::ui::main_menu::MainMenu;
 use crate::ui::play::Play;
 use crate::ui::settings::Settings;
+use crate::ui::stats::Stats;
 use crate::ui::title::Title;
 use crate::ui::wardrobe::Wardrobe;
 use crate::ui::{Ctx, Dest, Nav, widgets};
@@ -35,7 +36,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--screen-shot <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 25] = [
+pub const SHOT_SCREENS: [&str; 26] = [
     "title",
     "main_menu",
     "char_select",
@@ -50,6 +51,7 @@ pub const SHOT_SCREENS: [&str; 25] = [
     "wardrobe",
     "jukebox",
     "achievements",
+    "stats",
     "settings",
     "play",
     "play_demo",
@@ -100,6 +102,7 @@ enum Screen {
     Jukebox(Jukebox),
     Wardrobe(Wardrobe),
     Achievements(Achievements),
+    Stats(Stats),
     Settings(Settings),
 }
 
@@ -154,6 +157,7 @@ impl App {
             Screen::Jukebox(s) => s.frame(cx),
             Screen::Wardrobe(s) => s.frame(cx),
             Screen::Achievements(s) => s.frame(cx),
+            Screen::Stats(s) => s.frame(cx),
             Screen::Settings(s) => s.frame(cx),
         }
     }
@@ -189,6 +193,7 @@ impl App {
             Dest::Jukebox => Screen::Jukebox(Jukebox::default()),
             Dest::Wardrobe => Screen::Wardrobe(Wardrobe::default()),
             Dest::Achievements => Screen::Achievements(Achievements::default()),
+            Dest::Stats => Screen::Stats(Stats::new(&cx.save)),
             Dest::MainMenu | Dest::ResumeRun => Screen::MainMenu(MainMenu::default()),
         };
         if self.play.is_none() {
@@ -292,6 +297,19 @@ impl App {
                 self.go(cx, Dest::Jukebox);
             }
             "achievements" => self.go(cx, Dest::Achievements),
+            "stats" => {
+                let s = &mut cx.save;
+                s.best_height_m = 3_480;
+                s.best_run_seconds = 412;
+                s.best_viewers = 18_250;
+                s.best_combo = 96;
+                s.total_runs = 57;
+                s.total_enemies_defeated = 213;
+                s.total_pulls = 140;
+                s.events_seen.insert("money_rush".into(), 9);
+                s.events_cleared.insert("money_rush".into(), 7);
+                self.go(cx, Dest::Stats);
+            }
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
             "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_superstar"

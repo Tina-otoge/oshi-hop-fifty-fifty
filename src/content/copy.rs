@@ -39,6 +39,7 @@ pub const MENU_ITEMS: &[&str] = &[
     "JUKEBOX",
     "MILESTONES",
     "SETTINGS",
+    "STATS",
     "QUIT",
 ];
 

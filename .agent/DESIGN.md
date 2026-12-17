@@ -454,6 +454,7 @@ TITLE SCREEN --(Tap / Any Key)--> MAIN MENU
                               |-- JUKEBOX -------> BGM SELECTOR & PREVIEW
                               |-- MILESTONES ----> ACHIEVEMENTS LIST
                               |-- SETTINGS ------> VOLUME / CONTROLS / TOGGLES / RESET SAVE
+                              |-- STATS ---------> LIFETIME RECORDS & TOTALS
                               `-- QUIT
 ```
 
@@ -473,11 +474,10 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |                                          |
 |     > [         PLAY         ] <         |  (Primary mint CTA, 360x58)
 |                                          |
-|  [ CHARACTERS 3/38 ] [ GACHA & SHOP   o ]|  (2x3 grid, each 212x56,
+|  [ CHARACTERS 3/38 ] [ GACHA & SHOP   o ]|  (2x4 grid, each 212x56,
 |  [    WARDROBE    ]  [     JUKEBOX     ] |   12px col gap, 10px row gap)
 |  [   MILESTONES   ]  [    SETTINGS     ] |
-|                                          |
-|             [     QUIT     ]             |  (212x48)
+|  [      STATS     ]  [      QUIT       ] |
 |                                          |
 |  BEST: 1,420m        TAP, OR ARROWS AND ENTER  |  (Footer hint, y=768, 11px muted)
 +------------------------------------------+
@@ -622,7 +622,7 @@ All sub-screens place a consistent **BACK** button (`98 x 48 px`, icon: back arr
 - Title: `OSHI HOP: 50/50`
 - Subtitle: `A Pity-Fueled Vertical Ascent` (a 50/50-pity nod; there is no rarity pity anymore)
 - Title Prompt: `TAP OR PRESS START TO GO LIVE`
-- Menu Items: `PLAY`, `CHARACTERS`, `GACHA & SHOP`, `WARDROBE`, `JUKEBOX`, `MILESTONES`, `SETTINGS`, `QUIT`
+- Menu Items: `PLAY`, `CHARACTERS`, `GACHA & SHOP`, `WARDROBE`, `JUKEBOX`, `MILESTONES`, `SETTINGS`, `STATS`, `QUIT`
 - Pause Menu: `STREAM PAUSED` / `RESUME`, `RESTART`, `SETTINGS`, `MAIN MENU`
 - Empty/Locked States:
   - Locked Character: `LOCKED - Pull on the Oshi Banner`
@@ -1094,11 +1094,11 @@ Players can switch steering mode anytime in **Settings** (including from the Pau
 ### 13.5 Menu Tap Navigation Rules (All Screens)
 - **Minimum Target Size**: Every tappable button, tab, arrow, slider step, and list row is **`>= 48 x 48` logical px**, with at least `8 px` spacing between adjacent destructive/currency buttons.
 - **Press Feedback**: Tapped controls briefly shift fill lightness / offset `+2 px` vertically while finger is held, and trigger on release (`TouchEnded` inside the control's bounds) unless noted as immediate (like steering).
-- **Vertical Drag-to-Scroll**: Scrollable lists (Wardrobe, Jukebox, Milestones) scroll smoothly when dragging vertically (`> 12 px` drag threshold cancels the row tap so scrolling never accidentally buys or equips an item!). Desktop mouse wheel also scrolls these lists.
+- **Vertical Drag-to-Scroll**: Scrollable lists (Wardrobe, Jukebox, Milestones, Stats) scroll smoothly when dragging vertically (`> 12 px` drag threshold cancels the row tap so scrolling never accidentally buys or equips an item!). Desktop mouse wheel also scrolls these lists.
 - **Universal Back Button**: Every sub-screen places a **BACK** button (icon: back arrow + word `BACK`, `98 x 48 px`) at top-left `x = 10..108, y = 8..56`.
 - **Screen-by-Screen Tap Behavior**:
   - **Title Screen**: Tap anywhere to go live -> Main Menu.
-  - **Main Menu**: Single tap on `PLAY` (`360 x 58`), any of the `2 x 3` grid tiles (`212 x 56`), or `QUIT` (`212 x 48`) opens that screen directly.
+  - **Main Menu**: Single tap on `PLAY` (`360 x 58`), or any of the `2 x 4` grid tiles (`212 x 56`, `STATS` and `QUIT` on the last row) opens that screen directly.
   - **Character Select**: Tap any `104 x 104` portrait card. Unlocked = immediately equips & previews with `ui_confirm` chime; Locked = previews the full character, plays `ui_denied`, shows `LOCKED` + lock source.
   - **Gacha Banner**: Tap the `OSHI BANNER` / `MERCH BANNER` / `BGM BANNER` tabs (`148 x 48`); tap a grid card to open its preview overlay (oshi banner: the overlay carries the `MARK AS PITY TARGET` / `REMOVE PITY TARGET` toggle), and the chevron buttons (`52 x 36`) to change grid pages; tap a pull button (oshi: `1x PULL: 100` / `10x PULL: 900`, `212 x 58`; merch and BGM: `1x` / `5x` / `10x`, `137 x 58`). In the overlay, BACK / right click / Escape / a tap outside the panel closes it.
   - **Gacha Pull Animation Overlay**: Tap **anywhere** during meteor streak to skip directly to the flash/reveal; once cards finish flipping, tap **anywhere** (or the bottom `CONTINUE` `220 x 50` button) to close.

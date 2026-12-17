@@ -11,6 +11,7 @@ pub mod main_menu;
 pub mod nav;
 pub mod play;
 pub mod settings;
+pub mod stats;
 pub mod title;
 pub mod wardrobe;
 pub mod widgets;
@@ -53,6 +54,7 @@ pub enum Dest {
     Jukebox,
     Wardrobe,
     Achievements,
+    Stats,
     /// `from_pause`: BACK returns to the paused run instead of the main menu.
     Settings {
         from_pause: bool,

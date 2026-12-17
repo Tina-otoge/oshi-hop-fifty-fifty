@@ -1,4 +1,5 @@
-//! Main menu (DESIGN §5.2): currency bar, logo, live chibi preview, PLAY + 2x3 grid + QUIT.
+//! Main menu (DESIGN §5.2): currency bar, logo, live chibi preview, PLAY + 2x4 grid
+//! (STATS and QUIT share the last row).
 
 use macroquad::math::{Rect, Vec2};
 
@@ -10,8 +11,8 @@ use crate::content::{self, copy};
 use crate::economy;
 use crate::render::{self, Align, icons, logo, palette as pal, v2};
 
-/// Focus layout: PLAY / 3 rows of 2 / QUIT.
-const ROWS: [usize; 5] = [1, 2, 2, 2, 1];
+/// Focus layout: PLAY / 4 rows of 2, the last one STATS + QUIT.
+const ROWS: [usize; 5] = [1, 2, 2, 2, 2];
 const BACK_AGAIN: &str = "Tap Back again to exit";
 
 /// Where the main-menu chibi stands (feet), matching `bouncing_chibi`'s base.
@@ -75,7 +76,7 @@ const WARDROBE_KINDS: [content::ItemKind; 4] = [
     content::ItemKind::Background,
 ];
 
-fn rects() -> [Rect; 8] {
+fn rects() -> [Rect; 9] {
     let cell = |col: f32, row: f32| Rect::new(22.0 + col * 224.0, 418.0 + row * 66.0, 212.0, 56.0);
     [
         Rect::new(60.0, 340.0, 360.0, 58.0),
@@ -85,7 +86,8 @@ fn rects() -> [Rect; 8] {
         cell(1.0, 1.0),
         cell(0.0, 2.0),
         cell(1.0, 2.0),
-        Rect::new(134.0, 630.0, 212.0, 48.0),
+        cell(0.0, 3.0),
+        cell(1.0, 3.0),
     ]
 }
 
@@ -127,6 +129,7 @@ fn dest(i: usize) -> Nav {
         4 => Nav::To(Dest::Jukebox),
         5 => Nav::To(Dest::Achievements),
         6 => Nav::To(Dest::Settings { from_pause: false }),
+        7 => Nav::To(Dest::Stats),
         _ => Nav::Quit,
     }
 }
@@ -252,16 +255,7 @@ impl MainMenu {
         self.draw_bubble(cx);
 
         let can_pull = s.money() >= economy::SINGLE_PULL_PRICE;
-        let labels = [
-            copy::MENU_ITEMS[0].to_string(),
-            copy::MENU_ITEMS[1].to_string(),
-            copy::MENU_ITEMS[2].to_string(),
-            copy::MENU_ITEMS[3].to_string(),
-            copy::MENU_ITEMS[4].to_string(),
-            copy::MENU_ITEMS[5].to_string(),
-            copy::MENU_ITEMS[6].to_string(),
-            copy::MENU_ITEMS[7].to_string(),
-        ];
+        let labels = copy::MENU_ITEMS;
         let mut hit = None;
         for (i, r) in rects().into_iter().enumerate() {
             let style = match i {
@@ -276,13 +270,13 @@ impl MainMenu {
                 widgets::button_with_counts(
                     cx,
                     r,
-                    &labels[i],
+                    labels[i],
                     style,
                     i == self.focus,
                     &menu_counts(i, s),
                 )
             } else {
-                widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false)
+                widgets::button_ex(cx, r, labels[i], size, style, i == self.focus, false)
             };
             if tapped {
                 hit = Some(i);
@@ -425,7 +419,7 @@ mod tests {
             assert!(rs[i].y + rs[i].h <= render::LOGICAL_H);
         }
         // All grid buttons are the regular size again (bars live inside them).
-        for (i, r) in rs.iter().enumerate().take(7).skip(1) {
+        for (i, r) in rs.iter().enumerate().skip(1) {
             assert_eq!(r.h, 56.0, "button {i} grew");
         }
     }
