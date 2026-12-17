@@ -261,6 +261,8 @@ chat_pools! {
     background_streamer_bedroom => "assets/chat/background/streamer_bedroom.md",
     /// Extra ambient lines for `server_farm`.
     background_server_farm => "assets/chat/background/server_farm.md",
+    /// Extra ambient lines for `hall_of_legends`.
+    background_hall_of_legends => "assets/chat/background/hall_of_legends.md",
 }
 
 /// Ambient lines added while a specific background is equipped.
@@ -272,6 +274,7 @@ pub fn background_chat(bg_id: &str) -> &'static [&'static str] {
         "dome_tour_finale" => background_dome_tour_finale(),
         "streamer_bedroom" => background_streamer_bedroom(),
         "server_farm" => background_server_farm(),
+        "hall_of_legends" => background_hall_of_legends(),
         _ => &[],
     }
 }

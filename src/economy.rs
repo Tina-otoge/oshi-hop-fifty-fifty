@@ -470,6 +470,7 @@ pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Opti
         Stat::TotalLastSpurts => save.total_last_spurts,
         Stat::TotalSuperchatMoney => save.total_superchat_money,
         Stat::TotalChatMessages => save.total_chat_messages,
+        Stat::MilestonesPercent => milestones_percent(save),
         Stat::EventSeen(kind) => event_tally(&save.events_seen, kind),
         Stat::EventCleared(kind) => event_tally(&save.events_cleared, kind),
         Stat::RunHeight => stats?.height_m,
@@ -479,6 +480,23 @@ pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Opti
         Stat::RunSpringChain => stats?.max_spring_chain,
         Stat::RunOpeningCombo => stats?.opening_combo,
     })
+}
+
+/// Share of the milestones that do not themselves depend on this stat.
+fn milestones_percent(save: &SaveData) -> u32 {
+    let counted = content::achievements().iter().filter(|a| {
+        a.condition
+            .iter()
+            .all(|c| c.stat != Stat::MilestonesPercent)
+    });
+    let (mut done, mut total) = (0u32, 0u32);
+    for a in counted {
+        total += 1;
+        if save.unlocked_achievements.iter().any(|id| id == a.id) {
+            done += 1;
+        }
+    }
+    (done * 100).checked_div(total).unwrap_or(100)
 }
 
 fn event_tally(tally: &std::collections::BTreeMap<String, u32>, kind: EventKind) -> u32 {
@@ -499,23 +517,30 @@ pub fn check_achievements(
     stats: Option<&RunStats>,
 ) -> Vec<&'static AchievementDef> {
     let mut granted = Vec::new();
-    for a in content::achievements() {
-        if save.unlocked_achievements.iter().any(|id| id == a.id) {
-            continue;
+    // `milestones_percent` changes as milestones unlock, so scan again until a
+    // pass grants nothing: the capstone then fires on the run that finishes the set.
+    loop {
+        let before = granted.len();
+        for a in content::achievements() {
+            if save.unlocked_achievements.iter().any(|id| id == a.id) {
+                continue;
+            }
+            if meets(a, save, stats) {
+                save.unlocked_achievements.push(a.id.to_string());
+                save.earn(a.reward_money);
+                if let Some(item_id) = a.reward_item {
+                    save.unlock(item_id);
+                }
+                if let Some(reg) = content::tracks::registry() {
+                    grant_tracks_for(save, reg, a.id);
+                }
+                granted.push(a);
+            }
         }
-        if meets(a, save, stats) {
-            save.unlocked_achievements.push(a.id.to_string());
-            save.earn(a.reward_money);
-            if let Some(item_id) = a.reward_item {
-                save.unlock(item_id);
-            }
-            if let Some(reg) = content::tracks::registry() {
-                grant_tracks_for(save, reg, a.id);
-            }
-            granted.push(a);
+        if granted.len() == before {
+            return granted;
         }
     }
-    granted
 }
 
 #[cfg(test)]
@@ -1463,6 +1488,33 @@ mod tests {
         let mut fresh = SaveData::default();
         assert_eq!(grant_missing_achievement_items(&mut fresh), 0);
         assert!(!fresh.is_unlocked("server_farm"));
+    }
+
+    #[test]
+    fn finishing_every_other_milestone_grants_the_hall_of_legends() {
+        let capstone = "all_milestones";
+        let others: Vec<String> = content::achievements()
+            .iter()
+            .map(|a| a.id.to_owned())
+            .filter(|id| id != capstone)
+            .collect();
+        assert_eq!(others[0], "runs_1", "test relies on the first milestone");
+        let mut save = SaveData {
+            unlocked_achievements: others[1..].to_vec(),
+            ..SaveData::default()
+        };
+        let pct = stat_value(Stat::MilestonesPercent, &save, None).unwrap();
+        assert!((90..100).contains(&pct), "{pct}");
+        assert!(check_achievements(&mut save, None).is_empty());
+        assert!(!save.is_unlocked("hall_of_legends"));
+
+        // The last regular milestone and the capstone land in the same call.
+        save.total_runs = 1;
+        let got = check_achievements(&mut save, None);
+        let ids: Vec<&str> = got.iter().map(|a| a.id).collect();
+        assert_eq!(ids, ["runs_1", capstone]);
+        assert!(save.is_unlocked("hall_of_legends"));
+        assert_eq!(stat_value(Stat::MilestonesPercent, &save, None), Some(100));
     }
 
     #[test]

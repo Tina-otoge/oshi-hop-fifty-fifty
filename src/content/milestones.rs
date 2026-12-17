@@ -56,6 +56,10 @@ pub enum Stat {
     TotalSuperchatMoney,
     /// `total_chat_messages`: chat comments shown across every run.
     TotalChatMessages,
+    /// `milestones_percent`: share (0..100, floored) of the other milestones
+    /// completed. Milestones gated on it are left out of the count, so only a
+    /// capstone can use it and it reaches 100 once everything else is done.
+    MilestonesPercent,
     /// `seen_<event id>`: times that special event started.
     EventSeen(EventKind),
     /// `cleared_<event id>`: times that special event was climbed to the end.
@@ -75,7 +79,7 @@ pub enum Stat {
 }
 
 impl Stat {
-    const NAMES: [(&'static str, Stat); 25] = [
+    const NAMES: [(&'static str, Stat); 26] = [
         ("best_height", Self::BestHeight),
         ("best_combo", Self::BestCombo),
         ("best_viewers", Self::BestViewers),
@@ -95,6 +99,7 @@ impl Stat {
         ("total_last_spurts", Self::TotalLastSpurts),
         ("total_superchat_money", Self::TotalSuperchatMoney),
         ("total_chat_messages", Self::TotalChatMessages),
+        ("milestones_percent", Self::MilestonesPercent),
         ("run_height", Self::RunHeight),
         ("run_stomps", Self::RunStomps),
         ("run_kills", Self::RunKills),

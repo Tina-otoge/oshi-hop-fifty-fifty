@@ -58,6 +58,15 @@ pub static BACKGROUNDS: &[BackgroundDef] = &[
             "THE RNG CORE",
         ],
     },
+    BackgroundDef {
+        id: "hall_of_legends",
+        bands: [
+            "GOLDEN GATES",
+            "ASCENSION",
+            "CONSTELLATION THRONE",
+            "100% COMPLETE",
+        ],
+    },
 ];
 
 pub fn def(id: &str) -> Option<&'static BackgroundDef> {
@@ -110,6 +119,7 @@ mod tests {
                 "dome_tour_finale",
                 "streamer_bedroom",
                 "server_farm",
+                "hall_of_legends",
             ]
         );
         assert_eq!(band_name("city_pop_rooftop", 1), "CITY POP SUNSET");

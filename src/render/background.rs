@@ -1,4 +1,4 @@
-//! Backgrounds (DESIGN §6 and DESIGN-BACKGROUNDS): the sketchbook page plus six
+//! Backgrounds (DESIGN §6 and DESIGN-BACKGROUNDS): the sketchbook page plus seven
 //! unlockable places drawn in the same flat-ink language. Static geometry is baked once
 //! per background and band (never a render target: Android GLES), then re-emitted each
 //! frame with a parallax offset; animated detail is built per frame into one reused mesh.
@@ -17,6 +17,7 @@ mod bedroom;
 mod city;
 mod dome;
 mod farm;
+mod legends;
 mod manga;
 mod shrine;
 
@@ -143,6 +144,7 @@ fn recipe(id: &str) -> Option<&'static Recipe> {
         "dome_tour_finale" => &dome::RECIPE,
         "streamer_bedroom" => &bedroom::RECIPE,
         "server_farm" => &farm::RECIPE,
+        "hall_of_legends" => &legends::RECIPE,
         _ => return None,
     })
 }

@@ -211,9 +211,12 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
         let c = if done { pal::GOLD } else { pal::MINT };
         render::pill(fr, c, None);
     }
+    let tracked = tracked_clause(a);
     let label = if done {
         "DONE!".to_string()
-    } else if tracked_clause(a).is_some() || best_progress(a, &cx.save).is_some() {
+    } else if tracked.is_some_and(|c| c.stat == Stat::MilestonesPercent) {
+        format!("{cur}%")
+    } else if tracked.is_some() || best_progress(a, &cx.save).is_some() {
         format!("{}/{}", fmt_thousands(cur), fmt_thousands(target))
     } else {
         untracked_label(a).to_string()

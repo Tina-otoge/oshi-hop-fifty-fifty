@@ -101,3 +101,4 @@ shrine_stairs: Every step up is a prayer for a rate-up.
 city_pop_rooftop: Lo-fi skyline, synths on, homework off.
 streamer_bedroom: A comfy room stream that becomes a 4 AM endurance stream.
 server_farm: Where your pulls are decided. The fans hum in 50/50 time.
+hall_of_legends: You cleared everything. The sky threw you a coronation.

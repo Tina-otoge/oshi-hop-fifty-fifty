@@ -83,11 +83,13 @@ obeys 1.3 is no worse than today. If QA finds a failure, see open question 4 (ri
 | 4 | `dome_tour_finale` | Dome Tour Finale | `Ten thousand penlights, one oshi, zero chill.` | D / D / D / D | Gacha (Merch Banner) |
 | 5 | `streamer_bedroom` | Just Chatting Corner | `A comfy room stream that becomes a 4 AM endurance stream.` | L / L / D / D | Milestone **Partner Verified** (2,000 live viewers) |
 | 6 | `server_farm` | Rate-Up Server Farm | `Where your pulls are decided. The fans hum in 50/50 time.` | D / D / D / D | Milestone **Gacha Addict** (50 total pulls) |
+| 7 | `hall_of_legends` | Hall of Legends | `You cleared everything. The sky threw you a coronation.` | L / L / D / D | Milestone **Certified Legend** (every other milestone) |
 
 Gacha: backgrounds join the Merch Banner's uniform pool (§3.2 of DESIGN). A duplicate background is just a duplicate. Wardrobe list order = the table order.
 
 Milestone rewards (2026-12-17 rework, see `assets/milestones.ini`): **Partner Verified** (2,000 live viewers)
-grants Just Chatting Corner, **Gacha Addict** (50 pulls) grants Rate-Up Server Farm. Saves that already
+grants Just Chatting Corner, **Gacha Addict** (50 pulls) grants Rate-Up Server Farm, **Certified Legend**
+(`milestones_percent >= 100`, the last block of the file) grants Hall of Legends. Saves that already
 completed a milestone receive its item on load (no money re-paid).
 
 ---
@@ -260,6 +262,36 @@ Contrast note: dark regime from 0 m like the dome. LEDs stay in the side racks a
 The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center rack is pure low-contrast fill.
 `// nod: gacha RNG and server-side pity jokes, no specific game`
 
+### 7. `hall_of_legends` -- Hall of Legends (Milestone: Certified Legend, the capstone)
+| Band | Name | base | pattern | accent |
+|---|---|---|---|---|
+| 0 | `GOLDEN GATES` | `#FBF4E4` | `#F2E6CB` | `#C9A04A` (antique gold) |
+| 1 | `ASCENSION` | `#FDEBD8` | `#F5DCC0` | `#D08E45` |
+| 2 | `CONSTELLATION THRONE` | `#141029` | `#1D1836` | `#FDE68A` |
+| 3 | `100% COMPLETE` | `#0B0816` | `#161127` | `#FFE9A8` |
+
+The trophy room at the end of everything: it escalates with every band so a long run feels like a coronation.
+- **L1 arched windows (C, f 0.06)**, tile 560 px: 3 tall arches (84x320 + r 42 top) in `pattern`, 1.5 px
+  outline and mullion at 0.5 / 0.35.
+- **L2 colonnade (C, f 0.22)**, gutters only (x 6..38, 442..474): fluted pillars in `pattern`, a 38x8
+  capital per 640 px tile (under 40 px wide, rule 4).
+- **L3 trophy niches (C, f 0.45)**, tile 760 px: a 22 px cup with laurel sprays, alternating gutters,
+  `accent` at 0.55 (light) / 0.4 (dark).
+- **L4 constellations (C, f 0.12, band 2+)**, tile 900 px: 3 figures of 6 small 4-point stars linked by
+  1 px lines at 0.16, faded in with the band-2 weight.
+- **Animated (D)**: 16 god-ray wedges from below the screen, turning 0.25 deg/s (white 0.32 light /
+  accent 0.05 dark, breathing). The coronation sigil, screen-fixed at (240, 640) under the chat band: ring
+  r 150 + 12 orbiting diamonds (all bands), 4 counter-rotating arcs r 122 (band 1+), an 8-point star
+  outline (band 2+), and in band 3 a crown outline, 6 orbiting twinkle stars and a 3-disc halo glow at
+  <= 0.06. 18 rising motes (3 px diamonds, 3 px sway). Band 2+: 12 twinkle stars (f 0.15). Band 3: 2
+  shooting stars, spawned below y 430 only (they move fast). Dynamic shapes are bare segments/tris, no
+  per-frame `Vec`s. Total D ~130.
+
+Unlock: the `milestones_percent` stat counts the share of milestones whose condition does not use it, so
+adding milestones later keeps the capstone honest; `check_achievements` re-scans until stable, so the run
+that clears the last regular milestone also grants Certified Legend.
+`// nod: generic hall-of-fame / platinum-trophy completionism, no specific game`
+
 ---
 
 ## 4. Wardrobe: 4th tab "Backgrounds"
@@ -299,7 +331,7 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center
 - Milestone toast (pushed right after the existing `MILESTONE: ... +N MONEY` toast, mint color):
   `NEW BACKGROUND: <name>! Equip it in WARDROBE.` (any milestone reward item gets a matching line)
 - Milestones screen reward text: `+$200 + Background: Just Chatting Corner`
-- Counts: wherever cosmetics are counted, add `6 unlockable backgrounds` (7 including the default).
+- Counts: wherever cosmetics are counted, add `7 unlockable backgrounds` (8 including the default).
 - Optional (cut first if short on time): 2 extra ambient danmaku lines per equipped background, added to
   the ambient pool only while it is equipped:
   - `shrine_stairs`: `how many stairs is this` | `rate-up prayer sent`

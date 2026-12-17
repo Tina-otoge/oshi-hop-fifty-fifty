@@ -750,6 +750,12 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Background,
         source: Source::Achievement("pulls_50"),
     },
+    ItemDef {
+        id: "hall_of_legends",
+        name: "Hall of Legends",
+        kind: ItemKind::Background,
+        source: Source::Achievement("all_milestones"),
+    },
 ];
 
 pub fn item(id: &str) -> Option<&'static ItemDef> {
@@ -995,17 +1001,18 @@ mod tests {
     }
 
     #[test]
-    fn six_unlockable_backgrounds_plus_default() {
+    fn seven_unlockable_backgrounds_plus_default() {
         let all: Vec<&'static ItemDef> = items_of_kind(ItemKind::Background).collect();
-        assert_eq!(all.len(), 7);
+        assert_eq!(all.len(), 8);
         assert_eq!(all[0].id, "sketchbook_page");
         assert_eq!(all[0].source, Source::Default);
         let unlocked = all.iter().filter(|i| i.source != Source::Default).count();
-        assert_eq!(unlocked, 6);
+        assert_eq!(unlocked, 7);
         let by_source = |s: Source| all.iter().filter(|i| i.source == s).count();
         assert_eq!(by_source(Source::Gacha), 4);
         assert_eq!(by_source(Source::Achievement("viewers_2000")), 1);
         assert_eq!(by_source(Source::Achievement("pulls_50")), 1);
+        assert_eq!(by_source(Source::Achievement("all_milestones")), 1);
         for id in [
             "shrine_stairs",
             "city_pop_rooftop",
@@ -1013,6 +1020,7 @@ mod tests {
             "dome_tour_finale",
             "streamer_bedroom",
             "server_farm",
+            "hall_of_legends",
         ] {
             assert_eq!(item(id).map(|i| i.kind), Some(ItemKind::Background));
             assert!(backgrounds::def(id).is_some(), "missing bands for {id}");
@@ -1266,7 +1274,7 @@ mod tests {
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
         assert_eq!(items_of_kind(ItemKind::Character).count(), 19);
-        assert_eq!(items_of_kind(ItemKind::Background).count(), 7);
+        assert_eq!(items_of_kind(ItemKind::Background).count(), 8);
     }
 
     #[test]
