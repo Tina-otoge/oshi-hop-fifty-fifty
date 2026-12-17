@@ -2,6 +2,7 @@
 pub mod android_share;
 pub mod app;
 pub mod audio;
+pub mod clock;
 pub mod content;
 pub mod economy;
 pub mod game;

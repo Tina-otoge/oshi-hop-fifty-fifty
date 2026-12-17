@@ -140,6 +140,14 @@ pub struct SaveData {
     pub best_superchat: u32,
     /// Longest run over all runs, in whole seconds.
     pub best_run_seconds: u32,
+    /// Unix seconds (UTC) of the first launch, or of the last save wipe; 0 = unknown.
+    pub first_launch_unix: u64,
+    /// Unix seconds (UTC) the current session started.
+    pub last_launch_unix: u64,
+    /// Seconds on the run screen, pause and result screen included.
+    pub seconds_in_game: u64,
+    /// Seconds on every other screen.
+    pub seconds_in_menu: u64,
     /// Times each special event started, by `EventKind::id`.
     pub events_seen: std::collections::BTreeMap<String, u32>,
     /// Times each special event was climbed to the end, by `EventKind::id`.
@@ -267,6 +275,10 @@ impl Default for SaveData {
             total_chat_messages: 0,
             best_superchat: 0,
             best_run_seconds: 0,
+            first_launch_unix: 0,
+            last_launch_unix: 0,
+            seconds_in_game: 0,
+            seconds_in_menu: 0,
             events_seen: std::collections::BTreeMap::new(),
             events_cleared: std::collections::BTreeMap::new(),
             oshi_pity: 0,

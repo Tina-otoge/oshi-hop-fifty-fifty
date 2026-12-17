@@ -4,6 +4,7 @@ use macroquad::math::Rect;
 
 use super::widgets;
 use super::{Ctx, Dest, Nav, Scroll, character_collection, fmt_thousands, owned_of_kind};
+use crate::clock;
 use crate::content;
 use crate::game::events::EVENT_KINDS;
 use crate::render::{self, Align, palette as pal, v2};
@@ -52,11 +53,33 @@ fn duration(seconds: u32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
+/// Playtime as `2h 05m`, `7m 12s` or `40s`.
+fn playtime(seconds: u64) -> String {
+    let (h, m, s) = (seconds / 3_600, (seconds % 3_600) / 60, seconds % 60);
+    if h > 0 {
+        format!("{h}h {m:02}m")
+    } else if m > 0 {
+        format!("{m}m {s:02}s")
+    } else {
+        format!("{s}s")
+    }
+}
+
+/// `2026-12-17 14:03 UTC`, or `Unknown` for 0 (saves from before launches were recorded).
+fn datetime(unix: u64) -> String {
+    if unix == 0 {
+        return "Unknown".to_string();
+    }
+    let (y, mo, d, hh, mi, _) = clock::civil_from_unix(unix);
+    format!("{y:04}-{mo:02}-{d:02} {hh:02}:{mi:02} UTC")
+}
+
 fn of(cur: u32, total: u32) -> String {
     format!("{} / {}", fmt_thousands(cur), fmt_thousands(total))
 }
 
-fn sections(s: &SaveData) -> Vec<Section> {
+/// `previous_launch` is the session before this one (0 = this is the first recorded).
+fn sections(s: &SaveData, previous_launch: u64) -> Vec<Section> {
     let n = fmt_thousands;
     let ((owned_chars, total_chars), (lv_max, _)) = character_collection(s);
     let (owned_cosmetics, total_cosmetics) = COSMETIC_KINDS.iter().fold((0, 0), |(o, t), kind| {
@@ -67,7 +90,25 @@ fn sections(s: &SaveData) -> Vec<Section> {
     let owned_bgms = bgms.iter().filter(|b| s.is_unlocked(b.id)).count() as u32;
     let count =
         |map: &std::collections::BTreeMap<String, u32>, id: &str| map.get(id).copied().unwrap_or(0);
+    let last_launch = if previous_launch == 0 {
+        "This one".to_string()
+    } else {
+        datetime(previous_launch)
+    };
     vec![
+        Section {
+            title: "PLAYTIME",
+            rows: vec![
+                ("First launch", datetime(s.first_launch_unix)),
+                ("Last launch", last_launch),
+                ("Time in game", playtime(s.seconds_in_game)),
+                ("Time in menus", playtime(s.seconds_in_menu)),
+                (
+                    "Total time",
+                    playtime(s.seconds_in_game + s.seconds_in_menu),
+                ),
+            ],
+        },
         Section {
             title: "RECORDS",
             rows: vec![
@@ -138,9 +179,9 @@ pub struct Stats {
 }
 
 impl Stats {
-    /// Rows are formatted once here: nothing on this screen changes the save.
-    pub fn new(save: &SaveData) -> Stats {
-        let sections = sections(save);
+    /// Rows are formatted once here, so the playtime rows show the time on entry.
+    pub fn new(cx: &Ctx) -> Stats {
+        let sections = sections(&cx.save, cx.previous_launch_unix);
         let content_h = sections.iter().map(|s| s.height() + GAP).sum::<f32>() + GAP;
         Stats {
             scroll: Scroll::default(),
@@ -245,7 +286,9 @@ mod tests {
         };
         save.events_seen.insert("money_rush".into(), 5);
         save.events_cleared.insert("money_rush".into(), 3);
-        let s = sections(&save);
+        let s = sections(&save, 0);
+        assert_eq!(row(&s, "First launch"), "Unknown");
+        assert_eq!(row(&s, "Last launch"), "This one");
         assert_eq!(row(&s, "Highest climb"), "12,345m");
         assert_eq!(row(&s, "Longest stream"), "2:05");
         assert_eq!(row(&s, "Biggest superchat"), "$1,500");
@@ -255,8 +298,25 @@ mod tests {
     }
 
     #[test]
+    fn playtime_rows() {
+        let save = SaveData {
+            first_launch_unix: 1_735_689_599,
+            seconds_in_game: 7_500,
+            seconds_in_menu: 432,
+            ..SaveData::default()
+        };
+        let s = sections(&save, 951_782_400);
+        assert_eq!(row(&s, "First launch"), "2024-12-31 23:59 UTC");
+        assert_eq!(row(&s, "Last launch"), "2000-02-29 00:00 UTC");
+        assert_eq!(row(&s, "Time in game"), "2h 05m");
+        assert_eq!(row(&s, "Time in menus"), "7m 12s");
+        assert_eq!(row(&s, "Total time"), "2h 12m");
+        assert_eq!(playtime(40), "40s");
+    }
+
+    #[test]
     fn every_event_kind_has_a_row() {
-        let s = sections(&SaveData::default());
+        let s = sections(&SaveData::default(), 0);
         let events = s.iter().find(|s| s.title == "EVENTS CLEARED").unwrap();
         assert_eq!(events.rows.len(), EVENT_KINDS.len());
     }

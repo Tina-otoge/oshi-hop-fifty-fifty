@@ -193,7 +193,7 @@ impl App {
             Dest::Jukebox => Screen::Jukebox(Jukebox::default()),
             Dest::Wardrobe => Screen::Wardrobe(Wardrobe::default()),
             Dest::Achievements => Screen::Achievements(Achievements::default()),
-            Dest::Stats => Screen::Stats(Stats::new(&cx.save)),
+            Dest::Stats => Screen::Stats(Stats::new(cx)),
             Dest::MainMenu | Dest::ResumeRun => Screen::MainMenu(MainMenu::default()),
         };
         if self.play.is_none() {
@@ -308,6 +308,11 @@ impl App {
                 s.total_pulls = 140;
                 s.events_seen.insert("money_rush".into(), 9);
                 s.events_cleared.insert("money_rush".into(), 7);
+                s.first_launch_unix = 1_764_000_000;
+                s.last_launch_unix = 1_766_000_000;
+                s.seconds_in_game = 15_420;
+                s.seconds_in_menu = 2_310;
+                cx.previous_launch_unix = 1_765_900_000;
                 self.go(cx, Dest::Stats);
             }
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
@@ -490,6 +495,9 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
     data.force_unlock = force_unlock || debug_event.is_some();
     let mut cx = Ctx::new(fonts, audio, data, path);
     cx.debug_event = debug_event;
+    if shot.is_none() {
+        cx.stamp_launch(crate::clock::now_unix_secs());
+    }
     let mut app = App {
         screen: Screen::Title(Title),
         play: None,
@@ -551,6 +559,9 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
 
         render::begin_logical(cx.shake.offset());
         let nav = app.frame(&mut cx);
+        if shot.is_none() {
+            cx.track_playtime(matches!(app.screen, Screen::Play));
+        }
         // A pending screenshot hides toasts and the chip so only the game is captured.
         let capturing = app.play.as_ref().is_some_and(|p| p.hides_overlays());
         if !capturing {

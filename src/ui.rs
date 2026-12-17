@@ -33,6 +33,23 @@ use crate::save::{self, SaveData};
 pub use input::{Input, Keys, Pointer};
 pub use nav::{Dir, Scroll};
 
+/// Playtime counters mark the save dirty once per this many seconds.
+const PLAYTIME_SAVE_EVERY_S: u64 = 30;
+
+/// Add `dt` to `acc`, move its whole seconds into `total`, and report whether
+/// `total` crossed a `PLAYTIME_SAVE_EVERY_S` boundary.
+fn add_playtime(acc: &mut f32, total: &mut u64, dt: f32) -> bool {
+    *acc += dt;
+    if *acc < 1.0 {
+        return false;
+    }
+    let whole = acc.floor();
+    *acc -= whole;
+    let before = *total;
+    *total += whole as u64;
+    before / PLAYTIME_SAVE_EVERY_S != *total / PLAYTIME_SAVE_EVERY_S
+}
+
 /// Where a screen wants to go next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nav {
@@ -83,6 +100,11 @@ pub struct Ctx {
     /// `--event <kind>` debug mode: the run forces the event cycle, implies
     /// `--force-unlock`, and never writes the save (see `flush`).
     pub debug_event: Option<DebugEvent>,
+    /// `last_launch_unix` as loaded, before this session overwrote it; 0 = none.
+    pub previous_launch_unix: u64,
+    /// Sub-second remainders not yet moved into `seconds_in_game` / `seconds_in_menu`.
+    game_time_acc: f32,
+    menu_time_acc: f32,
     dirty: bool,
 }
 
@@ -105,6 +127,9 @@ impl Ctx {
             chat_memory: ChatMemory::default(),
             subtitle,
             debug_event: None,
+            previous_launch_unix: 0,
+            game_time_acc: 0.0,
+            menu_time_acc: 0.0,
             dirty: false,
         };
         cx.apply_volumes();
@@ -503,12 +528,40 @@ impl Ctx {
         }
     }
 
+    /// Record this session's start in the save, keeping the previous one for Stats.
+    pub fn stamp_launch(&mut self, now_unix: u64) {
+        self.previous_launch_unix = self.save.last_launch_unix;
+        if self.save.first_launch_unix == 0 {
+            self.save.first_launch_unix = now_unix;
+        }
+        self.save.last_launch_unix = now_unix;
+        self.persist();
+    }
+
+    /// Add this frame's `dt` to the in-game or in-menu playtime. Whole seconds move
+    /// into the save, which is only marked dirty every `PLAYTIME_SAVE_EVERY_S` so
+    /// the counters never cause a write per second on their own.
+    pub fn track_playtime(&mut self, in_game: bool) {
+        let (acc, total) = if in_game {
+            (&mut self.game_time_acc, &mut self.save.seconds_in_game)
+        } else {
+            (&mut self.menu_time_acc, &mut self.save.seconds_in_menu)
+        };
+        if add_playtime(acc, total, self.dt) {
+            self.dirty = true;
+        }
+    }
+
     /// Fresh starter save (Settings > RESET SAVE DATA), written immediately.
     /// The session-only `--force-unlock` flag survives the wipe.
     pub fn wipe_save(&mut self) {
         let force_unlock = self.save.force_unlock;
         self.save = SaveData::default();
         self.save.force_unlock = force_unlock;
+        let now = crate::clock::now_unix_secs();
+        self.save.first_launch_unix = now;
+        self.save.last_launch_unix = now;
+        self.previous_launch_unix = 0;
         self.apply_volumes();
         self.persist();
         self.audio.stop_bgm();
@@ -545,6 +598,20 @@ pub fn caption(fonts: &Fonts, s: &str, x: f32, y: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playtime_keeps_fractions_and_marks_dirty_every_30_s() {
+        let (mut acc, mut total) = (0.0_f32, 0_u64);
+        let mut dirty_marks = 0;
+        for _ in 0..(60 * 61) {
+            if add_playtime(&mut acc, &mut total, 1.0 / 60.0) {
+                dirty_marks += 1;
+            }
+        }
+        assert!((60..=61).contains(&total), "{total}");
+        assert_eq!(dirty_marks, 2);
+        assert!(acc < 1.0);
+    }
 
     #[test]
     fn thousands_separators() {
