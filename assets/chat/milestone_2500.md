@@ -14,7 +14,6 @@ HOLY
 no wayyyy
 WAAAAAA
 IM SHAKING
-infinite stamina arc
 unreal movement
 CLIP EVERYTHING
 WWWWWW

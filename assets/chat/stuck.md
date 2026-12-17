@@ -10,7 +10,6 @@ bouncing in place lol
 we are not climbing
 is this a rest stop
 height: unchanged
-treadmill arc
 same pad again
 oshi forgot the objective
 chat the meter is frozen

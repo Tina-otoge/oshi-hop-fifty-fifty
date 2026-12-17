@@ -14,7 +14,6 @@ spring diff
 boing boing boing
 is this a speedrun
 chained it www
-pogo arc
 bunny spring highway
 {k}x spring combo
 she's flying now
