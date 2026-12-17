@@ -210,7 +210,7 @@ impl MainMenu {
 
     /// Draws the menu; returns a tapped item.
     fn draw(&self, cx: &Ctx) -> Option<usize> {
-        widgets::screen_bg(cx);
+        widgets::equipped_screen_bg(cx);
         let f = &cx.fonts;
         let bar = Rect::new(0.0, 0.0, render::LOGICAL_W, 36.0);
         render::fill_rect(bar, pal::with_alpha(pal::PAPER, 0.9));
@@ -235,7 +235,7 @@ impl MainMenu {
             v2(240.0, 112.0),
             pal::MUTED,
             Align::Center,
-            None,
+            widgets::ON_BACKDROP,
         );
         widgets::bouncing_chibi(
             &s.equipped_character,
@@ -297,7 +297,7 @@ impl MainMenu {
             v2(18.0, 744.0),
             pal::INK,
             Align::Left,
-            None,
+            widgets::ON_BACKDROP,
         );
         render::draw_text(
             &f.bold,
@@ -306,7 +306,7 @@ impl MainMenu {
             v2(462.0, 746.0),
             pal::MUTED,
             Align::Right,
-            None,
+            widgets::ON_BACKDROP,
         );
         hit
     }

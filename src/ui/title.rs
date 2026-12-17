@@ -24,7 +24,7 @@ impl Title {
     }
 
     fn draw(&self, cx: &Ctx) {
-        widgets::screen_bg(cx);
+        widgets::equipped_screen_bg(cx);
         let f = &cx.fonts;
         let bob = (cx.time * 2.0).sin() * 4.0;
         logo::draw_logo(&f.bold, v2(240.0, 150.0 + bob), 1.0, cx.time);
@@ -35,7 +35,7 @@ impl Title {
             v2(240.0, 226.0),
             pal::MUTED,
             Align::Center,
-            None,
+            widgets::ON_BACKDROP,
         );
         let s = &cx.save;
         widgets::bouncing_chibi(
@@ -54,7 +54,7 @@ impl Title {
             v2(240.0, 590.0),
             pal::with_alpha(pal::INK, a),
             Align::Center,
-            None,
+            Some((pal::with_alpha(pal::PAPER, a), 1.5)),
         );
         render::draw_text(
             &f.bold,
@@ -63,7 +63,7 @@ impl Title {
             v2(240.0, 618.0),
             pal::MUTED,
             Align::Center,
-            None,
+            widgets::ON_BACKDROP,
         );
     }
 }

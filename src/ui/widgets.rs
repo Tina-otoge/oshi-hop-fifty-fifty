@@ -202,6 +202,14 @@ pub fn screen_bg(cx: &Ctx) {
     render::draw_background(cx.time * 14.0, 0.0, cx.time);
 }
 
+/// Outline for loose text over `equipped_screen_bg`: some backgrounds are dark.
+pub const ON_BACKDROP: Option<(Color, f32)> = Some((pal::PAPER, 1.5));
+
+/// The player's equipped background, slowly drifting (Title, Main Menu).
+pub fn equipped_screen_bg(cx: &Ctx) {
+    render::draw_background_id(cx.time * 14.0, 0.0, cx.time, &cx.save.equipped_background);
+}
+
 /// Paper bands over everything outside `view` vertically, so list rows scrolled past the
 /// edges are hidden under the header/footer (cheap clipping without scissor state).
 pub fn mask_outside(view: Rect) {
