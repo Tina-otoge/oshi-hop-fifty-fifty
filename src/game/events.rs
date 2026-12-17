@@ -26,8 +26,8 @@ pub const MONEY_RUSH_PER_TICK: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
-    /// Only glass bait path pads, each bouncing once before it shatters.
-    GlassGauntlet,
+    /// Only break-after-use pads on the path; each breaks once its bounce budget is spent.
+    BreakGauntlet,
     /// Only moving pads on the guaranteed path.
     MovingGauntlet,
     /// Only jumps that need the screen wrap to reach the next pad.
@@ -41,7 +41,7 @@ pub enum EventKind {
 }
 
 pub const EVENT_KINDS: [EventKind; 6] = [
-    EventKind::GlassGauntlet,
+    EventKind::BreakGauntlet,
     EventKind::MovingGauntlet,
     EventKind::LoopGauntlet,
     EventKind::MoneyRush,
@@ -57,7 +57,7 @@ impl EventKind {
     /// Stable name in milestone conditions (`cleared_<id>`, `seen_<id>`) and the save.
     pub fn id(self) -> &'static str {
         match self {
-            EventKind::GlassGauntlet => "glass_gauntlet",
+            EventKind::BreakGauntlet => "break_gauntlet",
             EventKind::MovingGauntlet => "conveyor_gauntlet",
             EventKind::LoopGauntlet => "wrap_loop",
             EventKind::MoneyRush => "money_rush",
@@ -77,7 +77,7 @@ impl EventKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            EventKind::GlassGauntlet => "GLASS GAUNTLET",
+            EventKind::BreakGauntlet => "BREAK PLATFORMS GAUNTLET",
             EventKind::MovingGauntlet => "CONVEYOR ONLY",
             EventKind::LoopGauntlet => "WRAP LOOP",
             EventKind::MoneyRush => "MONEY RUSH",
@@ -89,7 +89,7 @@ impl EventKind {
     /// Lowercase name substituted for `{k}` in special-event chat lines.
     pub fn chat_name(self) -> &'static str {
         match self {
-            EventKind::GlassGauntlet => "glass gauntlet",
+            EventKind::BreakGauntlet => "break gauntlet",
             EventKind::MovingGauntlet => "conveyor",
             EventKind::LoopGauntlet => "wrap loop",
             EventKind::MoneyRush => "money rush",
@@ -101,7 +101,7 @@ impl EventKind {
     /// Screen-glow color while the event is active.
     pub fn glow(self) -> Color {
         match self {
-            EventKind::GlassGauntlet => rgb(0xF59E0B),
+            EventKind::BreakGauntlet => rgb(0x94A3B8),
             EventKind::MovingGauntlet => rgb(0x38BDF8),
             EventKind::LoopGauntlet => rgb(0xC084FC),
             EventKind::MoneyRush => rgb(0xFACC15),

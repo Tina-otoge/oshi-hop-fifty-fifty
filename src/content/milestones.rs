@@ -299,8 +299,8 @@ mod tests {
 
     #[test]
     fn parses_event_stats() {
-        let c = parse_clause("cleared_glass_gauntlet >= 1").unwrap();
-        assert_eq!(c.stat, Stat::EventCleared(EventKind::GlassGauntlet));
+        let c = parse_clause("cleared_break_gauntlet >= 1").unwrap();
+        assert_eq!(c.stat, Stat::EventCleared(EventKind::BreakGauntlet));
         let c = parse_clause("seen_money_rush >= 1").unwrap();
         assert_eq!(c.stat, Stat::EventSeen(EventKind::MoneyRush));
     }

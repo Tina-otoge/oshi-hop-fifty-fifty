@@ -103,7 +103,7 @@ intact for the whole effect.
   white 4-point star particles drift outward every `0.1 s`.
 - **Timer**: the flight power bar above the head filled gold, with the remaining seconds; the
   last `2 s` (`SUPERSTAR_WARN_S`) flicker as a warning.
-- **Jumps**: every bounce (normal, moving, ghost, glass gauntlet, spring) uses the stronger of
+- **Jumps**: every bounce (normal, moving, ghost, spring) uses the stronger of
   the pad's own launch and the Bumper launch (`vy = -1050 px/s`), and sets the `0.35 s`
   salto (`FLIP_TIME`). Bounces still count for the fresh-pad combo, and glass decoys still
   shatter instead of giving a free landing.
@@ -148,7 +148,7 @@ Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chan
 
 | Event | Duration | Effect on the generator |
 |---|---|---|
-| **Glass Gauntlet** | 3-5 screens | Only Glass bait on the path; each path pad bounces once (`vy = -730`) then shatters (classic breakable behavior, `bounce_then_break`) |
+| **Break Platforms Gauntlet** | 3-5 screens | Only break-after-use pads on the guaranteed path, each with `BREAK_GAUNTLET_BOUNCES = 2` bounces before it vanishes (a 1-bounce path is an unplayable one-life ladder); glass decoys are suppressed while the event runs |
 | **Conveyor Only** | 3-5 screens | Only Moving platforms on the guaranteed path |
 | **Wrap Loop** | 2-3 screens | Only jumps that require the screen wrap: path pads are static with gap `124..136 px` and `|dx| > 256 px`, so the wrap distance is the only reachable one |
 | **Money Rush** | 3-5 screens | No layout change; a forced superchat pair every `0.5 s` while active |
