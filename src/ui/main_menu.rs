@@ -66,19 +66,15 @@ pub struct MainMenu {
     greeted: bool,
 }
 
-/// Collection bars panel directly under the CHARACTERS button (own / lv.max).
-const CHAR_BARS: Rect = Rect::new(22.0, 480.0, 212.0, 56.0);
-/// The two progress lines inside [`CHAR_BARS`].
-const CHAR_BAR_LINES: [Rect; 2] = [
-    Rect::new(30.0, 487.0, 196.0, 16.0),
-    Rect::new(30.0, 509.0, 196.0, 16.0),
-];
+/// The CHARACTERS button is taller than the others: its lower half carries the
+/// roster progress lines (own / lv.max) inside the button.
+const CHARACTERS_RECT: Rect = Rect::new(22.0, 418.0, 212.0, 112.0);
 
 fn rects() -> [Rect; 8] {
     let right = |row: f32| Rect::new(246.0, 418.0 + row * 66.0, 212.0, 56.0);
     [
         Rect::new(60.0, 340.0, 360.0, 58.0),  // PLAY
-        Rect::new(22.0, 418.0, 212.0, 56.0),  // CHARACTERS
+        CHARACTERS_RECT,                      // CHARACTERS (+ progress lines)
         right(0.0),                           // GACHA
         Rect::new(22.0, 544.0, 212.0, 56.0),  // WARDROBE
         right(1.0),                           // JUKEBOX
@@ -240,7 +236,21 @@ impl MainMenu {
                 _ => Style::Normal,
             };
             let size = if i == 0 { 22.0 } else { 16.0 };
-            if widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false) {
+            let tapped = if i == 1 {
+                // The CHARACTERS button carries the roster bars inside itself.
+                let ((own, total), (lv_max, _)) = character_collection(s);
+                widgets::button_with_lines(
+                    cx,
+                    r,
+                    &labels[i],
+                    style,
+                    i == self.focus,
+                    &[("OWN", own, total), ("LV.MAX", lv_max, total)],
+                )
+            } else {
+                widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false)
+            };
+            if tapped {
                 hit = Some(i);
             }
         }
@@ -248,12 +258,6 @@ impl MainMenu {
             let r = rects()[2];
             icons::notification_dot(v2(r.x + r.w - 10.0, r.y + 10.0), 12.0, pal::DANGER, cx.time);
         }
-
-        // Roster collection bars under the CHARACTERS button.
-        let ((own, total), (lv_max, _)) = character_collection(s);
-        render::panel_colored(CHAR_BARS, pal::CARD, pal::INK);
-        widgets::progress_line(cx, CHAR_BAR_LINES[0], "OWN", own, total);
-        widgets::progress_line(cx, CHAR_BAR_LINES[1], "LV.MAX", lv_max, total);
 
         let best = format!("BEST: {}m", fmt_thousands(s.best_height_m));
         render::draw_text(
@@ -369,5 +373,23 @@ mod tests {
         assert!(r.x >= 0.0 && r.x + r.w <= render::LOGICAL_W);
         // PLAY starts at y 340; the tap target stays above it.
         assert!(r.y + r.h <= 340.0, "hit rect bottom {}", r.y + r.h);
+    }
+
+    #[test]
+    fn menu_buttons_never_overlap() {
+        // The tall CHARACTERS button (with its progress lines inside) must stay
+        // clear of every other button.
+        let rs = rects();
+        for i in 0..rs.len() {
+            for j in i + 1..rs.len() {
+                let (a, b) = (rs[i], rs[j]);
+                let overlap =
+                    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                assert!(!overlap, "buttons {i} and {j} overlap: {a:?} {b:?}");
+            }
+            assert!(rs[i].x >= 0.0 && rs[i].x + rs[i].w <= render::LOGICAL_W);
+            assert!(rs[i].y + rs[i].h <= render::LOGICAL_H);
+        }
+        assert_eq!(rs[1], CHARACTERS_RECT);
     }
 }

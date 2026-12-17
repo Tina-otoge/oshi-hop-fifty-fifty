@@ -247,6 +247,19 @@ pub fn scrollbar(view: Rect, offset: f32, content_h: f32) {
 pub fn progress_line(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32) {
     let f = &cx.fonts.bold;
     render::draw_text(f, label, 11.0, v2(r.x, r.y), pal::MUTED, Align::Left, None);
+    let lw = render::text_width(f, label, 11.0);
+    progress_bar(
+        cx,
+        Rect::new(r.x + lw + 8.0, r.y, r.w - lw - 8.0, r.h),
+        cur,
+        total,
+    );
+}
+
+/// Progress bar with `cur/total` at the right edge of `r` and no label (for bars
+/// that live inside a button whose label is the button's own text).
+pub fn progress_bar(cx: &Ctx, r: Rect, cur: u32, total: u32) {
+    let f = &cx.fonts.bold;
     let count = format!("{cur}/{total}");
     let cw = render::text_width(f, &count, 11.0);
     render::draw_text(
@@ -258,13 +271,7 @@ pub fn progress_line(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32) {
         Align::Right,
         None,
     );
-    let lw = render::text_width(f, label, 11.0);
-    let bar = Rect::new(
-        r.x + lw + 8.0,
-        r.y + (r.h - 8.0) / 2.0,
-        (r.w - lw - cw - 16.0).max(0.0),
-        8.0,
-    );
+    let bar = Rect::new(r.x, r.y + (r.h - 8.0) / 2.0, (r.w - cw - 8.0).max(0.0), 8.0);
     render::pill(bar, pal::rgb(0xE2E8F0), Some((pal::INK, 1.0)));
     let frac = cur as f32 / total.max(1) as f32;
     if frac > 0.0 {
@@ -276,6 +283,111 @@ pub fn progress_line(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32) {
         };
         render::pill(Rect::new(bar.x, bar.y, fill_w, bar.h), c, None);
     }
+}
+
+/// A button that carries progress lines inside it: `label` is centered in the top
+/// half of `r`, each `(label, cur, total)` in `lines` gets an even slice of the
+/// bottom half as a progress line. Returns true when tapped.
+pub fn button_with_lines(
+    cx: &Ctx,
+    r: Rect,
+    label: &str,
+    style: Style,
+    focused: bool,
+    lines: &[(&str, u32, u32)],
+) -> bool {
+    let p = &cx.input.pointer;
+    let held = p.held(r);
+    let tapped = p.tapped(r);
+    let dy = if held { 2.0 } else { 0.0 };
+    let rr = Rect::new(r.x, r.y + dy, r.w, r.h);
+    let (fill, border, text) = style_colors(style, held);
+    if !held {
+        let shadow = Rect::new(r.x + 3.0, r.y + 4.0, r.w, r.h);
+        render::fill_rounded_rect(shadow, 12.0, pal::CARD_SHADOW);
+    }
+    let bw = if style == Style::Gold { 3.0 } else { 2.0 };
+    render::rounded_rect(rr, 12.0, fill, Some((border, bw)));
+    render::text_in_rect(
+        &cx.fonts.bold,
+        label,
+        16.0,
+        Rect::new(rr.x, rr.y, rr.w, rr.h / 2.0),
+        text,
+    );
+    let n = lines.len().max(1) as f32;
+    let top = rr.y + rr.h / 2.0;
+    let h = (rr.h / 2.0 - 8.0) / n;
+    for (i, (lab, cur, total)) in lines.iter().enumerate() {
+        progress_line(
+            cx,
+            Rect::new(rr.x + 8.0, top + 4.0 + i as f32 * h, rr.w - 16.0, h),
+            lab,
+            *cur,
+            *total,
+        );
+    }
+    if focused {
+        focus_ring(rr, cx.time);
+    }
+    tapped
+}
+
+/// Tab pills that each carry a progress bar inside (wardrobe): the label is
+/// centered in the top part of the pill, the `cur/total` bar in the bottom part.
+/// Returns the tapped tab index.
+pub fn tabs_with_bars(
+    cx: &Ctx,
+    rects: &[Rect],
+    labels: &[&str],
+    bars: &[(u32, u32)],
+    active: usize,
+) -> Option<usize> {
+    let mut hit = None;
+    for (i, (&r, label)) in rects.iter().zip(labels).enumerate() {
+        let p = &cx.input.pointer;
+        let on = i == active;
+        let fill = if on {
+            pal::MINT_LIGHT
+        } else if p.held(r) {
+            pal::shade(pal::CARD, -0.05)
+        } else {
+            pal::CARD
+        };
+        let border = if on { pal::INK } else { pal::MUTED };
+        render::pill(r, fill, Some((border, 2.0)));
+        let tc = if on { pal::INK } else { pal::MUTED };
+        // Shrink the label just enough to stay inside the pill (BACKGROUNDS is the longest).
+        let mut size = 12.0;
+        let lw = render::text_width(&cx.fonts.bold, label, size);
+        let max_w = r.w - 10.0;
+        if lw > max_w {
+            size *= max_w / lw;
+        }
+        render::text_in_rect(
+            &cx.fonts.bold,
+            label,
+            size,
+            Rect::new(r.x, r.y, r.w, r.h * 0.55),
+            tc,
+        );
+        let (cur, total) = bars.get(i).copied().unwrap_or((0, 0));
+        progress_bar(
+            cx,
+            Rect::new(
+                r.x + 8.0,
+                r.y + r.h * 0.55 + 4.0,
+                r.w - 16.0,
+                r.h * 0.45 - 8.0,
+            ),
+            cur,
+            total,
+        );
+        if p.tapped(r) {
+            hit = Some(i);
+        }
+    }
+    hit
 }
 
 /// Screen header text (22 px bold) centered at `y`.
