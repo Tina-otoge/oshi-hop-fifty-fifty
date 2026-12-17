@@ -28,18 +28,15 @@ const STAGE: Rect = Rect {
 const TAB_Y: f32 = 232.0;
 const TAB_H: f32 = 48.0;
 const TAB_GAP: f32 = 6.0;
-/// Collection lines under the tab row, one `own` line per cosmetic kind (the same
+/// Collection line under the tab row for the active tab's cosmetic kind (the same
 /// full-width line style the milestones page uses for its bar).
 const BARS_Y: f32 = 286.0;
 const BAR_H: f32 = 16.0;
-const BAR_PITCH: f32 = 19.0;
-/// Bar labels; the BACKGROUNDS tab label is too long for a 444 px line.
-const BAR_LABELS: [&str; 4] = ["PROPS", "TRAILS", "PLATFORMS", "BG"];
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 368.0,
+    y: 312.0,
     w: 480.0,
-    h: 402.0,
+    h: 458.0,
 };
 const ROW_H: f32 = 56.0;
 const ROW_GAP: f32 = 8.0;
@@ -225,16 +222,14 @@ impl Wardrobe {
             self.set_tab(cx, t);
             cx.sfx(Sfx::UiMove);
         }
-        for (i, (_, kind)) in TABS.iter().enumerate() {
-            let (owned, total) = owned_of_kind(&cx.save, *kind);
-            widgets::progress_line(
-                cx,
-                Rect::new(18.0, BARS_Y + i as f32 * BAR_PITCH, 444.0, BAR_H),
-                BAR_LABELS[i],
-                owned,
-                total,
-            );
-        }
+        let (owned, total) = owned_of_kind(&cx.save, TABS[self.tab].1);
+        widgets::progress_line(
+            cx,
+            Rect::new(18.0, BARS_Y, 444.0, BAR_H),
+            "OWNED",
+            owned,
+            total,
+        );
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
         }
@@ -565,9 +560,9 @@ mod tests {
 
     #[test]
     fn tab_pills_are_regular_and_the_bars_sit_below_them() {
-        // Tabs are the plain 48 px pills again; the collection lines live under
-        // them and the list viewport starts below those lines.
+        // Tabs are the plain 48 px pills again; the collection line lives under
+        // them and the list viewport starts below that line.
         const { assert!(TAB_H == 48.0) };
-        const { assert!(VIEW.y >= BARS_Y + 4.0 * BAR_PITCH) };
+        const { assert!(VIEW.y >= BARS_Y + BAR_H) };
     }
 }
