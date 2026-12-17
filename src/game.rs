@@ -562,6 +562,7 @@ pub struct GameState {
     combo_broken: bool,
     /// Bunny springs bounced in a row without landing on anything else.
     spring_chain: u32,
+    wrap_chain: u32,
     /// Consecutive used-pad landings that cracked the combo instead of resetting it;
     /// cleared by a fresh-pad landing or a spring bounce.
     combo_cracks: u32,
@@ -674,6 +675,7 @@ impl GameState {
             fresh_streak: 0,
             combo_broken: false,
             spring_chain: 0,
+            wrap_chain: 0,
             combo_cracks: 0,
             shield_hits: 0,
             shield_equipped_t: None,
@@ -1272,10 +1274,18 @@ impl GameState {
             self.player.pos.y = top;
             self.baited = false;
             if std::mem::take(&mut self.player.wrapped) {
+                self.wrap_chain += 1;
                 self.hype = (self.hype + WRAP_JUMP_HYPE).min(HYPE_MAX);
                 self.chat.event(ChatEvent::WrapJump);
+                let text = if self.wrap_chain >= 2 {
+                    format!("WRAP x{}!", self.wrap_chain)
+                } else {
+                    "WRAP!".to_string()
+                };
                 self.particles
-                    .popup(self.player.pos - Vec2::new(0.0, 80.0), "WRAP!", pal::GOLD);
+                    .popup(self.player.pos - Vec2::new(0.0, 80.0), &text, pal::GOLD);
+            } else {
+                self.wrap_chain = 0;
             }
             if spring {
                 // A bunny bounce always extends the combo, even when the pad
