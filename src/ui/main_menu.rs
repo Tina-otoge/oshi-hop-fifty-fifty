@@ -89,8 +89,8 @@ fn rects() -> [Rect; 8] {
     ]
 }
 
-/// The collection counts shown inside the CHARACTERS / WARDROBE / JUKEBOX menu
-/// buttons (indices 1, 3, 4), as `(label, cur, total)`. Wardrobe shows one
+/// The collection counts shown inside the CHARACTERS / WARDROBE / JUKEBOX / MILESTONES menu
+/// buttons (indices 1, 3, 4, 5), as `(label, cur, total)`. Wardrobe shows one
 /// combined total over all cosmetic kinds, not per-category counts.
 fn menu_counts(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u32)> {
     match i {
@@ -109,6 +109,10 @@ fn menu_counts(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u
             let all = content::tracks::all_bgms();
             let owned = all.iter().filter(|b| s.is_unlocked(b.id)).count() as u32;
             vec![("OWNED", owned, all.len() as u32)]
+        }
+        5 => {
+            let done = s.unlocked_achievements.len() as u32;
+            vec![("DONE", done, content::achievements().len() as u32)]
         }
         _ => Vec::new(),
     }
@@ -266,9 +270,9 @@ impl MainMenu {
                 _ => Style::Normal,
             };
             let size = if i == 0 { 22.0 } else { 16.0 };
-            // CHARACTERS / WARDROBE / JUKEBOX carry their collection counts inside
+            // CHARACTERS / WARDROBE / JUKEBOX / MILESTONES carry their collection counts inside
             // the regular-sized button, under the title (no bars).
-            let tapped = if matches!(i, 1 | 3 | 4) {
+            let tapped = if matches!(i, 1 | 3 | 4 | 5) {
                 widgets::button_with_counts(
                     cx,
                     r,
