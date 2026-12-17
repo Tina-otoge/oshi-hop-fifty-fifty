@@ -484,6 +484,9 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
         } else {
             SHOT_FRAMES
         };
+    } else if debug_event.is_some() {
+        // `--event <kind>` boots straight into gameplay, skipping title and menu.
+        app.go(&mut cx, Dest::NewRun);
     }
 
     let mut last = get_time();
