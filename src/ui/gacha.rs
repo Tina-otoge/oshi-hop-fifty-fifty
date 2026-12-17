@@ -612,15 +612,22 @@ impl Gacha {
         }
     }
 
-    /// One grid card: origin accent border, OWNED veil + sticker, TARGET sticker.
+    /// One grid card: origin accent border, OWNED veil + sticker (owned characters show a
+    /// level bar instead), TARGET sticker.
     fn draw_card(&self, cx: &Ctx, def: &ItemDef, r: Rect, focused: bool) -> bool {
+        let is_character = def.kind == ItemKind::Character;
         let owned = cx.save.is_unlocked(def.id);
+        let veiled = owned && !is_character;
         let is_target = !def.id.is_empty() && cx.save.target_oshi == def.id;
         let accent = origin_color(def);
-        let border = if owned { pal::CARD_SHADOW } else { accent };
+        let border = if veiled { pal::CARD_SHADOW } else { accent };
         let held = cx.input.pointer.held_still(r);
         let rr = Rect::new(r.x, r.y + if held { 2.0 } else { 0.0 }, r.w, r.h);
-        let fill = if owned { pal::rgb(0xE2E8F0) } else { pal::CARD };
+        let fill = if veiled {
+            pal::rgb(0xE2E8F0)
+        } else {
+            pal::CARD
+        };
         render::panel_colored(rr, fill, border);
         let icon_hat = if def.kind == ItemKind::Character {
             content::signature_item(def.id).map_or("none", |h| h.id)
@@ -628,7 +635,7 @@ impl Gacha {
             "none"
         };
         item_icon(def, icon_hat, v2(rr.x + 30.0, rr.y + 42.0), 0.6, cx.time);
-        let name_color = if owned { pal::MUTED } else { pal::INK };
+        let name_color = if veiled { pal::MUTED } else { pal::INK };
         let mut y = rr.y + 14.0;
         for line in render::wrap_text(&cx.fonts.bold, content::item_name(def), 10.0, 76.0)
             .iter()
@@ -648,7 +655,17 @@ impl Gacha {
         if is_target {
             sticker(cx, "TARGET", v2(rr.x + 4.0, rr.y + 4.0), pal::GOLD_LIGHT);
         }
-        if owned {
+        if owned && is_character {
+            widgets::progress_line_sized(
+                cx,
+                Rect::new(rr.x + 8.0, rr.y + rr.h - 17.0, rr.w - 16.0, 11.0),
+                "LV",
+                cx.save.character_level(def.id),
+                content::MAX_CHARACTER_LEVEL,
+                9.0,
+            );
+        }
+        if veiled {
             sticker(
                 cx,
                 "OWNED",
