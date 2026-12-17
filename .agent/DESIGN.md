@@ -236,6 +236,8 @@ Anchor point: top of character head `(0, -40)` (or back `(-12, -16)` for Copium 
 4. **Red Superchat Badge**: Small `22 x 12 px` crimson pill (`#E11D48`) with white `$50` label orbiting gently `18 px` to the right of head.
 5. **Trashcan Lid Hat** *(Signature: Racco)*: Tilted `24 x 6 px` silver disc (`#94A3B8`) with a small arch handle (`#475569`) on top.
 6. **Golden Whale Crown** *(Achievement: 5000m Whale Ascent)*: Gleaming `22 x 12 px` gold crown (`#FACC15`) with crimson center diamond (`#EF4444`) and twinkling sparkle dot every `0.6 s`.
+   - **Grinning Skull Mask** *(Achievement: Pacifist Run)*: white skull face mask over the head with dark sockets, a wide stitched grin and one pulsing cyan eye. // nod: Undertale (Sans)
+   - **Green Striped Sweater** *(Achievement: Genocide Run)*: green torso sticker (`#4D9A3E`) with one yellow stripe (`#FACC15`) and a darker collar. // nod: Undertale (Chara)
 
 Signature accessories, moved off their oshi's sprite into their own unlock on 2026-12-16 (owner).
 Each draws exactly as the sprite used to, so its original oshi looks unchanged wearing it. They are

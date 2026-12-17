@@ -209,6 +209,62 @@ pub(crate) fn draw_front(sk: &mut Sketch, hat_id: &str, cx: &Ctx, a: Vec2) {
                 sk.detail(star_pts(v2(8.0, y - 8.5), s, s * 0.3, 4, 0.0), pal::WHITE);
             }
         }
+        "grinning_skull_mask" => {
+            let c = v2(0.0, -27.0 + dy);
+            let bone = rgb(0xF8FAFC);
+            sk.sil(oval(c, 10.5, 9.5, 0.0), bone);
+            let eyes_y = c.y - 2.0;
+            for s in [-1.0f32, 1.0] {
+                sk.detail(oval(v2(s * 4.2, eyes_y), 2.6, 3.0, 0.0), pal::INK);
+            }
+            let glow = 0.55 + 0.45 * (cx.t * 3.0).sin().abs();
+            sk.detail(
+                oval(v2(cx.f * 4.2, eyes_y), 1.3, 1.6, 0.0),
+                pal::with_alpha(rgb(0x38BDF8), glow),
+            );
+            sk.detail(
+                pts(&[(0.0, c.y + 1.4), (-1.0, c.y + 3.2), (1.0, c.y + 3.2)]),
+                pal::INK,
+            );
+            sk.line(
+                pts(&[
+                    (-8.0, c.y + 5.2),
+                    (-4.0, c.y + 6.6),
+                    (4.0, c.y + 6.6),
+                    (8.0, c.y + 5.2),
+                ]),
+                1.0,
+                pal::INK,
+            );
+            for x in [-4.0f32, 0.0, 4.0] {
+                sk.line(pts(&[(x, c.y + 5.6), (x, c.y + 7.4)]), 0.8, pal::INK);
+            }
+        }
+        "green_striped_sweater" => {
+            let green = rgb(0x4D9A3E);
+            sk.sil(
+                pts(&[
+                    (-7.0, -18.5),
+                    (7.0, -18.5),
+                    (9.0, -15.0),
+                    (10.0, -5.0),
+                    (8.5, -2.5),
+                    (-8.5, -2.5),
+                    (-10.0, -5.0),
+                    (-9.0, -15.0),
+                ]),
+                green,
+            );
+            sk.detail(
+                pts(&[(-9.6, -11.0), (9.6, -11.0), (9.8, -7.8), (-9.8, -7.8)]),
+                rgb(0xFACC15),
+            );
+            sk.line(
+                pts(&[(-4.5, -18.5), (0.0, -16.0), (4.5, -18.5)]),
+                1.2,
+                rgb(0x2F6B27),
+            );
+        }
         "x_hair_clip" => {
             let c = v2(cx.f * 7.0, -35.0 + dy);
             let white = rgb(0xF8FAFC);

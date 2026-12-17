@@ -42,7 +42,7 @@ pub fn page_count() -> usize {
     CHARACTER_IDS.len().div_ceil(PER_PAGE)
 }
 
-pub const HAT_IDS: [&str; 21] = [
+pub const HAT_IDS: [&str; 23] = [
     "none",
     "cardboard_crown",
     "stream_headphones",
@@ -50,6 +50,8 @@ pub const HAT_IDS: [&str; 21] = [
     "red_superchat_badge",
     "trashcan_lid_hat",
     "golden_whale_crown",
+    "grinning_skull_mask",
+    "green_striped_sweater",
     "x_hair_clip",
     "shark_tail",
     "victory_ribbon",

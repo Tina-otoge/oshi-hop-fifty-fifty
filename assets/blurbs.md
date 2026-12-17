@@ -25,6 +25,10 @@ copium_tank: Emerald canister strapped to your back. Huff responsibly.
 trashcan_lid_hat: A tilted silver lid with a little arch handle.
 golden_whale_crown: Gleaming gold crown with a crimson center diamond.
 tower_shield: A big steel shield held at your side. Nothing gets past it, probably.
+<!-- nod: Undertale (Sans) -->
+grinning_skull_mask: A permanent grin and one eye that glows when you are not looking. Earned by being nice to everyone.
+<!-- nod: Undertale (Chara) -->
+green_striped_sweater: A snug green sweater with one yellow stripe. Earned by leaving nobody behind.
 <!-- nod: Re:Zero (Rem) -->
 x_hair_clip: The white X clip that won chat's best-girl poll.
 <!-- nod: Zenless Zone Zero (Ellen Joe) -->

@@ -836,6 +836,20 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Hat,
         source: Source::Achievement("shields_100"),
     },
+    // nod: Undertale (Sans) for the skull mask.
+    ItemDef {
+        id: "grinning_skull_mask",
+        name: "Grinning Skull Mask",
+        kind: ItemKind::Hat,
+        source: Source::Achievement("pacifist_run"),
+    },
+    // nod: Undertale (Chara) for the striped sweater.
+    ItemDef {
+        id: "green_striped_sweater",
+        name: "Green Striped Sweater",
+        kind: ItemKind::Hat,
+        source: Source::Achievement("genocide_run"),
+    },
     ItemDef {
         id: "blue_envelope_stack",
         name: "Blue Envelope Stack",
@@ -915,6 +929,8 @@ pub static PARODY_ITEMS: &[&str] = &[
     "endfield_industrial",
     "blue_envelope_tears",
     "blue_envelope_stack",
+    "grinning_skull_mask",
+    "green_striped_sweater",
 ];
 
 /// Display-only origin classification (DESIGN §3, shown as border/accent color
@@ -1175,6 +1191,8 @@ mod tests {
             "red_superchat_badge",
             "trashcan_lid_hat",
             "golden_whale_crown",
+            "grinning_skull_mask",
+            "green_striped_sweater",
             "x_hair_clip",
             "shark_tail",
             "victory_ribbon",
@@ -1286,6 +1304,8 @@ mod tests {
             "blue_envelope_stack",
             "blue_envelope_tears",
             "endfield_industrial",
+            "green_striped_sweater",
+            "grinning_skull_mask",
         ];
         expected.sort_unstable();
         assert_eq!(parody, expected);
@@ -1374,7 +1394,7 @@ mod tests {
         assert!(item("nope").is_none());
         assert!(is_character("mochi_tan"));
         assert!(!is_character("ink_dust"));
-        assert_eq!(items_of_kind(ItemKind::Hat).count(), 21);
+        assert_eq!(items_of_kind(ItemKind::Hat).count(), 23);
         assert_eq!(items_of_kind(ItemKind::Trail).count(), 31);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
