@@ -35,7 +35,7 @@ pub fn draw_world(g: &GameState, fonts: &Fonts) {
     for e in &g.enemies {
         draw_enemy(e, g.cam_top, fonts);
     }
-    g.particles.draw_trail(g.cam_top, g.loadout.trail);
+    g.particles.draw_trail(g.cam_top, g.loadout.trail, g.time);
     draw_player(g, 0.0);
     if let Some(dx) = g.player.ghost_offset() {
         draw_player(g, dx);

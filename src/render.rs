@@ -15,6 +15,7 @@ pub mod platforms;
 pub mod roster_shot;
 pub mod shapes;
 mod sketch;
+pub mod trail_paths;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -26,7 +27,9 @@ use macroquad::window::{clear_background, screen_height, screen_width};
 
 pub use background::{draw_background, draw_background_id, draw_background_in};
 pub use characters::{Pose, draw_character, draw_character_outfit};
-pub use cosmetics::{SkinColors, draw_trail_particle, skin_colors};
+pub use cosmetics::{
+    SkinColors, TrailPoint, TrailStyle, draw_trail_particle, skin_colors, trail_spec,
+};
 pub use platforms::{PlatformLook, draw_platform};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,

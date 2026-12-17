@@ -18,8 +18,8 @@ use macroquad::math::{Rect, Vec2};
 use crate::audio::Jingle;
 use crate::audio::sfx::{self, Sfx};
 use crate::economy::RunStats;
-use crate::render::Fonts;
 use crate::render::palette::{self as pal, rgb};
+use crate::render::{self, Fonts};
 use crate::rng::Rng;
 use danmaku::{ChatEvent, ChatMemory, Danmaku};
 use entities::{Enemy, EnemyKind, PowerUp, PowerUpKind, SHIELD_INVULN};
@@ -27,7 +27,7 @@ use events::{
     ActiveEvent, DebugEvent, EVENT_COOLDOWN_M, EVENT_MIN_M, EVENT_ROLL_CHANCE, EVENT_SURGE_LINES,
     EventKind, MONEY_RUSH_PER_TICK, MONEY_RUSH_TICK_S, SCREEN_M,
 };
-use particles::{Particles, Shape, TRAIL_INTERVAL};
+use particles::{Particles, Shape};
 use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HALF_W, Spawns};
 use player::{
     DT, FLIP_TIME, Flight, GRAVITY, HITBOX_H, HITBOX_W, Player, Power, TERMINAL_VY, Tuning,
@@ -574,6 +574,7 @@ pub struct GameState {
     pub superstar: f32,
     best_m: u32,
     trail_t: f32,
+    trail_n: u32,
     chat: Danmaku,
     hint_t: f32,
     steered: bool,
@@ -682,6 +683,7 @@ impl GameState {
             superstar: 0.0,
             best_m: 0,
             trail_t: 0.0,
+            trail_n: 0,
             chat: Danmaku::new(seed ^ 0xC4A7_D4A3),
             hint_t: 0.0,
             steered: false,
@@ -1652,17 +1654,22 @@ impl GameState {
         self.event_marks.retain(|m| m.end_m() >= lo);
     }
 
+    /// Trail seeds come from their own counter: drawing from `rng` would let the equipped
+    /// trail change the level layout.
     fn spawn_trail(&mut self) {
-        if self.player.vel.y < -150.0 && self.player.tumble.is_none() {
+        let spec = render::trail_spec(self.loadout.trail);
+        let rising = self.player.vel.y < -150.0;
+        if self.player.tumble.is_none() && (rising || spec.always) {
             self.trail_t += DT;
-            while self.trail_t >= TRAIL_INTERVAL {
-                self.trail_t -= TRAIL_INTERVAL;
-                let seed = self.seed();
+            while self.trail_t >= spec.interval {
+                self.trail_t -= spec.interval;
+                self.trail_n = self.trail_n.wrapping_add(1);
+                let seed = self.trail_n.wrapping_mul(0x9E37_79B9);
                 let at = self.player.pos - Vec2::new(0.0, 6.0);
-                self.particles.push_trail(at, seed);
+                self.particles.push_trail(at, seed, spec.life);
             }
         } else {
-            self.trail_t = TRAIL_INTERVAL;
+            self.trail_t = spec.interval;
         }
     }
 
@@ -2217,6 +2224,25 @@ mod tests {
         g.max_climb = m as f32 * PX_PER_M;
         g.cam_top = FLOOR_Y - m as f32 * PX_PER_M - CAMERA_LEAD;
         g.generate();
+    }
+
+    #[test]
+    fn the_equipped_trail_never_changes_the_level() {
+        let run = |trail: &'static str| {
+            let mut g = GameState::new(Loadout { trail, ..LOADOUT }, 11);
+            for _ in 0..300 {
+                g.update(&GameInput::default());
+            }
+            assert!(
+                !g.particles.trail.is_empty() || trail == "ink_dust",
+                "{trail}"
+            );
+            format!("{:?} {:?}", g.player.pos, g.platforms)
+        };
+        let base = run("ink_dust");
+        for trail in ["line", "breadcrumbs", "glitch_blocks"] {
+            assert_eq!(run(trail), base, "{trail}");
+        }
     }
 
     #[test]

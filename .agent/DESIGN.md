@@ -263,7 +263,16 @@ The hat -> oshi table is `content::SIGNATURE_ITEMS` and also covers Racco's tras
 19. **Pocket Bat** (`pocket_bat`, nod Shadowverse): tiny bat with flapping red wings beside the head.
 
 #### Jump Trails (4 Unlockable + Default `Ink Dust`)
-Spawns 1 particle every `0.045 s` while `vy < -150`, fading out over `0.40 s`.
+Each trail has its own lifetime and spawn interval (`render::trail_spec`); the default is 1 particle every
+`0.045 s` while `vy < -150`, fading out over `0.40 s`. Two styles:
+- **Particle trails** draw each point on its own. Lifetimes range from `0.2 s` (Glitch) to `20 s` (Breadcrumbs,
+  which also records while falling).
+- **Path trails** (`render/trail_paths.rs`) record the player's route while rising and falling and draw one ribbon
+  through it, broken at screen wraps: Line (`1.5 px` hairline cycling red/green/blue, `10 s`), Comet Tail, Oscilloscope,
+  Constellation (`8 s`), Double Helix, Calligraphy, Slime Trail, Measuring Tape (ticks at fixed path distances),
+  Neon Tube, Phone Cord. Previews fake a short history with `trail_paths::draw_demo`.
+- Trail points have their own cap (`TRAIL_CAP`, 400) and their own seed counter, so the equipped trail never
+  changes the level layout.
 - *(Default)* **Ink Dust**: `4 px` soft graphite circles (`#94A3B8`, alpha `0.6`).
 1. **Sakura Petals**: `6 x 4 px` pastel pink rotated diamonds (`#F9A8D4`) drifting sideways with gentle sine sway.
 2. **Blue Envelope Tears**: `9 x 6 px` white rectangles with `#38BDF8` top flap triangle fluttering downward.

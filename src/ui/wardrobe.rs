@@ -498,8 +498,12 @@ pub(crate) fn band_cycle(time: f32) -> (usize, f32) {
     }
 }
 
-/// Twelve trail particles streaming down from a chibi whose feet are at `feet`.
+/// Twelve trail particles (or a sample path) streaming down from a chibi whose feet are at `feet`.
 pub fn trail_particles(t: f32, trail: &str, feet: Vec2) {
+    if render::trail_spec(trail).style == render::TrailStyle::Path {
+        render::trail_paths::draw_demo(trail, t, v2(feet.x, feet.y - 14.0), 46.0);
+        return;
+    }
     for k in 0..12u32 {
         let age = ((t * 2.2 + k as f32 / 12.0).fract()).min(0.99);
         let pos = v2(

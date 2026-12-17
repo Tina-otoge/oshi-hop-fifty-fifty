@@ -7,9 +7,10 @@ use macroquad::time::get_time;
 use macroquad::window::next_frame;
 
 use super::characters::{Pose, draw_character};
-use super::cosmetics::{SKIN_IDS, TRAIL_IDS, draw_trail_particle};
+use super::cosmetics::{SKIN_IDS, TRAIL_IDS, TrailStyle, draw_trail_particle, trail_spec};
 use super::palette as pal;
 use super::platforms::{PLATFORM_W, PlatformLook, draw_platform, sample_looks};
+use super::trail_paths;
 use super::{Align, Fonts, begin_logical, draw_background, draw_text, panel, v2};
 
 /// Roster order, shown `PER_PAGE` at a time.
@@ -268,18 +269,25 @@ fn draw_frame(fonts: &Fonts, skin_id: &str, height: f32, facing: f32, t: f32, pa
         }
     }
 
+    const PER_ROW: usize = 16;
+    let step = 480.0 / PER_ROW as f32;
     for (i, id) in TRAIL_IDS.iter().enumerate() {
-        let step = 480.0 / TRAIL_IDS.len() as f32;
-        let x = step / 2.0 + i as f32 * step;
-        for k in 0..9u32 {
-            let age = ((t * 2.5 + k as f32 / 9.0).fract()).min(0.99);
-            let pos = v2(
-                x + ((k * 37) % 11) as f32 - 5.0,
-                600.0 + k as f32 * 7.0 - age * 10.0,
-            );
-            draw_trail_particle(id, pos, age, k * 7 + i as u32);
+        let (col, row) = (i % PER_ROW, i / PER_ROW);
+        let x = step / 2.0 + col as f32 * step;
+        let top = 578.0 + row as f32 * 56.0;
+        if trail_spec(id).style == TrailStyle::Path {
+            trail_paths::draw_demo(id, t, v2(x, top), 40.0);
+        } else {
+            for k in 0..9u32 {
+                let age = ((t * 2.5 + k as f32 / 9.0).fract()).min(0.99);
+                let pos = v2(
+                    x + ((k * 37) % 11) as f32 - 5.0,
+                    top + 6.0 + k as f32 * 4.0 - age * 10.0,
+                );
+                draw_trail_particle(id, pos, age, k * 7 + i as u32);
+            }
         }
-        label(fonts, id.split('_').next().unwrap_or(id), v2(x, 668.0), 8.0);
+        label(fonts, &id[..id.len().min(6)], v2(x, top + 46.0), 7.0);
     }
 
     panel(macroquad::math::Rect::new(16.0, 694.0, 448.0, 92.0));

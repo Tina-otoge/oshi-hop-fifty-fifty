@@ -653,6 +653,104 @@ pub static ITEMS: &[ItemDef] = &[
         kind: ItemKind::Trail,
         source: Source::Gacha,
     },
+    // Third trail batch: path trails and longer-lived particles (`render::trail_spec`).
+    ItemDef {
+        id: "line",
+        name: "Line",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "comet_tail",
+        name: "Comet Tail",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "oscilloscope",
+        name: "Oscilloscope",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "constellation",
+        name: "Constellation",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "double_helix",
+        name: "Double Helix",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "calligraphy",
+        name: "Calligraphy",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "slime_trail",
+        name: "Slime Trail",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "measuring_tape",
+        name: "Measuring Tape",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "neon_tube",
+        name: "Neon Tube",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "phone_cord",
+        name: "Phone Cord",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    // nod: Hansel and Gretel
+    ItemDef {
+        id: "breadcrumbs",
+        name: "Breadcrumbs",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "fireworks",
+        name: "Fireworks",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "sheet_music",
+        name: "Sheet Music",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "glitch_blocks",
+        name: "Glitch",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "contrail",
+        name: "Contrail",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
+    ItemDef {
+        id: "capsule_rain",
+        name: "Capsule Rain",
+        kind: ItemKind::Trail,
+        source: Source::Gacha,
+    },
     ItemDef {
         id: "rainbow_platform",
         name: "Rainbow",
@@ -1270,7 +1368,7 @@ mod tests {
         assert!(is_character("mochi_tan"));
         assert!(!is_character("ink_dust"));
         assert_eq!(items_of_kind(ItemKind::Hat).count(), 20);
-        assert_eq!(items_of_kind(ItemKind::Trail).count(), 15);
+        assert_eq!(items_of_kind(ItemKind::Trail).count(), 31);
         assert_eq!(items_of_kind(ItemKind::PlatformSkin).count(), 15);
         assert_eq!(items_of_kind(ItemKind::Bgm).count(), 7);
         assert_eq!(items_of_kind(ItemKind::Character).count(), 19);

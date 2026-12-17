@@ -7,11 +7,13 @@ use super::player::DT;
 use crate::render::icons;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::{Mesh, ellipse_pts, star_pts};
-use crate::render::{self, Align, Fonts};
+use crate::render::{self, Align, Fonts, TrailPoint, TrailStyle};
 
 pub const CAP: usize = 180;
-pub const TRAIL_LIFE: f32 = 0.40;
-pub const TRAIL_INTERVAL: f32 = 0.045;
+/// Separate from `CAP`: the longest trails keep a few hundred points alive (10 s at 30 Hz).
+pub const TRAIL_CAP: usize = 400;
+/// Neighbouring trail points further apart than this sit on both sides of a screen wrap.
+const TRAIL_WRAP_DX: f32 = 200.0;
 pub const POPUP_LIFE: f32 = 0.55;
 pub const POPUP_RISE: f32 = 24.0;
 
@@ -44,13 +46,6 @@ pub struct Particle {
     pub spin: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct TrailBit {
-    pub pos: Vec2,
-    pub age: f32,
-    pub seed: u32,
-}
-
 #[derive(Clone, Debug)]
 pub struct Popup {
     pub pos: Vec2,
@@ -62,29 +57,35 @@ pub struct Popup {
 #[derive(Clone, Debug, Default)]
 pub struct Particles {
     pub items: Vec<Particle>,
-    pub trail: Vec<TrailBit>,
+    pub trail: Vec<TrailPoint>,
     pub popups: Vec<Popup>,
 }
 
 impl Particles {
-    pub fn count(&self) -> usize {
-        self.items.len() + self.trail.len()
-    }
-
     pub fn push(&mut self, p: Particle) {
-        if self.count() < CAP {
+        if self.items.len() < CAP {
             self.items.push(p);
         }
     }
 
-    pub fn push_trail(&mut self, pos: Vec2, seed: u32) {
-        if self.count() < CAP {
-            self.trail.push(TrailBit {
-                pos,
-                age: 0.0,
-                seed,
-            });
+    pub fn push_trail(&mut self, pos: Vec2, seed: u32, life: f32) {
+        if self.trail.len() >= TRAIL_CAP {
+            return;
         }
+        let dist = match self.trail.last() {
+            Some(prev) if (prev.pos.x - pos.x).abs() < TRAIL_WRAP_DX => {
+                prev.dist + prev.pos.distance(pos)
+            }
+            Some(prev) => prev.dist,
+            None => 0.0,
+        };
+        self.trail.push(TrailPoint {
+            pos,
+            age: 0.0,
+            life,
+            seed,
+            dist,
+        });
     }
 
     pub fn popup(&mut self, pos: Vec2, text: impl Into<String>, color: Color) {
@@ -106,7 +107,7 @@ impl Particles {
         for t in &mut self.trail {
             t.age += DT;
         }
-        self.trail.retain(|t| t.age < TRAIL_LIFE);
+        self.trail.retain(|t| t.age < t.life);
         for p in &mut self.popups {
             p.age += DT;
         }
@@ -214,10 +215,18 @@ impl Particles {
     }
 
     /// Jump trail (drawn behind the player), world space shifted by `-cam_top`.
-    pub fn draw_trail(&self, cam_top: f32, trail_id: &str) {
+    pub fn draw_trail(&self, cam_top: f32, trail_id: &str, time: f32) {
         let off = Vec2::new(0.0, -cam_top);
+        if render::trail_spec(trail_id).style == TrailStyle::Path {
+            render::trail_paths::draw(trail_id, &self.trail, off, time);
+            return;
+        }
+        let shown = -40.0..render::LOGICAL_H + 40.0;
         for t in &self.trail {
-            render::draw_trail_particle(trail_id, t.pos + off, t.age / TRAIL_LIFE, t.seed);
+            let at = t.pos + off;
+            if shown.contains(&at.y) {
+                render::draw_trail_particle(trail_id, at, t.age01(), t.seed);
+            }
         }
     }
 
@@ -302,4 +311,41 @@ pub fn hash01(seed: u32, k: u32) -> f32 {
     x = x.wrapping_mul(0x2C1B_3C6D);
     x ^= x >> 12;
     (x & 0xFFFF) as f32 / 65535.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::cosmetics::TRAIL_IDS;
+
+    #[test]
+    fn every_trail_fits_the_point_cap() {
+        for id in TRAIL_IDS {
+            let spec = render::trail_spec(id);
+            let alive = (spec.life / spec.interval.max(DT)).ceil() as usize;
+            assert!(alive < TRAIL_CAP, "{id} keeps {alive} points alive");
+        }
+    }
+
+    #[test]
+    fn trail_distance_skips_screen_wraps() {
+        let mut p = Particles::default();
+        p.push_trail(Vec2::new(470.0, 100.0), 1, 1.0);
+        p.push_trail(Vec2::new(470.0, 90.0), 2, 1.0);
+        p.push_trail(Vec2::new(10.0, 80.0), 3, 1.0);
+        let dist: Vec<f32> = p.trail.iter().map(|t| t.dist).collect();
+        assert_eq!(dist, [0.0, 10.0, 10.0]);
+    }
+
+    #[test]
+    fn trail_points_expire_on_their_own_life() {
+        let mut p = Particles::default();
+        p.push_trail(Vec2::ZERO, 1, 0.1);
+        p.push_trail(Vec2::ZERO, 2, 10.0);
+        for _ in 0..12 {
+            p.update();
+        }
+        assert_eq!(p.trail.len(), 1);
+        assert_eq!(p.trail[0].seed, 2);
+    }
 }

@@ -70,6 +70,22 @@ leaf_drift: Green leaves swaying down on a lazy breeze.
 static_bolts: Tiny yellow zigzags that crackle and fade.
 paw_prints: Pink paw prints left in mid-air. Who's a good jumper?
 scribble_hearts: Hand-doodled hearts floating up in marker pink.
+line: A hairline that cycles red, green and blue and traces your exact route for ten seconds.
+comet_tail: A white-hot streak that tapers to nothing. Peak clip energy.
+oscilloscope: A green scope trace wiggling along your path. Chat, check the waveform.
+constellation: Stars pinned along your route for eight seconds, joined into your own sky map.
+double_helix: Pink and cyan strands twisting around your jump arcs. Streamer DNA.
+calligraphy: Brush ink that pools at every jump apex, then dries to grey.
+slime_trail: Glossy green goo that sticks around for five seconds and drips.
+measuring_tape: A yellow tape with tick marks, unrolled along your path. For the leaderboard disputes.
+neon_tube: A hot pink neon tube that buzzes and flickers like a stream overlay.
+phone_cord: A coiled phone cord that curls up whenever you slow down.
+breadcrumbs: Crumbs that stay put for twenty seconds. Your VOD, but edible.
+fireworks: Little shells that pop into sparks behind every bounce. Hype train approved.
+sheet_music: Eighth notes floating up off your jumps. Karaoke stream mode.
+glitch_blocks: RGB-split blocks that stutter in and out. Your stream is buffering.
+contrail: Soft white puffs that spread out and linger, like a jet's vapour trail.
+capsule_rain: Gacha capsules tumbling out behind you. None of them are your oshi.
 
 ## Platform skins
 

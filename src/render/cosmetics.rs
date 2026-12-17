@@ -4,9 +4,9 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::palette::{self as pal, rgb};
-use super::shapes::{Affine, Mesh, ellipse_pts, star_pts, v2};
+use super::shapes::{Affine, Mesh, arc_pts, ellipse_pts, star_pts, v2};
 
-pub const TRAIL_IDS: [&str; 15] = [
+pub const TRAIL_IDS: [&str; 31] = [
     "ink_dust",
     "sakura_petals",
     "blue_envelope_tears",
@@ -22,11 +22,113 @@ pub const TRAIL_IDS: [&str; 15] = [
     "static_bolts",
     "paw_prints",
     "scribble_hearts",
+    "line",
+    "comet_tail",
+    "oscilloscope",
+    "constellation",
+    "double_helix",
+    "calligraphy",
+    "slime_trail",
+    "measuring_tape",
+    "neon_tube",
+    "phone_cord",
+    "breadcrumbs",
+    "fireworks",
+    "sheet_music",
+    "glitch_blocks",
+    "contrail",
+    "capsule_rain",
 ];
+
+/// One recorded trail sample, in world space.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TrailPoint {
+    pub pos: Vec2,
+    /// Seconds since it was recorded.
+    pub age: f32,
+    pub life: f32,
+    pub seed: u32,
+    /// Path length travelled up to this point. Measured from the run's first point so
+    /// marks placed by distance stay put while the oldest points expire.
+    pub dist: f32,
+}
+
+impl TrailPoint {
+    pub fn age01(&self) -> f32 {
+        (self.age / self.life).clamp(0.0, 1.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrailStyle {
+    /// Independent particles (`draw_trail_particle`).
+    Bits,
+    /// One ribbon through every live point (`trail_paths::draw`).
+    Path,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TrailSpec {
+    /// Seconds a point stays alive.
+    pub life: f32,
+    /// Seconds between recorded points.
+    pub interval: f32,
+    pub style: TrailStyle,
+    /// Record while falling too, not only while rising fast.
+    pub always: bool,
+}
+
+pub fn trail_spec(trail_id: &str) -> TrailSpec {
+    let bits = |life, interval| TrailSpec {
+        life,
+        interval,
+        style: TrailStyle::Bits,
+        always: false,
+    };
+    let path = |life, interval| TrailSpec {
+        life,
+        interval,
+        style: TrailStyle::Path,
+        always: true,
+    };
+    match trail_id {
+        "sakura_petals" => bits(0.9, 0.06),
+        "gacha_gold_sparks" => bits(0.6, 0.045),
+        "ember_flicks" => bits(0.5, 0.04),
+        "frost_flakes" => bits(0.8, 0.05),
+        "bubble_pop" => bits(1.0, 0.07),
+        "leaf_drift" => bits(1.1, 0.07),
+        "static_bolts" => bits(0.25, 0.03),
+        "paw_prints" => bits(2.2, 0.14),
+        "line" => path(10.0, 1.0 / 30.0),
+        "comet_tail" => TrailSpec {
+            always: false,
+            ..path(0.6, 1.0 / 60.0)
+        },
+        "oscilloscope" => path(2.5, 1.0 / 60.0),
+        "constellation" => path(8.0, 1.0 / 30.0),
+        "double_helix" => path(1.4, 1.0 / 60.0),
+        "calligraphy" => path(3.0, 1.0 / 60.0),
+        "slime_trail" => path(5.0, 1.0 / 30.0),
+        "measuring_tape" => path(6.0, 1.0 / 30.0),
+        "neon_tube" => path(1.8, 1.0 / 60.0),
+        "phone_cord" => path(3.0, 1.0 / 60.0),
+        "breadcrumbs" => TrailSpec {
+            always: true,
+            ..bits(20.0, 0.18)
+        },
+        "fireworks" => bits(1.3, 0.22),
+        "sheet_music" => bits(1.6, 0.12),
+        "glitch_blocks" => bits(0.2, 0.025),
+        "contrail" => bits(3.5, 0.05),
+        "capsule_rain" => bits(1.0, 0.07),
+        _ => bits(0.40, 0.045),
+    }
+}
 
 const RAINBOW: [u32; 6] = [0xEF4444, 0xF97316, 0xFACC15, 0x22C55E, 0x38BDF8, 0xA855F7];
 
-fn hash01(seed: u32, k: u32) -> f32 {
+pub(super) fn hash01(seed: u32, k: u32) -> f32 {
     let mut x = seed.wrapping_mul(0x9E37_79B9) ^ k.wrapping_mul(0x85EB_CA6B);
     x ^= x >> 15;
     x = x.wrapping_mul(0x2C1B_3C6D);
@@ -35,7 +137,7 @@ fn hash01(seed: u32, k: u32) -> f32 {
 }
 
 /// Draw one trail particle. `pos` is where it spawned, `age01` its life fraction (0..1,
-/// DESIGN: 0.40 s), `seed` a per-particle random value. Drift/sway is derived from age.
+/// seconds in `trail_spec`), `seed` a per-particle random value. Drift/sway is derived from age.
 /// Unknown trail ids draw Ink Dust.
 pub fn draw_trail_particle(trail_id: &str, pos: Vec2, age01: f32, seed: u32) {
     let age = age01.clamp(0.0, 1.0);
@@ -253,6 +355,142 @@ pub fn draw_trail_particle(trail_id: &str, pos: Vec2, age01: f32, seed: u32) {
             ];
             m.poly(&heart, pal::with_alpha(rgb(0xF9A8D4), life));
             m.stroke(&heart, 1.0, pal::with_alpha(rgb(0xDB2777), life), true);
+        }
+        // nod: Hansel and Gretel
+        "breadcrumbs" => {
+            let settle = (age * 40.0).min(1.0);
+            xf = Affine::translate(
+                pos.x + (hash01(seed, 2) - 0.5) * 8.0,
+                pos.y + 4.0 * settle * (2.0 - settle),
+            )
+            .then(&Affine::rotate_about(spin, Vec2::ZERO));
+            let mut crumb = [Vec2::ZERO; 6];
+            for (k, p) in crumb.iter_mut().enumerate() {
+                let a = (k as f32 * 60.0).to_radians();
+                let r = 1.3 + 1.4 * hash01(seed, 10 + k as u32);
+                *p = v2(a.cos() * r, a.sin() * r);
+            }
+            let fade = ((1.0 - age) / 0.1).min(1.0);
+            let c = if seed.is_multiple_of(3) {
+                0xD97706
+            } else {
+                0xB45309
+            };
+            m.poly(&crumb, pal::with_alpha(rgb(c), fade));
+            m.disc(
+                v2(-0.4, -0.5),
+                0.6,
+                pal::with_alpha(rgb(0xFDE68A), 0.8 * fade),
+            );
+        }
+        "fireworks" => {
+            const SHELLS: [u32; 5] = [0xF472B6, 0xFACC15, 0x38BDF8, 0x4ADE80, 0xC084FC];
+            const LAUNCH: f32 = 0.3;
+            let c = rgb(SHELLS[(seed % SHELLS.len() as u32) as usize]);
+            xf = Affine::translate(pos.x, pos.y);
+            if age < LAUNCH {
+                let k = age / LAUNCH;
+                let y = -20.0 * k * (2.0 - k);
+                m.segment(v2(0.0, y), v2(0.0, y + 6.0), 1.2, pal::with_alpha(c, 0.5));
+                m.disc(v2(0.0, y), 1.6, pal::with_alpha(pal::WHITE, 1.0));
+            } else {
+                let e = (age - LAUNCH) / (1.0 - LAUNCH);
+                let reach = 4.0 + 16.0 * (1.0 - (1.0 - e) * (1.0 - e));
+                let centre = v2(0.0, -20.0);
+                if e < 0.15 {
+                    m.disc(
+                        centre,
+                        6.0 * (1.0 - e / 0.15),
+                        pal::with_alpha(pal::WHITE, 0.8),
+                    );
+                }
+                for i in 0..10 {
+                    let a = (spin + i as f32 * 36.0).to_radians();
+                    let p = centre + v2(a.cos() * reach, a.sin() * reach + 10.0 * e * e);
+                    m.disc(p, 0.5 + 1.4 * (1.0 - e), pal::with_alpha(c, 1.0 - e));
+                }
+            }
+        }
+        "sheet_music" => {
+            const INKS: [u32; 3] = [0x24222E, 0x7C3AED, 0xDB2777];
+            let sway = (age * 5.0 + spin).sin();
+            xf = Affine::translate(pos.x + sway * 5.0, pos.y - age * 26.0)
+                .then(&Affine::rotate_about(sway * 12.0, Vec2::ZERO));
+            let pop = (age * 10.0).min(1.0);
+            let c = pal::with_alpha(rgb(INKS[(seed % 3) as usize]), life * pop);
+            let note = |m: &mut Mesh, x: f32| {
+                m.poly(&ellipse_pts(v2(x, 0.0), 2.6, 1.9, -20.0, 10), c);
+                m.segment(v2(x + 2.3, -0.4), v2(x + 2.3, -10.0), 1.0, c);
+            };
+            note(&mut m, -3.5);
+            if seed.is_multiple_of(3) {
+                note(&mut m, 3.5);
+                m.quad(
+                    v2(-1.7, -10.0),
+                    v2(6.3, -11.5),
+                    v2(6.3, -9.5),
+                    v2(-1.7, -8.0),
+                    c,
+                );
+            } else {
+                m.tri(v2(-1.2, -10.0), v2(2.0, -6.5), v2(-1.2, -7.0), c);
+            }
+        }
+        "glitch_blocks" => {
+            let step = (age * 4.0) as u32;
+            xf = Affine::translate(
+                pos.x + (hash01(seed, 10 + step) - 0.5) * 16.0,
+                pos.y + (hash01(seed, 20) - 0.5) * 10.0,
+            );
+            if hash01(seed, 30 + step) > 0.2 {
+                let w = 4.0 + 12.0 * hash01(seed, 3);
+                let h = 1.5 + 3.0 * hash01(seed, 4);
+                let r = |dx: f32| Rect::new(-w / 2.0 + dx, -h / 2.0, w, h);
+                m.rect(r(-1.6), pal::with_alpha(rgb(0xFF2D55), 0.75));
+                m.rect(r(1.6), pal::with_alpha(rgb(0x22D3EE), 0.75));
+                m.rect(r(0.0), pal::with_alpha(pal::INK, 0.85));
+            }
+        }
+        "contrail" => {
+            let grow = 1.0 - (1.0 - age) * (1.0 - age);
+            xf = Affine::translate(pos.x + side * age * 8.0, pos.y + age * 6.0);
+            let r = 2.5 + 9.0 * grow;
+            let a = 0.45 * life.powf(1.5);
+            m.disc(
+                Vec2::ZERO,
+                r * 1.25,
+                pal::with_alpha(rgb(0x94A3B8), a * 0.45),
+            );
+            m.disc(Vec2::ZERO, r, pal::with_alpha(pal::WHITE, a));
+        }
+        "capsule_rain" => {
+            const SHELLS: [u32; 5] = [0xF472B6, 0x60A5FA, 0xFACC15, 0x34D399, 0xA855F7];
+            xf = Affine::translate(pos.x + side * age * 10.0, pos.y + age * 30.0)
+                .then(&Affine::rotate_about(spin + age * 360.0 * side, Vec2::ZERO));
+            let (rx, ry) = (3.0, 4.0);
+            let c = rgb(SHELLS[(seed % SHELLS.len() as u32) as usize]);
+            m.poly(
+                &ellipse_pts(Vec2::ZERO, rx, ry, 0.0, 14),
+                pal::with_alpha(pal::WHITE, life),
+            );
+            m.poly(
+                &arc_pts(
+                    Vec2::ZERO,
+                    rx,
+                    ry,
+                    std::f32::consts::PI,
+                    std::f32::consts::TAU,
+                    8,
+                ),
+                pal::with_alpha(c, life),
+            );
+            m.stroke(
+                &ellipse_pts(Vec2::ZERO, rx, ry, 0.0, 14),
+                0.8,
+                pal::with_alpha(pal::INK, 0.7 * life),
+                true,
+            );
+            m.disc(v2(-1.1, -2.2), 0.7, pal::with_alpha(pal::WHITE, 0.8 * life));
         }
         _ => {
             xf = Affine::translate(pos.x + side * age * 3.0, pos.y + age * 4.0);
@@ -503,5 +741,19 @@ mod tests {
         assert_eq!(skin_colors("nope"), skin_colors("sketchbook_mint"));
         assert_eq!(skin_colors("sketchbook_mint").normal, rgb(0x6EE7B7));
         assert_eq!(skin_colors("hollow_crt_neon").ghost_edge, rgb(0xEC4899));
+    }
+
+    #[test]
+    fn trail_ids_match_the_item_table() {
+        use crate::content::{ItemKind, items_of_kind};
+        let items: Vec<&str> = items_of_kind(ItemKind::Trail).map(|i| i.id).collect();
+        assert_eq!(items.len(), TRAIL_IDS.len());
+        for id in TRAIL_IDS {
+            assert!(items.contains(&id), "{id} is not a trail item");
+            let spec = trail_spec(id);
+            assert!(spec.life > spec.interval, "{id}");
+        }
+        assert_eq!(trail_spec("line").life, 10.0);
+        assert_eq!(trail_spec("line").style, TrailStyle::Path);
     }
 }
