@@ -190,7 +190,13 @@ impl Wardrobe {
             cx.sfx(Sfx::UiMove);
         }
         if keys.confirm() && n > 0 {
-            cx.try_equip(equip_target(cx, list[self.focus]));
+            let target = equip_target(cx, list[self.focus]);
+            if cx.try_equip(target) {
+                self.focus = list
+                    .iter()
+                    .position(|d| d.id == target)
+                    .unwrap_or(self.focus);
+            }
         }
         let content_h = n as f32 * (ROW_H + ROW_GAP);
         let (input, dt) = (cx.input, cx.dt);
@@ -213,7 +219,10 @@ impl Wardrobe {
         if let Some(i) = tapped {
             self.focus = i;
             if cx.save.is_unlocked(list[i].id) {
-                cx.try_equip(equip_target(cx, list[i]));
+                let target = equip_target(cx, list[i]);
+                if cx.try_equip(target) {
+                    self.focus = list.iter().position(|d| d.id == target).unwrap_or(i);
+                }
             } else {
                 cx.sfx(Sfx::UiDenied);
             }
