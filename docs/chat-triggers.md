@@ -26,13 +26,17 @@ the slime got you
 Lines are as-is (no list markers), 28 characters max. Attribute markers stay at the end of the
 line: `{count: N}` gives a line N sampling slots (a repeated meme line without duplicating it),
 `{superchat: true|false}` forces or forbids the superchat roll, and `{k}` is replaced by the
-milestone label in `near_milestone.md` and by the running event's name (`glass gauntlet`,
+milestone label in `near_milestone.md` and by the running event's name (`break gauntlet`,
 `money rush`, ...) in `event.md`; event lines may reach 30 characters once filled in. Lines are ASCII or kaomoji: a non-ASCII
 character must be Latin-1 or listed in `assets/fonts/kaomoji-glyphs.txt` (those lines are drawn
 with the embedded Noto Sans JP subset font).
 
 `assets/chat/background/<bg_id>.md` holds the two-or-more extra ambient lines for an equipped
 background (DESIGN-BACKGROUNDS §6).
+
+`assets/chat/bgm/<bgm_id>.md` holds the extra ambient lines while that BGM is playing in the
+run, pooled at random with the regular ambient lines; a track without a file adds nothing
+(only `bgm/30k.md` ships today).
 
 ## Where each pool lives
 
@@ -58,11 +62,12 @@ background (DESIGN-BACKGROUNDS §6).
 | `Doomed` / `DoomedVanished` | `doomed.md`, `doomed_vanished.md` | Doomed burst |
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
-| `CauseFell` / `CauseEnemy` / `CauseGlass` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md` | Cause of death |
+| `CauseFell` / `CauseEnemy` / `CauseGlass` / `CauseDoomed` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md`, `cause_doomed.md` | Cause of death |
 | `CauseSlime` / `CauseCloud` | `cause_slime.md`, `cause_cloud.md` | Enemy death, mixed with `CauseEnemy` lines (burst and trickle) |
 | `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
 | `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
 | Per-background ambient | `background/<bg_id>.md` | Equipped background |
+| Per-BGM ambient | `bgm/<bgm_id>.md` | The run's playing BGM |
 
 ## How volume works
 
@@ -134,7 +139,7 @@ treatment (off at levels 0-1, full at 9).
 | Height milestone | First time a run passes 250 / 500 / 1,000 / 1,500 / 2,500 / 3,000 / 5,000 / 7,500 m | Burst from that milestone's pool, sized by the activity table | live |
 | New personal best | Run passes the prior best (if it was at least 100 m), once per run | Burst from `New PB`, 50% colored | live |
 | Bunny spring / bumper streak | 2 boosts within 4 s; 8 s cooldown. From the third bunny spring in a row the bunny spring chain below replaces it | Up to 3 lines, `Spring Streak` | live |
-| **Bunny spring chain** | 3 or more bunny springs in a row without landing on anything else (a pad, a gauntlet glass pad or a stomp ends the chain); fires again on every further spring | 2 lines at 3-4 springs, 3 at 5-6, 4 from 7; `Spring Chain`, `{k}` = chain length (up to 99, then only the plain lines) | live |
+| **Bunny spring chain** | 3 or more bunny springs in a row without landing on anything else (a pad or a stomp ends the chain); fires again on every further spring | 2 lines at 3-4 springs, 3 at 5-6, 4 from 7; `Spring Chain`, `{k}` = chain length (up to 99, then only the plain lines) | live |
 | **Combo break** | The fresh-pad combo was above 10 and resets to 0 on a used pad (never on death) | 1-2 lines at 11-19, 3 at 20-49, 5 at 50-99, 7 from 100; `Combo Break`, `{k}` = the lost combo (up to 999) | live |
 | Power-up pickup | Any power-up; 6 s cooldown | Up to 4 lines, `Power-Up` | live |
 | Enemy pop | Stomp pop; 1.5 s cooldown, 85% chance, ignores the quiet budget | Up to 2 lines, `Enemy Pop` | live |
@@ -221,7 +226,6 @@ a soft-lock start raising the camera. An ordinary fall usually ends the run befo
 
 Checked every step while the player is falling (`vy > 0`) and no flight power-up is active:
 - Rescues: every solid pad (ordinary glass decoys don't count — they shatter on contact;
-  Glass Gauntlet pads do count while solid because they bounce once before shattering;
   break-after-use pads with bounces left do), every bunny spring and every stompable enemy between the
   player's feet and the fall line.
 - A rescue is reachable if the player can get under it in time: horizontal distance (with
@@ -231,8 +235,8 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   effect applies to falls; perks are removed from the game, so nothing else saves a fall).
 - Soft-lock rule, also checked whenever the player is not falling (and after the fall
   check above finds a rescue). Walk a reachability graph over the landable surfaces in the
-  world: bouncing pads (Regular, Moving, Bumper, break-after-use with bounces left, Glass Gauntlet
-  pads before they break), springs and stompable alive enemies. An edge exists when the
+  world: bouncing pads (Regular, Moving, Bumper, break-after-use with bounces left),
+  springs and stompable alive enemies. An edge exists when the
   next top is at most the launch apex above the current one (minus 4 px) and above the
   fall line, and within max speed x the flight time horizontally (screen wrap included;
   moving pads and clouds cover their whole travel range). Break-after-use pads with bounces left
@@ -262,7 +266,9 @@ Checked every step while the player is falling (`vy > 0`) and no flight power-up
   fall game over ends the run (roughly 4-7 s in total; the exact time depends on how far
   the player is from the line). It stops if the run becomes savable again and never moves
   back down; the run is not ended early.
-- The after-death chat keeps its normal cause (`Fell`).
+- The after-death cause is the normal one (`Fell`), except when the doomed state was active at
+  death: that is tracked as the `Doomed` cause (`cause_doomed.md`, game over key `doomed`,
+  "Softlocked yourself"). A soft-lock implies doomed, so it reports `doomed` too.
 
 ### Near-miss rules
 

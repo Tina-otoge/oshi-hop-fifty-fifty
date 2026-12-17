@@ -40,6 +40,10 @@ pub const WRAP_SPAN: f32 = 512.0;
 pub const LOOP_MIN_GAP: f32 = 124.0;
 /// Enemy Swarm event: enemies per 420 px band instead of the usual single roll.
 pub const SWARM_PER_BAND: i32 = 4;
+/// Break Platforms Gauntlet event: bounces each path pad grants before it breaks.
+/// Above 1 a mistimed hop can be recovered by falling back onto the same pad, which
+/// is what makes the gauntlet playable (a 1-bounce path is a one-life ladder).
+pub const BREAK_GAUNTLET_BOUNCES: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformKind {
@@ -88,8 +92,6 @@ pub struct Platform {
     pub shatter: Option<f32>,
     /// Landed on at least once this run (fresh-pad streak, docs/chat-triggers.md).
     pub used: bool,
-    /// Glass Gauntlet event pads: bounce once like a regular pad, then shatter.
-    pub bounce_then_break: bool,
 }
 
 impl Platform {
@@ -106,7 +108,6 @@ impl Platform {
             vanish: None,
             shatter: None,
             used: false,
-            bounce_then_break: false,
         }
     }
 
@@ -365,7 +366,7 @@ impl Generator {
         let y = self.prev_y - gap;
         let mut kind = self.pick_kind(&band);
         match self.event {
-            Some(EventKind::GlassGauntlet) => kind = PlatformKind::BreakImmediately,
+            Some(EventKind::BreakGauntlet) => kind = PlatformKind::BreakAfterUse,
             Some(EventKind::MovingGauntlet) => kind = PlatformKind::Moving,
             // Loop pads must be static so the forced wrap placement applies.
             Some(EventKind::LoopGauntlet) => kind = PlatformKind::Regular,
@@ -381,13 +382,12 @@ impl Generator {
             let x = self.pick_x(gap);
             Platform::new(kind, x, y)
         };
-        if kind == PlatformKind::BreakImmediately && self.event == Some(EventKind::GlassGauntlet) {
-            p.bounce_then_break = true;
-            // Bounces before shattering, so it stays on the guaranteed-solvable path.
-            p.guaranteed = true;
-        }
         if kind == PlatformKind::BreakAfterUse {
-            p.bounces_left = self.ghost_bounces;
+            p.bounces_left = if self.event == Some(EventKind::BreakGauntlet) {
+                BREAK_GAUNTLET_BOUNCES
+            } else {
+                self.ghost_bounces
+            };
         }
         let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
         if springy && self.rng.chance(band.spring) {
@@ -436,17 +436,8 @@ impl Generator {
                 });
             }
         }
-        // Breakable decoys are the theme of the Glass Gauntlet; other events suppress them.
-        let decoys_allowed = !matches!(
-            self.event,
-            Some(
-                EventKind::MovingGauntlet
-                    | EventKind::LoopGauntlet
-                    | EventKind::MoneyRush
-                    | EventKind::EnemySwarm
-                    | EventKind::PowerShower
-            )
-        );
+        // While an event is active its themed layout reads clean: no glass decoys.
+        let decoys_allowed = self.event.is_none();
         if decoys_allowed && band.break_immediately > 0.0 && self.rng.chance(band.break_immediately)
         {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
@@ -691,17 +682,20 @@ mod tests {
     }
 
     #[test]
-    fn glass_gauntlet_path_is_bouncing_glass_only() {
+    fn break_gauntlet_path_is_break_pads_with_a_bounce_budget() {
         for seed in 0..32u64 {
-            let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::GlassGauntlet);
+            let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::BreakGauntlet);
             let path: Vec<&Platform> = platforms
                 .iter()
                 .filter(|p| p.guaranteed && p.y < START_PAD_Y)
                 .collect();
             assert!(path.len() > 10);
             for p in &path {
-                assert_eq!(p.kind, PlatformKind::BreakImmediately, "seed {seed}: {p:?}");
-                assert!(p.bounce_then_break, "seed {seed}: gauntlet pad must bounce");
+                assert_eq!(p.kind, PlatformKind::BreakAfterUse, "seed {seed}: {p:?}");
+                assert_eq!(
+                    p.bounces_left, BREAK_GAUNTLET_BOUNCES,
+                    "seed {seed}: gauntlet pad must keep a bounce budget"
+                );
             }
             // Still a solvable chain: gaps and reach respected.
             let mut sorted: Vec<&Platform> = path.clone();

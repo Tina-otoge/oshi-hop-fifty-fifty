@@ -175,6 +175,9 @@ pub enum Pool {
     CauseSlime,
     /// The killing enemy was a cloud; mixed with `CauseEnemy` on an enemy death.
     CauseCloud,
+    /// The doomed state was active when the run ended (docs/chat-triggers.md
+    /// "Doomed rules").
+    CauseDoomed,
     Waiting,
     /// Height has not gone up for `STUCK_AFTER` seconds.
     Stuck,
@@ -243,6 +246,7 @@ impl Pool {
             Pool::CauseGlass => copy::cause_glass(),
             Pool::CauseSlime => copy::cause_slime(),
             Pool::CauseCloud => copy::cause_cloud(),
+            Pool::CauseDoomed => copy::cause_doomed(),
             Pool::Waiting => copy::waiting(),
             Pool::Stuck => copy::stuck(),
             Pool::Combo67 => copy::combo_67(),
@@ -554,6 +558,8 @@ pub struct Danmaku {
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
     death: Option<DeathState>,
     bg_ambient: Vec<&'static str>,
+    /// Extra ambient lines for the playing BGM (`assets/chat/bgm/<bgm_id>.md`).
+    bgm_ambient: Vec<&'static str>,
 }
 
 struct DeathState {
@@ -618,6 +624,7 @@ impl Danmaku {
             messages: 0,
             death: None,
             bg_ambient: Vec::new(),
+            bgm_ambient: Vec::new(),
         }
     }
 
@@ -737,6 +744,12 @@ impl Danmaku {
     /// Add the equipped background's two ambient lines to the ambient pool (DESIGN-BACKGROUNDS §6).
     pub fn set_background(&mut self, bg_id: &str) {
         self.bg_ambient = crate::content::copy::background_chat(bg_id).to_vec();
+    }
+
+    /// Add the playing BGM's ambient lines when it has an `assets/chat/bgm/<bgm_id>.md`
+    /// (docs/chat-triggers.md "Per-BGM ambient").
+    pub fn set_bgm(&mut self, bgm_id: &str) {
+        self.bgm_ambient = copy::bgm_chat(bgm_id).to_vec();
     }
 
     pub fn set_memory(&mut self, memory: ChatMemory) {
@@ -1369,10 +1382,14 @@ impl Danmaku {
         self.ambient_line(line, attrs, Pool::NearMilestone, i);
     }
 
+    /// The ambient pool plus the equipped background's and the playing BGM's extra
+    /// lines, one weighted draw at random (DESIGN-BACKGROUNDS §6, docs/chat-triggers.md
+    /// "Per-BGM ambient").
     fn ambient_regular(&mut self) {
         let pool = Pool::Ambient;
         let base = pool.lines().len();
-        let total = base + self.bg_ambient.len();
+        let bg_n = self.bg_ambient.len();
+        let total = base + bg_n + self.bgm_ambient.len();
         if total == 0 {
             return;
         }
@@ -1397,7 +1414,12 @@ impl Danmaku {
         let line = if i < base {
             pool.lines()[i]
         } else {
-            self.bg_ambient[i - base]
+            let j = i - base;
+            if j < bg_n {
+                self.bg_ambient[j]
+            } else {
+                self.bgm_ambient[j - bg_n]
+            }
         };
         let (line, attrs) = copy::split_attrs(line);
         self.ambient_line(line, attrs, pool, i);
@@ -1453,6 +1475,7 @@ impl Danmaku {
         let cause = match ctx.cause {
             super::DeathCause::Glass => Pool::CauseGlass,
             super::DeathCause::Enemy => Pool::CauseEnemy,
+            super::DeathCause::Doomed => Pool::CauseDoomed,
             super::DeathCause::Fell => Pool::CauseFell,
         };
         let n_cause = n.div_ceil(2);
@@ -2550,6 +2573,42 @@ mod tests {
         );
     }
 
+    #[test]
+    fn bgm_ambient_lines_join_the_ambient_pool_at_random() {
+        // Spawned comments carry the display text, so compare marker-stripped lines.
+        let bgm_displays: Vec<&str> = copy::bgm_chat("30k")
+            .iter()
+            .map(|l| copy::split_attrs(l).0)
+            .collect();
+        let ambient_displays: Vec<&str> = copy::ambient()
+            .iter()
+            .map(|l| copy::split_attrs(l).0)
+            .collect();
+        let mut d = Danmaku::new(11);
+        d.set_bgm("30k");
+        assert_eq!(d.bgm_ambient.as_slice(), copy::bgm_chat("30k"));
+        let mut total = 0;
+        let mut bgm = 0;
+        for _ in 0..600 {
+            d.comments.clear();
+            d.ambient();
+            if let Some(c) = d.comments.first() {
+                total += 1;
+                if bgm_displays.contains(&c.text) {
+                    bgm += 1;
+                } else {
+                    assert!(ambient_displays.contains(&c.text), "{}", c.text);
+                }
+            }
+        }
+        assert!(total > 0);
+        assert!(bgm > 0, "no bgm line in {total} ambient draws");
+        // A BGM without a chat file adds nothing.
+        let mut plain = Danmaku::new(11);
+        plain.set_bgm("heartbreak_5050");
+        assert!(plain.bgm_ambient.is_empty());
+    }
+
     /// `888888` is in both the ambient and combo-hot pools, so text alone cannot tell
     /// which pool an ambient line came from.
     fn is_combo_hot_only(text: &str) -> bool {
@@ -2922,6 +2981,14 @@ mod tests {
         assert!(glass.iter().any(|t| copy::cause_glass().contains(t)));
         let fell = death_lines(super::super::DeathCause::Fell);
         assert!(!fell.iter().any(|t| copy::cause_glass().contains(t)));
+    }
+
+    #[test]
+    fn doomed_lines_only_come_with_a_doomed_death() {
+        let doomed = death_lines(super::super::DeathCause::Doomed);
+        assert!(doomed.iter().any(|t| copy::cause_doomed().contains(t)));
+        let fell = death_lines(super::super::DeathCause::Fell);
+        assert!(!fell.iter().any(|t| copy::cause_doomed().contains(t)));
     }
 
     fn queued(d: &Danmaku) -> Vec<&'static str> {

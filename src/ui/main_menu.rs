@@ -4,7 +4,7 @@ use macroquad::math::{Rect, Vec2};
 
 use super::nav::grid_nav;
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, character_collection, fmt_thousands};
+use super::{Ctx, Dest, Nav, character_collection, fmt_thousands, owned_of_kind};
 use crate::audio::Sfx;
 use crate::content::{self, copy};
 use crate::economy;
@@ -66,26 +66,50 @@ pub struct MainMenu {
     greeted: bool,
 }
 
-/// Collection bars panel directly under the CHARACTERS button (own / lv.max).
-const CHAR_BARS: Rect = Rect::new(22.0, 480.0, 212.0, 56.0);
-/// The two progress lines inside [`CHAR_BARS`].
-const CHAR_BAR_LINES: [Rect; 2] = [
-    Rect::new(30.0, 487.0, 196.0, 16.0),
-    Rect::new(30.0, 509.0, 196.0, 16.0),
+/// Wardrobe kinds shown as counts inside the WARDROBE menu button.
+const WARDROBE_BAR_KINDS: [(&str, content::ItemKind); 4] = [
+    ("PROPS", content::ItemKind::Hat),
+    ("TRAILS", content::ItemKind::Trail),
+    ("PLATFORMS", content::ItemKind::PlatformSkin),
+    ("BG", content::ItemKind::Background),
 ];
 
 fn rects() -> [Rect; 8] {
-    let right = |row: f32| Rect::new(246.0, 418.0 + row * 66.0, 212.0, 56.0);
+    let cell = |col: f32, row: f32| Rect::new(22.0 + col * 224.0, 418.0 + row * 66.0, 212.0, 56.0);
     [
-        Rect::new(60.0, 340.0, 360.0, 58.0),  // PLAY
-        Rect::new(22.0, 418.0, 212.0, 56.0),  // CHARACTERS
-        right(0.0),                           // GACHA
-        Rect::new(22.0, 544.0, 212.0, 56.0),  // WARDROBE
-        right(1.0),                           // JUKEBOX
-        Rect::new(22.0, 608.0, 212.0, 56.0),  // MILESTONES
-        right(2.0),                           // SETTINGS
-        Rect::new(134.0, 672.0, 212.0, 48.0), // QUIT
+        Rect::new(60.0, 340.0, 360.0, 58.0),
+        cell(0.0, 0.0),
+        cell(1.0, 0.0),
+        cell(0.0, 1.0),
+        cell(1.0, 1.0),
+        cell(0.0, 2.0),
+        cell(1.0, 2.0),
+        Rect::new(134.0, 630.0, 212.0, 48.0),
     ]
+}
+
+/// The collection counts shown inside the CHARACTERS / WARDROBE / JUKEBOX menu
+/// buttons (indices 1, 3, 4), as `(label, cur, total)`.
+fn menu_counts(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u32)> {
+    match i {
+        1 => {
+            let ((own, total), (lv_max, _)) = character_collection(s);
+            vec![("OWN", own, total), ("LV.MAX", lv_max, total)]
+        }
+        3 => WARDROBE_BAR_KINDS
+            .iter()
+            .map(|(label, kind)| {
+                let (owned, total) = owned_of_kind(s, *kind);
+                (*label, owned, total)
+            })
+            .collect(),
+        4 => {
+            let all = content::tracks::all_bgms();
+            let owned = all.iter().filter(|b| s.is_unlocked(b.id)).count() as u32;
+            vec![("OWN", owned, all.len() as u32)]
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn dest(i: usize) -> Nav {
@@ -240,7 +264,21 @@ impl MainMenu {
                 _ => Style::Normal,
             };
             let size = if i == 0 { 22.0 } else { 16.0 };
-            if widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false) {
+            // CHARACTERS / WARDROBE / JUKEBOX carry their collection counts inside
+            // the regular-sized button, under the title (no bars).
+            let tapped = if matches!(i, 1 | 3 | 4) {
+                widgets::button_with_counts(
+                    cx,
+                    r,
+                    &labels[i],
+                    style,
+                    i == self.focus,
+                    &menu_counts(i, s),
+                )
+            } else {
+                widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false)
+            };
+            if tapped {
                 hit = Some(i);
             }
         }
@@ -248,12 +286,6 @@ impl MainMenu {
             let r = rects()[2];
             icons::notification_dot(v2(r.x + r.w - 10.0, r.y + 10.0), 12.0, pal::DANGER, cx.time);
         }
-
-        // Roster collection bars under the CHARACTERS button.
-        let ((own, total), (lv_max, _)) = character_collection(s);
-        render::panel_colored(CHAR_BARS, pal::CARD, pal::INK);
-        widgets::progress_line(cx, CHAR_BAR_LINES[0], "OWN", own, total);
-        widgets::progress_line(cx, CHAR_BAR_LINES[1], "LV.MAX", lv_max, total);
 
         let best = format!("BEST: {}m", fmt_thousands(s.best_height_m));
         render::draw_text(
@@ -369,5 +401,26 @@ mod tests {
         assert!(r.x >= 0.0 && r.x + r.w <= render::LOGICAL_W);
         // PLAY starts at y 340; the tap target stays above it.
         assert!(r.y + r.h <= 340.0, "hit rect bottom {}", r.y + r.h);
+    }
+
+    #[test]
+    fn menu_buttons_never_overlap() {
+        // The tall CHARACTERS button (with its progress lines inside) must stay
+        // clear of every other button.
+        let rs = rects();
+        for i in 0..rs.len() {
+            for j in i + 1..rs.len() {
+                let (a, b) = (rs[i], rs[j]);
+                let overlap =
+                    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                assert!(!overlap, "buttons {i} and {j} overlap: {a:?} {b:?}");
+            }
+            assert!(rs[i].x >= 0.0 && rs[i].x + rs[i].w <= render::LOGICAL_W);
+            assert!(rs[i].y + rs[i].h <= render::LOGICAL_H);
+        }
+        // All grid buttons are the regular size again (bars live inside them).
+        for i in 1..7 {
+            assert_eq!(rs[i].h, 56.0, "button {i} grew");
+        }
     }
 }

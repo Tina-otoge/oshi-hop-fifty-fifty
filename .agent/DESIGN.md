@@ -103,7 +103,7 @@ intact for the whole effect.
   white 4-point star particles drift outward every `0.1 s`.
 - **Timer**: the flight power bar above the head filled gold, with the remaining seconds; the
   last `2 s` (`SUPERSTAR_WARN_S`) flicker as a warning.
-- **Jumps**: every bounce (normal, moving, ghost, glass gauntlet, spring) uses the stronger of
+- **Jumps**: every bounce (normal, moving, ghost, spring) uses the stronger of
   the pad's own launch and the Bumper launch (`vy = -1050 px/s`), and sets the `0.35 s`
   salto (`FLIP_TIME`). Bounces still count for the fresh-pad combo, and glass decoys still
   shatter instead of giving a free landing.
@@ -141,14 +141,14 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 | `1800 - 3500m` | `84 - 130` | 24% | 38% (`140 px/s`) | 28% | 10% | 20% | 8% | 3.5% | 55% (All) |
 | `3500m+` | `92 - 136` | 18% | 44% (`155 px/s`) | 30% | 8% | 22% | 7% | 3.5% | 65% (All) |
 
-*Note*: Starting floor at `y = 740` always has 5 evenly spaced Regular pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Break after use one-time pad (`y <= 590`) and one Glass bait decoy (`y <= 470`), so players meet both before they matter (owner request).
+*Note*: Starting floor at `y = 740` always has 5 evenly spaced Regular pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Break after use one-time pad (`y <= 590`) and one Glass bait decoy (`y <= 470`), so players can safely learn what both do off the guaranteed chain before they matter on the real path (owner request).
 
 ### 2.7 Special Events (rare, 1,000 m+ only)
 Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chance to start a special event; after one ends there is a **5-screen (400 m)** quiet stretch before another can roll, so events stay rare (about one per ~2,000 m climbed). The event zone starts at the generation frontier (about a screen above the roll, where the event-themed content spawns), so the ruler draws a **dashed line in the event color with the event name** there and a **black-and-white checkered finish line** at the zone's end; the alert (chat burst, label popup, sfx) and the screen glow (pulsing wash + border, bottom progress bar, event label) fire only once the player reaches that start line (the same height crossing the milestone confetti uses). When the climb passes the finish line, a **surge of 8 superchats** pays out at once (`Event` chat pool lines, all forced superchats).
 
 | Event | Duration | Effect on the generator |
 |---|---|---|
-| **Glass Gauntlet** | 3-5 screens | Only Glass bait on the path; each path pad bounces once (`vy = -730`) then shatters (classic breakable behavior, `bounce_then_break`) |
+| **Break Platforms Gauntlet** | 3-5 screens | Only break-after-use pads on the guaranteed path, each with `BREAK_GAUNTLET_BOUNCES = 2` bounces before it vanishes (a 1-bounce path is an unplayable one-life ladder); glass decoys are suppressed while the event runs |
 | **Conveyor Only** | 3-5 screens | Only Moving platforms on the guaranteed path |
 | **Wrap Loop** | 2-3 screens | Only jumps that require the screen wrap: path pads are static with gap `124..136 px` and `|dx| > 256 px`, so the wrap distance is the only reachable one |
 | **Money Rush** | `10 s`, time-bound | No layout change; a forced superchat pair every `0.5 s` while active. **Not height-bound**: triggers at random times (its own per-second roll above 1,000 m, `1/90` per roll, 60 s quiet after) and lasts a fixed 10 s regardless of height, so standing still never farms it; it has no start/finish lines on the ruler and alerts immediately |

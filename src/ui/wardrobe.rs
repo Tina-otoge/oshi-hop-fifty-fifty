@@ -28,7 +28,8 @@ const STAGE: Rect = Rect {
 const TAB_Y: f32 = 232.0;
 const TAB_H: f32 = 48.0;
 const TAB_GAP: f32 = 6.0;
-/// Collection bars under the tab row: one `own` line per cosmetic kind.
+/// Collection lines under the tab row, one `own` line per cosmetic kind (the same
+/// full-width line style the milestones page uses for its bar).
 const BARS_Y: f32 = 286.0;
 const BAR_H: f32 = 16.0;
 const BAR_PITCH: f32 = 19.0;
@@ -70,6 +71,7 @@ fn equipped(cx: &Ctx, kind: ItemKind) -> &str {
     }
 }
 
+/// Four equal-width tab pills filling the 456 px row, each tall enough for its bar.
 fn tab_rects(cx: &Ctx) -> Vec<Rect> {
     let widths: Vec<f32> = TABS
         .iter()
@@ -559,5 +561,13 @@ mod tests {
         assert_eq!(ids[3], ItemKind::Background);
         assert_eq!(TABS[3].0, "BACKGROUNDS");
         assert_eq!(TABS.len(), 4);
+    }
+
+    #[test]
+    fn tab_pills_are_regular_and_the_bars_sit_below_them() {
+        // Tabs are the plain 48 px pills again; the collection lines live under
+        // them and the list viewport starts below those lines.
+        const { assert!(TAB_H == 48.0) };
+        const { assert!(VIEW.y >= BARS_Y + 4.0 * BAR_PITCH) };
     }
 }

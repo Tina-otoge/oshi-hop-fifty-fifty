@@ -1215,8 +1215,8 @@ mod tests {
             ..stats(1500)
         };
         s.events_seen[EventKind::MoneyRush.index()] = 1;
-        s.events_seen[EventKind::GlassGauntlet.index()] = 1;
-        s.events_cleared[EventKind::GlassGauntlet.index()] = 1;
+        s.events_seen[EventKind::BreakGauntlet.index()] = 1;
+        s.events_cleared[EventKind::BreakGauntlet.index()] = 1;
         s.events_seen[EventKind::LoopGauntlet.index()] = 1;
         let ids: Vec<&str> = finish_run(&mut save, &s)
             .achievements
@@ -1226,7 +1226,7 @@ mod tests {
         for id in [
             "hype_train_3",
             "superchat_top_20",
-            "event_glass_gauntlet",
+            "event_break_gauntlet",
             "event_money_rush",
         ] {
             assert!(ids.contains(&id), "missing {id}");
@@ -1234,7 +1234,7 @@ mod tests {
         for id in ["superchat_money_1000", "chat_1000", "event_wrap_loop"] {
             assert!(!ids.contains(&id), "{id} unlocked too early");
         }
-        assert_eq!(save.events_seen.get("glass_gauntlet"), Some(&1));
+        assert_eq!(save.events_seen.get("break_gauntlet"), Some(&1));
         assert_eq!(save.events_cleared.get("money_rush"), None);
 
         let s = RunStats {

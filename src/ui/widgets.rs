@@ -245,26 +245,45 @@ pub fn scrollbar(view: Rect, offset: f32, content_h: f32) {
 /// bar between them filled to `cur/total` (gold once complete). `r.h` is the text row
 /// height; the bar is centered inside it.
 pub fn progress_line(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32) {
+    progress_line_sized(cx, r, label, cur, total, 11.0);
+}
+
+/// [`progress_line`] at an explicit text `size` (mini bars inside menu buttons use 9).
+pub fn progress_line_sized(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32, size: f32) {
     let f = &cx.fonts.bold;
-    render::draw_text(f, label, 11.0, v2(r.x, r.y), pal::MUTED, Align::Left, None);
+    render::draw_text(f, label, size, v2(r.x, r.y), pal::MUTED, Align::Left, None);
+    let lw = render::text_width(f, label, size);
+    progress_bar_sized(
+        cx,
+        Rect::new(r.x + lw + 6.0, r.y, r.w - lw - 6.0, r.h),
+        cur,
+        total,
+        size,
+    );
+}
+
+/// Progress bar with `cur/total` at the right edge of `r` and no label (for bars
+/// that live inside a button whose label is the button's own text).
+pub fn progress_bar(cx: &Ctx, r: Rect, cur: u32, total: u32) {
+    progress_bar_sized(cx, r, cur, total, 11.0);
+}
+
+/// [`progress_bar`] at an explicit text `size`.
+pub fn progress_bar_sized(cx: &Ctx, r: Rect, cur: u32, total: u32, size: f32) {
+    let f = &cx.fonts.bold;
     let count = format!("{cur}/{total}");
-    let cw = render::text_width(f, &count, 11.0);
+    let cw = render::text_width(f, &count, size);
     render::draw_text(
         f,
         &count,
-        11.0,
+        size,
         v2(r.x + r.w, r.y),
         pal::INK,
         Align::Right,
         None,
     );
-    let lw = render::text_width(f, label, 11.0);
-    let bar = Rect::new(
-        r.x + lw + 8.0,
-        r.y + (r.h - 8.0) / 2.0,
-        (r.w - lw - cw - 16.0).max(0.0),
-        8.0,
-    );
+    let bh = (size * 0.7).max(5.0);
+    let bar = Rect::new(r.x, r.y + (r.h - bh) / 2.0, (r.w - cw - 6.0).max(0.0), bh);
     render::pill(bar, pal::rgb(0xE2E8F0), Some((pal::INK, 1.0)));
     let frac = cur as f32 / total.max(1) as f32;
     if frac > 0.0 {
@@ -276,6 +295,62 @@ pub fn progress_line(cx: &Ctx, r: Rect, label: &str, cur: u32, total: u32) {
         };
         render::pill(Rect::new(bar.x, bar.y, fill_w, bar.h), c, None);
     }
+}
+
+/// A regular-sized menu button that carries collection counts inside it, under the
+/// `label`: each `(label, cur, total)` is drawn as plain `LABEL n/m` text (no bar),
+/// split across the remaining width (two per row, so two counts sit half/half the
+/// width instead of stacked). Returns true when tapped.
+pub fn button_with_counts(
+    cx: &Ctx,
+    r: Rect,
+    label: &str,
+    style: Style,
+    focused: bool,
+    counts: &[(&str, u32, u32)],
+) -> bool {
+    let p = &cx.input.pointer;
+    let held = p.held(r);
+    let tapped = p.tapped(r);
+    let dy = if held { 2.0 } else { 0.0 };
+    let rr = Rect::new(r.x, r.y + dy, r.w, r.h);
+    let (fill, border, text) = style_colors(style, held);
+    if !held {
+        let shadow = Rect::new(r.x + 3.0, r.y + 4.0, r.w, r.h);
+        render::fill_rounded_rect(shadow, 12.0, pal::CARD_SHADOW);
+    }
+    let bw = if style == Style::Gold { 3.0 } else { 2.0 };
+    render::rounded_rect(rr, 12.0, fill, Some((border, bw)));
+    render::text_in_rect(
+        &cx.fonts.bold,
+        label,
+        13.0,
+        Rect::new(rr.x, rr.y, rr.w, 20.0),
+        text,
+    );
+    let n = counts.len();
+    if n > 0 {
+        let cols = if n > 2 { 2 } else { n };
+        let rows = n.div_ceil(cols);
+        let area = Rect::new(rr.x + 8.0, rr.y + 22.0, rr.w - 16.0, rr.h - 26.0);
+        let gap = 4.0;
+        let cw = (area.w - gap * (cols - 1) as f32) / cols as f32;
+        let ch = (area.h - gap * (rows - 1) as f32) / rows as f32;
+        for (i, (lab, cur, total)) in counts.iter().enumerate() {
+            let lr = Rect::new(
+                area.x + (i % cols) as f32 * (cw + gap),
+                area.y + (i / cols) as f32 * (ch + gap),
+                cw,
+                ch,
+            );
+            let s = format!("{lab} {cur}/{total}");
+            render::text_in_rect(&cx.fonts.bold, &s, 9.0, lr, pal::MUTED);
+        }
+    }
+    if focused {
+        focus_ring(rr, cx.time);
+    }
+    tapped
 }
 
 /// Screen header text (22 px bold) centered at `y`.
