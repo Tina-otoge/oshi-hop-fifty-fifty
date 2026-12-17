@@ -291,7 +291,7 @@ The RNG core ring is gold, 0.18 alpha, r 120 and under the chat band. The center
 
 ## 6. Copy (ASCII)
 - Tab label: `BACKGROUNDS`
-- Row lock text (gacha items): `LOCKED - Pull on the Stage or BGM Banner`
+- Row lock text (gacha items): `LOCKED - Pull on the MERCH BANNER` (BGMs: `LOCKED - Pull on the BGM BANNER`)
 - Row lock text (milestones): `LOCKED - Milestone: <milestone title>`, read from `assets/milestones.ini`
 - Stage lock pill: `LOCKED`
 - Gacha card kind tag: `BACKGROUND`; card line under the name: `NEW STREAM SET! Chat says it looks expensive.`

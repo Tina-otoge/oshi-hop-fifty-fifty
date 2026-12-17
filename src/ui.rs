@@ -335,6 +335,7 @@ pub fn lock_text(def: &ItemDef) -> String {
             |a| format!("LOCKED - Milestone: {}", a.title),
         ),
         (content::ItemKind::Character, _) => copy::gacha_line("locked_oshi").to_string(),
+        (content::ItemKind::Bgm, _) => copy::gacha_line("locked_bgm").to_string(),
         _ => copy::gacha_line("locked_cosmetic").to_string(),
     }
 }

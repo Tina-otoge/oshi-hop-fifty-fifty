@@ -365,6 +365,7 @@ mod tests {
         "all_owned",
         "locked_oshi",
         "locked_cosmetic",
+        "locked_bgm",
     ];
 
     #[test]

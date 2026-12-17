@@ -14,4 +14,5 @@ new_background: NEW STREAM SET! Chat says it looks expensive.
 not_enough_money: NOT ENOUGH MONEY! STREAM LONGER!
 all_owned: WHALE STATUS ACHIEVED! EVERYTHING OWNED.
 locked_oshi: LOCKED - Pull on the Oshi Banner
-locked_cosmetic: LOCKED - Pull on the Stage or BGM Banner
+locked_cosmetic: LOCKED - Pull on the MERCH BANNER
+locked_bgm: LOCKED - Pull on the BGM BANNER
