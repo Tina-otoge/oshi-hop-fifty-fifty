@@ -35,7 +35,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--screen-shot <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 23] = [
+pub const SHOT_SCREENS: [&str; 25] = [
     "title",
     "main_menu",
     "char_select",
@@ -45,6 +45,7 @@ pub const SHOT_SCREENS: [&str; 23] = [
     "gacha_stage",
     "gacha_preview",
     "gacha_preview_5",
+    "gacha_preview_skin",
     "gacha_results",
     "wardrobe",
     "jukebox",
@@ -59,6 +60,7 @@ pub const SHOT_SCREENS: [&str; 23] = [
     "icons",
     "game_over_pb",
     "wardrobe_backgrounds",
+    "wardrobe_platforms",
 ];
 /// Frames rendered before a capture (the 10-pull flip needs ~1.8 s to settle).
 const SHOT_FRAMES: u32 = 60;
@@ -254,6 +256,12 @@ impl App {
                     g.shot_preview(cx, "twin_wan", true);
                 }
             }
+            "gacha_preview_skin" => {
+                self.go(cx, Dest::Gacha);
+                if let Screen::Gacha(g) = &mut self.screen {
+                    g.shot_preview(cx, skin.unwrap_or("sketchbook_mint"), false);
+                }
+            }
             "gacha_results" => {
                 self.go(cx, Dest::Gacha);
                 cx.save.money = cx.save.money.max(economy::TEN_PULL_PRICE);
@@ -266,6 +274,12 @@ impl App {
                 self.go(cx, Dest::Wardrobe);
                 if let Screen::Wardrobe(s) = &mut self.screen {
                     s.focus_tab(&cx.save, 3);
+                }
+            }
+            "wardrobe_platforms" => {
+                self.go(cx, Dest::Wardrobe);
+                if let Screen::Wardrobe(s) = &mut self.screen {
+                    s.focus_tab(&cx.save, 2);
                 }
             }
             "jukebox" => {

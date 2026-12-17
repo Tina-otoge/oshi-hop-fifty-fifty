@@ -246,6 +246,7 @@ impl Preview {
                 def.id,
                 &cx.save.equipped_trail,
                 &cx.save.equipped_platform,
+                &wardrobe::SIDE_PADS,
                 v2(ART.x + ART.w / 2.0, ART.y + ART.h - 34.0),
             ),
             ItemKind::Trail => wardrobe::preview(
@@ -254,22 +255,30 @@ impl Preview {
                 &cx.save.equipped_hat,
                 def.id,
                 &cx.save.equipped_platform,
+                &wardrobe::SIDE_PADS,
                 v2(ART.x + ART.w / 2.0, ART.y + ART.h - 34.0),
             ),
             ItemKind::PlatformSkin => {
                 let base_y = ART.y + ART.h - 52.0;
                 let bob = (cx.time * 2.0).sin() * 2.0;
                 let looks = [
-                    (PlatformLook::SketchPad, -112.0),
-                    (PlatformLook::Conveyor { dir: 1.0 }, 0.0),
-                    (PlatformLook::CopiumGlass { shatter: 0.0 }, 112.0),
+                    (PlatformLook::SketchPad, -138.0),
+                    (PlatformLook::Conveyor { dir: 1.0 }, -46.0),
+                    (PlatformLook::CopiumGlass { shatter: 0.0 }, 46.0),
+                    (
+                        PlatformLook::GhostPing {
+                            bounces_left: 2,
+                            vanish: 0.0,
+                        },
+                        138.0,
+                    ),
                 ];
                 for (look, dx) in looks {
                     render::draw_platform(
                         look,
                         def.id,
                         v2(ART.x + ART.w / 2.0 + dx, base_y + bob),
-                        88.0,
+                        80.0,
                         cx.time,
                     );
                 }

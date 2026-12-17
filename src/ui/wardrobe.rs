@@ -3,7 +3,7 @@
 //! equip on tap; locked rows preview at full look and only buzz.
 
 use macroquad::color::Color;
-use macroquad::math::Rect;
+use macroquad::math::{Rect, Vec2};
 
 use super::nav::wrap;
 use super::widgets;
@@ -87,7 +87,7 @@ fn tab_rects(cx: &Ctx) -> Vec<Rect> {
 }
 
 /// Locked backgrounds at full look plus a padlock at the swatch's bottom-right.
-fn draw_lock(c: macroquad::math::Vec2, s: f32) {
+fn draw_lock(c: Vec2, s: f32) {
     render::circle(
         v2(c.x, c.y - 0.18 * s),
         0.26 * s,
@@ -350,6 +350,11 @@ impl Wardrobe {
             &hat,
             &trail,
             &skin,
+            if sel.kind == ItemKind::PlatformSkin {
+                &SKIN_SIDE_PADS
+            } else {
+                &SIDE_PADS
+            },
             v2(150.0, 196.0),
         );
 
@@ -475,7 +480,7 @@ pub(crate) fn band_cycle(time: f32) -> (usize, f32) {
 }
 
 /// Twelve trail particles streaming down from a chibi whose feet are at `feet`.
-pub fn trail_particles(t: f32, trail: &str, feet: macroquad::math::Vec2) {
+pub fn trail_particles(t: f32, trail: &str, feet: Vec2) {
     for k in 0..12u32 {
         let age = ((t * 2.2 + k as f32 / 12.0).fract()).min(0.99);
         let pos = v2(
@@ -486,6 +491,27 @@ pub fn trail_particles(t: f32, trail: &str, feet: macroquad::math::Vec2) {
     }
 }
 
+/// Pads around the chibi's own pad, offsets from its feet.
+pub const SIDE_PADS: [(PlatformLook, Vec2); 2] = [
+    (PlatformLook::SketchPad, Vec2::new(-70.0, -30.0)),
+    (PlatformLook::Conveyor { dir: 1.0 }, Vec2::new(70.0, -50.0)),
+];
+/// The platforms tab shows every pad type a skin recolors.
+const SKIN_SIDE_PADS: [(PlatformLook, Vec2); 3] = [
+    (PlatformLook::Conveyor { dir: 1.0 }, Vec2::new(-80.0, -30.0)),
+    (
+        PlatformLook::CopiumGlass { shatter: 0.0 },
+        Vec2::new(70.0, -50.0),
+    ),
+    (
+        PlatformLook::GhostPing {
+            bounces_left: 2,
+            vanish: 0.0,
+        },
+        Vec2::new(-80.0, -100.0),
+    ),
+];
+
 /// Chibi jumping on a sample pad with trail particles (feet rest on `base`).
 pub fn preview(
     cx: &Ctx,
@@ -493,7 +519,8 @@ pub fn preview(
     hat: &str,
     trail: &str,
     skin: &str,
-    base: macroquad::math::Vec2,
+    side_pads: &[(PlatformLook, Vec2)],
+    base: Vec2,
 ) {
     let t = cx.time;
     let period = 1.1;
@@ -501,20 +528,9 @@ pub fn preview(
     let lift = 4.0 * ph * (1.0 - ph) * 70.0;
     let feet = v2(base.x, base.y - lift);
     let rising = ph < 0.5;
-    render::draw_platform(
-        PlatformLook::SketchPad,
-        skin,
-        v2(base.x - 70.0, base.y - 30.0),
-        72.0,
-        t,
-    );
-    render::draw_platform(
-        PlatformLook::Conveyor { dir: 1.0 },
-        skin,
-        v2(base.x + 70.0, base.y - 50.0),
-        72.0,
-        t,
-    );
+    for &(look, offset) in side_pads {
+        render::draw_platform(look, skin, base + offset, 72.0, t);
+    }
     render::draw_platform(
         PlatformLook::SketchPad,
         skin,
