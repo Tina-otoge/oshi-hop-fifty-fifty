@@ -51,39 +51,77 @@ pub(crate) fn fifty_fifi(sk: &mut Sketch, cx: &Ctx) {
 
 // nod: Genshin Impact (Sangonomiya Kokomi)
 pub(crate) fn koko_nocrit(sk: &mut Sketch, cx: &Ctx) {
-    let periwinkle = rgb(0xA5B4FC);
-    let fin = rgb(0x818CF8);
-    let cream = rgb(0xEEF2FF);
-    let peach = rgb(0xFDBA74);
+    let hair = rgb(0xF9D2C0);
+    let tips = rgb(0xC4BEEA);
+    let outfit = rgb(0x4B3F8F);
+    let skirt = rgb(0xC9BDF5);
+    let white = rgb(0xF8FAFC);
+    let fin = rgb(0x7C6BC9);
+    let fin_ridge = rgb(0x4B3F8F);
+    let gold = rgb(0xF2C14E);
     let f = cx.f;
-    body(sk, cx, periwinkle, periwinkle, fin);
-    sk.sil_ellipse(v2(0.0, -29.0), 14.2, 10.5, 0.0, periwinkle);
+    let b = cx.back();
+    sk.sil(
+        pts(&[
+            (b * 6.0, -40.0),
+            (b * 15.0, -38.0),
+            (b * 18.0, -26.0),
+            (b * 15.0, -15.0),
+            (b * 9.0, -24.0),
+        ]),
+        hair,
+    );
+    sk.sil_ellipse(v2(b * 15.0, -17.0), 3.2, 4.5, 0.0, tips);
+    body(sk, cx, outfit, outfit, white);
+    sk.sil_front(
+        pts(&[(-9.0, -13.5), (9.0, -13.5), (12.5, -6.5), (-12.5, -6.5)]),
+        skirt,
+    );
+    sk.line(pts(&[(-9.0, -13.0), (9.0, -13.0)]), 1.4, white);
+    sk.circle(v2(0.0, -16.0), 1.3, gold);
     head(sk, 12.0);
     face(sk, cx, Eyes::Normal);
-    hair_cap(sk, peach, 13.0);
-    bangs(sk, peach, -11.0, 11.0, -32.5, 3, 3.0);
-    sk.sil_front(
-        pts(&[
-            (-8.0, -19.5),
-            (8.0, -19.5),
-            (11.5, -13.0),
-            (9.5, -9.5),
-            (-9.5, -9.5),
-            (-11.5, -13.0),
-        ]),
-        cream,
-    );
-    sk.line(pts(&[(-9.5, -10.0), (9.5, -10.0)]), 1.2, periwinkle);
-    sk.sil_front(
-        pts(&[
-            (f * 5.6, -40.4),
-            (f * 9.6, -45.2),
-            (f * 12.6, -35.8),
-            (f * 7.0, -34.4),
-        ]),
-        fin,
-    );
-    sk.circle(v2(f * 8.4, -33.4), 1.3, pal::WHITE);
+    hair_cap(sk, hair, 13.0);
+    bangs(sk, hair, -11.0, 11.0, -32.5, 3, 3.0);
+    side_locks(sk, tips, 11.0);
+    for s in [-1.0f32, 1.0] {
+        sk.sil_front(
+            pts(&[
+                (s * 6.0, -40.0),
+                (s * 8.0, -47.5),
+                (s * 13.0, -46.0),
+                (s * 12.0, -39.0),
+            ]),
+            fin,
+        );
+        for k in 0..2 {
+            let o = k as f32 * 1.8;
+            sk.line(
+                pts(&[(s * (8.0 + o), -40.5), (s * (9.6 + o), -45.5)]),
+                0.8,
+                fin_ridge,
+            );
+        }
+    }
+
+    let bob = (cx.t * 2.4).sin() * 2.0;
+    let jelly = v2(-f * 19.0, -30.0 + bob);
+    sk.sil_ellipse(jelly, 5.2, 4.2, 0.0, pal::with_alpha(fin, 0.95));
+    sk.circle(jelly + v2(-1.6, -0.6), 0.8, fin);
+    sk.circle(jelly + v2(1.6, -0.6), 0.8, fin);
+    for k in 0..3 {
+        let x = -3.0 + k as f32 * 3.0;
+        let wig = (cx.t * 3.0 + k as f32 * 1.7).sin() * 0.9;
+        sk.line(
+            pts(&[
+                (jelly.x + x, jelly.y + 3.4),
+                (jelly.x + x + wig, jelly.y + 6.6),
+                (jelly.x + x - wig, jelly.y + 9.4),
+            ]),
+            1.1,
+            tips,
+        );
+    }
 }
 
 // nod: KonoSuba (Megumin)

@@ -188,7 +188,7 @@ fn print_help() {
         (
             "--event <kind>",
             "debug: boot straight into a run with forced events (100 m normal, event, 100 m normal, ...), unlocked, never saved",
-            &["kinds: all, break, moving, wrap, money, enemy, power"],
+            &["kinds: all, break, moving, wrap, money, enemy, power, raid"],
         ),
         ("--gallery", "interactive sprites gallery", &[]),
         (

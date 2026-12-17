@@ -392,6 +392,11 @@ impl Generator {
             Some(EventKind::MovingGauntlet) => kind = PlatformKind::Moving,
             // Loop pads must be static so the forced wrap placement applies.
             Some(EventKind::LoopGauntlet) => kind = PlatformKind::Regular,
+            Some(EventKind::BunnyParadise)
+                if !matches!(kind, PlatformKind::Regular | PlatformKind::Moving) =>
+            {
+                kind = PlatformKind::Regular;
+            }
             _ => {}
         }
         let mut p = if kind == PlatformKind::Moving {
@@ -408,7 +413,8 @@ impl Generator {
             p.bounces_left = roll_break_hits(&mut self.rng);
         }
         let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
-        if springy && self.rng.chance(band.spring) {
+        let bunny_everywhere = self.event == Some(EventKind::BunnyParadise);
+        if springy && (bunny_everywhere || self.rng.chance(band.spring)) {
             p.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),
                 anim: SPRING_ANIM,
@@ -726,6 +732,19 @@ mod tests {
             (0.35..=0.65).contains(&two_share),
             "two-hit share {two_share:.2} of {total} pads should be near 50/50"
         );
+    }
+
+    #[test]
+    fn bunny_paradise_puts_a_bunny_on_every_path_pad() {
+        for seed in 0..16u64 {
+            let (platforms, _, _) = generate_event_to(seed, 600.0, EventKind::BunnyParadise);
+            let path: Vec<&Platform> = platforms
+                .iter()
+                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
+                .collect();
+            assert!(path.len() > 10);
+            assert!(path.iter().all(|p| p.spring.is_some()), "seed {seed}");
+        }
     }
 
     #[test]

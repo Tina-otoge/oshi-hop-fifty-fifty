@@ -110,6 +110,11 @@ const COMBO_BREAK_K_MAX: u32 = 999;
 const QUIET_PB_RESERVED_AFTER: u32 = 3;
 const REGULAR_ALPHA: f32 = 158.0 / 255.0;
 const REGULAR_OUTLINE_ALPHA: f32 = 0.72;
+/// Stream Raid pacing and the factor on every superchat roll while it runs.
+const RAID_TICK_S: f32 = 0.4;
+const RAID_PER_TICK: usize = 2;
+const RAID_SUPERCHAT_MULT: f32 = 0.25;
+
 /// After-death colored comments are cosmetic (no payout); in-run they are superchats.
 const COLORED_ALPHA: f32 = 190.0 / 255.0;
 const PREMIUM_OUTLINE_ALPHA: f32 = 0.82;
@@ -546,6 +551,9 @@ pub struct Danmaku {
     near_t: f32,
     /// Superchats spawned in-run awaiting payout: `(amount, lane y)` per spawn.
     superchat_spawns: Vec<(u32, f32)>,
+    /// Stream Raid running: extra comment ticks, lower superchat odds.
+    raid: bool,
+    raid_t: f32,
     /// `time` of the last superchat that actually spawned; drives the combo > 40
     /// guarantee (`COMBO_SUPERCHAT_FROM`).
     last_superchat_t: f32,
@@ -618,6 +626,8 @@ impl Danmaku {
             near_window: None,
             near_t: 0.0,
             superchat_spawns: Vec::new(),
+            raid: false,
+            raid_t: 0.0,
             last_superchat_t: 0.0,
             doomed_fired: false,
             event: EVENT_KINDS[0],
@@ -830,7 +840,11 @@ impl Danmaku {
             self.death_trickle(dt);
         } else if height_m >= AMBIENT_MIN_M {
             self.ambient_tick(dt, height_m);
-            self.combo_superchat_tick();
+            if self.raid {
+                self.raid_tick(dt);
+            } else {
+                self.combo_superchat_tick();
+            }
         }
     }
 
@@ -1593,7 +1607,32 @@ impl Danmaku {
     /// DESIGN §7.3.1 superchat roll: base chance from the live viewer count plus the
     /// combo term, times the burst multiplier (`mult`), capped at `SUPERCHAT_ROLL_CAP`.
     fn superchat_roll(&self, mult: f32) -> f32 {
+        let mult = if self.raid {
+            mult * RAID_SUPERCHAT_MULT
+        } else {
+            mult
+        };
         superchat_roll(self.viewers, self.combo, mult)
+    }
+
+    /// Stream Raid on or off (set by the game from the running event).
+    pub fn set_raid(&mut self, on: bool) {
+        if on && !self.raid {
+            self.raid_t = 0.0;
+        }
+        self.raid = on;
+    }
+
+    /// A raid adds `RAID_PER_TICK` ambient lines every `RAID_TICK_S` on top of the
+    /// regular cadence; each still rolls its superchat at the lowered raid odds.
+    fn raid_tick(&mut self, dt: f32) {
+        self.raid_t -= dt;
+        while self.raid_t <= 0.0 {
+            self.raid_t += RAID_TICK_S;
+            for _ in 0..RAID_PER_TICK {
+                self.ambient();
+            }
+        }
     }
 
     /// Resolve a line's superchat outcome, thin it if it does not pay, then spawn it.
