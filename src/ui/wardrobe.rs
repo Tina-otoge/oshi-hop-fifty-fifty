@@ -12,6 +12,7 @@ use crate::audio::Sfx;
 use crate::content::backgrounds;
 use crate::content::{self, ItemDef, ItemKind, Source};
 use crate::render::{self, Align, PlatformLook, Pose, palette as pal, v2};
+use crate::save;
 
 const TABS: [(&str, ItemKind); 4] = [
     ("PROPS", ItemKind::Hat),
@@ -57,6 +58,15 @@ pub struct Wardrobe {
 
 fn items(tab: usize) -> Vec<&'static ItemDef> {
     content::items_of_kind(TABS[tab].1).collect()
+}
+
+/// Re-selecting the equipped prop unequips it, same as picking "none".
+fn equip_target<'a>(cx: &Ctx, def: &'a ItemDef) -> &'a str {
+    if def.kind == ItemKind::Hat && equipped(cx, def.kind) == def.id {
+        save::DEFAULT_HAT
+    } else {
+        def.id
+    }
 }
 
 fn equipped(cx: &Ctx, kind: ItemKind) -> &str {
@@ -180,7 +190,7 @@ impl Wardrobe {
             cx.sfx(Sfx::UiMove);
         }
         if keys.confirm() && n > 0 {
-            cx.try_equip(list[self.focus].id);
+            cx.try_equip(equip_target(cx, list[self.focus]));
         }
         let content_h = n as f32 * (ROW_H + ROW_GAP);
         let (input, dt) = (cx.input, cx.dt);
@@ -203,7 +213,7 @@ impl Wardrobe {
         if let Some(i) = tapped {
             self.focus = i;
             if cx.save.is_unlocked(list[i].id) {
-                cx.try_equip(list[i].id);
+                cx.try_equip(equip_target(cx, list[i]));
             } else {
                 cx.sfx(Sfx::UiDenied);
             }
