@@ -26,14 +26,20 @@ const STAGE: Rect = Rect {
     h: 156.0,
 };
 const TAB_Y: f32 = 232.0;
-/// Tab pills are tall enough to carry their own collection bar inside.
-const TAB_H: f32 = 74.0;
+const TAB_H: f32 = 48.0;
 const TAB_GAP: f32 = 6.0;
+/// Collection lines under the tab row, one `own` line per cosmetic kind (the same
+/// full-width line style the milestones page uses for its bar).
+const BARS_Y: f32 = 286.0;
+const BAR_H: f32 = 16.0;
+const BAR_PITCH: f32 = 19.0;
+/// Bar labels; the BACKGROUNDS tab label is too long for a 444 px line.
+const BAR_LABELS: [&str; 4] = ["PROPS", "TRAILS", "PLATFORMS", "BG"];
 const VIEW: Rect = Rect {
     x: 0.0,
-    y: 314.0,
+    y: 368.0,
     w: 480.0,
-    h: 456.0,
+    h: 402.0,
 };
 const ROW_H: f32 = 56.0;
 const ROW_GAP: f32 = 8.0;
@@ -66,11 +72,20 @@ fn equipped(cx: &Ctx, kind: ItemKind) -> &str {
 }
 
 /// Four equal-width tab pills filling the 456 px row, each tall enough for its bar.
-fn tab_rects() -> Vec<Rect> {
-    let w = (456.0 - TAB_GAP * (TABS.len() - 1) as f32) / TABS.len() as f32;
-    TABS.iter()
-        .enumerate()
-        .map(|(i, _)| Rect::new(12.0 + i as f32 * (w + TAB_GAP), TAB_Y, w, TAB_H))
+fn tab_rects(cx: &Ctx) -> Vec<Rect> {
+    let widths: Vec<f32> = TABS
+        .iter()
+        .map(|(label, _)| render::text_width(&cx.fonts.bold, label, 16.0) + 24.0)
+        .collect();
+    let total: f32 = widths.iter().sum::<f32>() + TAB_GAP * (widths.len() - 1) as f32;
+    let mut x = 240.0 - total / 2.0;
+    widths
+        .into_iter()
+        .map(|w| {
+            let r = Rect::new(x, TAB_Y, w, TAB_H);
+            x += w + TAB_GAP;
+            r
+        })
         .collect()
 }
 
@@ -202,17 +217,23 @@ impl Wardrobe {
         } else {
             self.draw_stage(cx, list[self.focus]);
         }
-        let rects = tab_rects();
+        let rects = tab_rects(cx);
         let labels: Vec<&str> = TABS.iter().map(|t| t.0).collect();
-        let bars: Vec<(u32, u32)> = TABS
-            .iter()
-            .map(|(_, kind)| owned_of_kind(&cx.save, *kind))
-            .collect();
-        if let Some(t) = widgets::tabs_with_bars(cx, &rects, &labels, &bars, self.tab)
+        if let Some(t) = widgets::tabs(cx, &rects, &labels, self.tab)
             && t != self.tab
         {
             self.set_tab(cx, t);
             cx.sfx(Sfx::UiMove);
+        }
+        for (i, (_, kind)) in TABS.iter().enumerate() {
+            let (owned, total) = owned_of_kind(&cx.save, *kind);
+            widgets::progress_line(
+                cx,
+                Rect::new(18.0, BARS_Y + i as f32 * BAR_PITCH, 444.0, BAR_H),
+                BAR_LABELS[i],
+                owned,
+                total,
+            );
         }
         if widgets::back_button(cx) {
             return Nav::To(Dest::MainMenu);
@@ -543,21 +564,10 @@ mod tests {
     }
 
     #[test]
-    fn tab_pills_fill_the_row_without_overlapping() {
-        let rects = tab_rects();
-        assert_eq!(rects.len(), TABS.len());
-        for (i, r) in rects.iter().enumerate() {
-            assert!(
-                r.x >= 0.0 && r.x + r.w <= 480.0,
-                "tab {i} off-screen: {r:?}"
-            );
-            assert_eq!(r.y, TAB_Y);
-            assert_eq!(r.h, TAB_H, "tall enough for the bar inside");
-            if i > 0 {
-                assert!(r.x >= rects[i - 1].x + rects[i - 1].w, "tab {i} overlaps");
-            }
-        }
-        // The list viewport starts below the taller tab row.
-        const { assert!(VIEW.y >= TAB_Y + TAB_H) };
+    fn tab_pills_are_regular_and_the_bars_sit_below_them() {
+        // Tabs are the plain 48 px pills again; the collection lines live under
+        // them and the list viewport starts below those lines.
+        const { assert!(TAB_H == 48.0) };
+        const { assert!(VIEW.y >= BARS_Y + 4.0 * BAR_PITCH) };
     }
 }

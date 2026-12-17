@@ -4,7 +4,7 @@ use macroquad::math::{Rect, Vec2};
 
 use super::nav::grid_nav;
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, character_collection, fmt_thousands};
+use super::{Ctx, Dest, Nav, character_collection, fmt_thousands, owned_of_kind};
 use crate::audio::Sfx;
 use crate::content::{self, copy};
 use crate::economy;
@@ -66,22 +66,50 @@ pub struct MainMenu {
     greeted: bool,
 }
 
-/// The CHARACTERS button is taller than the others: its lower half carries the
-/// roster progress lines (own / lv.max) inside the button.
-const CHARACTERS_RECT: Rect = Rect::new(22.0, 418.0, 212.0, 112.0);
+/// Wardrobe kinds shown as mini bars inside the WARDROBE menu button.
+const WARDROBE_BAR_KINDS: [(&str, content::ItemKind); 4] = [
+    ("PROPS", content::ItemKind::Hat),
+    ("TRAILS", content::ItemKind::Trail),
+    ("PLATFORMS", content::ItemKind::PlatformSkin),
+    ("BG", content::ItemKind::Background),
+];
 
 fn rects() -> [Rect; 8] {
-    let right = |row: f32| Rect::new(246.0, 418.0 + row * 66.0, 212.0, 56.0);
+    let cell = |col: f32, row: f32| Rect::new(22.0 + col * 224.0, 418.0 + row * 66.0, 212.0, 56.0);
     [
-        Rect::new(60.0, 340.0, 360.0, 58.0),  // PLAY
-        CHARACTERS_RECT,                      // CHARACTERS (+ progress lines)
-        right(0.0),                           // GACHA
-        Rect::new(22.0, 544.0, 212.0, 56.0),  // WARDROBE
-        right(1.0),                           // JUKEBOX
-        Rect::new(22.0, 608.0, 212.0, 56.0),  // MILESTONES
-        right(2.0),                           // SETTINGS
-        Rect::new(134.0, 672.0, 212.0, 48.0), // QUIT
+        Rect::new(60.0, 340.0, 360.0, 58.0),
+        cell(0.0, 0.0),
+        cell(1.0, 0.0),
+        cell(0.0, 1.0),
+        cell(1.0, 1.0),
+        cell(0.0, 2.0),
+        cell(1.0, 2.0),
+        Rect::new(134.0, 630.0, 212.0, 48.0),
     ]
+}
+
+/// The mini progress bars shown inside the CHARACTERS / WARDROBE / JUKEBOX menu
+/// buttons (indices 1, 3, 4).
+fn menu_bars(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u32)> {
+    match i {
+        1 => {
+            let ((own, total), (lv_max, _)) = character_collection(s);
+            vec![("OWN", own, total), ("LV.MAX", lv_max, total)]
+        }
+        3 => WARDROBE_BAR_KINDS
+            .iter()
+            .map(|(label, kind)| {
+                let (owned, total) = owned_of_kind(s, *kind);
+                (*label, owned, total)
+            })
+            .collect(),
+        4 => {
+            let all = content::tracks::all_bgms();
+            let owned = all.iter().filter(|b| s.is_unlocked(b.id)).count() as u32;
+            vec![("OWN", owned, all.len() as u32)]
+        }
+        _ => Vec::new(),
+    }
 }
 
 fn dest(i: usize) -> Nav {
@@ -236,16 +264,16 @@ impl MainMenu {
                 _ => Style::Normal,
             };
             let size = if i == 0 { 22.0 } else { 16.0 };
-            let tapped = if i == 1 {
-                // The CHARACTERS button carries the roster bars inside itself.
-                let ((own, total), (lv_max, _)) = character_collection(s);
-                widgets::button_with_lines(
+            // CHARACTERS / WARDROBE / JUKEBOX carry their collection bars inside
+            // the regular-sized button.
+            let tapped = if matches!(i, 1 | 3 | 4) {
+                widgets::button_with_bars(
                     cx,
                     r,
                     &labels[i],
                     style,
                     i == self.focus,
-                    &[("OWN", own, total), ("LV.MAX", lv_max, total)],
+                    &menu_bars(i, s),
                 )
             } else {
                 widgets::button_ex(cx, r, &labels[i], size, style, i == self.focus, false)
@@ -390,6 +418,9 @@ mod tests {
             assert!(rs[i].x >= 0.0 && rs[i].x + rs[i].w <= render::LOGICAL_W);
             assert!(rs[i].y + rs[i].h <= render::LOGICAL_H);
         }
-        assert_eq!(rs[1], CHARACTERS_RECT);
+        // All grid buttons are the regular size again (bars live inside them).
+        for i in 1..7 {
+            assert_eq!(rs[i].h, 56.0, "button {i} grew");
+        }
     }
 }
