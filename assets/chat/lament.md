@@ -16,7 +16,6 @@ F in chat
 its so over
 rip the run
 not like this
-gravity diff
 so close tho
 noooo the pb pace
 that hurt to watch
