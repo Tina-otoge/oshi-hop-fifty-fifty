@@ -162,7 +162,7 @@ Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chan
 | Event | Duration | Effect on the generator |
 |---|---|---|
 | **Break Platforms Gauntlet** | 3-5 screens | Only break-after-use pads on the guaranteed path, each with the same 50/50 1-or-2 hit spawn roll as everywhere else (no all-one-hit ladder); glass decoys are suppressed while the event runs |
-| **Moving platforms madness** | 3-5 screens | Only Moving platforms on the guaranteed path |
+| **Moving Platforms Madness** | 3-5 screens | Only Moving platforms on the guaranteed path |
 | **Wrap Loop** | 2-3 screens | Only jumps that require the screen wrap: path pads are static with gap `124..136 px` and `|dx| > 256 px`, so the wrap distance is the only reachable one |
 | **Money Rush** | `10 s`, time-bound | No layout change; a forced superchat pair every `0.5 s` while active. **Not height-bound**: triggers at random times (its own per-second roll above 1,000 m, `1/90` per roll, 60 s quiet after) and lasts a fixed 10 s regardless of height, so standing still never farms it; it has no start/finish lines on the ruler and alerts immediately |
 | **Enemy Swarm** | 3-5 screens | `4` enemies per 420 px band instead of 1 (fairness rules unchanged) |
