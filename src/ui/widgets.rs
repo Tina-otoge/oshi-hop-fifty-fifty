@@ -321,27 +321,34 @@ pub fn button_with_counts(
     }
     let bw = if style == Style::Gold { 3.0 } else { 2.0 };
     render::rounded_rect(rr, 12.0, fill, Some((border, bw)));
+    // The title stays centered in the space above the counts strip.
+    let n = counts.len();
+    let cols = if n > 2 { 2 } else { n.max(1) };
+    let rows = n.div_ceil(cols);
+    let row_h = 15.0;
+    let gap = 3.0;
+    let counts_h = if n > 0 {
+        rows as f32 * row_h + (rows - 1) as f32 * gap
+    } else {
+        0.0
+    };
+    let title_h = rr.h - counts_h - 2.0;
     render::text_in_rect(
         &cx.fonts.bold,
         label,
-        13.0,
-        Rect::new(rr.x, rr.y, rr.w, 20.0),
+        16.0,
+        Rect::new(rr.x, rr.y, rr.w, title_h),
         text,
     );
-    let n = counts.len();
     if n > 0 {
-        let cols = if n > 2 { 2 } else { n };
-        let rows = n.div_ceil(cols);
-        let area = Rect::new(rr.x + 8.0, rr.y + 22.0, rr.w - 16.0, rr.h - 26.0);
-        let gap = 4.0;
+        let area = Rect::new(rr.x + 8.0, rr.y + title_h + 2.0, rr.w - 16.0, counts_h);
         let cw = (area.w - gap * (cols - 1) as f32) / cols as f32;
-        let ch = (area.h - gap * (rows - 1) as f32) / rows as f32;
         for (i, (lab, cur, total)) in counts.iter().enumerate() {
             let lr = Rect::new(
                 area.x + (i % cols) as f32 * (cw + gap),
-                area.y + (i / cols) as f32 * (ch + gap),
+                area.y + (i / cols) as f32 * (row_h + gap),
                 cw,
-                ch,
+                row_h,
             );
             let s = format!("{lab} {cur}/{total}");
             render::text_in_rect(&cx.fonts.bold, &s, 9.0, lr, pal::MUTED);
