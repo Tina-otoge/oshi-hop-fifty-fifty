@@ -27,7 +27,10 @@ pub const MAX_GAP: f32 = 136.0;
 /// A bunny spring may be followed by more bunnies, each this far above the last (px, 10 px = 1 m).
 /// The spring apex is ~450 px, so the upper end still leaves room to land.
 pub const CHAIN_GAP: (f32, f32) = (200.0, 400.0);
-pub const CHAIN_MAX_LEN: i32 = 10;
+/// Share of glass decoys that carry a bunny: hit the bunny and the glass breaks too.
+const GLASS_BUNNY_CHANCE: f32 = 0.35;
+const CHAIN_LONG_CHANCE: f32 = 0.03;
+const CHAIN_ENEMY_CLEARANCE: f32 = 90.0;
 const CHAIN_MAX_DX: f32 = 150.0;
 pub const VANISH_TIME: f32 = 0.20;
 pub const SHATTER_TIME: f32 = 0.6;
@@ -252,6 +255,10 @@ pub struct Generator {
     /// finish line, and pads above it generate normal again, so the theme stops at the
     /// line instead of running on for the generator's lookahead past it.
     event: Option<(EventKind, f32)>,
+    /// World y of bunny chain pads still to place, highest last, and the x of the
+    /// chain's latest pad.
+    chain_pending: VecDeque<f32>,
+    chain_x: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -280,6 +287,8 @@ impl Generator {
             recent,
             intro: IntroPads::BreakAfterUse,
             event: None,
+            chain_pending: VecDeque::new(),
+            chain_x: 240.0,
         }
     }
 
@@ -423,8 +432,11 @@ impl Generator {
         if springy && (bunny_everywhere || self.rng.chance(band.spring)) {
             // Events theme the path layout (gauntlets, paradise), so chains only run in normal
             // play, and not before the first-screen intro pads are out.
-            if event.is_none() && matches!(self.intro, IntroPads::Done) {
-                chain_len = self.rng.range_i32(1, CHAIN_MAX_LEN) - 1;
+            if event.is_none()
+                && matches!(self.intro, IntroPads::Done)
+                && self.chain_pending.is_empty()
+            {
+                chain_len = self.roll_chain_len() - 1;
             }
             p.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),
@@ -477,8 +489,15 @@ impl Generator {
         {
             let dy = y + gap * self.rng.range_f32(0.35, 0.65);
             let dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
-            out.platforms
-                .push(Platform::new(PlatformKind::BreakImmediately, dx, dy));
+            let mut glass = Platform::new(PlatformKind::BreakImmediately, dx, dy);
+            if self.rng.chance(GLASS_BUNNY_CHANCE) {
+                glass.spring = Some(BunnySpring {
+                    offset: self.rng.range_f32(-22.0, 22.0),
+                    anim: SPRING_ANIM,
+                    endless: false,
+                });
+            }
+            out.platforms.push(glass);
         }
         self.intro_pad(&p, out);
         self.prev_x = (kind != PlatformKind::Moving).then_some(p.x);
@@ -487,15 +506,63 @@ impl Generator {
         if self.recent.len() > 48 {
             self.recent.pop_front();
         }
-        let (mut last_x, mut last_y) = (p.x, y);
+        if chain_len > 0 {
+            let mut chain_y = y;
+            for _ in 0..chain_len {
+                chain_y -= self.rng.range_f32(CHAIN_GAP.0, CHAIN_GAP.1);
+                self.chain_pending.push_back(chain_y);
+            }
+            self.chain_x = p.x;
+        }
         out.platforms.push(p);
-        for _ in 0..chain_len {
-            last_y -= self.rng.range_f32(CHAIN_GAP.0, CHAIN_GAP.1);
-            last_x = self
-                .rng
-                .range_f32(last_x - CHAIN_MAX_DX, last_x + CHAIN_MAX_DX)
-                .clamp(STATIC_MIN_X, STATIC_MAX_X);
-            let mut pad = Platform::new(PlatformKind::Regular, last_x, last_y);
+        self.emit_chain(out);
+    }
+
+    /// Bunnies in a chain: 1 to 4 most of the time, 5 to 10 only now and then.
+    fn roll_chain_len(&mut self) -> i32 {
+        if self.rng.chance(CHAIN_LONG_CHANCE) {
+            self.rng.range_i32(5, 10)
+        } else {
+            let r = self.rng.next_f32();
+            1 + [0.34, 0.62, 0.84].iter().filter(|&&t| r >= t).count() as i32
+        }
+    }
+
+    /// Bunny chain pads are held back until the path frontier reaches their height, so
+    /// the normal pads between them still generate and a chain pad can dodge them.
+    fn emit_chain(&mut self, out: &mut Spawns) {
+        while let Some(&y) = self.chain_pending.front() {
+            if self.prev_y > y {
+                break;
+            }
+            self.chain_pending.pop_front();
+            let mut spot = None;
+            for _ in 0..16 {
+                let x = self
+                    .rng
+                    .range_f32(self.chain_x - CHAIN_MAX_DX, self.chain_x + CHAIN_MAX_DX)
+                    .clamp(STATIC_MIN_X, STATIC_MAX_X);
+                let c = Vec2::new(x, y + PAD_H / 2.0);
+                let clear =
+                    self.recent.iter().all(|r| {
+                        (c.x - r.x).abs() >= PAD_W + 8.0 || (c.y - r.y).abs() >= PAD_H + 6.0
+                    }) && out
+                        .enemies
+                        .iter()
+                        .all(|e| (e.pos - c).length() >= CHAIN_ENEMY_CLEARANCE);
+                if clear {
+                    spot = Some(x);
+                    break;
+                }
+            }
+            let Some(x) = spot else {
+                // Nowhere to put it: the chain ends here.
+                self.chain_pending.clear();
+                break;
+            };
+            self.chain_x = x;
+            let mut pad = Platform::new(PlatformKind::Regular, x, y);
+            pad.guaranteed = false;
             pad.spring = Some(BunnySpring {
                 offset: self.rng.range_f32(-22.0, 22.0),
                 anim: SPRING_ANIM,
@@ -506,10 +573,6 @@ impl Generator {
                 self.recent.pop_front();
             }
             out.platforms.push(pad);
-        }
-        if chain_len > 0 {
-            self.prev_x = Some(last_x);
-            self.prev_y = last_y;
         }
     }
 
@@ -635,14 +698,6 @@ mod tests {
             assert!(height_m_at(path.last().unwrap().y) >= 20_000.0);
             for w in path.windows(2) {
                 let gap = w[0].y - w[1].y;
-                if w[0].spring.is_some() && gap > MAX_GAP {
-                    assert!(
-                        (CHAIN_GAP.0..=CHAIN_GAP.1).contains(&gap),
-                        "seed {seed}: chain gap {gap}"
-                    );
-                    assert!((w[0].x - w[1].x).abs() <= CHAIN_MAX_DX + 0.01);
-                    continue;
-                }
                 assert!(gap <= MAX_GAP, "seed {seed}: gap {gap} at y {}", w[1].y);
                 if let (
                     PlatformKind::Regular | PlatformKind::BreakAfterUse | PlatformKind::Bumper,
@@ -777,40 +832,39 @@ mod tests {
     }
 
     #[test]
-    fn bunny_chains_roll_one_to_ten_bunnies() {
-        let mut longest = 0;
-        let mut shortest = i32::MAX;
-        for seed in 0..16u64 {
-            let (platforms, _) = generate_to(seed, 20_000.0);
-            let mut path: Vec<&Platform> = platforms
+    fn bunny_chain_lengths_are_mostly_short() {
+        let mut g = Generator::new(5);
+        let rolls: Vec<i32> = (0..20_000).map(|_| g.roll_chain_len()).collect();
+        assert!(rolls.iter().all(|n| (1..=10).contains(n)));
+        let long = rolls.iter().filter(|&&n| n >= 5).count() as f32 / rolls.len() as f32;
+        assert!(long > 0.0 && long < 0.06, "long share {long}");
+        for n in 1..=4 {
+            assert!(rolls.contains(&n));
+        }
+    }
+
+    #[test]
+    fn bunny_chain_pads_are_extras_that_never_overlap_the_path() {
+        let mut chain_pads = 0;
+        for seed in 0..8u64 {
+            let (platforms, _) = generate_to(seed, 5_000.0);
+            for c in platforms
                 .iter()
-                .filter(|p| p.guaranteed && p.y < START_PAD_Y)
-                .collect();
-            path.sort_by(|a, b| b.y.total_cmp(&a.y));
-            let mut run = 0;
-            for (i, p) in path.iter().enumerate() {
-                let chained = i > 0
-                    && path[i - 1].spring.is_some()
-                    && path[i - 1].y - p.y > MAX_GAP
-                    && p.spring.is_some();
-                if p.spring.is_some() {
-                    run = if chained { run + 1 } else { 1 };
-                    let ends = path
-                        .get(i + 1)
-                        .is_none_or(|n| p.y - n.y <= MAX_GAP || n.spring.is_none());
-                    if ends {
-                        longest = longest.max(run);
-                        shortest = shortest.min(run);
-                    }
+                .filter(|p| !p.guaranteed && p.kind == PlatformKind::Regular && p.spring.is_some())
+            {
+                chain_pads += 1;
+                let others = platforms
+                    .iter()
+                    .filter(|o| !std::ptr::eq(*o, c) && o.kind != PlatformKind::BreakImmediately);
+                for o in others {
+                    let clear = (o.y - c.y).abs() >= PAD_H
+                        || o.kind == PlatformKind::Moving
+                        || (o.x - c.x).abs() >= PAD_W;
+                    assert!(clear, "seed {seed}: chain pad at {} overlaps {o:?}", c.y);
                 }
             }
         }
-        assert!(longest <= CHAIN_MAX_LEN, "chain of {longest}");
-        assert!(
-            longest >= 5,
-            "chains should reach well past 1, got {longest}"
-        );
-        assert_eq!(shortest, 1);
+        assert!(chain_pads > 20, "got {chain_pads}");
     }
 
     #[test]

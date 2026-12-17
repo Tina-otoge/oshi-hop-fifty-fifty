@@ -1297,6 +1297,10 @@ impl GameState {
                         self.particles.heart_pop(Vec2::new(sx, top), seed);
                     }
                 }
+                if kind == PlatformKind::BreakImmediately {
+                    self.shatter_glass(i);
+                    ev.push(GameEvent::Sfx(Sfx::BreakPad));
+                }
                 self.stats.springs_hit += 1;
                 if self.spring_chain >= 3 {
                     self.chat.spring_chain(self.spring_chain);
@@ -1390,6 +1394,7 @@ impl GameState {
     /// Start the shatter animation. Chat only reacts to glass if the run dies on it.
     fn shatter_glass(&mut self, i: usize) {
         self.platforms[i].shatter = Some(0.0);
+        self.platforms[i].spring = None;
     }
 
     fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
@@ -2028,6 +2033,8 @@ impl GameState {
         let band_top = pad_y - spring_apex - 40.0;
         self.platforms
             .retain(|p| p.y > pad_y + 100.0 || p.y < band_top);
+        self.enemies
+            .retain(|e| e.pos.y > pad_y + 100.0 || e.pos.y < band_top);
         let mut pad = Platform::new(PlatformKind::Regular, 240.0, pad_y);
         pad.spring = Some(platforms::BunnySpring {
             offset: 0.0,
