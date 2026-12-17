@@ -22,10 +22,12 @@ pub const STRETCH: Vec2 = Vec2::new(0.90, 1.12);
 pub const POWER_EXIT_VY: f32 = -520.0;
 /// Last part of a flight power-up blends its speed toward `POWER_EXIT_VY`.
 pub const POWER_EXIT_BLEND: f32 = 0.25;
-/// Last Spurt brakes much earlier and harder so the player has time to read the screen
-/// above before the flight hands control back.
+/// Jetpack flights (Last Spurt, Student Halo) brake much earlier and harder so the player
+/// has time to read the screen above before the flight hands control back.
 pub const SPURT_EXIT_VY: f32 = -400.0;
 pub const SPURT_EXIT_BLEND: f32 = 1.2;
+pub const HALO_EXIT_VY: f32 = -300.0;
+pub const HALO_EXIT_BLEND: f32 = 0.9;
 pub const LAST_SPURT_VY: f32 = -1020.0;
 pub const STUDENT_HALO_VY: f32 = -760.0;
 
@@ -75,14 +77,14 @@ impl Power {
     pub fn exit_vy(&self) -> f32 {
         match self.kind {
             Flight::LastSpurt => SPURT_EXIT_VY,
-            Flight::StudentHalo => POWER_EXIT_VY,
+            Flight::StudentHalo => HALO_EXIT_VY,
         }
     }
 
     pub fn exit_blend(&self) -> f32 {
         match self.kind {
             Flight::LastSpurt => SPURT_EXIT_BLEND,
-            Flight::StudentHalo => POWER_EXIT_BLEND,
+            Flight::StudentHalo => HALO_EXIT_BLEND,
         }
     }
 

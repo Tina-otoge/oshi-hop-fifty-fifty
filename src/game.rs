@@ -37,11 +37,11 @@ use player::{
 /// World pixels per displayed meter.
 pub const PX_PER_M: f32 = 10.0;
 pub const CAMERA_LEAD: f32 = 340.0;
-/// Extra lead while Last Spurt flies: the camera runs ahead of the player (player sits
+/// Extra lead while a jetpack flight (Last Spurt, Student Halo) runs: the camera runs ahead of the player (player sits
 /// lower on screen) so oncoming enemies are visible before the flight ends.
-const SPURT_CAMERA_EXTRA: f32 = 220.0;
-const SPURT_CAMERA_RISE_SPEED: f32 = 500.0;
-const SPURT_CAMERA_SETTLE_SPEED: f32 = 120.0;
+const JETPACK_CAMERA_EXTRA: f32 = 220.0;
+const JETPACK_CAMERA_RISE_SPEED: f32 = 500.0;
+const JETPACK_CAMERA_SETTLE_SPEED: f32 = 120.0;
 /// Run ends when the player top drops below `camera_top + FALL_LINE`.
 pub const FALL_LINE: f32 = 830.0;
 pub const LANDING_SLACK: f32 = 4.0;
@@ -1619,17 +1619,11 @@ impl GameState {
     }
 
     fn update_camera(&mut self) {
-        let spurt = matches!(
-            self.player.power,
-            Some(Power {
-                kind: Flight::LastSpurt,
-                ..
-            })
-        );
+        let spurt = self.player.power.is_some();
         self.cam_extra = if spurt {
-            (self.cam_extra + SPURT_CAMERA_RISE_SPEED * DT).min(SPURT_CAMERA_EXTRA)
+            (self.cam_extra + JETPACK_CAMERA_RISE_SPEED * DT).min(JETPACK_CAMERA_EXTRA)
         } else {
-            (self.cam_extra - SPURT_CAMERA_SETTLE_SPEED * DT).max(0.0)
+            (self.cam_extra - JETPACK_CAMERA_SETTLE_SPEED * DT).max(0.0)
         };
         self.cam_top = self
             .cam_top

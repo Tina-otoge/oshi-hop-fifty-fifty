@@ -88,20 +88,21 @@ Spawn floating `18 px` above normal Regular pads, gently bobbing `+/- 4 px` at `
 
 | Item | Nod (code comment only) | Visual Recipe | Effect |
 |---|---|---|---|
-| **Last Spurt boot** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Brakes hard over the last `1.2 s` to `-400 px/s` while the camera runs ahead of the player (see Last Spurt camera and braking, below). |
-| **Student Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. |
+| **Last Spurt boot** | Umamusume | Crimson boot silhouette (`#EF4444`) with gold wing triangle (`#FACC15`) & white sole | **`2.6 s`** jetpack flight at `vy = -1020 px/s` (~`265 m` climb). Invulnerable to enemies, spawns golden speed-lines & sparks. Brakes hard over the last `1.2 s` to `-400 px/s` while the camera runs ahead of the player (see Jetpack camera and braking, below). |
+| **Student Halo** | Blue Archive / WuWa | Double concentric cyan rings (`#22D3EE` outer `24 px`, `#CFFAFE` inner `14 px`) spinning above head | **`1.6 s`** steady ascent at `vy = -760 px/s` (~`121 m` climb). Invulnerable while rising, emits expanding cyan ring particles every `0.15 s`. Brakes to `-300 px/s` over the last `0.9 s` with the camera running ahead (see Jetpack camera and braking, below). |
 | **Shield** | Gacha whales | Silver medieval heater shield (`icons::shield`, `26 px`, `#D7DEE8`) over a soft `#F5F8FB` 50% glow, no mark inside | Grants a persistent glowing aura ring (`48 px` dia) around player that absorbs 1 enemy collision. Picking up a second while already shielded starts **Superstar**, below. |
 
-#### Last Spurt camera and braking (owner request, 2026-12-17)
-So the player can see oncoming enemies before the flight hands control back:
+#### Jetpack camera and braking (owner request, 2026-12-17)
+"Jetpack" is shorthand for both flight power-ups, **Last Spurt boot** and **Student Halo**. So
+the player can see oncoming enemies before the flight hands control back:
 
-- **Camera runs ahead**: while Last Spurt flies, the camera lead grows from `340 px` to
-  `560 px` (`SPURT_CAMERA_EXTRA = 220`), ramping in at `500 px/s`, so the character sits lower on
+- **Camera runs ahead**: during either flight the camera lead grows from `340 px` to `560 px`
+  (`JETPACK_CAMERA_EXTRA = 220`), ramping in at `500 px/s`, so the character sits lower on
   screen with more of the sky above visible. After the flight the extra lead settles back at
   `120 px/s`; the camera still only moves up, never down.
-- **Heavy braking**: the last `1.2 s` of the flight (`SPURT_EXIT_BLEND`) smoothstep-blends the
-  speed from `-1020 px/s` down to `-400 px/s` (`SPURT_EXIT_VY`), instead of the old `0.25 s` blend
-  to `-520 px/s`. Student Halo is unchanged.
+- **Heavy braking**: the end of the flight smoothstep-blends the speed down instead of a short
+  clamp. Last Spurt: last `1.2 s` from `-1020` to `-400 px/s` (`SPURT_EXIT_*`). Student Halo:
+  last `0.9 s` from `-760` to `-300 px/s` (`HALO_EXIT_*`).
 
 #### Superstar (owner request, 2026-12-16)
 Picking up a Shield while one is already active consumes the extra shield and turns the
