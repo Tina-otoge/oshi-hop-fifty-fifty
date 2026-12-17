@@ -259,7 +259,7 @@ impl Jukebox {
         } else {
             rr.x + 14.0
         };
-        render::draw_text(
+        let title_rect = render::draw_text(
             &cx.fonts.bold,
             b.title,
             16.0,
@@ -269,9 +269,18 @@ impl Jukebox {
             None,
         );
         let sub = if unlocked {
+            let bpm = format!("{} BPM", b.bpm);
+            let room = check_center(r).x - CHECK_TARGET / 2.0 - 6.0 - (text_x + 0.0);
             match def.and_then(super::obtained_text) {
-                Some(how) => format!("{} BPM - {how}", b.bpm),
-                None => format!("{} BPM", b.bpm),
+                Some(how) => {
+                    let full = format!("{bpm} - {how}");
+                    if render::text_width(&cx.fonts.bold, &full, 11.0) <= room {
+                        full
+                    } else {
+                        how
+                    }
+                }
+                None => bpm,
             }
         } else if let Some(content::Source::Owns(ids)) = def.map(|d| d.source) {
             super::owned_set_lock_text(ids)
@@ -286,7 +295,7 @@ impl Jukebox {
             render::icons::padlock(v2(rr.x + 20.0, rr.y + 40.0), 10.0, pal::MUTED);
             rr.x + 28.0
         };
-        let sub_rect = render::draw_text(
+        render::draw_text(
             &cx.fonts.bold,
             &sub,
             11.0,
@@ -296,7 +305,7 @@ impl Jukebox {
             None,
         );
         if content::BGMS.iter().any(|builtin| builtin.id == b.id) {
-            ai_badge(cx, v2(sub_rect.x + sub_rect.w + 8.0, rr.y + 31.0));
+            ai_badge(cx, v2(title_rect.x + title_rect.w + 8.0, rr.y + 9.0));
         }
         let (label, style) = if is_eq {
             ("IN USE", Style::Primary)
