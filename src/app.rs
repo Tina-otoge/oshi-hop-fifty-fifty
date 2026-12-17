@@ -496,6 +496,10 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
     let mut cx = Ctx::new(fonts, audio, data, path);
     cx.debug_event = debug_event;
     if shot.is_none() {
+        // `--force-unlock` would record the milestone while its rewards no-op.
+        if !cx.save.force_unlock {
+            cx.grant_met_milestones();
+        }
         cx.stamp_launch(crate::clock::now_unix_secs());
     }
     let mut app = App {

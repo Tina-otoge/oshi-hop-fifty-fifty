@@ -1396,6 +1396,23 @@ mod tests {
     }
 
     #[test]
+    fn boot_check_grants_a_milestone_added_after_its_stat_was_reached() {
+        let mut save = SaveData {
+            total_springs_hit: 500,
+            ..SaveData::default()
+        };
+        let got = check_achievements(&mut save, None);
+        let ids: Vec<&str> = got.iter().map(|a| a.id).collect();
+        assert!(ids.contains(&"springs_500"), "{ids:?}");
+        assert!(save.is_unlocked("usa_peko"));
+        assert!(
+            got.iter()
+                .all(|a| a.condition.iter().all(|c| !c.stat.is_per_run()))
+        );
+        assert!(check_achievements(&mut save, None).is_empty());
+    }
+
+    #[test]
     fn pull_grants_gacha_milestones() {
         let mut save = rich_save(TEN_PULL_PRICE * 5);
         let mut rng = Rng::new(9);

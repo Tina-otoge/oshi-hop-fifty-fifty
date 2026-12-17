@@ -24,6 +24,7 @@ use macroquad::math::Rect;
 use crate::audio::{AudioSystem, Sfx};
 use crate::content::backgrounds as background;
 use crate::content::{self, ItemDef, Source};
+use crate::economy;
 use crate::game::danmaku::ChatMemory;
 use crate::game::events::DebugEvent;
 use crate::render::{self, Align, Fonts, Shake, palette as pal, v2};
@@ -199,6 +200,16 @@ impl Ctx {
         } else {
             self.sfx(Sfx::UiDenied);
             false
+        }
+    }
+
+    /// Grant milestones the save already meets but never got, e.g. one added by an
+    /// update after its stat was reached. Toasts them; the caller persists.
+    pub fn grant_met_milestones(&mut self) {
+        let before = self.save.unlocked_achievements.len();
+        if !economy::check_achievements(&mut self.save, None).is_empty() {
+            self.announce_achievements(before);
+            self.dirty = true;
         }
     }
 
