@@ -143,7 +143,10 @@ impl Jukebox {
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
-        let bgms = tracks::all_bgms();
+        let (mut bgms, locked): (Vec<&BgmDef>, Vec<&BgmDef>) = tracks::all_bgms()
+            .into_iter()
+            .partition(|b| cx.save.is_unlocked(b.id));
+        bgms.extend(locked);
         if !self.init {
             self.init = true;
             self.focus = bgms

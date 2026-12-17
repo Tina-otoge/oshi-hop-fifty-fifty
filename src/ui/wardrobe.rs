@@ -56,8 +56,11 @@ pub struct Wardrobe {
     init: bool,
 }
 
-fn items(tab: usize) -> Vec<&'static ItemDef> {
-    content::items_of_kind(TABS[tab].1).collect()
+fn items(tab: usize, save: &crate::save::SaveData) -> Vec<&'static ItemDef> {
+    let (mut owned, locked): (Vec<_>, Vec<_>) =
+        content::items_of_kind(TABS[tab].1).partition(|d| save.is_unlocked(d.id));
+    owned.extend(locked);
+    owned
 }
 
 /// Re-selecting the equipped prop unequips it, same as picking "none".
@@ -143,7 +146,7 @@ impl Wardrobe {
     pub fn focus_tab(&mut self, save: &crate::save::SaveData, tab: usize) {
         self.init = true;
         self.tab = tab.min(TABS.len() - 1);
-        let list = items(self.tab);
+        let list = items(self.tab, save);
         let eq = TABS[self.tab].1;
         let equipped = match eq {
             ItemKind::Hat => &save.equipped_hat,
@@ -157,7 +160,7 @@ impl Wardrobe {
 
     fn set_tab(&mut self, cx: &Ctx, tab: usize) {
         self.tab = tab;
-        let list = items(tab);
+        let list = items(tab, &cx.save);
         let eq = equipped(cx, TABS[tab].1);
         self.focus = list.iter().position(|d| d.id == eq).unwrap_or(0);
         self.scroll = Scroll::default();
@@ -181,7 +184,7 @@ impl Wardrobe {
             self.set_tab(cx, wrap(self.tab, TABS.len(), 1));
             cx.sfx(Sfx::UiMove);
         }
-        let list = items(self.tab);
+        let list = items(self.tab, &cx.save);
         let n = list.len();
         if keys.up || keys.down {
             self.focus = wrap(self.focus, n, if keys.up { -1 } else { 1 });
