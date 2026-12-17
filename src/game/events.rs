@@ -1,6 +1,8 @@
 //! Rare special events (owner request, DESIGN §2.7): above 1,000 m a per-screen roll
-//! can start a short gauntlet that forces the generator into one theme. The screen glows
-//! while the event lasts and a surge of superchats pays out when it completes.
+//! can start a short gauntlet that forces the generator into one theme. The event zone
+//! begins at the generation frontier (a screen or so above the roll), and the alert and
+//! screen glow fire only once that start line scrolls into view; a surge of superchats
+//! pays out when the climb passes the finish line.
 
 use macroquad::color::Color;
 
@@ -117,23 +119,34 @@ impl EventKind {
     }
 }
 
-/// A running event: started at `start_m`, completes at `start_m + duration_m`.
+/// A running event: starts at `start_m`, completes at `start_m + duration_m`.
 #[derive(Clone, Copy, Debug)]
 pub struct ActiveEvent {
     pub kind: EventKind,
     pub start_m: u32,
     pub duration_m: u32,
+    /// Set once the start line has scrolled into view; the alert, chat burst and
+    /// screen glow fire then, not at the roll a screen below.
+    pub announced: bool,
 }
 
 impl ActiveEvent {
-    pub fn new(kind: EventKind, rng: &mut Rng, height_m: u32) -> Self {
+    /// `start_m` is where the event begins: the generation frontier at the roll,
+    /// above the visible screen, where the event-themed content starts spawning.
+    pub fn new(kind: EventKind, rng: &mut Rng, start_m: u32) -> Self {
         let (lo, hi) = kind.screens();
         let screens = rng.range_i32(lo, hi + 1) as u32;
         ActiveEvent {
             kind,
-            start_m: height_m,
+            start_m,
             duration_m: screens * SCREEN_M,
+            announced: false,
         }
+    }
+
+    /// Height of the checkered finish line at the end of the event.
+    pub fn end_m(&self) -> u32 {
+        self.start_m + self.duration_m
     }
 
     /// 0.0 at the start, 1.0 at completion.
@@ -145,6 +158,6 @@ impl ActiveEvent {
     }
 
     pub fn finished(&self, height_m: u32) -> bool {
-        height_m >= self.start_m + self.duration_m
+        height_m >= self.end_m()
     }
 }

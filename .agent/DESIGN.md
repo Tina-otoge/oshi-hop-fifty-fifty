@@ -144,7 +144,7 @@ Every step spawns **1 guaranteed-reachable platform** at `y = prev_y - rand(min_
 *Note*: Starting floor at `y = 740` always has 5 evenly spaced Regular pads across the screen plus 1 guaranteed pad at `y = 660` directly above player spawn (`x = 240, y = 700`) so runs never start unfairly. The first screen also always has two teaching pads beside the path (off the guaranteed chain, `190 px` to the side of a path pad at the same height): one Break after use one-time pad (`y <= 590`) and one Glass bait decoy (`y <= 470`), so players meet both before they matter (owner request).
 
 ### 2.7 Special Events (rare, 1,000 m+ only)
-Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chance to start a special event; after one ends there is a **5-screen (400 m)** quiet stretch before another can roll, so events stay rare (about one per ~2,000 m climbed). While an event is active the whole screen glows in the event color (pulsing wash + border, bottom progress bar, event label). When the climb passes the event's duration, a **surge of 8 superchats** pays out at once (`Event` chat pool lines, all forced superchats).
+Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chance to start a special event; after one ends there is a **5-screen (400 m)** quiet stretch before another can roll, so events stay rare (about one per ~2,000 m climbed). The event zone starts at the generation frontier (about a screen above the roll, where the event-themed content spawns), so the ruler draws a **dashed line in the event color with the event name** there and a **black-and-white checkered finish line** at the zone's end; the alert (chat burst, label popup, sfx) and the screen glow (pulsing wash + border, bottom progress bar, event label) fire only once that start line has scrolled into view. When the climb passes the finish line, a **surge of 8 superchats** pays out at once (`Event` chat pool lines, all forced superchats).
 
 | Event | Duration | Effect on the generator |
 |---|---|---|
@@ -155,7 +155,7 @@ Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chan
 | **Enemy Swarm** | 3-5 screens | `4` enemies per 420 px band instead of 1 (fairness rules unchanged) |
 | **Power Shower** | 3-5 screens | A power-up on every plain pad plus one extra floating nearby |
 
-Event start also fires a 3-line `Event` chat burst and a floating label popup at the player. All six kinds roll uniformly. Code: `src/game/events.rs`, generator override in `src/game/platforms.rs`, lifecycle in `src/game.rs` (`update_event`).
+Event reveal (start line in view) also fires a 3-line `Event` chat burst and a floating label popup at the player. All six kinds roll uniformly. Code: `src/game/events.rs`, generator override in `src/game/platforms.rs`, lifecycle in `src/game.rs` (`update_event`).
 
 ---
 

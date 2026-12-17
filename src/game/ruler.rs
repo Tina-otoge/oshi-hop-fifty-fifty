@@ -1,10 +1,13 @@
 //! Height ruler on the right edge (a tick every 100 m) and the rainbow line that cuts
-//! across the screen at the big milestones, with a confetti burst when passed.
+//! across the screen at the big milestones, with a confetti burst when passed. Special
+//! events get their own marker lines on the same band: a dashed line in the event color
+//! with the event name at the start, and a black-and-white checkered finish line.
 
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 
 use super::danmaku::MILESTONES;
+use super::events::ActiveEvent;
 use super::particles::{Particles, Shape, hash01};
 use super::platforms::FLOOR_Y;
 use super::{GameState, PX_PER_M};
@@ -16,6 +19,13 @@ const MINOR_EVERY_M: u32 = 5;
 const SEGMENT_W: f32 = 12.0;
 const CONFETTI_COUNT: u32 = 60;
 const CONFETTI_COLORS: [u32; 6] = [0xFF2D55, 0xFF9F0A, 0xFACC15, 0x30D158, 0x0A84FF, 0xBF5AF2];
+/// Dashed event start line: dash and gap widths in px.
+const DASH_W: f32 = 14.0;
+const DASH_GAP: f32 = 8.0;
+/// Checkered finish line: square cell width and row height in px.
+const FINISH_CELL_W: f32 = 10.0;
+const FINISH_ROW_H: f32 = 4.0;
+const FINISH_ROWS: usize = 2;
 
 fn rainbow(x: f32) -> Color {
     let i = x.floor().rem_euclid(CONFETTI_COLORS.len() as f32) as usize;
@@ -31,10 +41,23 @@ fn screen_y(g: &GameState, m: u32) -> f32 {
     FLOOR_Y - m as f32 * PX_PER_M - g.cam_top
 }
 
-pub fn draw(g: &GameState, fonts: &Fonts) {
+/// Visible meter band on screen as `(lo, hi)` (bottom..top of the screen); the range
+/// `draw` uses for ticks and marker lines, and what `line_in_view` checks against.
+pub fn visible_band(g: &GameState) -> (u32, u32) {
     let h = render::LOGICAL_H;
     let lo = ((FLOOR_Y - g.cam_top - h) / PX_PER_M).floor().max(0.0) as u32;
     let hi = ((FLOOR_Y - g.cam_top) / PX_PER_M).ceil().max(0.0) as u32;
+    (lo, hi)
+}
+
+/// Whether a marker line at height `m` is currently on screen.
+pub fn line_in_view(g: &GameState, m: u32) -> bool {
+    let (lo, hi) = visible_band(g);
+    m >= lo && m <= hi
+}
+
+pub fn draw(g: &GameState, fonts: &Fonts) {
+    let (lo, hi) = visible_band(g);
     let first = lo.div_ceil(MINOR_EVERY_M).max(1) * MINOR_EVERY_M;
     let mut ticks = Mesh::new();
     let mut labels = Vec::new();
@@ -78,6 +101,68 @@ pub fn draw(g: &GameState, fonts: &Fonts) {
             draw_milestone_line(g, fonts, m);
         }
     }
+    for mark in g.event_marks() {
+        if mark.start_m >= lo && mark.start_m <= hi {
+            draw_event_start(g, fonts, mark);
+        }
+        let end = mark.end_m();
+        if end >= lo && end <= hi {
+            draw_finish_line(g, end);
+        }
+    }
+}
+
+/// Event start marker, the event's counterpart of the rainbow milestone line: a dashed
+/// line in the event color across the screen, with the event name where the milestone
+/// line carries the height.
+fn draw_event_start(g: &GameState, fonts: &Fonts, mark: &ActiveEvent) {
+    let y = screen_y(g, mark.start_m);
+    let passed = g.height_m() >= mark.start_m;
+    let alpha = if passed { 0.45 } else { 0.9 };
+    let col = pal::with_alpha(mark.kind.glow(), alpha);
+    let mut mesh = Mesh::new();
+    let mut x = 0.0;
+    while x + DASH_W <= render::LOGICAL_W {
+        mesh.rect(Rect::new(x, y - 2.0, DASH_W, 4.0), col);
+        x += DASH_W + DASH_GAP;
+    }
+    mesh.draw();
+    render::draw_text(
+        &fonts.bold,
+        mark.kind.label(),
+        13.0,
+        Vec2::new(8.0, y - 7.0),
+        pal::with_alpha(mark.kind.glow(), 0.95),
+        Align::Left,
+        Some((pal::with_alpha(pal::WHITE, 0.9), 2.0)),
+    );
+}
+
+/// Event finish marker: a black-and-white checkered line across the screen at the end
+/// of the event.
+fn draw_finish_line(g: &GameState, end_m: u32) {
+    let y = screen_y(g, end_m);
+    let passed = g.height_m() >= end_m;
+    let alpha = if passed { 0.45 } else { 0.9 };
+    let band_h = FINISH_ROWS as f32 * FINISH_ROW_H;
+    let cols = (render::LOGICAL_W / FINISH_CELL_W).ceil() as usize + 1;
+    let mut mesh = Mesh::new();
+    for row in 0..FINISH_ROWS {
+        for i in 0..cols {
+            let dark = (i + row) % 2 == 0;
+            let c = if dark { pal::INK } else { pal::WHITE };
+            mesh.rect(
+                Rect::new(
+                    i as f32 * FINISH_CELL_W,
+                    y - band_h / 2.0 + row as f32 * FINISH_ROW_H,
+                    FINISH_CELL_W,
+                    FINISH_ROW_H,
+                ),
+                pal::with_alpha(c, alpha),
+            );
+        }
+    }
+    mesh.draw();
 }
 
 fn draw_milestone_line(g: &GameState, fonts: &Fonts, m: u32) {
@@ -159,5 +244,31 @@ mod tests {
         assert!(!p.items.is_empty());
         let y = FLOOR_Y - 500.0 * PX_PER_M;
         assert!(p.items.iter().all(|i| i.pos.y == y));
+    }
+
+    #[test]
+    fn line_in_view_tracks_the_visible_band() {
+        let mut g = GameState::new(
+            crate::game::Loadout {
+                character: "mochi_tan",
+                hat: "none",
+                trail: "ink_dust",
+                skin: "sketchbook_mint",
+                background: "sketchbook_page",
+                outfit: 0,
+            },
+            3,
+        );
+        g.cam_top = 0.0;
+        assert_eq!(visible_band(&g), (0, 74));
+        assert!(line_in_view(&g, 0));
+        assert!(line_in_view(&g, 74));
+        assert!(!line_in_view(&g, 75));
+        g.cam_top = FLOOR_Y - 1000.0 * PX_PER_M;
+        assert_eq!(visible_band(&g), (920, 1000));
+        assert!(line_in_view(&g, 920));
+        assert!(line_in_view(&g, 1000));
+        assert!(!line_in_view(&g, 919));
+        assert!(!line_in_view(&g, 1001));
     }
 }
