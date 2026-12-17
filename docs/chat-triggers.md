@@ -154,6 +154,7 @@ treatment (off at levels 0-1, full at 9).
 | **Nearing milestone** | A run enters the last 15% of the way to 1,000 / 2,500 / 5,000 / 7,500 m, at most 200 m out (windows start at 850 / 2,275 / 4,625 / 7,300 m), and has not passed it | On entering: 2 lines, `Near Milestone` (ignores the quiet budget, respects the lane guard). Inside: 60% of ambient lines, or 40% while combo hot also applies, plus extra `Near Milestone` lines on a proximity ramp (rules below) | live |
 | **Combo 67** (loud) | Fresh-pad combo reaches exactly 67 | 8 lines, `Combo 67`, at least two `SIX SEVEEEEN`; fires every time the combo hits 67 | live |
 | **Money rush** (loud) | Superchat Shards gained in the last 10 s reach 10; 15 s cooldown | 2 lines, `Money Rush` (1 line below 1,000 m) | planned |
+| **Stream raid** (event) | Time-bound special event, rolled on the Money Rush timer; lasts 12 s | Event announcement burst, then 2 extra ambient lines every 0.4 s; superchat roll x0.25, no combo-forced superchats, no completion surge | live |
 | **Whale rush** (loud) | Superchat Shards gained in the last 10 s reach 25; 20 s cooldown; replaces Money rush | 4 lines, `Whale Rush`, gold-heavy | planned |
 | Same-pad loop | 4 landings in a row on the same pad; 20 s cooldown | 1-2 lines, `Loop` | planned |
 | Stomp combo | 2+ enemy stomps without touching a pad in between; 8 s cooldown | Up to 3 lines, `Combo` | planned |

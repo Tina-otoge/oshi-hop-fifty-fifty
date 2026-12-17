@@ -33,6 +33,10 @@ pub const MONEY_RUSH_ROLL_EVERY_S: f32 = 1.0;
 pub const MONEY_RUSH_CHANCE: f32 = 1.0 / 90.0;
 pub const MONEY_RUSH_COOLDOWN_S: f32 = 60.0;
 pub const MONEY_RUSH_DURATION_S: f32 = 10.0;
+/// Stream Raid: time-bound like Money Rush, rolled on the same timer right after the
+/// Money Rush roll. The chat floods with comments but superchats get rarer.
+pub const STREAM_RAID_CHANCE: f32 = 1.0 / 120.0;
+pub const STREAM_RAID_DURATION_S: f32 = 12.0;
 /// Debug `--event` cycle: the first this many meters are normal, then an event is
 /// forced, then this many meters of normal after it finishes, and so on forever.
 pub const DEBUG_EVENT_MIN_M: u32 = 100;
@@ -52,15 +56,18 @@ pub enum EventKind {
     EnemySwarm,
     /// Lots of power-ups.
     PowerShower,
+    /// Chat floods with comments, superchats get rarer.
+    StreamRaid,
 }
 
-pub const EVENT_KINDS: [EventKind; 6] = [
+pub const EVENT_KINDS: [EventKind; 7] = [
     EventKind::BreakGauntlet,
     EventKind::MovingGauntlet,
     EventKind::LoopGauntlet,
     EventKind::MoneyRush,
     EventKind::EnemySwarm,
     EventKind::PowerShower,
+    EventKind::StreamRaid,
 ];
 
 /// Kinds the per-screen height roll picks from. Money Rush is excluded: it is
@@ -79,20 +86,29 @@ impl EventKind {
         *rng.pick(&ZONE_KINDS)
     }
 
-    /// Money Rush ends on the clock, not at a height.
+    /// Money Rush and Stream Raid end on the clock, not at a height.
     pub fn time_bound(self) -> bool {
-        self == EventKind::MoneyRush
+        matches!(self, EventKind::MoneyRush | EventKind::StreamRaid)
+    }
+
+    /// Run seconds a time-bound kind lasts.
+    pub fn duration_s(self) -> f32 {
+        match self {
+            EventKind::StreamRaid => STREAM_RAID_DURATION_S,
+            _ => MONEY_RUSH_DURATION_S,
+        }
     }
 
     /// Stable name in milestone conditions (`cleared_<id>`, `seen_<id>`) and the save.
     pub fn id(self) -> &'static str {
         match self {
             EventKind::BreakGauntlet => "break_gauntlet",
-            EventKind::MovingGauntlet => "conveyor_gauntlet",
+            EventKind::MovingGauntlet => "moving_gauntlet",
             EventKind::LoopGauntlet => "wrap_loop",
             EventKind::MoneyRush => "money_rush",
             EventKind::EnemySwarm => "enemy_swarm",
             EventKind::PowerShower => "power_shower",
+            EventKind::StreamRaid => "stream_raid",
         }
     }
 
@@ -113,6 +129,7 @@ impl EventKind {
             EventKind::MoneyRush => "MONEY RUSH",
             EventKind::EnemySwarm => "ENEMY SWARM",
             EventKind::PowerShower => "POWER SHOWER",
+            EventKind::StreamRaid => "STREAM RAID",
         }
     }
 
@@ -125,6 +142,7 @@ impl EventKind {
             EventKind::MoneyRush => "money rush",
             EventKind::EnemySwarm => "enemy swarm",
             EventKind::PowerShower => "power shower",
+            EventKind::StreamRaid => "stream raid",
         }
     }
 
@@ -137,6 +155,7 @@ impl EventKind {
             EventKind::MoneyRush => rgb(0xFACC15),
             EventKind::EnemySwarm => rgb(0xF43F5E),
             EventKind::PowerShower => rgb(0xA3E635),
+            EventKind::StreamRaid => rgb(0x9146FF),
         }
     }
 
@@ -165,11 +184,12 @@ impl DebugEvent {
         let kind = match s {
             "all" => return Some(DebugEvent::All),
             "break" | "break_gauntlet" => EventKind::BreakGauntlet,
-            "moving" | "conveyor" | "conveyor_gauntlet" => EventKind::MovingGauntlet,
+            "moving" | "moving_gauntlet" => EventKind::MovingGauntlet,
             "wrap" | "loop" | "wrap_loop" => EventKind::LoopGauntlet,
             "money" | "money_rush" => EventKind::MoneyRush,
             "enemy" | "swarm" | "enemy_swarm" => EventKind::EnemySwarm,
             "power" | "shower" | "power_shower" => EventKind::PowerShower,
+            "raid" | "stream_raid" => EventKind::StreamRaid,
             _ => return None,
         };
         Some(DebugEvent::Kind(kind))
@@ -177,7 +197,7 @@ impl DebugEvent {
 
     /// Accepted `--event` values for the usage line.
     pub fn usage() -> &'static str {
-        "all|break|moving|wrap|money|enemy|power"
+        "all|break|moving|wrap|money|enemy|power|raid"
     }
 
     /// The kind to start this cycle.
@@ -212,7 +232,7 @@ impl ActiveEvent {
         let (lo, hi) = kind.screens();
         let screens = rng.range_i32(lo, hi + 1) as u32;
         let (duration_m, end_t) = if kind.time_bound() {
-            (0, start_t + MONEY_RUSH_DURATION_S)
+            (0, start_t + kind.duration_s())
         } else {
             (screens * SCREEN_M, 0.0)
         };

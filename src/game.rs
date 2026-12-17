@@ -1055,6 +1055,15 @@ impl GameState {
                 if active.time_bound() {
                     self.money_rush_next_t = self.time + events::MONEY_RUSH_COOLDOWN_S;
                 }
+                self.chat.set_raid(false);
+                if active.kind == EventKind::StreamRaid {
+                    self.particles.popup(
+                        self.player.center() - Vec2::new(0.0, 60.0),
+                        "RAID OVER",
+                        active.kind.glow(),
+                    );
+                    return;
+                }
                 self.chat.superchat_surge(EVENT_SURGE_LINES);
                 self.particles.popup(
                     self.player.center() - Vec2::new(0.0, 60.0),
@@ -1072,6 +1081,8 @@ impl GameState {
                     self.chat.superchat_surge(MONEY_RUSH_PER_TICK);
                 }
             }
+            self.chat
+                .set_raid(active.kind == EventKind::StreamRaid && active.announced);
             self.event = Some(active);
             return;
         }
@@ -1082,6 +1093,10 @@ impl GameState {
             self.money_rush_next_t = self.time + events::MONEY_RUSH_ROLL_EVERY_S;
             if self.rng.chance(events::MONEY_RUSH_CHANCE) {
                 self.start_event(EventKind::MoneyRush);
+                return;
+            }
+            if self.rng.chance(events::STREAM_RAID_CHANCE) {
+                self.start_event(EventKind::StreamRaid);
                 return;
             }
         }
@@ -4684,6 +4699,36 @@ mod tests {
     }
 
     #[test]
+    fn stream_raid_floods_chat_without_forcing_superchats() {
+        let mut g = with_char("mochi_tan");
+        g.max_climb = 1100.0 * 10.0;
+        g.event = Some(events::ActiveEvent {
+            kind: events::EventKind::StreamRaid,
+            start_m: 0,
+            duration_m: 0,
+            start_t: 0.0,
+            end_t: 1e9,
+            announced: true,
+        });
+        g.update_event(&mut Vec::new());
+        let before = g.chat.comments().len();
+        let mut ev = Vec::new();
+        for _ in 0..120 {
+            g.max_climb += 10.0;
+            g.chat.update(DT, g.height_m(), 0);
+            g.update_event(&mut ev);
+        }
+        assert!(
+            g.chat.take_superchat_spawns().len() <= 3,
+            "raid must not force superchats"
+        );
+        assert!(
+            g.chat.comments().len() > before,
+            "raid should flood the chat"
+        );
+    }
+
+    #[test]
     fn money_rush_alerts_at_once_and_ends_on_the_clock_not_height() {
         let mut g = with_char("mochi_tan");
         g.set_debug_event(Some(events::DebugEvent::Kind(events::EventKind::MoneyRush)));
@@ -4736,8 +4781,11 @@ mod tests {
                 break;
             }
         }
-        let active = triggered.expect("the per-second timer must eventually roll a money rush");
-        assert_eq!(active.kind, events::EventKind::MoneyRush);
+        let active = triggered.expect("the per-second timer must eventually roll a rush");
+        assert!(matches!(
+            active.kind,
+            events::EventKind::MoneyRush | events::EventKind::StreamRaid
+        ));
         assert!(active.time_bound());
         // Announced on the next step even though no start line was ever reached.
         let mut ev = Vec::new();
