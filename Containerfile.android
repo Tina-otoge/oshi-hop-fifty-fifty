@@ -38,9 +38,13 @@ RUN mkdir -p $ANDROID_HOME/cmdline-tools \
     && chmod -R a+rX $ANDROID_HOME
 
 # Rust + cargo-quad-apk in one layer so the final chmod doesn't duplicate the
-# toolchain. cargo-quad-apk from git (crates.io release is from 2022). The injected
-# `quad_main` glue uses `#[no_mangle]`, which edition-2024 crates reject, so
-# emit `#[unsafe(no_mangle)]` instead (valid in every edition since Rust 1.82).
+# toolchain. cargo-quad-apk from git (crates.io release is from 2022), patched in
+# two places: the injected `quad_main` glue uses `#[no_mangle]`, which
+# edition-2024 crates reject, so emit `#[unsafe(no_mangle)]` instead (valid in
+# every edition since Rust 1.82); and the generated MainActivity's
+# System.loadLibrary must name the packaged lib lib<bin>.so, not the last
+# segment of package_name (dev.tinaotoge.oshihop -> "oshihop" would not match
+# libslop-doodlejump.so and the app would crash on launch).
 ARG QUAD_APK_REV=d411c8fe1c08339e46d7dc6b40ac04ea5e3a01b6
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
@@ -51,6 +55,9 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     && grep -q 'replace("JAVA_CLASS_PATH"' src/ops/build/compile.rs \
     && sed -i 's|extra_code.replace("JAVA_CLASS_PATH", |extra_code.replace("#[no_mangle]", "#[unsafe(no_mangle)]").replace("JAVA_CLASS_PATH", |' src/ops/build/compile.rs \
     && grep -q 'unsafe(no_mangle)' src/ops/build/compile.rs \
+    && grep -q 'let library_name = target_config' src/ops/build.rs \
+    && perl -0pi -e 's/let library_name = target_config\s+\.package_name\s+\.split\("\."\)\s+\.last\(\)\s+\.unwrap\(\)\s+\.clone\(\);/let library_name = target.name();/' src/ops/build.rs \
+    && grep -q 'let library_name = target.name();' src/ops/build.rs \
     && cargo install --locked --path . \
     && cd / && rm -rf /root/cargo-quad-apk /usr/local/cargo/registry /usr/local/cargo/git \
     && mkdir -p -m 1777 /usr/local/cargo/registry /home/builder \

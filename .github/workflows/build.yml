@@ -106,11 +106,28 @@ jobs:
         with:
           ref: ${{ inputs.commit || 'master' }}
 
+      # The image signs with the debug keystore in $HOME/.android. Cache it so
+      # every run signs with the same key; otherwise each pipeline APK has a
+      # different signature and cannot be installed over a previous one.
+      - uses: actions/cache@v4
+        with:
+          path: .android-keystore
+          key: oshi-android-debug-keystore-v1
+
+      - name: Ensure the debug keystore exists
+        run: |
+          mkdir -p .android-keystore
+          if [ ! -f .android-keystore/debug.keystore ]; then
+            keytool -genkeypair -keystore .android-keystore/debug.keystore \
+              -alias androiddebugkey -storepass android -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Build the Android build image
         run: docker build -f Containerfile.android -t oshi-android .
 
       - name: Build the APK in the image
-        run: docker run --rm -v "$PWD:/work" -w /work oshi-android scripts/build-android.sh
+        run: docker run --rm -v "$PWD:/work" -v "$PWD/.android-keystore:/home/builder/.android" -w /work oshi-android scripts/build-android.sh
 
       - uses: actions/upload-artifact@v7
         with:

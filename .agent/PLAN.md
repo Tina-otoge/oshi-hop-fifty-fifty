@@ -165,10 +165,12 @@ UX in DESIGN §14.
   supplies. Agents never transcribe, compose from memory or download songs. Tests use generated MIDI only.
 
 ## Android
-`cargo-quad-apk` (patched for edition 2024) in `Containerfile.android` (JDK 17, SDK 36, NDK 27.2). Package
-`dev.tinaotoge.oshihop`, minSdk 26, arm64/armv7/x86_64, portrait. Config lives in `[package.metadata.android]`
-in `Cargo.toml`; `scripts/build-android.sh` is shared with CI. Device runtime has not been verified on an
-emulator yet.
+`cargo-quad-apk` (patched in `Containerfile.android` for edition 2024 `#[unsafe(no_mangle)]` and for
+`System.loadLibrary` to name the packaged `lib<bin>.so`, not the last `package_name` segment) — JDK 17,
+SDK 36, NDK 27.2. Package `dev.tinaotoge.oshihop`, minSdk 26, arm64/armv7/x86_64, portrait. Config lives in
+`[package.metadata.android]` in `Cargo.toml`; `scripts/build-android.sh` is shared with CI, which caches the
+debug keystore (`.android-keystore`) so pipeline APKs keep a stable signature. Verified on a real device
+(A142P, Android 16, 16 KB pages): boots to the title/settings screens over wireless adb.
 
 ## Git and CI
 - Repo `github.com/Tina-otoge/oshi-hop-fifty-fifty` (private), branch `master`. The owner authorized pushing
