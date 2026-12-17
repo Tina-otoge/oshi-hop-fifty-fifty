@@ -34,6 +34,10 @@ with the embedded Noto Sans JP subset font).
 `assets/chat/background/<bg_id>.md` holds the two-or-more extra ambient lines for an equipped
 background (DESIGN-BACKGROUNDS §6).
 
+`assets/chat/bgm/<bgm_id>.md` holds the extra ambient lines while that BGM is playing in the
+run, pooled at random with the regular ambient lines; a track without a file adds nothing
+(only `bgm/30k.md` ships today).
+
 ## Where each pool lives
 
 | Pool | File | Trigger |
@@ -63,6 +67,7 @@ background (DESIGN-BACKGROUNDS §6).
 | `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
 | `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
 | Per-background ambient | `background/<bg_id>.md` | Equipped background |
+| Per-BGM ambient | `bgm/<bgm_id>.md` | The run's playing BGM |
 
 ## How volume works
 

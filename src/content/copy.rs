@@ -257,6 +257,11 @@ chat_pools! {
     background_streamer_bedroom => "assets/chat/background/streamer_bedroom.md",
     /// Extra ambient lines for `server_farm`.
     background_server_farm => "assets/chat/background/server_farm.md",
+
+    // Extra ambient lines while a specific BGM plays (docs/chat-triggers.md "Per-BGM ambient").
+    // nod: "Can You Send Me 30K?" — the `30k` lines quote the hook; the id stays `30k`.
+    /// Extra ambient lines while `30k` is the playing BGM.
+    bgm_30k => "assets/chat/bgm/30k.md",
 }
 
 /// Ambient lines added while a specific background is equipped.
@@ -268,6 +273,15 @@ pub fn background_chat(bg_id: &str) -> &'static [&'static str] {
         "dome_tour_finale" => background_dome_tour_finale(),
         "streamer_bedroom" => background_streamer_bedroom(),
         "server_farm" => background_server_farm(),
+        _ => &[],
+    }
+}
+
+/// Ambient lines added while a specific BGM is playing; a track without an
+/// `assets/chat/bgm/<bgm_id>.md` adds nothing.
+pub fn bgm_chat(bgm_id: &str) -> &'static [&'static str] {
+    match bgm_id {
+        "30k" => bgm_30k(),
         _ => &[],
     }
 }
@@ -557,5 +571,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn every_bgm_chat_file_resolves_through_bgm_chat() {
+        let mut found = false;
+        for path in CHAT_FILE_PATHS {
+            if let Some(stem) = path
+                .strip_prefix("assets/chat/bgm/")
+                .and_then(|p| p.strip_suffix(".md"))
+            {
+                assert!(!bgm_chat(stem).is_empty(), "{stem} has no pool");
+                found = true;
+            }
+        }
+        assert!(found, "no assets/chat/bgm files");
+        assert_eq!(bgm_chat("30k"), bgm_30k());
+        assert!(bgm_chat("heartbreak_5050").is_empty(), "no file, no lines");
+        assert!(bgm_chat("").is_empty());
     }
 }
