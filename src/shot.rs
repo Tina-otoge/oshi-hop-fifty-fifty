@@ -4,7 +4,7 @@
 //! Android, and the system clipboard for COPY (on Android a MediaStore content URI). Filename: `oshihop-{height}m-{YYYY-MM-DD_HH-mm-ss}.jpg`
 //! (timestamp in UTC).
 
-use macroquad::texture::get_screen_data;
+use macroquad::texture::Image;
 
 /// JPEG quality (0..=100) for saved screenshots.
 const JPEG_QUALITY: u8 = 90;
@@ -40,10 +40,50 @@ fn game_crop(win_w: usize, win_h: usize) -> (usize, usize, usize, usize) {
     )
 }
 
-/// Capture the game view of the framebuffer as top-down RGBA pixels. `get_screen_data`
-/// rows are bottom-up (see `Image::export_png`, which flips the same way), so flip them.
+/// The framebuffer, rows bottom-up.
+#[cfg(not(target_os = "android"))]
+fn screen_pixels() -> Image {
+    macroquad::texture::get_screen_data()
+}
+
+/// Android: read the window's framebuffer directly. `get_screen_data` copies it into an
+/// RGBA texture with glCopyTexImage2D, which GLES refuses when the window surface has no
+/// alpha channel; the capture then showed the untouched texture's stale GPU memory.
+#[cfg(target_os = "android")]
+fn screen_pixels() -> Image {
+    use macroquad::miniquad::gl;
+    // SAFETY: called on the GL thread between frames; flushing first puts this frame's
+    // batched draws into the default framebuffer, which glReadPixels fills `bytes` from.
+    unsafe {
+        macroquad::window::get_internal_gl().flush();
+    }
+    let (w, h) = macroquad::miniquad::window::screen_size();
+    let (w, h) = (w as usize, h as usize);
+    let mut bytes = vec![0u8; w * h * 4];
+    // SAFETY: as above; `bytes` holds exactly w * h RGBA pixels.
+    unsafe {
+        gl::glBindFramebuffer(gl::GL_FRAMEBUFFER, 0);
+        gl::glReadPixels(
+            0,
+            0,
+            w as i32,
+            h as i32,
+            gl::GL_RGBA,
+            gl::GL_UNSIGNED_BYTE,
+            bytes.as_mut_ptr().cast(),
+        );
+    }
+    Image {
+        width: w as u16,
+        height: h as u16,
+        bytes,
+    }
+}
+
+/// Capture the game view of the framebuffer as top-down RGBA pixels. Framebuffer rows are
+/// bottom-up (see `Image::export_png`, which flips the same way), so flip them.
 pub fn capture_rgba() -> Option<(u16, u16, Vec<u8>)> {
-    let img = get_screen_data();
+    let img = screen_pixels();
     let (fw, fh) = (img.width as usize, img.height as usize);
     let (cx, cy, cw, ch) = game_crop(fw, fh);
     if cw == 0 || ch == 0 {
