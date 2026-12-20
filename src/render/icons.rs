@@ -5,9 +5,9 @@
 
 use std::f32::consts::{PI, TAU};
 
+use super::Font;
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
-use macroquad::text::Font;
 
 use super::palette::{self as pal, fade, with_alpha};
 use super::shapes::{Mesh, arc_pts, ellipse_pts, rounded_rect_pts, v2};

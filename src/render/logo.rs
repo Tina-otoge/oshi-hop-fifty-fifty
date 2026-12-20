@@ -4,10 +4,10 @@
 //! `draw_text_rot` calls so letters can tilt/bob individually; `copy::TITLE` stays the
 //! accessible text copy.
 
+use super::Font;
 use macroquad::camera::{set_camera, set_default_camera};
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
-use macroquad::text::Font;
 use macroquad::texture::{Image, get_screen_data};
 use macroquad::window::{clear_background, next_frame};
 

@@ -8,6 +8,7 @@ pub mod banner;
 pub mod characters;
 pub mod cosmetics;
 pub mod gallery;
+pub mod glyphs;
 pub mod hats;
 pub mod icons;
 pub mod logo;
@@ -23,7 +24,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use macroquad::camera::{Camera2D, set_camera, set_default_camera};
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
-use macroquad::text::{Font, TextParams, draw_text_ex, load_ttf_font_from_bytes, measure_text};
 use macroquad::window::{clear_background, screen_height, screen_width};
 
 pub use background::{draw_background, draw_background_id, draw_background_in};
@@ -31,6 +31,7 @@ pub use characters::{Pose, draw_character, draw_character_outfit};
 pub use cosmetics::{
     SkinColors, TrailPoint, TrailStyle, draw_trail_particle, skin_colors, trail_spec,
 };
+pub use glyphs::Font;
 pub use platforms::{PlatformLook, draw_platform};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,
@@ -45,7 +46,7 @@ const BOLD_TTF: &[u8] = include_bytes!("../assets/fonts/LiberationSans-Bold.ttf"
 const KAOMOJI_TTF: &[u8] = include_bytes!("../assets/fonts/NotoSansJP-Kaomoji-Bold.ttf");
 
 /// Embedded Liberation Sans (DESIGN §6.2) plus the kaomoji font subset for danmaku
-/// lines with Japanese glyphs. Cheap to clone (shared atlas).
+/// lines with Japanese glyphs. Handles into the shared glyph cache (`glyphs`).
 #[derive(Clone)]
 pub struct Fonts {
     pub regular: Font,
@@ -56,12 +57,11 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    /// Must be called inside the macroquad main loop (needs the GL context).
-    pub fn load() -> Result<Fonts, macroquad::Error> {
+    pub fn load() -> Result<Fonts, String> {
         Ok(Fonts {
-            regular: load_ttf_font_from_bytes(REGULAR_TTF)?,
-            bold: load_ttf_font_from_bytes(BOLD_TTF)?,
-            kaomoji: load_ttf_font_from_bytes(KAOMOJI_TTF)?,
+            regular: glyphs::load(REGULAR_TTF)?,
+            bold: glyphs::load(BOLD_TTF)?,
+            kaomoji: glyphs::load(KAOMOJI_TTF)?,
         })
     }
 }
@@ -105,25 +105,38 @@ pub fn glyph_raster_px(target_px: f32) -> f32 {
         .min(MAX_GLYPH_PX)
 }
 
-fn text_params(font: &Font, size: f32, color: Color) -> TextParams<'_> {
-    let dpi = macroquad::miniquad::window::dpi_scale();
-    let raster = glyph_raster_px(size * pixel_scale());
-    // macroquad rasterizes at ceil(font_size * dpi) and divides positions by dpi itself.
-    let font_size = (raster / dpi).round().clamp(1.0, 512.0);
-    let actual = (font_size * dpi).ceil();
-    TextParams {
-        font: Some(font),
-        font_size: font_size as u16,
-        font_scale: size * dpi / actual,
-        color,
-        ..Default::default()
-    }
+/// Raster size (px) of text `size` logical px tall, and the logical size of one raster px.
+fn raster(size: f32) -> (u16, f32) {
+    let px = glyph_raster_px(size * pixel_scale()).clamp(1.0, 512.0);
+    (px as u16, size / px)
 }
 
 /// Advance width of `s` in logical pixels.
 pub fn text_width(font: &Font, s: &str, size: f32) -> f32 {
-    let p = text_params(font, size, palette::INK);
-    measure_text(s, Some(font), p.font_size, p.font_scale).width
+    let (px, scale) = raster(size);
+    glyphs::width(*font, s, px, scale)
+}
+
+/// Rasterize `s` at `size` ahead of time, so drawing it later uploads nothing.
+pub fn warm_text(font: &Font, s: &str, size: f32) {
+    glyphs::warm(*font, s, raster(size).0);
+}
+
+/// Outline stamps around the origin (`steps` offsets at distance `t`) plus the fill.
+fn outline_stamps(color: Color, outline: Option<(Color, f32)>, rot: f32) -> Vec<(Vec2, Color)> {
+    let mut stamps = Vec::with_capacity(13);
+    if let Some((oc, t)) = outline {
+        let steps = if t > 1.5 { 12 } else { 8 };
+        let (sin, cos) = rot.sin_cos();
+        for i in 0..steps {
+            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+            let (ox, oy) = (a.cos() * t, a.sin() * t);
+            // The outline offset turns with the text so the stamp follows the tilt.
+            stamps.push((Vec2::new(ox * cos - oy * sin, ox * sin + oy * cos), oc));
+        }
+    }
+    stamps.push((Vec2::ZERO, color));
+    stamps
 }
 
 /// Draw `s` with its horizontal anchor at `pos.x` (per `align`) and the top of its capital
@@ -138,22 +151,16 @@ pub fn draw_text(
     align: Align,
     outline: Option<(Color, f32)>,
 ) -> Rect {
-    let w = text_width(font, s, size);
+    let (px, scale) = raster(size);
+    let w = glyphs::width(*font, s, px, scale);
     let x = match align {
         Align::Left => pos.x,
         Align::Center => pos.x - w / 2.0,
         Align::Right => pos.x - w,
     };
     let base = pos.y + size * CAP_HEIGHT;
-    if let Some((oc, t)) = outline {
-        let steps = if t > 1.5 { 12 } else { 8 };
-        for i in 0..steps {
-            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
-            let p = text_params(font, size, oc);
-            draw_text_ex(s, x + a.cos() * t, base + a.sin() * t, p);
-        }
-    }
-    draw_text_ex(s, x, base, text_params(font, size, color));
+    let stamps = outline_stamps(color, outline, 0.0);
+    glyphs::draw(*font, s, px, scale, v2(x, base), 0.0, &stamps);
     Rect::new(x, pos.y, w, size * CAP_HEIGHT)
 }
 
@@ -168,31 +175,76 @@ pub fn draw_text_rot(
     rot_deg: f32,
     outline: Option<(Color, f32)>,
 ) -> Rect {
-    let w = text_width(font, s, size);
+    let (px, scale) = raster(size);
+    let w = glyphs::width(*font, s, px, scale);
     let cap = size * CAP_HEIGHT;
+    draw_centered(
+        *font,
+        s,
+        px,
+        scale,
+        w,
+        cap,
+        pos,
+        rot_deg,
+        &outline_stamps(color, outline, rot_deg.to_radians()),
+    );
+    Rect::new(pos.x - w / 2.0, pos.y, w, cap)
+}
+
+/// Text `w` wide and `cap` tall, centered horizontally on `c.x` with its cap top at `c.y`,
+/// rotated `rot_deg` about the middle of the capitals.
+#[allow(clippy::too_many_arguments)]
+fn draw_centered(
+    font: Font,
+    s: &str,
+    px: u16,
+    scale: f32,
+    w: f32,
+    cap: f32,
+    c: Vec2,
+    rot_deg: f32,
+    stamps: &[(Vec2, Color)],
+) {
     let rot = rot_deg.to_radians();
-    // macroquad rotates around the draw origin (left end of the baseline); shift the
-    // origin so the rotation pivots on the text's own center instead.
     let (sin, cos) = rot.sin_cos();
     let (dx, dy) = (w / 2.0, -cap / 2.0);
-    let x = pos.x - (dx * cos - dy * sin);
-    let base = pos.y + cap / 2.0 - (dx * sin + dy * cos);
-    let mut p = text_params(font, size, color);
-    p.rotation = rot;
-    if let Some((oc, t)) = outline {
-        let steps = if t > 1.5 { 12 } else { 8 };
-        for i in 0..steps {
-            let a = i as f32 / steps as f32 * std::f32::consts::TAU;
-            let mut op = text_params(font, size, oc);
-            op.rotation = rot;
-            // Rotate the outline offset around the glyph origin so the stamp follows the tilt.
-            let ox = a.cos() * t * rot.cos() - a.sin() * t * rot.sin();
-            let oy = a.cos() * t * rot.sin() + a.sin() * t * rot.cos();
-            draw_text_ex(s, x + ox, base + oy, op);
-        }
-    }
-    draw_text_ex(s, x, base, p);
-    Rect::new(pos.x - w / 2.0, pos.y, w, cap)
+    let origin = v2(
+        c.x - (dx * cos - dy * sin),
+        c.y + cap / 2.0 - (dx * sin + dy * cos),
+    );
+    glyphs::draw(font, s, px, scale, origin, rot, stamps);
+}
+
+/// Big display text centered on `c`, rasterized at `size` and drawn `zoom` times bigger,
+/// rotated `rot_deg`. Pops and pulses animate `zoom`, never `size`, so they reuse the same
+/// cached glyphs instead of rasterizing new ones every frame.
+pub fn draw_display(
+    font: &Font,
+    s: &str,
+    size: f32,
+    zoom: f32,
+    c: Vec2,
+    color: Color,
+    rot_deg: f32,
+) {
+    let (px, scale) = raster(size);
+    let scale = scale * zoom;
+    let w = glyphs::width(*font, s, px, scale);
+    let cap = size * zoom * CAP_HEIGHT;
+    // `draw_centered` takes the cap top; shift so `c` is the middle of the capitals.
+    let top_center = v2(c.x, c.y - cap / 2.0);
+    draw_centered(
+        *font,
+        s,
+        px,
+        scale,
+        w,
+        cap,
+        top_center,
+        rot_deg,
+        &glyphs::solid(color),
+    );
 }
 
 /// `$` money glyph centered on `c` (cap-height centered), with a stamped ink outline.

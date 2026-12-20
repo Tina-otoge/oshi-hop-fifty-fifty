@@ -366,7 +366,7 @@ impl Settings {
     /// stepper was tapped, or 2 when the bar set the value directly.
     fn draw_volume(&self, cx: &mut Ctx, i: usize, focused: bool) -> Option<i32> {
         let y = vol_row_y(i);
-        let f = cx.fonts.bold.clone();
+        let f = cx.fonts.bold;
         render::draw_text(
             &f,
             VOL_LABELS[i],

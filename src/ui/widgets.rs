@@ -445,7 +445,7 @@ pub fn dim(alpha: f32) {
 }
 
 /// Truncate `s` with `...` so it fits `max_w` at `size` in `font`.
-fn fit_text(font: &macroquad::text::Font, s: &str, size: f32, max_w: f32) -> String {
+fn fit_text(font: &crate::render::Font, s: &str, size: f32, max_w: f32) -> String {
     if render::text_width(font, s, size) <= max_w {
         return s.to_owned();
     }

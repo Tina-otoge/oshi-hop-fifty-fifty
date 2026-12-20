@@ -2174,8 +2174,8 @@ pub fn warm_glyphs(fonts: &Fonts) {
         (latin, kaomoji)
     });
     for size in COMMENT_SIZES {
-        render::text_width(&fonts.bold, latin, size);
-        render::text_width(&fonts.kaomoji, kaomoji, size);
+        render::warm_text(&fonts.bold, latin, size);
+        render::warm_text(&fonts.kaomoji, kaomoji, size);
     }
 }
 

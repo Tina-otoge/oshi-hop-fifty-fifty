@@ -103,11 +103,14 @@ const COMBO_ALPHA: f32 = 0.32;
 /// How far tier hues are pulled toward `MUTED`, so higher tiers tint rather than glow.
 const COMBO_TINT_MUTE: f32 = 0.5;
 
-/// Rasterize the combo digits at every size the pulse can reach (see
-/// `danmaku::warm_glyphs`).
+/// Base number size of each combo tier; the pulse zooms around it (`draw_display`), so
+/// only these sizes are ever rasterized.
+const COMBO_SIZES: [f32; 4] = [60.0, 72.0, 84.0, 96.0];
+
+/// Rasterize the combo digits ahead of the run (see `danmaku::warm_glyphs`).
 pub fn warm_glyphs(fonts: &Fonts) {
-    for size in 60..=106 {
-        render::text_width(&fonts.bold, "0123456789", size as f32);
+    for size in COMBO_SIZES {
+        render::warm_text(&fonts.bold, "0123456789", size);
     }
 }
 
@@ -128,15 +131,19 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         let i = (x.floor() as usize) % cols.len();
         pal::lerp(cols[i], cols[(i + 1) % cols.len()], x - x.floor())
     };
-    // (number size, hue, wobble in degrees)
-    let (size, hue, wobble) = if n >= COMBO_MAX {
-        (96.0 + (t * 8.0).sin() * 10.0, rainbow(t), 10.0)
+    // (base size, pulsed size, hue, wobble in degrees)
+    let (base, size, hue, wobble) = if n >= COMBO_MAX {
+        let b = COMBO_SIZES[3];
+        (b, b + (t * 8.0).sin() * 10.0, rainbow(t), 10.0)
     } else if n >= 50 {
-        (84.0 + (t * 6.0).sin() * 8.0, pal::GOLD, 7.0)
+        let b = COMBO_SIZES[2];
+        (b, b + (t * 6.0).sin() * 8.0, pal::GOLD, 7.0)
     } else if n >= 20 {
-        (72.0 + (t * 5.0).sin() * 6.0, pal::MONEY, 4.0)
+        let b = COMBO_SIZES[1];
+        (b, b + (t * 5.0).sin() * 6.0, pal::MONEY, 4.0)
     } else {
-        (60.0, pal::MUTED, 0.0)
+        let b = COMBO_SIZES[0];
+        (b, b, pal::MUTED, 0.0)
     };
     let tint = pal::lerp(hue, pal::MUTED, COMBO_TINT_MUTE);
     let c = pal::with_alpha(pal::match_luminance(tint, pal::MUTED), COMBO_ALPHA);
@@ -147,14 +154,14 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
     };
     let cx = 240.0;
     let num_y = 320.0;
-    render::draw_text_rot(
+    render::draw_display(
         &fonts.bold,
         &n.to_string(),
-        size,
-        v2(cx, num_y),
+        base,
+        size / base,
+        v2(cx, num_y + size * 0.73 / 2.0),
         c,
         rot,
-        None,
     );
     let label_y = num_y + size * 0.73 + 12.0;
     render::draw_text(

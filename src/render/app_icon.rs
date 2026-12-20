@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
+use super::Font;
 use macroquad::math::{Rect, Vec2};
-use macroquad::text::Font;
 use macroquad::texture::{Image, get_screen_data};
 use macroquad::window::next_frame;
 
