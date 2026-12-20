@@ -2148,7 +2148,7 @@ impl GameState {
         Some(match d.anim {
             DeathAnim::Fall => DeathPose {
                 rotation: 0.0,
-                gray: false,
+                gray: true,
                 flail: Some(d.t),
             },
             DeathAnim::Enemy => {
@@ -4353,7 +4353,8 @@ mod tests {
             g.update(&GameInput::default())
                 .contains(&GameEvent::DeathStarted)
         );
-        assert!(g.death_pose().unwrap().flail.is_some());
+        let pose = g.death_pose().unwrap();
+        assert!(pose.flail.is_some() && pose.gray);
         let mut highest_screen_top = f32::MAX;
         let mut died = false;
         for _ in 0..DEATH_STEPS {

@@ -193,7 +193,7 @@ that will draw new glyphs mid-play warm them first (`danmaku::warm_glyphs`, `hud
 ## Death animation and music
 - `GameState::start_dying` replaces the instant game over: the world freezes (only chat, particles and hype keep
   ticking), `GameEvent::DeathStarted` fires, and `Died` + `over` come when `step_dying` has the player off-screen.
-  Fall deaths (`DeathAnim::Fall`) wait `DEATH_FALL_PAUSE_S`, then hop up from below the screen with `Pose::flail`
+  Fall deaths (`DeathAnim::Fall`) wait `DEATH_FALL_PAUSE_S`, then hop up from below the screen gray with `Pose::flail`
   (arms and feet in `characters::body`); enemy deaths (`DeathAnim::Enemy`) freeze gray (`Pose::gray`), tip 90 degrees
   onto their back (counter-clockwise when facing right), then drop. Run time stops at the fatal moment. QA captures: `--screen-shot play_death_fall|play_death_enemy`.
 - Music (`src/audio/fx.rs`, `audio.rs` `death_fx`): macroquad cannot change playback speed, so `Play::new` calls
