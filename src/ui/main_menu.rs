@@ -122,7 +122,7 @@ fn menu_counts(i: usize, s: &crate::save::SaveData) -> Vec<(&'static str, u32, u
 
 fn dest(i: usize) -> Nav {
     match i {
-        0 => Nav::To(Dest::NewRun),
+        0 => Nav::To(Dest::NewRun(super::play::RunIntro::Full)),
         1 => Nav::To(Dest::CharSelect),
         2 => Nav::To(Dest::Gacha),
         3 => Nav::To(Dest::Wardrobe),

@@ -173,6 +173,14 @@ UX in DESIGN §14.
 - Music policy: built-in BGMs are original. Third-party arrangements only come in as MIDI files the owner
   supplies. Agents never transcribe, compose from memory or download songs. Tests use generated MIDI only.
 
+## Run intro
+`src/ui/play/intro.rs`, chosen by `Dest::NewRun(RunIntro)`: `Full` from the main menu (3-2-1 in a camera
+viewfinder with a per-digit sweep, a pause button morphing into play, "we are LIVE!", then the character drops in; 3 s),
+`Short` from RUN IT BACK and the pause menu's restart (1, "we are BACK"; 1 s), `None` for `--event` runs and captures.
+The countdown is silent (tick SFX); the run BGM, `prepare_death_fx` and the BGM chat start on `Cue::Live`; the run
+steps from `Cue::Land`. A tap or key skips to the words; the pause key/button pauses it. The words fade over the
+first 0.6 s of play. Timings live in the `FULL`/`SHORT` timelines.
+
 ## Death animation and music
 - `GameState::start_dying` replaces the instant game over: the world freezes (only chat, particles and hype keep
   ticking), `GameEvent::DeathStarted` fires, and `Died` + `over` come when `step_dying` has the player off-screen.

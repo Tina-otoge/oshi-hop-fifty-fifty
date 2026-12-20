@@ -442,7 +442,7 @@ fn slime_drop(c: Vec2) -> Vec<Vec2> {
 
 fn draw_player(g: &GameState, dx: f32) {
     let p = &g.player;
-    let feet = v2(p.pos.x + dx, p.pos.y - g.cam_top);
+    let feet = v2(p.pos.x + dx, p.pos.y - g.cam_top - g.entrance_offset());
     let body = feet + v2(0.0, -23.0);
     let star = g.superstar > 0.0;
     let mut m = Mesh::new();

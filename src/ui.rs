@@ -63,8 +63,8 @@ pub enum Nav {
 pub enum Dest {
     Title,
     MainMenu,
-    /// Start a fresh run (PLAY, RESTART, RUN IT BACK).
-    NewRun,
+    /// Start a fresh run (PLAY, RESTART, RUN IT BACK) with its intro.
+    NewRun(play::RunIntro),
     /// Return to the run in progress (kept paused).
     ResumeRun,
     CharSelect,

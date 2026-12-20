@@ -23,6 +23,7 @@ use crate::ui::gacha::Gacha;
 use crate::ui::jukebox::Jukebox;
 use crate::ui::main_menu::MainMenu;
 use crate::ui::play::Play;
+use crate::ui::play::RunIntro;
 use crate::ui::settings::Settings;
 use crate::ui::stats::Stats;
 use crate::ui::title::Title;
@@ -177,9 +178,9 @@ impl App {
             cx.chat_memory = play.take_chat_memory();
         }
         self.screen = match dest {
-            Dest::NewRun => {
+            Dest::NewRun(intro) => {
                 self.fixed.reset();
-                self.play = Some(Play::new(cx));
+                self.play = Some(Play::new(cx, intro));
                 Screen::Play
             }
             Dest::ResumeRun if self.play.is_some() => {
@@ -321,7 +322,7 @@ impl App {
             "icons" => self.shot_icons = true,
             "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_death_fall"
             | "play_death_enemy" | "play_superstar" | "game_over" | "game_over_pb" => {
-                self.go(cx, Dest::NewRun);
+                self.go(cx, Dest::NewRun(RunIntro::None));
                 if let Some(play) = &mut self.play {
                     // Captures (and the banner, which boots this run) keep the RGB hype
                     // treatment off; `play_superchat` switches it on at level 9 below.
@@ -538,7 +539,7 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
         };
     } else if debug_event.is_some() {
         // `--event <kind>` boots straight into gameplay, skipping title and menu.
-        app.go(&mut cx, Dest::NewRun);
+        app.go(&mut cx, Dest::NewRun(RunIntro::None));
     }
 
     let mut last = get_time();

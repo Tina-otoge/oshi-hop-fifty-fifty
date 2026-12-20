@@ -629,6 +629,8 @@ pub struct GameState {
     killer: Option<EnemyKind>,
     death: Option<DeathContext>,
     dying: Option<Dying>,
+    /// How far above its spot the player is drawn (the run intro's drop).
+    entrance_offset: f32,
     /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`
     /// scaled by the combo hype multiplier.
     viewers_f: f32,
@@ -734,6 +736,7 @@ impl GameState {
             killer: None,
             death: None,
             dying: None,
+            entrance_offset: 0.0,
             viewers_f: viewer_target(0),
             viewer_noise: 0.0,
             peak_viewers: viewer_target(0) as u32,
@@ -2123,6 +2126,15 @@ impl GameState {
             ev.push(GameEvent::Died);
             self.over = true;
         }
+    }
+
+    /// Draw the player `dy` px above its spot (the run intro's drop; 0 once landed).
+    pub fn set_entrance_offset(&mut self, dy: f32) {
+        self.entrance_offset = dy;
+    }
+
+    pub fn entrance_offset(&self) -> f32 {
+        self.entrance_offset
     }
 
     /// The death animation's look, while it plays (`None` before and after).

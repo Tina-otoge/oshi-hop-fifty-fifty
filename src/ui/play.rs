@@ -2,6 +2,7 @@
 //! fixed steps the app hands it, the pause overlay and game over
 //! (DESIGN §5.2, §13). Runs pay out via `economy::finish_run` and are saved immediately.
 
+pub mod intro;
 pub mod touch;
 
 use macroquad::input::{self as mq, KeyCode, MouseButton, TouchPhase};
@@ -19,6 +20,8 @@ use crate::game::{GameEvent, GameInput, GameState};
 use crate::render::{self, Align, icons, palette as pal, v2};
 use crate::rng::Rng;
 use crate::save::ChatFrequency;
+pub use intro::RunIntro;
+use intro::{Cue, Intro};
 use touch::{FingerEvent, Phase, TouchControls};
 
 enum State {
@@ -47,6 +50,17 @@ pub struct Play {
     /// Frames to wait before capturing: the button press frame still drew the chat, so the
     /// capture waits for a frame drawn without it.
     shot_delay: u8,
+    /// The countdown before the run, and its words fading after it.
+    intro: Option<Intro>,
+}
+
+/// Start the run's BGM, its death effects and its BGM chat.
+fn start_run_music(cx: &mut Ctx, game: &mut GameState) {
+    start_run_bgm(cx);
+    cx.audio.prepare_death_fx();
+    if let Some(bgm) = cx.audio.current_bgm() {
+        game.set_bgm_chat(bgm);
+    }
 }
 
 /// Pick the run BGM: a random track from the shuffle pool when shuffle is on, else the
@@ -85,7 +99,7 @@ fn shuffle_pool(save: &crate::save::SaveData, bgms: &[&BgmDef]) -> Vec<&'static 
 }
 
 impl Play {
-    pub fn new(cx: &mut Ctx) -> Play {
+    pub fn new(cx: &mut Ctx, intro: RunIntro) -> Play {
         let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
         let mut game = GameState::new(cx.loadout(), seed);
         game.set_debug_event(cx.debug_event);
@@ -94,10 +108,14 @@ impl Play {
         game.set_chat_frequency(ChatFrequency::from_id(&cx.save.chat_frequency).multiplier());
         crate::game::danmaku::warm_glyphs(&cx.fonts);
         crate::game::hud::warm_glyphs(&cx.fonts);
-        start_run_bgm(cx);
-        cx.audio.prepare_death_fx();
-        if let Some(bgm) = cx.audio.current_bgm() {
-            game.set_bgm_chat(bgm);
+        let intro = Intro::new(intro);
+        match &intro {
+            // The countdown is silent; the BGM starts with "we are LIVE!".
+            Some(intro) => {
+                cx.audio.stop_bgm();
+                game.set_entrance_offset(intro.player_offset());
+            }
+            None => start_run_music(cx, &mut game),
         }
         Play {
             game,
@@ -108,7 +126,53 @@ impl Play {
             mouse_was_down: false,
             shot_requested: None,
             shot_delay: 0,
+            intro,
         }
+    }
+
+    /// Run the intro while it holds the run: pause or skip on input, react to its cues.
+    /// Returns true while the run must not step yet.
+    fn advance_intro(&mut self, cx: &mut Ctx, steps: u32) -> bool {
+        let Some(intro) = &mut self.intro else {
+            return false;
+        };
+        let dt = steps as f32 * crate::game::player::DT;
+        if !intro.holds_the_run() {
+            intro.advance(dt);
+            if !intro.visible() {
+                self.intro = None;
+            }
+            return false;
+        }
+        let keys = cx.input.keys;
+        let p = cx.input.pointer;
+        let mut cues = Vec::new();
+        if keys.back || keys.p || p.tapped(crate::game::hud::PAUSE_RECT) {
+            cx.input.keys.back = false;
+            cx.input.keys.p = false;
+            cx.input.pointer.consume();
+            self.pause();
+            return true;
+        }
+        if keys.any() || p.tapped_anywhere() {
+            cues.extend(intro.skip());
+            cx.input.pointer.consume();
+        }
+        cues.extend(intro.advance(dt));
+        self.game.set_entrance_offset(intro.player_offset());
+        let holds = intro.holds_the_run();
+        for cue in cues {
+            match cue {
+                Cue::Tick(_) => cx.sfx(Sfx::UiMove),
+                Cue::Play => cx.sfx(Sfx::UiConfirm),
+                Cue::Live => {
+                    cx.sfx(Sfx::PowerupStart);
+                    start_run_music(cx, &mut self.game);
+                }
+                Cue::Land => {}
+            }
+        }
+        holds
     }
 
     /// Take the pending result-screen screenshot request once a clean frame is on screen.
@@ -445,6 +509,9 @@ impl Play {
     /// updates. Split out so `--banner-shot` can step the run and draw the banner
     /// instead of the play screen.
     pub fn advance(&mut self, cx: &mut Ctx, steps: u32) {
+        if self.is_running() && self.advance_intro(cx, steps) {
+            return;
+        }
         if self.is_running() {
             self.sync_chat_frequency(cx);
             self.read_input(cx);
@@ -465,6 +532,11 @@ impl Play {
         self.advance(cx, steps);
         cx.audio.set_jingle(self.game.jingle());
         self.game.draw(&cx.fonts, cx.touch_hud_visible());
+        if let Some(intro) = &self.intro
+            && intro.visible()
+        {
+            intro.draw(&cx.fonts);
+        }
         match &self.state {
             State::Running => Nav::Stay,
             State::Paused { .. } => self.pause_frame(cx),
@@ -517,7 +589,7 @@ impl Play {
                 self.mouse_was_down = mq::is_mouse_button_down(MouseButton::Left);
                 Nav::Stay
             }
-            1 => Nav::To(Dest::NewRun),
+            1 => Nav::To(Dest::NewRun(RunIntro::Short)),
             2 => Nav::To(Dest::Settings { from_pause: true }),
             _ => Nav::To(Dest::MainMenu),
         }
@@ -717,7 +789,7 @@ impl Play {
         match c {
             0 => {
                 self.game.clear_chat();
-                Nav::To(Dest::NewRun)
+                Nav::To(Dest::NewRun(RunIntro::Short))
             }
             1 => Nav::To(Dest::Gacha),
             c if (2..2 + N_SHOT_BUTTONS).contains(&c) => {
