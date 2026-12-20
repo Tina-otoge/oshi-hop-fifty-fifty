@@ -185,6 +185,8 @@ pub struct AudioSystem {
     death: death_fx::State,
 }
 
+/// Silence between the end of the death slowdown and the lullaby.
+const LULLABY_SILENCE_S: f64 = 1.0;
 /// The result-screen lullaby fades in over this long.
 const LULLABY_FADE_IN_S: f64 = 2.0;
 
@@ -223,10 +225,11 @@ mod death_fx {
         #[cfg(not(target_arch = "wasm32"))]
         pub job: Option<(String, std::thread::JoinHandle<Rendered>)>,
         pub prepared: Option<Prepared>,
-        /// The slowdown, until it ends or the next BGM starts.
-        pub tape: Option<Sound>,
-        /// The lullaby in place of the BGM, with `get_time()` when its fade-in started.
-        pub lullaby: Option<(Sound, f64)>,
+        /// The slowdown, until the next BGM starts, with the `get_time()` it ends at.
+        pub tape: Option<(Sound, f64)>,
+        /// The lullaby in place of the BGM: the `get_time()` it starts (and fades in)
+        /// at, and whether it has started.
+        pub lullaby: Option<(Sound, f64, bool)>,
     }
 }
 
@@ -516,10 +519,10 @@ impl AudioSystem {
         if let Some(sound) = self.jingle_sound() {
             macroquad::audio::set_sound_volume(sound, self.music_volume());
         }
-        if let Some(sound) = &self.death.tape {
+        if let Some((sound, _)) = &self.death.tape {
             macroquad::audio::set_sound_volume(sound, self.music_volume());
         }
-        if let Some((sound, _)) = &self.death.lullaby {
+        if let Some((sound, _, true)) = &self.death.lullaby {
             macroquad::audio::set_sound_volume(sound, self.music_volume() * self.lullaby_gain());
         }
     }
@@ -672,11 +675,11 @@ impl AudioSystem {
     /// Stop the death slowdown and lullaby; true if one was playing.
     fn stop_death_fx(&mut self) -> bool {
         let mut any = false;
-        if let Some(sound) = self.death.tape.take() {
+        if let Some((sound, _)) = self.death.tape.take() {
             macroquad::audio::stop_sound(&sound);
             any = true;
         }
-        if let Some((sound, _)) = self.death.lullaby.take() {
+        if let Some((sound, _, _)) = self.death.lullaby.take() {
             macroquad::audio::stop_sound(&sound);
             any = true;
         }
@@ -685,7 +688,7 @@ impl AudioSystem {
 
     /// Volume share of the lullaby while it fades in.
     fn lullaby_gain(&self) -> f32 {
-        self.death.lullaby.as_ref().map_or(1.0, |(_, start)| {
+        self.death.lullaby.as_ref().map_or(1.0, |(_, start, _)| {
             ((macroquad::time::get_time() - start) / LULLABY_FADE_IN_S).clamp(0.0, 1.0) as f32
         })
     }
@@ -813,12 +816,13 @@ impl AudioSystem {
                 volume: self.music_volume(),
             },
         );
-        self.death.tape = Some(sound);
+        let ends = macroquad::time::get_time() + f64::from(fx::TAPE_STOP_S);
+        self.death.tape = Some((sound, ends));
     }
 
-    /// The result screen is up: fade the lullaby of the run BGM in over
-    /// [`LULLABY_FADE_IN_S`] (the slowdown finishes underneath), or bring the BGM back
-    /// when there is no lullaby.
+    /// The result screen is up: once the slowdown has ended and [`LULLABY_SILENCE_S`] of
+    /// silence has passed, start the lullaby of the run BGM and fade it in over
+    /// [`LULLABY_FADE_IN_S`]; or bring the BGM back when there is no lullaby.
     pub fn play_lullaby(&mut self) {
         if !self.enabled || self.death.lullaby.is_some() {
             return;
@@ -844,14 +848,31 @@ impl AudioSystem {
             return;
         };
         self.silence_bgm();
+        let now = macroquad::time::get_time();
+        let quiet_from = self
+            .death
+            .tape
+            .as_ref()
+            .map_or(now, |(_, ends)| ends.max(now));
+        self.death.lullaby = Some((lullaby, quiet_from + LULLABY_SILENCE_S, false));
+    }
+
+    /// Start the scheduled lullaby when its time comes, silent at first (it fades in).
+    fn update_lullaby(&mut self) {
+        let Some((sound, start, started)) = &mut self.death.lullaby else {
+            return;
+        };
+        if *started || macroquad::time::get_time() < *start {
+            return;
+        }
+        *started = true;
         macroquad::audio::play_sound(
-            &lullaby,
+            sound,
             PlaySoundParams {
                 looped: true,
                 volume: 0.0,
             },
         );
-        self.death.lullaby = Some((lullaby, macroquad::time::get_time()));
     }
 
     fn playing_bgm(&self) -> Option<&Bgm> {
@@ -908,6 +929,7 @@ impl AudioSystem {
         self.update_web_bgm();
         #[cfg(not(target_arch = "wasm32"))]
         self.update_death_fx();
+        self.update_lullaby();
         if self.lullaby_gain() < 1.0 {
             self.apply_bgm_volume();
         }

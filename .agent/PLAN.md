@@ -199,8 +199,8 @@ that will draw new glyphs mid-play warm them first (`danmaku::warm_glyphs`, `hud
 - Music (`src/audio/fx.rs`, `audio.rs` `death_fx`): macroquad cannot change playback speed, so `Play::new` calls
   `prepare_death_fx`, a worker thread that renders the run BGM's samples and its lullaby (two semitones up, 0.88x
   tempo via resample + WSOLA, warble, low-pass, crossfaded seam; at most 60 s of the loop). `DeathStarted` swaps the
-  BGM for `fx::tape_stop` from the current playhead; `Play::finish` loops the lullaby on the result screen, fading it in
-  over `LULLABY_FADE_IN_S` while the slowdown finishes (the lullaby WAV is encoded on the worker and loaded only then,
+  BGM for `fx::tape_stop` from the current playhead; `Play::finish` schedules the lullaby: it starts `LULLABY_SILENCE_S`
+  after the slowdown ends and fades in over `LULLABY_FADE_IN_S` (the lullaby WAV is encoded on the worker and loaded only then,
   so no upload happens mid-run); the next `play_bgm` stops both. Effects are skipped until the worker is done, and on wasm (no threads).
 
 ## Android
