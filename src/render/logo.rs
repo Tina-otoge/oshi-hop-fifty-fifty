@@ -26,6 +26,7 @@ const TILTS: [f32; 8] = [-5.0, 3.0, -2.5, 4.0, 6.0, -4.0, 2.5, -3.0];
 const BOWS: [f32; 8] = [0.0, -3.0, -1.5, -4.0, -2.0, -4.5, -1.0, -3.5];
 
 const PLATE_TILT_DEG: f32 = -6.0;
+const PLATE_TEXT: &str = "50/50";
 
 fn rotate_about(pts: Vec<Vec2>, pivot: Vec2, deg: f32) -> Vec<Vec2> {
     let (sin, cos) = deg.to_radians().sin_cos();
@@ -116,58 +117,22 @@ pub fn draw_logo(font: &Font, c: Vec2, scale: f32, t: f32) -> Rect {
     );
     // "50/50" gold plate, slightly rotated, pinned to the wordmark's bottom-right corner.
     let ps = s * 0.52;
-    let plate_txt = "50/50";
-    let pw = text_width(font, plate_txt, ps);
-    let plate_w = pw + ps * 0.9;
-    let plate_h = ps * 1.05;
+    let size = plate_size(font, ps);
+    let (plate_w, plate_h) = (size.x, size.y);
     let plate = Rect::new(
         c.x + total / 2.0 - plate_w * 0.72,
         top + s * 0.68,
         plate_w,
         plate_h,
     );
-    let pr = plate;
-    let pivot = v2(pr.x + pr.w / 2.0, pr.y + pr.h / 2.0);
-    let tilt = |pts: Vec<Vec2>| rotate_about(pts, pivot, PLATE_TILT_DEG);
-    let mut m = Mesh::new();
-    m.poly(
-        &tilt(rounded_rect_pts(
-            Rect::new(pr.x + 2.5, pr.y + 3.5, pr.w, pr.h),
-            8.0 * scale,
-        )),
-        pal::CARD_SHADOW,
-    );
-    let body = tilt(rounded_rect_pts(pr, 8.0 * scale));
-    m.poly(&body, pal::GOLD);
-    m.stroke(&body, 2.2 * scale, pal::INK, true);
-    m.poly(
-        &tilt(rounded_rect_pts(
-            Rect::new(
-                pr.x + 3.0 * scale,
-                pr.y + 3.0 * scale,
-                pr.w - 6.0 * scale,
-                pr.h * 0.32,
-            ),
-            5.0 * scale,
-        )),
-        with_alpha(pal::GOLD_LIGHT, 0.85),
-    );
-    m.draw();
-    draw_text_rot(
-        font,
-        plate_txt,
-        ps,
-        v2(pivot.x, pivot.y - ps * 0.73 / 2.0),
-        pal::INK,
-        PLATE_TILT_DEG,
-        None,
-    );
+    draw_plate(font, plate, ps, scale, 1.0);
 
     draw_live_chip(
         font,
         v2(c.x + total / 2.0 + s * 0.08, top - s * 0.62),
         s * 0.46,
         t,
+        1.0,
     );
     icons::sparkle(
         v2(c.x + total / 2.0 + s * 0.88, top - s * 0.40),
@@ -244,18 +209,68 @@ pub async fn run_shot(png: String) {
     }
 }
 
+/// The gold "50/50" plate in `pr`, rotated [`PLATE_TILT_DEG`] around its center, text
+/// `ps` tall; `scale` sizes the outline and corners, `shadow` the drop shadow offset.
+pub fn draw_plate(font: &Font, pr: Rect, ps: f32, scale: f32, shadow: f32) {
+    let pivot = v2(pr.x + pr.w / 2.0, pr.y + pr.h / 2.0);
+    let tilt = |pts: Vec<Vec2>| rotate_about(pts, pivot, PLATE_TILT_DEG);
+    let mut m = Mesh::new();
+    m.poly(
+        &tilt(rounded_rect_pts(
+            Rect::new(pr.x + 2.5 * shadow, pr.y + 3.5 * shadow, pr.w, pr.h),
+            8.0 * scale,
+        )),
+        pal::CARD_SHADOW,
+    );
+    let body = tilt(rounded_rect_pts(pr, 8.0 * scale));
+    m.poly(&body, pal::GOLD);
+    m.stroke(&body, 2.2 * scale, pal::INK, true);
+    m.poly(
+        &tilt(rounded_rect_pts(
+            Rect::new(
+                pr.x + 3.0 * scale,
+                pr.y + 3.0 * scale,
+                pr.w - 6.0 * scale,
+                pr.h * 0.32,
+            ),
+            5.0 * scale,
+        )),
+        with_alpha(pal::GOLD_LIGHT, 0.85),
+    );
+    m.draw();
+    draw_text_rot(
+        font,
+        PLATE_TEXT,
+        ps,
+        v2(pivot.x, pivot.y - ps * 0.73 / 2.0),
+        pal::INK,
+        PLATE_TILT_DEG,
+        None,
+    );
+}
+
+/// Width and height of the plate for text `ps` tall.
+pub fn plate_size(font: &Font, ps: f32) -> Vec2 {
+    v2(text_width(font, PLATE_TEXT, ps) + ps * 0.9, ps * 1.05)
+}
+
 /// Streamer LIVE chip: white pill, ink border, pulsing red live dot + "LIVE" word.
-fn draw_live_chip(font: &Font, c: Vec2, s: f32, t: f32) {
+/// `c` is the top-center; the pill is `s * 2.6` wide and `s * 0.92` tall. `line` scales
+/// the outline and drop shadow.
+pub fn draw_live_chip(font: &Font, c: Vec2, s: f32, t: f32, line: f32) {
     let w = s * 2.6;
     let h = s * 0.92;
     let r = Rect::new(c.x - w / 2.0, c.y, w, h);
     let mut m = Mesh::new();
     m.poly(
-        &rounded_rect_pts(Rect::new(r.x + 2.0, r.y + 2.5, r.w, r.h), h / 2.0),
+        &rounded_rect_pts(
+            Rect::new(r.x + 2.0 * line, r.y + 2.5 * line, r.w, r.h),
+            h / 2.0,
+        ),
         pal::CARD_SHADOW,
     );
     m.poly(&rounded_rect_pts(r, h / 2.0), pal::CARD);
-    m.stroke(&rounded_rect_pts(r, h / 2.0), 1.8, pal::INK, true);
+    m.stroke(&rounded_rect_pts(r, h / 2.0), 1.8 * line, pal::INK, true);
     m.draw();
     let txt = "LIVE";
     let ts = s * 0.52;

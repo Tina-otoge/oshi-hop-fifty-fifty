@@ -2,6 +2,7 @@
 use macroquad::Window;
 use macroquad::window::Conf;
 use slop_doodlejump::app;
+#[cfg(not(target_os = "android"))]
 use slop_doodlejump::content;
 #[cfg(not(target_os = "android"))]
 use slop_doodlejump::render;
@@ -42,6 +43,8 @@ fn main() {
         "--gallery",
         "--logo",
         "--characters",
+        "--icon",
+        "--icon-android",
     ]
     .iter()
     .any(|flag| args.iter().any(|a| a == flag));
@@ -141,6 +144,28 @@ fn main() {
         Window::from_config(conf, render::roster_shot::run_shot(path));
         return;
     }
+    if let Some(i) = args.iter().position(|a| a == "--icon") {
+        let Some(path) = args.get(i + 1).cloned() else {
+            eprintln!("usage: --icon <file.png> [--size <px>]");
+            std::process::exit(2);
+        };
+        let size = arg_value(&args, "--size")
+            .unwrap_or(512.0)
+            .clamp(16.0, 4096.0) as i32;
+        Window::from_config(square_conf(size), render::app_icon::run_shot(path));
+        return;
+    }
+    if let Some(i) = args.iter().position(|a| a == "--icon-android") {
+        let Some(dir) = args.get(i + 1).cloned() else {
+            eprintln!("usage: --icon-android <android res dir>");
+            std::process::exit(2);
+        };
+        Window::from_config(
+            square_conf(render::app_icon::ANDROID_RENDER_PX),
+            render::app_icon::run_android_set(dir),
+        );
+        return;
+    }
     if args.iter().any(|a| a == "--gallery") {
         Window::from_config(
             window_conf(),
@@ -173,7 +198,7 @@ fn main() {
 fn print_help() {
     let screens = app::SHOT_SCREENS.join(", ");
     // Flag order mirrors the Debug section of README.md.
-    let rows: [(&str, &str, &[&str]); 12] = [
+    let rows: [(&str, &str, &[&str]); 14] = [
         ("--help", "show this help and exit", &[]),
         (
             "--volume <0..1>",
@@ -208,6 +233,16 @@ fn print_help() {
         ),
         ("--logo <png>", "render the logo to a png", &[]),
         (
+            "--icon <png>",
+            "render the app icon as a launcher shows it",
+            &["options: --size <px> (default 512)"],
+        ),
+        (
+            "--icon-android <res dir>",
+            "write the Android adaptive launcher icon set (android/res)",
+            &[],
+        ),
+        (
             "--characters <png>",
             "render every character with its signature item and name, in a 4-column grid",
             &[],
@@ -234,6 +269,16 @@ fn print_help() {
         }
     }
     println!("\ncapture modes are silent unless --volume is given");
+}
+
+/// A `size` x `size` window at 1:1 pixels, so captures are exactly that size.
+#[cfg(not(target_os = "android"))]
+fn square_conf(size: i32) -> Conf {
+    let mut conf = window_conf();
+    conf.window_width = size;
+    conf.window_height = size;
+    conf.high_dpi = false;
+    conf
 }
 
 #[cfg(not(target_os = "android"))]

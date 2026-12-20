@@ -176,6 +176,14 @@ UX in DESIGN §14.
 SDK 36, NDK 27.2. Package `dev.tinaotoge.oshihop`, minSdk 26, arm64/armv7/x86_64, portrait. Config lives in
 `[package.metadata.android]` in `Cargo.toml`; `scripts/build-android.sh` is shared with CI, which caches the
 debug keystore (`.android-keystore`) so pipeline APKs keep a stable signature.
+Java additions to miniquad's MainActivity go through cargo-quad-apk's inject mechanism: `quad.toml` (crate root)
+points at `android/main_activity_inject.java`, whose `//% IMPORTS`, `//% MAIN_ACTIVITY_BODY`, `//% MAIN_ACTIVITY_ON_CREATE`
+sections are pasted into the generated activity. It hands the hardware volume keys back to the window (miniquad's
+view swallowed them) and holds `oshiShareJpeg`, the result-screen SHARE (MediaStore insert + chooser on the UI thread,
+failures caught and toasted); `src/android_share.rs` only passes the JPEG over JNI.
+Launcher icon: adaptive icon in `android/res` (`res`/`icon` in `[package.metadata.android]`), regenerated with
+`./target/release/slop-doodlejump --volume 0 --icon-android android/res`; `--icon <png> [--size <px>]` renders a preview
+(`src/render/app_icon.rs`).
 TILT steering (`src/tilt.rs`) reads the NDK gravity sensor (raw accelerometer fallback) through
 miniquad's `ndk-sys`, polled from the game thread while a run is live and switched off on pause/game over;
 other targets report no sensor, so Settings shows TILT as unavailable there. Verified on a real device

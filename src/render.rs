@@ -2,6 +2,7 @@
 //! camera, characters, cosmetics, platforms and background. Everything draws into the
 //! current camera; call `begin_logical` once per frame before drawing game/UI content.
 
+pub mod app_icon;
 pub mod background;
 pub mod banner;
 pub mod characters;
@@ -364,6 +365,21 @@ pub fn begin_banner_ui() {
     set_camera(&Camera2D {
         target: v2(win.x / 2.0, win.y / 2.0),
         zoom: v2(2.0 / win.x, 2.0 / win.y),
+        ..Default::default()
+    });
+}
+
+/// Square capture canvas (`--icon`): the window shows `units` logical px across, centered
+/// on `center`, with text rasterized for that zoom. Clears to transparent.
+pub fn begin_square(units: f32, center: Vec2) {
+    set_default_camera();
+    clear_background(Color::new(0.0, 0.0, 0.0, 0.0));
+    let win = screen_width().min(screen_height());
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    PIXEL_SCALE.store((win / units * dpi).to_bits(), Ordering::Relaxed);
+    set_camera(&Camera2D {
+        target: center,
+        zoom: v2(2.0 / units, 2.0 / units),
         ..Default::default()
     });
 }

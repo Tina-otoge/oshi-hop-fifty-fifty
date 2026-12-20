@@ -48,6 +48,9 @@ build_targets = ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-lin
 fullscreen = true
 opengles_version_major = 2
 opengles_version_minor = 0
+# Adaptive launcher icon, rendered by `--icon-android android/res`.
+res = "android/res"
+icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.activity_attributes]
 "android:screenOrientation" = "portrait"
