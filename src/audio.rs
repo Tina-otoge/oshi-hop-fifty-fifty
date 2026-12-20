@@ -185,6 +185,9 @@ pub struct AudioSystem {
     death: death_fx::State,
 }
 
+/// The result-screen lullaby fades in over this long.
+const LULLABY_FADE_IN_S: f64 = 2.0;
+
 /// Death music (owner request): when a run is lost the BGM groans to a halt
 /// (`fx::tape_stop`), and the result screen loops a lullaby version (`fx::lullaby`).
 /// macroquad cannot change a sound's speed, so both are made from the BGM's samples,
@@ -193,23 +196,26 @@ pub struct AudioSystem {
 mod death_fx {
     use macroquad::audio::Sound;
 
-    /// The run BGM's samples and its uploaded lullaby.
+    /// The run BGM's samples and its lullaby, uploaded the first time it plays (an
+    /// upload mid-run would cost a frame).
     pub struct Prepared {
         pub id: String,
         pub intro: Vec<i16>,
         /// Samples of `intro` before the body starts (0 when the whole song loops).
         pub intro_len: usize,
         pub body: Vec<i16>,
+        /// The lullaby as WAV bytes, encoded on the worker.
+        pub lullaby_wav: Vec<u8>,
         pub lullaby: Option<Sound>,
     }
 
-    /// Worker output: samples plus the lullaby PCM, not yet uploaded.
+    /// Worker output.
     #[cfg(not(target_arch = "wasm32"))]
     pub struct Rendered {
         pub intro: Vec<i16>,
         pub intro_len: usize,
         pub body: Vec<i16>,
-        pub lullaby: Vec<i16>,
+        pub lullaby_wav: Vec<u8>,
     }
 
     #[derive(Default)]
@@ -217,8 +223,10 @@ mod death_fx {
         #[cfg(not(target_arch = "wasm32"))]
         pub job: Option<(String, std::thread::JoinHandle<Rendered>)>,
         pub prepared: Option<Prepared>,
-        /// The slowdown or the lullaby while it plays in place of the BGM.
-        pub playing: Option<Sound>,
+        /// The slowdown, until it ends or the next BGM starts.
+        pub tape: Option<Sound>,
+        /// The lullaby in place of the BGM, with `get_time()` when its fade-in started.
+        pub lullaby: Option<(Sound, f64)>,
     }
 }
 
@@ -508,8 +516,11 @@ impl AudioSystem {
         if let Some(sound) = self.jingle_sound() {
             macroquad::audio::set_sound_volume(sound, self.music_volume());
         }
-        if let Some(sound) = &self.death.playing {
+        if let Some(sound) = &self.death.tape {
             macroquad::audio::set_sound_volume(sound, self.music_volume());
+        }
+        if let Some((sound, _)) = &self.death.lullaby {
+            macroquad::audio::set_sound_volume(sound, self.music_volume() * self.lullaby_gain());
         }
     }
 
@@ -658,25 +669,34 @@ impl AudioSystem {
         self.body_start = None;
     }
 
-    /// Stop the death slowdown or lullaby; true if one was playing.
+    /// Stop the death slowdown and lullaby; true if one was playing.
     fn stop_death_fx(&mut self) -> bool {
-        match self.death.playing.take() {
-            Some(sound) => {
-                macroquad::audio::stop_sound(&sound);
-                true
-            }
-            None => false,
+        let mut any = false;
+        if let Some(sound) = self.death.tape.take() {
+            macroquad::audio::stop_sound(&sound);
+            any = true;
         }
+        if let Some((sound, _)) = self.death.lullaby.take() {
+            macroquad::audio::stop_sound(&sound);
+            any = true;
+        }
+        any
     }
 
-    /// Start rendering the death effects for the current BGM in the background (once per
-    /// track: a rerun with the same BGM reuses them). Call when a run starts.
-    pub fn prepare_death_fx(&mut self) {
+    /// Volume share of the lullaby while it fades in.
+    fn lullaby_gain(&self) -> f32 {
+        self.death.lullaby.as_ref().map_or(1.0, |(_, start)| {
+            ((macroquad::time::get_time() - start) / LULLABY_FADE_IN_S).clamp(0.0, 1.0) as f32
+        })
+    }
+
+    /// Start rendering the death effects for BGM `id` in the background (once per track:
+    /// a rerun with the same BGM reuses them). Call as a run starts, before its BGM plays.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    pub fn prepare_death_fx(&mut self, id: &str) {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let Some(id) = self.current.clone() else {
-                return;
-            };
+            let id = id.to_owned();
             if !self.enabled
                 || self.death.prepared.as_ref().is_some_and(|p| p.id == id)
                 || self
@@ -701,18 +721,23 @@ impl AudioSystem {
             let job = std::thread::spawn(move || {
                 let (intro, body) = source();
                 let lullaby = fx::lullaby(&body, synth::SAMPLE_RATE);
+                let lullaby_wav = if lullaby.is_empty() {
+                    Vec::new()
+                } else {
+                    wav::encode_wav(&lullaby, synth::SAMPLE_RATE)
+                };
                 death_fx::Rendered {
                     intro,
                     intro_len,
                     body,
-                    lullaby,
+                    lullaby_wav,
                 }
             });
             self.death.job = Some((id, job));
         }
     }
 
-    /// Native: pick up the finished death-effect render and upload its lullaby.
+    /// Native: pick up the finished death-effect render.
     #[cfg(not(target_arch = "wasm32"))]
     fn update_death_fx(&mut self) {
         if !self
@@ -727,15 +752,13 @@ impl AudioSystem {
         let Ok(r) = job.join() else {
             return;
         };
-        let lullaby = (!r.lullaby.is_empty())
-            .then(|| upload_now(&r.lullaby))
-            .flatten();
         self.death.prepared = Some(death_fx::Prepared {
             id,
             intro: r.intro,
             intro_len: r.intro_len,
             body: r.body,
-            lullaby,
+            lullaby_wav: r.lullaby_wav,
+            lullaby: None,
         });
     }
 
@@ -743,7 +766,7 @@ impl AudioSystem {
     /// nothing until the effects for this BGM are ready (the BGM keeps playing).
     pub fn start_death_slowdown(&mut self) {
         self.set_jingle(None);
-        if !self.enabled || !self.bgm_playing || self.death.playing.is_some() {
+        if !self.enabled || !self.bgm_playing || self.death.tape.is_some() {
             return;
         }
         let Some(id) = self.current.as_deref() else {
@@ -779,7 +802,7 @@ impl AudioSystem {
             body: &p.body,
         };
         let pcm = fx::tape_stop(&stream, index, synth::SAMPLE_RATE);
-        let Some(sound) = upload_now(&pcm) else {
+        let Some(sound) = load_now(&wav::encode_wav(&pcm, synth::SAMPLE_RATE)) else {
             return;
         };
         self.silence_bgm();
@@ -790,37 +813,45 @@ impl AudioSystem {
                 volume: self.music_volume(),
             },
         );
-        self.death.playing = Some(sound);
+        self.death.tape = Some(sound);
     }
 
-    /// The result screen is up: loop the lullaby of the run BGM in its place, or bring
-    /// the BGM back when there is no lullaby.
+    /// The result screen is up: fade the lullaby of the run BGM in over
+    /// [`LULLABY_FADE_IN_S`] (the slowdown finishes underneath), or bring the BGM back
+    /// when there is no lullaby.
     pub fn play_lullaby(&mut self) {
-        if !self.enabled {
+        if !self.enabled || self.death.lullaby.is_some() {
             return;
         }
-        let lullaby = self
+        let current = self.current.clone();
+        let lullaby = match self
             .death
             .prepared
-            .as_ref()
-            .filter(|p| Some(p.id.as_str()) == self.current.as_deref())
-            .and_then(|p| p.lullaby.clone());
+            .as_mut()
+            .filter(|p| Some(p.id.as_str()) == current.as_deref())
+        {
+            Some(p) if p.lullaby.is_none() && !p.lullaby_wav.is_empty() => {
+                p.lullaby = load_now(&p.lullaby_wav);
+                p.lullaby.clone()
+            }
+            Some(p) => p.lullaby.clone(),
+            None => None,
+        };
         let Some(lullaby) = lullaby else {
             if self.stop_death_fx() {
                 self.start_current_bgm();
             }
             return;
         };
-        self.stop_death_fx();
         self.silence_bgm();
         macroquad::audio::play_sound(
             &lullaby,
             PlaySoundParams {
                 looped: true,
-                volume: self.music_volume(),
+                volume: 0.0,
             },
         );
-        self.death.playing = Some(lullaby);
+        self.death.lullaby = Some((lullaby, macroquad::time::get_time()));
     }
 
     fn playing_bgm(&self) -> Option<&Bgm> {
@@ -877,6 +908,9 @@ impl AudioSystem {
         self.update_web_bgm();
         #[cfg(not(target_arch = "wasm32"))]
         self.update_death_fx();
+        if self.lullaby_gain() < 1.0 {
+            self.apply_bgm_volume();
+        }
         let Some(deadline) = self.intro_deadline else {
             return;
         };
@@ -990,22 +1024,22 @@ fn death_source(id: &str) -> Option<impl FnOnce() -> (Vec<i16>, Vec<i16>) + Send
     })
 }
 
-/// [`upload_pcm`] without an executor: on native targets the load finishes on the
-/// first poll.
+/// Load WAV bytes without an executor: on native targets the load finishes on the first
+/// poll.
 #[cfg(not(target_arch = "wasm32"))]
-fn upload_now(pcm: &[i16]) -> Option<Sound> {
+fn load_now(wav: &[u8]) -> Option<Sound> {
     use std::future::Future as _;
     use std::task::{Context, Poll, Waker};
-    let mut fut = std::pin::pin!(upload_pcm(pcm));
+    let mut fut = std::pin::pin!(macroquad::audio::load_sound_from_bytes(wav));
     match fut.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(Ok(sound)) => Some(sound),
         _ => None,
     }
 }
 
-/// wasm never prepares death effects, so there is nothing to upload.
+/// wasm never prepares death effects, so there is nothing to load.
 #[cfg(target_arch = "wasm32")]
-fn upload_now(_pcm: &[i16]) -> Option<Sound> {
+fn load_now(_wav: &[u8]) -> Option<Sound> {
     None
 }
 

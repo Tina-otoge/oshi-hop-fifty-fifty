@@ -1,14 +1,15 @@
 //! Run intro (owner request): a playful countdown in a camera viewfinder (3, 2, 1, each
-//! with a colored sweep), a pause button that morphs into play, "we are LIVE!" in big
-//! see-through letters over everything, then the character drops onto the start pad and
-//! the run begins. RUN IT BACK and the pause menu's restart play a short cut from "1"
-//! that says "we are BACK". A tap or key skips to the drop.
+//! with a colored sweep) over a pause button, which then morphs into play; the character
+//! fades in mid-screen and drops onto the start pad while "we are LIVE!" shows in big
+//! see-through letters over everything, fading out once the run is under way. RUN IT
+//! BACK and the pause menu's restart play a short cut from "1" that says "we are BACK".
+//! A tap or key skips to the entrance.
 
 use macroquad::color::Color;
-use macroquad::math::Vec2;
+use macroquad::math::{Rect, Vec2};
 
 use crate::render::palette::{self as pal, rgb};
-use crate::render::{self, Align, Fonts, Mesh, v2};
+use crate::render::{self, Fonts, Mesh, v2};
 
 /// Which intro a new run plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,27 +24,29 @@ pub enum RunIntro {
 
 /// What happens when, in seconds from the start of the intro.
 struct Timeline {
-    /// Countdown digits, one per `slot` seconds from 0.
+    /// Countdown digits, one per `slot` seconds from 0, over the pause button.
     digits: &'static [u8],
     slot: f32,
-    /// The pause button pops in here and turns into play over `icon_len`.
-    icon_at: f32,
-    icon_len: f32,
-    /// The words appear and the BGM starts.
-    words_at: f32,
-    /// The character starts dropping; it lands, and the run starts, at `land_at`.
-    drop_at: f32,
+    /// After the countdown the pause button turns into play over `morph_len`.
+    morph_len: f32,
+    /// The character and the words appear, and the BGM starts.
+    enter_at: f32,
+    /// The character lands on the pad and the run starts.
     land_at: f32,
     words: &'static str,
+}
+
+impl Timeline {
+    fn count_end(&self) -> f32 {
+        self.digits.len() as f32 * self.slot
+    }
 }
 
 const FULL: Timeline = Timeline {
     digits: &[3, 2, 1],
     slot: 0.6,
-    icon_at: 1.8,
-    icon_len: 0.5,
-    words_at: 2.3,
-    drop_at: 2.55,
+    morph_len: 0.5,
+    enter_at: 2.3,
     land_at: 3.0,
     words: "LIVE!",
 };
@@ -51,22 +54,34 @@ const FULL: Timeline = Timeline {
 const SHORT: Timeline = Timeline {
     digits: &[1],
     slot: 0.35,
-    icon_at: 0.35,
-    icon_len: 0.25,
-    words_at: 0.6,
-    drop_at: 0.62,
+    morph_len: 0.25,
+    enter_at: 0.6,
     land_at: 1.0,
     words: "BACK",
 };
 
 /// The words fade out over this long once the run has started.
-const WORDS_FADE_S: f32 = 0.6;
-/// How far above its spot the character starts its drop.
-const DROP_HEIGHT: f32 = 820.0;
-/// Center of the countdown viewfinder.
-const CENTER: Vec2 = Vec2::new(240.0, 360.0);
+const WORDS_FADE_S: f32 = 1.5;
+/// Share of the drop over which the character fades in.
+const FADE_IN_SHARE: f32 = 0.45;
+/// Screen y the character's feet start the drop from.
+pub const ENTER_Y: f32 = 400.0;
+/// Center of the countdown viewfinder, and of the pause/play button under it.
+const VIEWFINDER: Vec2 = Vec2::new(240.0, 300.0);
+const BUTTON: Vec2 = Vec2::new(240.0, 520.0);
 /// Alpha of the big foreground letters (the combo display's see-through look).
 const LETTER_ALPHA: f32 = 0.55;
+/// Raster sizes of the display text; pops zoom around them.
+const DIGIT_SIZE: f32 = 170.0;
+const SMALL_WORD_SIZE: f32 = 44.0;
+const BIG_WORD_SIZE: f32 = 118.0;
+
+/// Rasterize the intro's display glyphs ahead of time (see `danmaku::warm_glyphs`).
+pub fn warm_glyphs(fonts: &Fonts) {
+    render::warm_text(&fonts.bold, "321", DIGIT_SIZE);
+    render::warm_text(&fonts.bold, "we are", SMALL_WORD_SIZE);
+    render::warm_text(&fonts.bold, "LIVE!BACK", BIG_WORD_SIZE);
+}
 
 /// Moments the play screen reacts to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +90,7 @@ pub enum Cue {
     Tick(u8),
     /// The pause button turns into play.
     Play,
-    /// "we are LIVE!" (or BACK): start the BGM.
+    /// The character and "we are LIVE!" (or BACK) appear: start the BGM.
     Live,
     /// The character landed: the run starts.
     Land,
@@ -84,16 +99,23 @@ pub enum Cue {
 pub struct Intro {
     line: &'static Timeline,
     t: f32,
+    /// How far above its spot the character starts dropping.
+    drop: f32,
 }
 
 impl Intro {
-    pub fn new(kind: RunIntro) -> Option<Intro> {
+    /// `drop`: how far above its spot (on the start pad) the character appears.
+    pub fn new(kind: RunIntro, drop: f32) -> Option<Intro> {
         let line = match kind {
             RunIntro::Full => &FULL,
             RunIntro::Short => &SHORT,
             RunIntro::None => return None,
         };
-        Some(Intro { line, t: 0.0 })
+        Some(Intro {
+            line,
+            t: 0.0,
+            drop: drop.max(0.0),
+        })
     }
 
     /// True until the character has landed.
@@ -106,13 +128,13 @@ impl Intro {
         self.t < self.line.land_at + WORDS_FADE_S
     }
 
-    /// Jump straight to the words and the drop.
+    /// Jump straight to the entrance.
     pub fn skip(&mut self) -> Vec<Cue> {
-        if self.t >= self.line.words_at {
+        if self.t >= self.line.enter_at {
             return Vec::new();
         }
-        // Just past the words, so the next `advance` does not cross them again.
-        self.t = self.line.words_at + 1e-4;
+        // Just past the entrance, so the next `advance` does not cross it again.
+        self.t = self.line.enter_at + 1e-4;
         vec![Cue::Live]
     }
 
@@ -128,10 +150,10 @@ impl Intro {
                 out.push(Cue::Tick(d));
             }
         }
-        if crossed(l.icon_at + l.icon_len * 0.5) {
+        if crossed(l.count_end() + l.morph_len * 0.5) {
             out.push(Cue::Play);
         }
-        if crossed(l.words_at) {
+        if crossed(l.enter_at) {
             out.push(Cue::Live);
         }
         if crossed(l.land_at) {
@@ -140,30 +162,34 @@ impl Intro {
         out
     }
 
-    /// How far above its spot to draw the character: off-screen until the drop, then
-    /// falling faster and faster onto the pad.
-    pub fn player_offset(&self) -> f32 {
+    fn entrance(&self) -> f32 {
         let l = self.line;
-        if self.t < l.drop_at {
-            return DROP_HEIGHT * 2.0;
+        ((self.t - l.enter_at) / (l.land_at - l.enter_at)).clamp(0.0, 1.0)
+    }
+
+    /// How far above its spot to draw the character, falling faster and faster.
+    pub fn player_offset(&self) -> f32 {
+        let k = self.entrance();
+        self.drop * (1.0 - k * k)
+    }
+
+    /// The character's opacity: hidden until the entrance, then fading in.
+    pub fn player_alpha(&self) -> f32 {
+        if self.t < self.line.enter_at {
+            return 0.0;
         }
-        let k = ((self.t - l.drop_at) / (l.land_at - l.drop_at)).clamp(0.0, 1.0);
-        DROP_HEIGHT * (1.0 - k * k)
+        (self.entrance() / FADE_IN_SHARE).min(1.0)
     }
 
     pub fn draw(&self, fonts: &Fonts) {
         let l = self.line;
         let t = self.t;
-        let count_end = l.digits.len() as f32 * l.slot;
-        // A light paper wash keeps the stage visible but quiet until the words.
-        let wash = if t < l.words_at {
-            0.35
-        } else {
-            0.35 * (1.0 - (t - l.words_at) / 0.3).clamp(0.0, 1.0)
-        };
+        let count_end = l.count_end();
+        // A light paper wash keeps the stage visible but quiet until the entrance.
+        let wash = 0.35 * (1.0 - (t - l.enter_at) / 0.3).clamp(0.0, 1.0);
         if wash > 0.0 {
             render::fill_rect(
-                macroquad::math::Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
+                Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H),
                 pal::with_alpha(pal::PAPER, wash),
             );
         }
@@ -171,11 +197,18 @@ impl Intro {
             let i = ((t / l.slot) as usize).min(l.digits.len() - 1);
             let p = (t - i as f32 * l.slot) / l.slot;
             draw_countdown(fonts, l.digits[i], p);
-        } else if t < l.words_at {
-            draw_play_button((t - l.icon_at) / l.icon_len);
         }
-        if t >= l.words_at {
-            let since = t - l.words_at;
+        // The button pops in with the countdown, turns into play after it, and pops
+        // away as the character enters.
+        let pop_in = ease_out(t * 5.0);
+        let pop_out = 1.0 - ((t - l.enter_at) / 0.25).clamp(0.0, 1.0);
+        let size = pop_in * pop_out;
+        if size > 0.0 {
+            let morph = ((t - count_end) / l.morph_len).clamp(0.0, 1.0);
+            draw_play_button(morph, size);
+        }
+        if t >= l.enter_at {
+            let since = t - l.enter_at;
             let fade = (1.0 - (t - l.land_at) / WORDS_FADE_S).clamp(0.0, 1.0);
             draw_words(fonts, l.words, since, fade);
         }
@@ -204,14 +237,14 @@ fn around(c: Vec2, r: f32, a: f32) -> Vec2 {
 /// A camera viewfinder (corner brackets, tick marks), a disc with a clockwise sweep that
 /// fills over the digit's slot `p`, and the digit itself popping in.
 fn draw_countdown(fonts: &Fonts, digit: u8, p: f32) {
+    let c = VIEWFINDER;
     let col = digit_color(digit);
     let pop = ease_out(p * 4.0);
     let mut m = Mesh::new();
-    // Corner brackets of a rounded viewfinder.
-    let (half, arm, w) = (150.0, 42.0, 7.0);
+    let (half, arm, w) = (138.0, 40.0, 7.0);
     let ink = pal::with_alpha(pal::INK, 0.55);
     for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        let corner = CENTER + v2(sx * half, sy * half);
+        let corner = c + v2(sx * half, sy * half);
         m.stroke(
             &[
                 corner - v2(0.0, sy * arm),
@@ -223,9 +256,9 @@ fn draw_countdown(fonts: &Fonts, digit: u8, p: f32) {
             false,
         );
     }
-    let r = 118.0 * (0.85 + 0.15 * pop);
-    m.disc(CENTER, r + 6.0, pal::with_alpha(pal::WHITE, 0.55));
-    m.disc(CENTER, r, pal::with_alpha(col, 0.22));
+    let r = 106.0 * (0.85 + 0.15 * pop);
+    m.disc(c, r + 6.0, pal::with_alpha(pal::WHITE, 0.55));
+    m.disc(c, r, pal::with_alpha(col, 0.22));
     // Sweep: a pie slice growing clockwise from 12 o'clock.
     let sweep = p.clamp(0.0, 1.0) * std::f32::consts::TAU;
     let steps = 48;
@@ -233,68 +266,65 @@ fn draw_countdown(fonts: &Fonts, digit: u8, p: f32) {
         let a0 = sweep * s as f32 / steps as f32;
         let a1 = sweep * (s + 1) as f32 / steps as f32;
         m.tri(
-            CENTER,
-            around(CENTER, r, a0),
-            around(CENTER, r, a1),
+            c,
+            around(c, r, a0),
+            around(c, r, a1),
             pal::with_alpha(col, 0.45),
         );
     }
     let ring: Vec<Vec2> = (0..64)
-        .map(|i| around(CENTER, r, i as f32 / 64.0 * std::f32::consts::TAU))
+        .map(|i| around(c, r, i as f32 / 64.0 * std::f32::consts::TAU))
         .collect();
     m.stroke(&ring, 4.0, pal::with_alpha(pal::WHITE, 0.9), true);
     // Dashed inner ring and four ticks instead of a crosshair.
-    for i in 0..24 {
-        if i % 2 == 0 {
-            let a0 = i as f32 / 24.0 * std::f32::consts::TAU;
-            let a1 = (i + 1) as f32 / 24.0 * std::f32::consts::TAU;
-            m.stroke(
-                &[around(CENTER, r * 0.8, a0), around(CENTER, r * 0.8, a1)],
-                2.5,
-                pal::with_alpha(pal::WHITE, 0.8),
-                false,
-            );
-        }
+    for i in (0..24).step_by(2) {
+        let a0 = i as f32 / 24.0 * std::f32::consts::TAU;
+        let a1 = (i + 1) as f32 / 24.0 * std::f32::consts::TAU;
+        m.stroke(
+            &[around(c, r * 0.8, a0), around(c, r * 0.8, a1)],
+            2.5,
+            pal::with_alpha(pal::WHITE, 0.8),
+            false,
+        );
     }
     for q in 0..4 {
         let a = q as f32 * std::f32::consts::FRAC_PI_2;
         m.stroke(
-            &[around(CENTER, r + 10.0, a), around(CENTER, r + 26.0, a)],
+            &[around(c, r + 10.0, a), around(c, r + 26.0, a)],
             4.0,
             ink,
             false,
         );
     }
     m.draw();
-    let size = 190.0 * (1.25 - 0.25 * pop);
     let tint = pal::lerp(col, pal::INK, 0.55);
-    render::draw_text(
+    render::draw_display(
         &fonts.bold,
         &digit.to_string(),
-        size,
-        v2(CENTER.x, CENTER.y - size * 0.73 / 2.0),
+        DIGIT_SIZE,
+        1.25 - 0.25 * pop,
+        c,
         pal::with_alpha(tint, LETTER_ALPHA),
-        Align::Center,
-        None,
+        0.0,
     );
 }
 
-/// A round pink button whose pause bars fold into a play triangle as `k` goes 0..1.
-fn draw_play_button(k: f32) {
-    let pop = ease_out(k * 3.0);
-    let morph = ((k - 0.35) / 0.4).clamp(0.0, 1.0);
-    let morph = morph * morph * (3.0 - 2.0 * morph);
-    let r = 64.0 * (0.6 + 0.4 * pop);
+/// A round pink button, `size` 0..1 of its full size, whose pause bars fold into a play
+/// triangle as `k` goes 0..1.
+fn draw_play_button(k: f32, size: f32) {
+    let morph = k * k * (3.0 - 2.0 * k);
+    let grow = 1.0 + 0.15 * (k * std::f32::consts::PI).sin();
+    let r = 46.0 * size * grow;
+    let c = BUTTON;
     let mut m = Mesh::new();
-    m.disc(CENTER + v2(3.0, 5.0), r, pal::with_alpha(pal::INK, 0.25));
-    m.disc(CENTER, r, pal::MONEY);
+    m.disc(c + v2(3.0, 5.0), r, pal::with_alpha(pal::INK, 0.25));
+    m.disc(c, r, pal::MONEY);
     let ring: Vec<Vec2> = (0..48)
-        .map(|i| around(CENTER, r, i as f32 / 48.0 * std::f32::consts::TAU))
+        .map(|i| around(c, r, i as f32 / 48.0 * std::f32::consts::TAU))
         .collect();
     m.stroke(&ring, 3.0, pal::INK, true);
-    let h = r * 0.42;
-    for quad in pause_to_play(h, morph) {
-        let pts: Vec<Vec2> = quad.iter().map(|q| CENTER + *q).collect();
+    for quad in pause_to_play(r * 0.42, morph) {
+        let pts: Vec<Vec2> = quad.iter().map(|q| c + *q).collect();
         m.poly(&pts, pal::WHITE);
     }
     m.draw();
@@ -305,7 +335,7 @@ fn draw_play_button(k: f32) {
 fn pause_to_play(h: f32, k: f32) -> [[Vec2; 4]; 2] {
     let (bar, gap) = (h * 0.42, h * 0.28);
     let left_x = -h * 0.75;
-    let tip = h * 1.0;
+    let tip = h;
     let mid = (left_x + tip) / 2.0;
     // Half height of the triangle at `x`.
     let half = |x: f32| h * (tip - x) / (tip - left_x);
@@ -347,33 +377,33 @@ fn draw_words(fonts: &Fonts, word: &str, since: f32, fade: f32) {
         return;
     }
     let pop = ease_out(since * 4.0);
-    let scale = 1.35 - 0.35 * pop;
-    let a = LETTER_ALPHA * pop.min(1.0) * fade;
-    let small = 44.0 * scale;
-    let big = 118.0 * scale;
-    let y = 300.0;
-    render::draw_text(
+    let zoom = 1.35 - 0.35 * pop;
+    let a = LETTER_ALPHA * pop * fade;
+    let small_h = SMALL_WORD_SIZE * zoom * 0.73;
+    let big_h = BIG_WORD_SIZE * zoom * 0.73;
+    let top = 300.0;
+    render::draw_display(
         &fonts.bold,
         "we are",
-        small,
-        v2(240.0, y),
+        SMALL_WORD_SIZE,
+        zoom,
+        v2(240.0, top + small_h / 2.0),
         pal::with_alpha(pal::INK, a),
-        Align::Center,
-        None,
+        0.0,
     );
     let hue = if word.starts_with("LIVE") {
         pal::DANGER
     } else {
         rgb(0x0EA5E9)
     };
-    render::draw_text_rot(
+    render::draw_display(
         &fonts.bold,
         word,
-        big,
-        v2(240.0, y + small * 0.9 + big * 0.73 / 2.0),
+        BIG_WORD_SIZE,
+        zoom,
+        v2(240.0, top + small_h * 1.6 + big_h / 2.0),
         pal::with_alpha(hue, a),
         -4.0,
-        None,
     );
 }
 
@@ -396,8 +426,8 @@ mod tests {
 
     #[test]
     fn the_full_intro_counts_down_then_goes_live_and_lands_at_three_seconds() {
-        let mut intro = Intro::new(RunIntro::Full).unwrap();
-        let cues = run(&mut intro, 4.0);
+        let mut intro = Intro::new(RunIntro::Full, 300.0).unwrap();
+        let cues = run(&mut intro, 3.0 + WORDS_FADE_S + 0.1);
         let kinds: Vec<Cue> = cues.iter().map(|c| c.1).collect();
         assert_eq!(
             kinds,
@@ -417,7 +447,7 @@ mod tests {
 
     #[test]
     fn the_short_intro_starts_at_one_and_lands_in_about_a_second() {
-        let mut intro = Intro::new(RunIntro::Short).unwrap();
+        let mut intro = Intro::new(RunIntro::Short, 300.0).unwrap();
         let cues = run(&mut intro, 2.0);
         assert_eq!(cues[0].1, Cue::Tick(1));
         let land = cues.iter().find(|c| c.1 == Cue::Land).unwrap().0;
@@ -430,20 +460,25 @@ mod tests {
 
     #[test]
     fn skipping_goes_live_once_and_still_drops() {
-        let mut intro = Intro::new(RunIntro::Full).unwrap();
+        let mut intro = Intro::new(RunIntro::Full, 300.0).unwrap();
         intro.advance(0.5);
         assert_eq!(intro.skip(), [Cue::Live]);
         assert!(intro.skip().is_empty(), "a second skip does nothing");
-        assert!(intro.player_offset() > DROP_HEIGHT, "not dropping yet");
+        assert!(
+            (intro.player_offset() - 300.0).abs() < 0.01,
+            "the drop starts mid-screen"
+        );
+        assert!(intro.player_alpha() < 0.01, "and fades in from nothing");
         let cues = run(&mut intro, 1.0);
         assert!(cues.iter().any(|c| c.1 == Cue::Land));
         assert!(!cues.iter().any(|c| c.1 == Cue::Live));
         assert_eq!(intro.player_offset(), 0.0);
+        assert_eq!(intro.player_alpha(), 1.0);
     }
 
     #[test]
     fn no_intro_for_debug_runs() {
-        assert!(Intro::new(RunIntro::None).is_none());
+        assert!(Intro::new(RunIntro::None, 300.0).is_none());
     }
 
     #[test]

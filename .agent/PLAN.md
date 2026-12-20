@@ -175,23 +175,33 @@ UX in DESIGN §14.
 
 ## Run intro
 `src/ui/play/intro.rs`, chosen by `Dest::NewRun(RunIntro)`: `Full` from the main menu (3-2-1 in a camera
-viewfinder with a per-digit sweep, a pause button morphing into play, "we are LIVE!", then the character drops in; 3 s),
-`Short` from RUN IT BACK and the pause menu's restart (1, "we are BACK"; 1 s), `None` for `--event` runs and captures.
-The countdown is silent (tick SFX); the run BGM, `prepare_death_fx` and the BGM chat start on `Cue::Live`; the run
-steps from `Cue::Land`. A tap or key skips to the words; the pause key/button pauses it. The words fade over the
-first 0.6 s of play. Timings live in the `FULL`/`SHORT` timelines.
+viewfinder with a per-digit sweep over a pause button, which then morphs into play; the character fades in mid-screen
+and drops onto the start pad while "we are LIVE!" shows; 3 s), `Short` from RUN IT BACK and the pause menu's restart
+(1, "we are BACK"; 1 s), `None` for `--event` runs and captures. `Play::new` picks the run BGM and calls
+`prepare_death_fx` at once, so the effects render during the countdown; the countdown is silent (tick SFX) and the BGM
+and BGM chat start on `Cue::Live`; the run steps from `Cue::Land`. A tap or key skips to the entrance; the pause
+key/button pauses it. The words fade over the first 1.5 s of play. Timings live in the `FULL`/`SHORT` timelines.
+
+## Text rendering
+`src/render/glyphs.rs` is the game's own glyph cache (fontdue rasterizer, one fixed 2048 px shelf-packed atlas, a new
+glyph uploads only its own pixels). macroquad's text is not used: its atlas re-uploads the whole texture per new glyph
+and doubles itself on an edge off-by-one, which grew to 8192 px and stalled phones. All text goes through `render.rs`
+(`draw_text`, `draw_text_rot`, `draw_display`, `text_width`, `warm_text`). Raster sizes snap to a ladder
+(`glyph_raster_px`); animated text (pops, pulses) must animate `draw_display`'s `zoom`, never the size, and screens
+that will draw new glyphs mid-play warm them first (`danmaku::warm_glyphs`, `hud::warm_glyphs`, `intro::warm_glyphs`).
 
 ## Death animation and music
 - `GameState::start_dying` replaces the instant game over: the world freezes (only chat, particles and hype keep
   ticking), `GameEvent::DeathStarted` fires, and `Died` + `over` come when `step_dying` has the player off-screen.
   Fall deaths (`DeathAnim::Fall`) wait `DEATH_FALL_PAUSE_S`, then hop up from below the screen with `Pose::flail`
-  (arms and feet in `characters::body`); enemy deaths (`DeathAnim::Enemy`) freeze gray (`Pose::gray`), tip 90 degrees,
-  then drop. Run time stops at the fatal moment. QA captures: `--screen-shot play_death_fall|play_death_enemy`.
+  (arms and feet in `characters::body`); enemy deaths (`DeathAnim::Enemy`) freeze gray (`Pose::gray`), tip 90 degrees
+  onto their back (counter-clockwise when facing right), then drop. Run time stops at the fatal moment. QA captures: `--screen-shot play_death_fall|play_death_enemy`.
 - Music (`src/audio/fx.rs`, `audio.rs` `death_fx`): macroquad cannot change playback speed, so `Play::new` calls
   `prepare_death_fx`, a worker thread that renders the run BGM's samples and its lullaby (two semitones up, 0.88x
   tempo via resample + WSOLA, warble, low-pass, crossfaded seam; at most 60 s of the loop). `DeathStarted` swaps the
-  BGM for `fx::tape_stop` from the current playhead; `Play::finish` loops the lullaby on the result screen; the next
-  `play_bgm` stops both. Effects are skipped until the worker is done, and on wasm (no threads).
+  BGM for `fx::tape_stop` from the current playhead; `Play::finish` loops the lullaby on the result screen, fading it in
+  over `LULLABY_FADE_IN_S` while the slowdown finishes (the lullaby WAV is encoded on the worker and loaded only then,
+  so no upload happens mid-run); the next `play_bgm` stops both. Effects are skipped until the worker is done, and on wasm (no threads).
 
 ## Android
 `cargo-quad-apk` (patched in `Containerfile.android` for edition 2024 `#[unsafe(no_mangle)]` and for

@@ -629,8 +629,10 @@ pub struct GameState {
     killer: Option<EnemyKind>,
     death: Option<DeathContext>,
     dying: Option<Dying>,
-    /// How far above its spot the player is drawn (the run intro's drop).
+    /// How far above its spot the player is drawn, and its opacity (the run intro's
+    /// entrance).
     entrance_offset: f32,
+    entrance_alpha: f32,
     /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`
     /// scaled by the combo hype multiplier.
     viewers_f: f32,
@@ -737,6 +739,7 @@ impl GameState {
             death: None,
             dying: None,
             entrance_offset: 0.0,
+            entrance_alpha: 1.0,
             viewers_f: viewer_target(0),
             viewer_noise: 0.0,
             peak_viewers: viewer_target(0) as u32,
@@ -2128,13 +2131,15 @@ impl GameState {
         }
     }
 
-    /// Draw the player `dy` px above its spot (the run intro's drop; 0 once landed).
-    pub fn set_entrance_offset(&mut self, dy: f32) {
+    /// Draw the player `dy` px above its spot at opacity `alpha` (the run intro's
+    /// entrance; 0 and 1 once landed).
+    pub fn set_entrance(&mut self, dy: f32, alpha: f32) {
         self.entrance_offset = dy;
+        self.entrance_alpha = alpha;
     }
 
-    pub fn entrance_offset(&self) -> f32 {
-        self.entrance_offset
+    pub fn entrance(&self) -> (f32, f32) {
+        (self.entrance_offset, self.entrance_alpha)
     }
 
     /// The death animation's look, while it plays (`None` before and after).
@@ -2150,7 +2155,8 @@ impl GameState {
                 let k = ((d.t - DEATH_FREEZE_S) / DEATH_TIP_S).clamp(0.0, 1.0);
                 let eased = 1.0 - (1.0 - k) * (1.0 - k);
                 DeathPose {
-                    rotation: 90.0 * eased * self.player.facing,
+                    // Counter-clockwise for a right-facing player: onto its back.
+                    rotation: -90.0 * eased * self.player.facing,
                     gray: true,
                     flail: None,
                 }

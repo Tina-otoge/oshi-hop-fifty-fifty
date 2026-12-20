@@ -52,24 +52,23 @@ pub struct Play {
     shot_delay: u8,
     /// The countdown before the run, and its words fading after it.
     intro: Option<Intro>,
+    /// The run's BGM, picked when the run is created and started by the intro.
+    bgm: String,
 }
 
 /// Start the run's BGM, its death effects and its BGM chat.
-fn start_run_music(cx: &mut Ctx, game: &mut GameState) {
-    start_run_bgm(cx);
-    cx.audio.prepare_death_fx();
-    if let Some(bgm) = cx.audio.current_bgm() {
-        game.set_bgm_chat(bgm);
-    }
+fn start_run_music(cx: &mut Ctx, game: &mut GameState, bgm: &str) {
+    cx.audio.play_bgm(bgm);
+    game.set_bgm_chat(bgm);
 }
 
 /// Pick the run BGM: a random track from the shuffle pool when shuffle is on, else the
 /// equipped one. The pool is owned tracks the player did not uncheck (Jukebox).
-fn start_run_bgm(cx: &mut Ctx) {
+fn pick_run_bgm(cx: &mut Ctx) -> String {
     let bgms = content::tracks::all_bgms();
     match shuffled_bgm(&cx.save, &bgms, &mut cx.rng) {
-        Some(id) => cx.audio.play_bgm(id),
-        None => cx.play_menu_bgm(),
+        Some(id) => id.to_owned(),
+        None => cx.save.equipped_bgm.clone(),
     }
 }
 
@@ -108,14 +107,19 @@ impl Play {
         game.set_chat_frequency(ChatFrequency::from_id(&cx.save.chat_frequency).multiplier());
         crate::game::danmaku::warm_glyphs(&cx.fonts);
         crate::game::hud::warm_glyphs(&cx.fonts);
-        let intro = Intro::new(intro);
+        intro::warm_glyphs(&cx.fonts);
+        let bgm = pick_run_bgm(cx);
+        // The death effects render during the countdown, not during the first jumps.
+        cx.audio.prepare_death_fx(&bgm);
+        let drop = game.player.pos.y - game.cam_top - intro::ENTER_Y;
+        let intro = Intro::new(intro, drop);
         match &intro {
             // The countdown is silent; the BGM starts with "we are LIVE!".
             Some(intro) => {
                 cx.audio.stop_bgm();
-                game.set_entrance_offset(intro.player_offset());
+                game.set_entrance(intro.player_offset(), intro.player_alpha());
             }
-            None => start_run_music(cx, &mut game),
+            None => start_run_music(cx, &mut game, &bgm),
         }
         Play {
             game,
@@ -127,6 +131,7 @@ impl Play {
             shot_requested: None,
             shot_delay: 0,
             intro,
+            bgm,
         }
     }
 
@@ -159,7 +164,8 @@ impl Play {
             cx.input.pointer.consume();
         }
         cues.extend(intro.advance(dt));
-        self.game.set_entrance_offset(intro.player_offset());
+        self.game
+            .set_entrance(intro.player_offset(), intro.player_alpha());
         let holds = intro.holds_the_run();
         for cue in cues {
             match cue {
@@ -167,7 +173,7 @@ impl Play {
                 Cue::Play => cx.sfx(Sfx::UiConfirm),
                 Cue::Live => {
                     cx.sfx(Sfx::PowerupStart);
-                    start_run_music(cx, &mut self.game);
+                    start_run_music(cx, &mut self.game, &self.bgm);
                 }
                 Cue::Land => {}
             }

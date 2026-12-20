@@ -442,7 +442,11 @@ fn slime_drop(c: Vec2) -> Vec<Vec2> {
 
 fn draw_player(g: &GameState, dx: f32) {
     let p = &g.player;
-    let feet = v2(p.pos.x + dx, p.pos.y - g.cam_top - g.entrance_offset());
+    let (entrance_dy, entrance_alpha) = g.entrance();
+    if entrance_alpha <= 0.0 {
+        return;
+    }
+    let feet = v2(p.pos.x + dx, p.pos.y - g.cam_top - entrance_dy);
     let body = feet + v2(0.0, -23.0);
     let star = g.superstar > 0.0;
     let mut m = Mesh::new();
@@ -481,7 +485,11 @@ fn draw_player(g: &GameState, dx: f32) {
         facing: p.facing,
         time: g.time,
         rising: death.is_none() && p.vel.y < 0.0,
-        alpha: if death.is_some() { 1.0 } else { alpha },
+        alpha: if death.is_some() {
+            1.0
+        } else {
+            alpha * entrance_alpha
+        },
         rotation: death.map_or_else(|| p.rotation(), |d| d.rotation),
         flail: death.and_then(|d| d.flail),
         gray: death.is_some_and(|d| d.gray),
