@@ -308,7 +308,7 @@ pub fn chat_line_is_displayable(s: &str) -> bool {
 }
 
 /// Non-ASCII chars the embedded kaomoji font subset covers, one per character.
-const KAOMOJI_GLYPHS: &str = include_str!("../../assets/fonts/kaomoji-glyphs.txt");
+pub const KAOMOJI_GLYPHS: &str = include_str!("../../assets/fonts/kaomoji-glyphs.txt");
 
 /// All copy strings, for checks that every user-facing default is ASCII (except the
 /// kaomoji chat lines in the `assets/chat/` pools).

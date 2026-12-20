@@ -103,6 +103,14 @@ const COMBO_ALPHA: f32 = 0.32;
 /// How far tier hues are pulled toward `MUTED`, so higher tiers tint rather than glow.
 const COMBO_TINT_MUTE: f32 = 0.5;
 
+/// Rasterize the combo digits at every size the pulse can reach (see
+/// `danmaku::warm_glyphs`).
+pub fn warm_glyphs(fonts: &Fonts) {
+    for size in 60..=106 {
+        render::text_width(&fonts.bold, "0123456789", size as f32);
+    }
+}
+
 /// Fresh-pad combo, mid-screen (docs/chat-triggers.md "Fresh-pad streak rules"): a big `N`
 /// with `combo` on the next line. Drawn on the background layer (from `sprites::draw_world`)
 /// so pads and the player render on top of it. Every tier keeps the base tier's contrast

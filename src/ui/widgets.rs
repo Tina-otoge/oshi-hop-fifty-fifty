@@ -485,7 +485,7 @@ pub fn bouncing_chibi(char_id: &str, hat: &str, skin: &str, base: Vec2, scale: f
     let jump = 4.0 * ph * (1.0 - ph);
     let h = 46.0 * scale * jump;
     let mut pose = Pose::new(v2(base.x, base.y - h));
-    let squash = if ph < 0.08 || ph > 0.95 {
+    let squash = if !(0.08..=0.95).contains(&ph) {
         (1.18, 0.84)
     } else {
         (1.0, 1.0)

@@ -92,6 +92,8 @@ impl Play {
         game.set_best_m(cx.save.best_height_m);
         game.set_chat(std::mem::take(&mut cx.chat_memory));
         game.set_chat_frequency(ChatFrequency::from_id(&cx.save.chat_frequency).multiplier());
+        crate::game::danmaku::warm_glyphs(&cx.fonts);
+        crate::game::hud::warm_glyphs(&cx.fonts);
         start_run_bgm(cx);
         if let Some(bgm) = cx.audio.current_bgm() {
             game.set_bgm_chat(bgm);

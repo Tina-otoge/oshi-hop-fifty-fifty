@@ -82,12 +82,38 @@ fn pixel_scale() -> f32 {
     f32::from_bits(PIXEL_SCALE.load(Ordering::Relaxed)).max(0.25)
 }
 
+/// Glyphs up to this many physical px are rasterized at their exact size.
+const EXACT_GLYPH_PX: f32 = 32.0;
+/// Ratio between neighbouring raster sizes above [`EXACT_GLYPH_PX`].
+const GLYPH_STEP: f32 = 1.08;
+/// Largest glyph raster; bigger text is scaled up from it.
+const MAX_GLYPH_PX: f32 = 192.0;
+
+/// Physical pixel size to rasterize glyphs at for text `target_px` tall on screen.
+/// macroquad caches every (char, size) pair in a grow-only atlas and re-uploads the whole
+/// atlas texture for each new glyph, so animated sizes (the combo pulse) must land on a
+/// few raster sizes: unquantized, a phone's atlas grew to 16384 px and stalled every frame.
+pub fn glyph_raster_px(target_px: f32) -> f32 {
+    let t = target_px.max(1.0);
+    if t <= EXACT_GLYPH_PX {
+        return t.round().max(1.0);
+    }
+    let k = ((t / EXACT_GLYPH_PX).ln() / GLYPH_STEP.ln() - 1e-3).ceil();
+    (EXACT_GLYPH_PX * GLYPH_STEP.powf(k))
+        .ceil()
+        .min(MAX_GLYPH_PX)
+}
+
 fn text_params(font: &Font, size: f32, color: Color) -> TextParams<'_> {
-    let fs = (size * pixel_scale()).round().clamp(1.0, 512.0);
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    let raster = glyph_raster_px(size * pixel_scale());
+    // macroquad rasterizes at ceil(font_size * dpi) and divides positions by dpi itself.
+    let font_size = (raster / dpi).round().clamp(1.0, 512.0);
+    let actual = (font_size * dpi).ceil();
     TextParams {
         font: Some(font),
-        font_size: fs as u16,
-        font_scale: size / fs,
+        font_size: font_size as u16,
+        font_scale: size * dpi / actual,
         color,
         ..Default::default()
     }
@@ -392,6 +418,24 @@ impl Shake {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glyph_raster_sizes_stay_few_for_animated_text() {
+        assert_eq!(glyph_raster_px(17.0), 17.0);
+        assert_eq!(glyph_raster_px(0.2), 1.0);
+        // The 100+ combo pulses 86..106 logical px; at a phone's 2.25 px per logical px
+        // that must reuse a handful of rasters, never one per frame.
+        let mut sizes: Vec<u32> = (0..=200)
+            .map(|i| glyph_raster_px((86.0 + i as f32 * 0.1) * 2.25) as u32)
+            .collect();
+        sizes.dedup();
+        assert!(sizes.len() <= 4, "{sizes:?}");
+        assert!(sizes.iter().all(|&s| s as f32 <= MAX_GLYPH_PX));
+        // Never rasterized smaller than shown below the cap (downscaling stays crisp).
+        for t in [33.0, 40.0, 77.7, 150.0] {
+            assert!(glyph_raster_px(t) >= t, "{t}");
+        }
+    }
 
     #[test]
     fn letterbox_exact_ratio_fills_window() {

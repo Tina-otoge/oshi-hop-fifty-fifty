@@ -37,6 +37,8 @@ const SIX_SEVEN_MIN: usize = 2;
 const DUR_MIN: f32 = 3.55;
 const DUR_MAX: f32 = 4.45;
 pub const OUTLINE: f32 = 1.8;
+/// Comment text sizes: the common one first, then the small and the big one.
+const COMMENT_SIZES: [f32; 3] = [17.0, 15.0, 20.0];
 const OUTLINE_INK: Color = rgb(0x181622);
 /// Liberation Sans cap height / descent as fractions of the font size.
 const CAP: f32 = 0.73;
@@ -1682,11 +1684,11 @@ impl Danmaku {
         };
         let r = rng.next_f32();
         let size = if r < 0.75 {
-            17.0
+            COMMENT_SIZES[0]
         } else if r < 0.90 {
-            15.0
+            COMMENT_SIZES[1]
         } else {
-            20.0
+            COMMENT_SIZES[2]
         };
         let width = text_width(text, size);
         let dur = rng.range_f32(DUR_MIN, DUR_MAX);
@@ -2157,6 +2159,23 @@ fn glyph_units_latin(c: char) -> u32 {
         'm' => 889,
         'W' => 944,
         _ => 722,
+    }
+}
+
+/// Rasterize every glyph a comment can show before the run starts: each glyph added
+/// mid-run re-uploads the whole font atlas, which stalls phones during chat bursts.
+pub fn warm_glyphs(fonts: &Fonts) {
+    static TEXT: OnceLock<(String, String)> = OnceLock::new();
+    let (latin, kaomoji) = TEXT.get_or_init(|| {
+        let latin: String = (' '..='~').chain('\u{A1}'..='\u{FF}').collect();
+        let kaomoji = (' '..='~')
+            .chain(copy::KAOMOJI_GLYPHS.chars().filter(|c| !c.is_whitespace()))
+            .collect();
+        (latin, kaomoji)
+    });
+    for size in COMMENT_SIZES {
+        render::text_width(&fonts.bold, latin, size);
+        render::text_width(&fonts.kaomoji, kaomoji, size);
     }
 }
 
