@@ -36,7 +36,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--screen-shot <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 26] = [
+pub const SHOT_SCREENS: [&str; 28] = [
     "title",
     "main_menu",
     "char_select",
@@ -57,6 +57,8 @@ pub const SHOT_SCREENS: [&str; 26] = [
     "play_demo",
     "play_superchat",
     "play_doomed",
+    "play_death_fall",
+    "play_death_enemy",
     "play_superstar",
     "game_over",
     "icons",
@@ -317,8 +319,8 @@ impl App {
             }
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
-            "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_superstar"
-            | "game_over" | "game_over_pb" => {
+            "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_death_fall"
+            | "play_death_enemy" | "play_superstar" | "game_over" | "game_over_pb" => {
                 self.go(cx, Dest::NewRun);
                 if let Some(play) = &mut self.play {
                     // Captures (and the banner, which boots this run) keep the RGB hype
@@ -333,6 +335,12 @@ impl App {
                         play.shot_glass_row();
                         play.shot_chat();
                         play.shot_superchats();
+                    } else if let Some(anim) = match name {
+                        "play_death_fall" => Some(crate::game::DeathAnim::Fall),
+                        "play_death_enemy" => Some(crate::game::DeathAnim::Enemy),
+                        _ => None,
+                    } {
+                        play.shot_death(anim);
                     } else if name == "play_doomed" {
                         play.simulate(cx, 30, false);
                         play.shot_doomed();

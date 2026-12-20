@@ -27,6 +27,10 @@ pub struct Pose {
     pub rising: bool,
     pub alpha: f32,
     pub rotation: f32,
+    /// Seconds of the death flail: arms and feet wave wildly instead of the normal pose.
+    pub flail: Option<f32>,
+    /// Drawn in grays (enemy death).
+    pub gray: bool,
 }
 
 impl Pose {
@@ -39,6 +43,8 @@ impl Pose {
             rising: false,
             alpha: 1.0,
             rotation: 0.0,
+            flail: None,
+            gray: false,
         }
     }
 }
@@ -67,6 +73,7 @@ pub(crate) struct Ctx {
     pub f: f32,
     pub t: f32,
     pub rising: bool,
+    pub flail: Option<f32>,
 }
 
 impl Ctx {
@@ -90,10 +97,16 @@ pub(crate) enum Eyes {
 #[allow(dead_code)]
 pub(crate) const SHOE: Color = rgb(0x4B5563);
 
-/// Body trapezoid (y -18..-2), feet and arm nubs.
+/// Body trapezoid (y -18..-2), feet and arm nubs. While flailing, the arms wave above
+/// the shoulders in turn and the feet kick.
 pub(crate) fn body(sk: &mut Sketch, cx: &Ctx, outfit: Color, sleeve: Color, shoes: Color) {
-    sk.sil_ellipse(v2(-4.5, -1.8), 3.4, 2.4, 0.0, shoes);
-    sk.sil_ellipse(v2(4.5, -1.8), 3.4, 2.4, 0.0, shoes);
+    for side in [-1.0f32, 1.0] {
+        let kick = cx.flail.map_or(Vec2::ZERO, |t| {
+            let k = (t * 17.0 + side * 1.6).sin();
+            v2(side * 2.0 * k.abs(), 2.4 * k)
+        });
+        sk.sil_ellipse(v2(side * 4.5, -1.8) + kick, 3.4, 2.4, 0.0, shoes);
+    }
     let b = pts(&[
         (-7.0, -18.5),
         (7.0, -18.5),
@@ -105,6 +118,14 @@ pub(crate) fn body(sk: &mut Sketch, cx: &Ctx, outfit: Color, sleeve: Color, shoe
         (-9.0, -15.0),
     ]);
     sk.sil(b, outfit);
+    if let Some(t) = cx.flail {
+        for side in [-1.0f32, 1.0] {
+            let k = (t * 19.0 + side * 1.4).sin();
+            let pos = v2(side * (12.5 + 2.0 * k.abs()), -22.0 + 5.5 * k);
+            sk.sil_ellipse(pos, 2.8, 3.6, side * (40.0 + 30.0 * k), sleeve);
+        }
+        return;
+    }
     let (ay, ax) = if cx.rising {
         (-17.0, 11.0)
     } else {
@@ -235,11 +256,15 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         f: if pose.facing < 0.0 { -1.0 } else { 1.0 },
         t: pose.time,
         rising: pose.rising,
+        flail: pose.flail,
     };
     let xf = pose_transform(pose);
     let anchor = hat_anchor(char_id);
     let mut back = Sketch::new();
     hats::draw_back(&mut back, hat_id, &cx, anchor);
+    if pose.gray {
+        back.remap_colors(&petrified);
+    }
     back.render(&xf, pose.alpha);
 
     let mut sk = Sketch::new();
@@ -273,12 +298,26 @@ pub fn draw_character_outfit(char_id: &str, hat_id: &str, outfit: u8, pose: &Pos
         sk.remap_colors(&tint);
         extra.remap_colors(&tint);
     }
+    if pose.gray {
+        sk.remap_colors(&petrified);
+        extra.remap_colors(&petrified);
+    }
     sk.render(&xf, pose.alpha);
     extra.render(&xf, pose.alpha);
 
     let mut front = Sketch::new();
     hats::draw_front(&mut front, hat_id, &cx, anchor);
+    if pose.gray {
+        front.remap_colors(&petrified);
+    }
     front.render(&xf, pose.alpha);
+}
+
+/// Cold stone gray of the same lightness (enemy death).
+fn petrified(c: Color) -> Color {
+    let l = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    let l = 0.18 + 0.72 * l;
+    Color::new(l * 0.96, l * 0.98, l * 1.04, c.a)
 }
 
 /// Hue-shift map for an alt outfit; `None` for the default look.

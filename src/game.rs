@@ -44,6 +44,15 @@ const JETPACK_CAMERA_RISE_SPEED: f32 = 500.0;
 const JETPACK_CAMERA_SETTLE_SPEED: f32 = 120.0;
 /// Run ends when the player top drops below `camera_top + FALL_LINE`.
 pub const FALL_LINE: f32 = 830.0;
+/// Fall death (owner request, after the classic platformer pit death): a beat with the
+/// player out of sight, then a hop up from below the screen with flailing limbs.
+const DEATH_FALL_PAUSE_S: f32 = 0.35;
+const DEATH_POP_VY: f32 = -1150.0;
+/// Enemy death: frozen and gray for a beat, tipped over onto its side, then dropped.
+const DEATH_FREEZE_S: f32 = 0.5;
+const DEATH_TIP_S: f32 = 0.35;
+/// The death animation ends once the player's top is this far below the screen.
+const DEATH_OFFSCREEN: f32 = 860.0;
 pub const LANDING_SLACK: f32 = 4.0;
 pub const CULL_BELOW: f32 = 900.0;
 pub const TOUCH_HINT_TIME: f32 = 3.0;
@@ -536,7 +545,37 @@ pub enum GameEvent {
         hype: u32,
     },
     Shake(f32, f32),
+    /// The death animation started; the run ends (`Died`) when it finishes.
+    DeathStarted,
     Died,
+}
+
+/// Which death animation plays between the fatal moment and the result screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeathAnim {
+    /// Fell out of the screen: hop back up flailing, then drop away.
+    Fall,
+    /// Hit by an enemy: freeze gray, tip over, then drop away.
+    Enemy,
+}
+
+/// The death animation in progress; the world stands still meanwhile.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dying {
+    pub anim: DeathAnim,
+    /// Seconds since the fatal moment.
+    pub t: f32,
+    /// Run time at the fatal moment, so the animation does not count as play time.
+    run_time: f32,
+}
+
+/// How the player looks during the death animation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeathPose {
+    pub rotation: f32,
+    pub gray: bool,
+    /// Seconds of arm and leg flailing, when flailing.
+    pub flail: Option<f32>,
 }
 
 pub struct GameState {
@@ -589,6 +628,7 @@ pub struct GameState {
     /// The enemy that ended the run, for the game over cause line.
     killer: Option<EnemyKind>,
     death: Option<DeathContext>,
+    dying: Option<Dying>,
     /// Displayed live-viewer count; rubber-bands around `viewer_target(height_m)`
     /// scaled by the combo hype multiplier.
     viewers_f: f32,
@@ -693,6 +733,7 @@ impl GameState {
             enemy_death: false,
             killer: None,
             death: None,
+            dying: None,
             viewers_f: viewer_target(0),
             viewer_noise: 0.0,
             peak_viewers: viewer_target(0) as u32,
@@ -909,7 +950,7 @@ impl GameState {
     pub fn stats(&self) -> RunStats {
         let mut s = self.stats;
         s.height_m = self.height_m();
-        s.run_seconds = self.time as u32;
+        s.run_seconds = self.dying.map_or(self.time, |d| d.run_time) as u32;
         s.chat_messages = self.chat.message_count();
         s.max_hype_train = self.max_hype_train;
         s.peak_viewers = self.peak_viewers;
@@ -985,6 +1026,11 @@ impl GameState {
         }
         self.tick_hype(DT);
         if self.over {
+            return ev;
+        }
+        if self.dying.is_some() {
+            self.chat.update(DT, self.height_m(), self.best_m);
+            self.step_dying(&mut ev);
             return ev;
         }
         self.superstar = (self.superstar - DT).max(0.0);
@@ -1504,7 +1550,7 @@ impl GameState {
                 self.player.start_tumble();
                 self.enemy_death = true;
                 self.killer = Some(self.enemies[j].kind);
-                ev.push(GameEvent::Sfx(Sfx::GameOver));
+                self.start_dying(DeathAnim::Enemy, ev);
                 ev.push(GameEvent::Shake(4.0, 0.14));
                 return;
             }
@@ -2022,14 +2068,82 @@ impl GameState {
 
     fn check_death(&mut self, ev: &mut Vec<GameEvent>) {
         if self.player.top() > self.cam_top + FALL_LINE {
-            if self.player.tumble.is_none() {
-                ev.push(GameEvent::Sfx(Sfx::GameOver));
+            self.start_dying(DeathAnim::Fall, ev);
+        }
+    }
+
+    /// The run is lost: freeze the world and play the death animation; `step_dying`
+    /// ends the run when it is over.
+    fn start_dying(&mut self, anim: DeathAnim, ev: &mut Vec<GameEvent>) {
+        if self.dying.is_some() {
+            return;
+        }
+        self.dying = Some(Dying {
+            anim,
+            t: 0.0,
+            run_time: self.time,
+        });
+        self.superstar = 0.0;
+        self.player.power = None;
+        self.player.vel = Vec2::ZERO;
+        ev.push(GameEvent::Sfx(Sfx::GameOver));
+        ev.push(GameEvent::DeathStarted);
+        self.end_chat();
+    }
+
+    fn step_dying(&mut self, ev: &mut Vec<GameEvent>) {
+        let Some(d) = &mut self.dying else {
+            return;
+        };
+        d.t += DT;
+        let p = &mut self.player;
+        let moving = match d.anim {
+            DeathAnim::Fall => {
+                if d.t < DEATH_FALL_PAUSE_S {
+                    false
+                } else {
+                    if d.t - DT < DEATH_FALL_PAUSE_S {
+                        // Back in from just below the bottom edge.
+                        p.pos.x = p.pos.x.clamp(40.0, 440.0);
+                        p.pos.y = self.cam_top + render::LOGICAL_H + 70.0;
+                        p.vel.y = DEATH_POP_VY;
+                    }
+                    true
+                }
             }
+            DeathAnim::Enemy => d.t >= DEATH_FREEZE_S + DEATH_TIP_S,
+        };
+        if !moving {
+            return;
+        }
+        let vy = p.vel.y;
+        p.vel.y = (vy + GRAVITY * DT).min(TERMINAL_VY);
+        p.pos.y += (vy + p.vel.y) * 0.5 * DT;
+        if p.vel.y > 0.0 && p.top() > self.cam_top + DEATH_OFFSCREEN {
             ev.push(GameEvent::Died);
             self.over = true;
-            self.superstar = 0.0;
-            self.end_chat();
         }
+    }
+
+    /// The death animation's look, while it plays (`None` before and after).
+    pub fn death_pose(&self) -> Option<DeathPose> {
+        let d = self.dying?;
+        Some(match d.anim {
+            DeathAnim::Fall => DeathPose {
+                rotation: 0.0,
+                gray: false,
+                flail: Some(d.t),
+            },
+            DeathAnim::Enemy => {
+                let k = ((d.t - DEATH_FREEZE_S) / DEATH_TIP_S).clamp(0.0, 1.0);
+                let eased = 1.0 - (1.0 - k) * (1.0 - k);
+                DeathPose {
+                    rotation: 90.0 * eased * self.player.facing,
+                    gray: true,
+                    flail: None,
+                }
+            }
+        })
     }
 
     /// Start the after-death stream exactly once (also used by `--screen-shot`).
@@ -2040,6 +2154,13 @@ impl GameState {
         let ctx = self.context();
         self.death = Some(ctx);
         self.chat.end_run(ctx);
+    }
+
+    /// `--screen-shot play_death_*` helper: start the death animation with the player
+    /// mid-screen.
+    pub fn shot_death(&mut self, anim: DeathAnim) {
+        self.player.pos = Vec2::new(300.0, self.cam_top + 420.0);
+        self.start_dying(anim, &mut Vec::new());
     }
 
     /// `--screen-shot play_doomed` helper: skip the confirmation delay so the short
@@ -2402,18 +2523,27 @@ mod tests {
         }
     }
 
+    /// Enough fixed steps for any death animation to finish.
+    const DEATH_STEPS: usize = 200;
+
+    /// Step `n` times over a glass pad: (it broke, the player bounced).
+    fn run_glass_fall(g: &mut GameState, n: usize) -> (bool, bool) {
+        let (mut broke, mut jumped) = (false, false);
+        for _ in 0..n {
+            let ev = g.update(&GameInput::default());
+            broke |= ev.contains(&GameEvent::Sfx(Sfx::BreakPad));
+            jumped |= ev.contains(&GameEvent::Sfx(Sfx::Jump));
+        }
+        (broke, jumped)
+    }
+
     #[test]
     fn breakable_does_not_bounce() {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::BreakImmediately, false);
-        let mut broke = false;
-        for _ in 0..30 {
-            broke |= g
-                .update(&GameInput::default())
-                .contains(&GameEvent::Sfx(Sfx::BreakPad));
-        }
-        assert!(broke);
-        assert!(g.player.vel.y > 0.0 && g.player.pos.y > FLOOR_Y);
+        let (broke, jumped) = run_glass_fall(&mut g, 30);
+        assert!(broke && !jumped);
+        assert!(g.player.pos.y > FLOOR_Y);
     }
 
     #[test]
@@ -2529,7 +2659,7 @@ mod tests {
         g.platforms.clear();
         g.cam_top = -2000.0;
         let mut died = false;
-        for _ in 0..10 {
+        for _ in 0..DEATH_STEPS {
             died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
         }
         assert!(died && g.is_over());
@@ -3310,7 +3440,7 @@ mod tests {
         g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H + 50.0);
         g.player.vel = Vec2::new(0.0, TERMINAL_VY);
         let mut died = false;
-        for _ in 0..10 {
+        for _ in 0..DEATH_STEPS {
             died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
         }
         assert!(died && g.is_over());
@@ -3356,10 +3486,8 @@ mod tests {
         for character in ["hazel_hex", "mochi_tan"] {
             let mut g = with_char(character);
             single_pad(&mut g, PlatformKind::BreakImmediately, false);
-            for _ in 0..60 {
-                g.update(&GameInput::default());
-            }
-            assert!(g.player.vel.y > 0.0, "{character}");
+            let (_, jumped) = run_glass_fall(&mut g, 60);
+            assert!(!jumped, "{character}");
         }
     }
 
@@ -3664,14 +3792,9 @@ mod tests {
         let mut g = with_char("mochi_tan");
         single_pad(&mut g, PlatformKind::BreakImmediately, false);
         g.superstar = SUPERSTAR_S;
-        let mut broke = false;
-        for _ in 0..30 {
-            broke |= g
-                .update(&GameInput::default())
-                .contains(&GameEvent::Sfx(Sfx::BreakPad));
-        }
-        assert!(broke);
-        assert!(g.player.vel.y > 0.0 && g.player.pos.y > FLOOR_Y);
+        let (broke, jumped) = run_glass_fall(&mut g, 30);
+        assert!(broke && !jumped);
+        assert!(g.player.pos.y > FLOOR_Y);
     }
 
     #[test]
@@ -3684,7 +3807,7 @@ mod tests {
         g.superstar = 0.0;
         g.player.pos = Vec2::new(240.0, FALL_LINE + HITBOX_H + 50.0);
         g.player.vel = Vec2::new(0.0, TERMINAL_VY);
-        for _ in 0..10 {
+        for _ in 0..DEATH_STEPS {
             g.update(&GameInput::default());
         }
         assert!(g.is_over());
@@ -4158,6 +4281,76 @@ mod tests {
             died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
         }
         assert!(died && g.is_over());
+    }
+
+    #[test]
+    fn an_enemy_death_freezes_gray_tips_over_then_drops() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        g.player.pos = Vec2::new(240.0, 450.0);
+        g.player.vel = Vec2::new(0.0, -300.0);
+        g.enemies.push(Enemy::new(
+            EnemyKind::Slime,
+            Vec2::new(240.0, 420.0),
+            0.0,
+            1.0,
+        ));
+        let ev = g.update(&GameInput::default());
+        assert!(ev.contains(&GameEvent::DeathStarted));
+        let hit_at = g.player.pos;
+        let enemy_at = g.enemies[0].pos;
+        let steps = |s: f32| (s / DT).round() as usize;
+        for _ in 0..steps(DEATH_FREEZE_S) - 2 {
+            g.update(&GameInput::default());
+        }
+        let pose = g.death_pose().unwrap();
+        assert!(pose.gray && pose.flail.is_none());
+        assert_eq!(g.player.pos, hit_at, "frozen in place");
+        assert_eq!(g.enemies[0].pos, enemy_at, "the world stands still");
+        for _ in 0..steps(DEATH_TIP_S) + 2 {
+            g.update(&GameInput::default());
+        }
+        assert!(
+            (g.death_pose().unwrap().rotation.abs() - 90.0).abs() < 1e-3,
+            "lying down"
+        );
+        let mut died = false;
+        let mut lowest = hit_at.y;
+        for _ in 0..DEATH_STEPS {
+            died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
+            lowest = lowest.max(g.player.pos.y);
+        }
+        assert!(lowest > hit_at.y + 300.0, "falls away");
+        assert!(died && g.is_over());
+    }
+
+    #[test]
+    fn a_fall_death_hops_back_into_view_flailing() {
+        let mut g = with_char("mochi_tan");
+        g.platforms.clear();
+        g.player.pos = Vec2::new(240.0, g.cam_top + FALL_LINE + HITBOX_H + 5.0);
+        g.player.vel = Vec2::new(0.0, TERMINAL_VY);
+        let run_time = g.time;
+        assert!(
+            g.update(&GameInput::default())
+                .contains(&GameEvent::DeathStarted)
+        );
+        assert!(g.death_pose().unwrap().flail.is_some());
+        let mut highest_screen_top = f32::MAX;
+        let mut died = false;
+        for _ in 0..DEATH_STEPS {
+            died |= g.update(&GameInput::default()).contains(&GameEvent::Died);
+            highest_screen_top = highest_screen_top.min(g.player.top() - g.cam_top);
+        }
+        assert!(
+            highest_screen_top < 600.0,
+            "back in view: {highest_screen_top}"
+        );
+        assert!(died && g.is_over());
+        assert!(
+            g.stats().run_seconds <= run_time as u32 + 1,
+            "animation is not play time"
+        );
     }
 
     #[test]

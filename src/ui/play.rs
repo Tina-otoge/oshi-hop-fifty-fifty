@@ -95,6 +95,7 @@ impl Play {
         crate::game::danmaku::warm_glyphs(&cx.fonts);
         crate::game::hud::warm_glyphs(&cx.fonts);
         start_run_bgm(cx);
+        cx.audio.prepare_death_fx();
         if let Some(bgm) = cx.audio.current_bgm() {
             game.set_bgm_chat(bgm);
         }
@@ -189,6 +190,14 @@ impl Play {
         g.player.pos = Vec2::new(240.0, g.cam_top + 120.0);
         g.player.vel = Vec2::new(0.0, -400.0);
         g.shot_skip_doomed_delay();
+    }
+
+    /// Debug capture (`--screen-shot play_death_fall|play_death_enemy`): the demo stage
+    /// with the death animation started, so the capture frames land mid-animation.
+    pub fn shot_death(&mut self, anim: crate::game::DeathAnim) {
+        self.state = State::Running;
+        self.game.shot_demo(1200);
+        self.game.shot_death(anim);
     }
 
     pub fn shot_chat(&mut self) {
@@ -379,12 +388,14 @@ impl Play {
                     cx.audio.play_superchat(amount, hype);
                 }
                 GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
+                GameEvent::DeathStarted => cx.audio.start_death_slowdown(),
                 GameEvent::MoneyGained(_) | GameEvent::Died => {}
             }
         }
     }
 
     fn finish(&mut self, cx: &mut Ctx) {
+        cx.audio.play_lullaby();
         let stats = self.game.stats();
         // No milestone toasts here: the game over panel lists them, and toasts would
         // stack over its buttons.

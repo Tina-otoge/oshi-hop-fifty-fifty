@@ -474,14 +474,17 @@ fn draw_player(g: &GameState, dx: f32) {
     } else {
         1.0
     };
+    let death = g.death_pose();
     let pose = Pose {
         feet,
-        scale: p.scale,
+        scale: if death.is_some() { Vec2::ONE } else { p.scale },
         facing: p.facing,
         time: g.time,
-        rising: p.vel.y < 0.0,
-        alpha,
-        rotation: p.rotation(),
+        rising: death.is_none() && p.vel.y < 0.0,
+        alpha: if death.is_some() { 1.0 } else { alpha },
+        rotation: death.map_or_else(|| p.rotation(), |d| d.rotation),
+        flail: death.and_then(|d| d.flail),
+        gray: death.is_some_and(|d| d.gray),
     };
     render::draw_character_outfit(g.loadout.character, g.loadout.hat, g.loadout.outfit, &pose);
     if star {

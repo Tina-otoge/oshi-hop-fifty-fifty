@@ -173,6 +173,18 @@ UX in DESIGN §14.
 - Music policy: built-in BGMs are original. Third-party arrangements only come in as MIDI files the owner
   supplies. Agents never transcribe, compose from memory or download songs. Tests use generated MIDI only.
 
+## Death animation and music
+- `GameState::start_dying` replaces the instant game over: the world freezes (only chat, particles and hype keep
+  ticking), `GameEvent::DeathStarted` fires, and `Died` + `over` come when `step_dying` has the player off-screen.
+  Fall deaths (`DeathAnim::Fall`) wait `DEATH_FALL_PAUSE_S`, then hop up from below the screen with `Pose::flail`
+  (arms and feet in `characters::body`); enemy deaths (`DeathAnim::Enemy`) freeze gray (`Pose::gray`), tip 90 degrees,
+  then drop. Run time stops at the fatal moment. QA captures: `--screen-shot play_death_fall|play_death_enemy`.
+- Music (`src/audio/fx.rs`, `audio.rs` `death_fx`): macroquad cannot change playback speed, so `Play::new` calls
+  `prepare_death_fx`, a worker thread that renders the run BGM's samples and its lullaby (two semitones up, 0.88x
+  tempo via resample + WSOLA, warble, low-pass, crossfaded seam; at most 60 s of the loop). `DeathStarted` swaps the
+  BGM for `fx::tape_stop` from the current playhead; `Play::finish` loops the lullaby on the result screen; the next
+  `play_bgm` stops both. Effects are skipped until the worker is done, and on wasm (no threads).
+
 ## Android
 `cargo-quad-apk` (patched in `Containerfile.android` for edition 2024 `#[unsafe(no_mangle)]` and for
 `System.loadLibrary` to name the packaged `lib<bin>.so`, not the last `package_name` segment) — JDK 17,
