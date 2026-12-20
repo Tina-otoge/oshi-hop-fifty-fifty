@@ -86,6 +86,9 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
   functions so the `web-port` branch can merge master with `cfg(wasm32)` seams.
 - No per-frame allocation-heavy drawing (Android). Static background layers are cached as prebuilt `Mesh`
   vertex lists; no render targets.
+- Keyboard shortcut hints are drawn keycaps (`widgets::button_with_key`, `icons::keycap_label`), never `(R)` text, and
+  are hidden on touch devices (`Ctx::touch_device`: Android, a touch-first browser via `oshi_touch_screen` in
+  `web/oshi_clock.js`, or any touch seen this session); prose prompts that name keys pick a touch wording with `Ctx::hint`.
 - Icons are drawn (`render/icons.rs`: `fn name(c: Vec2, size: f32, color: Color)`, 2 px ink outline) and
   used through `widgets::icon_button`. Real-word labels (`OWNED`, `TARGET`, `AI GENERATED`) and `+N`
   number gains are fine. ORIGINAL / PARODY exist only as border/accent colors, never as text.

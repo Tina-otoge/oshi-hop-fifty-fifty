@@ -578,8 +578,8 @@ pub fn keycap_size(dir: KeyDir, s: f32) -> (f32, f32) {
     }
 }
 
-pub fn keycap(font: &Font, c: Vec2, s: f32, dir: KeyDir) {
-    let (w, h) = keycap_size(dir, s);
+/// White key face with a shadow lip, `w x h` centered on `c`, for a keycap of scale `s`.
+fn keycap_face(c: Vec2, w: f32, h: f32, s: f32) {
     let k = s / 30.0;
     let face = Rect::new(c.x - w / 2.0, c.y - h / 2.0, w, h);
     let mut m = Mesh::new();
@@ -589,6 +589,34 @@ pub fn keycap(font: &Font, c: Vec2, s: f32, dir: KeyDir) {
     m.poly(&face_pts, pal::CARD);
     m.stroke(&face_pts, ink_width(s), pal::INK, true);
     m.draw();
+}
+
+/// Width of a [`keycap_label`] of scale `s`: square, widening for longer labels.
+pub fn keycap_label_width(font: &Font, s: f32, label: &str) -> f32 {
+    let k = s / 30.0;
+    (30.0 * k).max(text_width(font, label, 15.0 * k) + 14.0 * k)
+}
+
+/// A keyboard key with a written label (`R`, `ESC`) centered on `c`, e.g. a shortcut
+/// hint on a button.
+pub fn keycap_label(font: &Font, c: Vec2, s: f32, label: &str) {
+    let k = s / 30.0;
+    keycap_face(c, keycap_label_width(font, s, label), 30.0 * k, s);
+    let size = 15.0 * k;
+    let tw = text_width(font, label, size);
+    text_in_rect(
+        font,
+        label,
+        size,
+        Rect::new(c.x - tw / 2.0, c.y - size * CAP / 2.0, tw, size * CAP),
+        pal::INK,
+    );
+}
+
+pub fn keycap(font: &Font, c: Vec2, s: f32, dir: KeyDir) {
+    let (w, h) = keycap_size(dir, s);
+    let k = s / 30.0;
+    keycap_face(c, w, h, s);
     if dir == KeyDir::Space {
         let size = 11.0 * k;
         let tw = text_width(font, "SPACE", size);

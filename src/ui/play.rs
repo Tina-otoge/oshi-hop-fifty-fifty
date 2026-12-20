@@ -652,7 +652,7 @@ impl Play {
         };
         let shot_buttons = shot_buttons();
         let mut labels: Vec<(String, Style)> = vec![
-            ("RUN IT BACK (R)".to_string(), Style::Primary),
+            ("RUN IT BACK".to_string(), Style::Primary),
             (format!("PULL GACHA ({})", fmt_thousands(money)), pull_style),
         ];
         labels.extend(
@@ -684,6 +684,8 @@ impl Play {
                     *style,
                     i == go.focus,
                 )
+            } else if i == 0 {
+                widgets::button_with_key(cx, r, label, "R", *style, i == go.focus)
             } else {
                 widgets::button(cx, r, label, *style, i == go.focus)
             };

@@ -89,6 +89,27 @@ pub fn button(cx: &Ctx, r: Rect, label: &str, style: Style, focused: bool) -> bo
     button_ex(cx, r, label, 16.0, style, focused, false)
 }
 
+/// [`button`] with its keyboard shortcut drawn as a keycap at the right end; the keycap
+/// is left out on touch devices.
+pub fn button_with_key(
+    cx: &Ctx,
+    r: Rect,
+    label: &str,
+    key: &str,
+    style: Style,
+    focused: bool,
+) -> bool {
+    let tapped = button_ex(cx, r, label, 16.0, style, focused, false);
+    if !cx.touch_device() {
+        let dy = if cx.input.pointer.held(r) { 2.0 } else { 0.0 };
+        let s = (r.h * 0.5).min(26.0);
+        let w = icons::keycap_label_width(&cx.fonts.bold, s, key);
+        let c = Vec2::new(r.x + r.w - 12.0 - w / 2.0, r.y + r.h / 2.0 + dy - 1.0);
+        icons::keycap_label(&cx.fonts.bold, c, s, key);
+    }
+    tapped
+}
+
 /// A drawn icon callback `(center, size, color)`, e.g. `&|c, s, col| icons::pause(c, s, col)`.
 pub type IconFn<'a> = &'a dyn Fn(Vec2, f32, Color);
 

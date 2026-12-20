@@ -411,7 +411,7 @@ impl CharSelect {
             let status = if cx.save.equipped_character == c.id {
                 "EQUIPPED - ready to go live"
             } else {
-                "TAP OR ENTER TO EQUIP"
+                cx.hint("TAP OR ENTER TO EQUIP", "TAP TO EQUIP")
             };
             render::draw_text(
                 &f.bold,

@@ -30,6 +30,8 @@ pub fn text_lines(text: &'static str) -> impl Iterator<Item = &'static str> {
         .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("<!--"))
 }
 pub const TITLE_PROMPT: &str = "PRESS ENTER OR SPACE TO GO LIVE";
+/// [`TITLE_PROMPT`] on touch devices.
+pub const TITLE_PROMPT_TOUCH: &str = "TAP ANYWHERE TO GO LIVE";
 
 pub const MENU_ITEMS: &[&str] = &[
     "PLAY",
@@ -316,6 +318,7 @@ pub fn all() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = vec![
         TITLE,
         TITLE_PROMPT,
+        TITLE_PROMPT_TOUCH,
         PAUSE_TITLE,
         LOCKED_MILESTONE,
         BACKGROUND_TAB,

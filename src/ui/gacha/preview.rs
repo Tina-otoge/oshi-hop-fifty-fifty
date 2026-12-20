@@ -33,6 +33,7 @@ const NAME_Y: f32 = 368.0;
 const BLURB_Y: f32 = 404.0;
 const HINT_Y: f32 = 626.0;
 const CLOSE_HINT: &str = "TAP OUTSIDE, BACK OR ESC TO CLOSE";
+const CLOSE_HINT_TOUCH: &str = "TAP OUTSIDE OR BACK TO CLOSE";
 /// Copy-count arrows inside the art, shown only for an oshi with a signature item.
 const LEFT_ARROW: Rect = Rect {
     x: 54.0,
@@ -206,7 +207,8 @@ impl Preview {
             );
             y += 17.0;
         }
-        super::super::caption(f, CLOSE_HINT, PANEL.x + PANEL.w / 2.0, HINT_Y);
+        let hint = cx.hint(CLOSE_HINT, CLOSE_HINT_TOUCH);
+        super::super::caption(f, hint, PANEL.x + PANEL.w / 2.0, HINT_Y);
 
         let mut close = cx.input.keys.back;
         if self.has_versions() {

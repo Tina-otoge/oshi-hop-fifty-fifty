@@ -523,7 +523,7 @@ Every interactive button, tab, row, and arrow control uses a logical tap target 
 |      |  "One day, after dinner,   |      |  (Wrapped 13px muted
 |      |   my jump arc missed."     |      |   meme quip)
 |      |                            |      |
-|      |   > [ RUN IT BACK (R) ]    |      |
+|      |   > [ RUN IT BACK  [R] ]   |      |  ([R] = drawn keycap, hidden on touch)
 |      |     [ PULL GACHA (480) ]   |      |  (Gold border if >= 50 money)
 |      |     [    MAIN MENU     ]   |      |
 |      +----------------------------+      |

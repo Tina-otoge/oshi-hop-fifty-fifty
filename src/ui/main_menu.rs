@@ -297,15 +297,17 @@ impl MainMenu {
             Align::Left,
             widgets::ON_BACKDROP,
         );
-        render::draw_text(
-            &f.bold,
-            "TAP, OR ARROWS AND ENTER",
-            11.0,
-            v2(462.0, 746.0),
-            pal::MUTED,
-            Align::Right,
-            widgets::ON_BACKDROP,
-        );
+        if !cx.touch_device() {
+            render::draw_text(
+                &f.bold,
+                "TAP, OR ARROWS AND ENTER",
+                11.0,
+                v2(462.0, 746.0),
+                pal::MUTED,
+                Align::Right,
+                widgets::ON_BACKDROP,
+            );
+        }
         hit
     }
 

@@ -14,8 +14,19 @@
         }
     }
 
+    // 1 when the primary pointer is a finger (phones, tablets): the game then hides its
+    // keyboard shortcut hints from the first frame instead of after the first touch.
+    function oshi_touch_screen() {
+        try {
+            return window.matchMedia && window.matchMedia("(pointer: coarse)").matches ? 1 : 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
     function register_plugin(importObject) {
         importObject.env.oshi_utc_offset_minutes = oshi_utc_offset_minutes;
+        importObject.env.oshi_touch_screen = oshi_touch_screen;
     }
 
     miniquad_add_plugin({

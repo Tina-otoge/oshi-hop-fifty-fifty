@@ -11,6 +11,7 @@ unsafe extern "C" {
     fn oshi_clipboard_read_start();
     fn oshi_clipboard_read_poll(out: *mut u8, out_cap: u32) -> i32;
     fn oshi_utc_offset_minutes(unix_secs: f64) -> i32;
+    fn oshi_touch_screen() -> i32;
 }
 
 #[unsafe(no_mangle)]
@@ -35,6 +36,12 @@ pub extern "C" fn oshi_clock_crate_version() -> u32 {
 
 /// Must match `NO_OFFSET` in web/oshi_clock.js.
 const NO_OFFSET: i32 = i32::MIN;
+
+/// True when the browser's primary pointer is a finger (web/oshi_clock.js plugin).
+pub fn touch_screen() -> bool {
+    // SAFETY: no arguments, plain number out.
+    unsafe { oshi_touch_screen() == 1 }
+}
 
 /// Minutes east of UTC of the browser's timezone at `unix` (web/oshi_clock.js plugin).
 pub fn utc_offset_minutes(unix: u64) -> Option<i32> {

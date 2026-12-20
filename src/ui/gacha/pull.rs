@@ -349,7 +349,7 @@ impl PullAnim {
         }
         render::draw_text(
             &f.bold,
-            "TAP ANYWHERE OR PRESS ENTER",
+            cx.hint("TAP ANYWHERE OR PRESS ENTER", "TAP ANYWHERE"),
             11.0,
             v2(240.0, 670.0),
             pal::CARD_SHADOW,

@@ -1038,6 +1038,7 @@ mod tests {
         out.extend_from_slice(&[
             copy::TITLE,
             copy::TITLE_PROMPT,
+            copy::TITLE_PROMPT_TOUCH,
             copy::PAUSE_TITLE,
             copy::LOCKED_MILESTONE,
         ]);

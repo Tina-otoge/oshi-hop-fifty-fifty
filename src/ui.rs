@@ -122,7 +122,7 @@ impl Ctx {
             input: Input::default(),
             time: 0.0,
             dt: 0.0,
-            touch_seen: false,
+            touch_seen: cfg!(target_arch = "wasm32") && touch_screen(),
             shake: Shake::default(),
             toasts: Toasts::default(),
             chat_memory: ChatMemory::default(),
@@ -535,8 +535,19 @@ impl Ctx {
         match self.touch_hud() {
             TouchHud::On => true,
             TouchHud::Off => false,
-            TouchHud::Auto => cfg!(target_os = "android") || self.touch_seen,
+            TouchHud::Auto => self.touch_device(),
         }
+    }
+
+    /// Android, a touch-first browser, or any session that has seen a touch: keyboard
+    /// shortcut hints are hidden there.
+    pub fn touch_device(&self) -> bool {
+        cfg!(target_os = "android") || self.touch_seen
+    }
+
+    /// `keys` on keyboard devices, `touch` on touch devices (see [`Ctx::touch_device`]).
+    pub fn hint<'a>(&self, keys: &'a str, touch: &'a str) -> &'a str {
+        if self.touch_device() { touch } else { keys }
     }
 
     /// Record this session's start in the save, keeping the previous one for Stats.
@@ -608,6 +619,16 @@ impl Ctx {
             outfit: s.character_outfit(&s.equipped_character),
         }
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn touch_screen() -> bool {
+    crate::web::touch_screen()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn touch_screen() -> bool {
+    false
 }
 
 /// Small helper: draw a muted centered caption line.

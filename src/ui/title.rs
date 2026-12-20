@@ -47,23 +47,27 @@ impl Title {
             cx.time,
         );
         let a = 0.55 + 0.45 * (cx.time * 3.2).sin().abs();
+        let touch = cx.touch_device();
+        let prompt = cx.hint(copy::TITLE_PROMPT, copy::TITLE_PROMPT_TOUCH);
         render::draw_text(
             &f.bold,
-            copy::TITLE_PROMPT,
+            prompt,
             16.0,
             v2(240.0, 590.0),
             pal::with_alpha(pal::INK, a),
             Align::Center,
             Some((pal::with_alpha(pal::PAPER, a), 1.5)),
         );
-        render::draw_text(
-            &f.bold,
-            "TAP ANYWHERE",
-            11.0,
-            v2(240.0, 618.0),
-            pal::MUTED,
-            Align::Center,
-            widgets::ON_BACKDROP,
-        );
+        if !touch {
+            render::draw_text(
+                &f.bold,
+                "TAP ANYWHERE",
+                11.0,
+                v2(240.0, 618.0),
+                pal::MUTED,
+                Align::Center,
+                widgets::ON_BACKDROP,
+            );
+        }
     }
 }
