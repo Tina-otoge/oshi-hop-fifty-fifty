@@ -153,7 +153,7 @@ pub fn draw_combo(g: &GameState, fonts: &Fonts) {
         0.0
     };
     let cx = 240.0;
-    let num_y = 320.0;
+    let num_y = 320.0 + render::EXTRA_H / 2.0;
     render::draw_display(
         &fonts.bold,
         &n.to_string(),
@@ -324,7 +324,7 @@ pub fn draw_touch_hud(g: &GameState) {
     let a = g.touch_hint_alpha();
     if a > 0.0 {
         for (x, dir) in [(18.0, -1.0), (406.0, 1.0)] {
-            let r = Rect::new(x, 730.0, 56.0, 40.0);
+            let r = Rect::new(x, 730.0 + render::EXTRA_H, 56.0, 40.0);
             render::pill(r, pal::with_alpha(pal::INK, 0.16 * a), None);
             let c = v2(r.x + r.w / 2.0, r.y + r.h / 2.0);
             let col = pal::with_alpha(rgb(0xFFFFFF), 0.8 * a);

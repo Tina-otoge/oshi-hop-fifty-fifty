@@ -337,7 +337,7 @@ impl Settings {
             &cx.fonts.bold,
             hint,
             11.0,
-            v2(240.0, 744.0),
+            v2(240.0, 744.0 + render::EXTRA_H),
             pal::MUTED,
             Align::Center,
             None,
@@ -439,7 +439,8 @@ impl Settings {
         let mut choice = if keys.confirm() { Some(sel) } else { None };
         widgets::screen_bg(cx);
         widgets::dim(0.6);
-        let card = Rect::new(40.0, 280.0, 400.0, 200.0);
+        let dy = render::EXTRA_H / 2.0;
+        let card = Rect::new(40.0, 280.0 + dy, 400.0, 200.0);
         render::panel(card);
         let (title, confirm, lines) = match &self.modal {
             Some(Modal::Import(data)) => (
@@ -468,15 +469,15 @@ impl Settings {
             &f.bold,
             title,
             22.0,
-            v2(240.0, 310.0),
+            v2(240.0, 310.0 + dy),
             pal::DANGER,
             Align::Center,
             None,
         );
-        super::caption(f, &lines[0], 240.0, 344.0);
-        super::caption(f, &lines[1], 240.0, 364.0);
-        let cancel = Rect::new(82.0, 398.0, 140.0, 52.0);
-        let ok = Rect::new(258.0, 398.0, 140.0, 52.0);
+        super::caption(f, &lines[0], 240.0, 344.0 + dy);
+        super::caption(f, &lines[1], 240.0, 364.0 + dy);
+        let cancel = Rect::new(82.0, 398.0 + dy, 140.0, 52.0);
+        let ok = Rect::new(258.0, 398.0 + dy, 140.0, 52.0);
         if widgets::button(cx, cancel, "CANCEL", Style::Normal, sel == 0) {
             choice = Some(0);
         }

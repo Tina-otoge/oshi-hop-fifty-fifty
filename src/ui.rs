@@ -253,7 +253,7 @@ impl Toasts {
     }
 
     pub fn draw(&self, fonts: &Fonts) {
-        let mut y = 724.0;
+        let mut y = 724.0 + render::EXTRA_H;
         for (text, accent, left) in self.items.iter().rev() {
             let a = (left / 0.3).clamp(0.0, 1.0);
             let w = (render::text_width(&fonts.bold, text, 13.0) + 36.0).clamp(160.0, 456.0);

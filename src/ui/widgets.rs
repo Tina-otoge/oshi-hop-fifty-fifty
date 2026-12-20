@@ -477,7 +477,7 @@ pub fn now_playing_chip(cx: &Ctx) -> bool {
     let size = 11.0;
     let text = fit_text(&cx.fonts.bold, title, size, 220.0);
     let tw = render::text_width(&cx.fonts.bold, &text, size);
-    let r = Rect::new(12.0, 772.0, 36.0 + tw, 26.0);
+    let r = Rect::new(12.0, 772.0 + render::EXTRA_H, 36.0 + tw, 26.0);
     let p = &cx.input.pointer;
     let dy = if p.held(r) { 2.0 } else { 0.0 };
     let rr = Rect::new(r.x, r.y + dy, r.w, r.h);

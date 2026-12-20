@@ -76,7 +76,11 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 | `ui.rs`, `ui/` | Screens (title, main menu, char select, gacha, wardrobe, jukebox, achievements, settings, play) and widgets |
 
 ## Conventions
-- Logical resolution 480x800, letterboxed through `Camera2D` on resize.
+- Logical resolution 480x1040 (19.5:9, owner's phone), letterboxed through `Camera2D` on resize; desktop window 480x1040.
+  Layouts were first drawn for 480x800: `render::BASE_H` is that height and `render::EXTRA_H` (240) what each screen
+  spreads into (bottom bars `+ EXTRA_H`, centered blocks and modals `+ EXTRA_H / 2`, scroll views `h + EXTRA_H`). The run
+  view is taller upward: the camera starts at `-EXTRA_H` and `CAMERA_LEAD`, `FALL_LINE`, `CULL_BELOW` add `EXTRA_H`, so
+  the player sits as far above the bottom edge as before and more of the stage ahead shows.
 - Pure logic (physics, generator, economy, synth, MIDI, content) has no macroquad types and is unit-tested
   in `#[cfg(test)] mod tests` inside the module, so tests run without a display.
 - Content ids are snake_case `&'static str`. The save stores ids, never indices, and ids never change once

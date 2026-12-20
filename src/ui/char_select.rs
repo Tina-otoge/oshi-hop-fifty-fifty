@@ -31,7 +31,7 @@ const VIEW: Rect = Rect {
     x: 0.0,
     y: 318.0,
     w: 480.0,
-    h: 472.0,
+    h: 472.0 + render::EXTRA_H,
 };
 
 #[derive(Default)]

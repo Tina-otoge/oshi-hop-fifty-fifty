@@ -16,7 +16,11 @@ const ROWS: [usize; 5] = [1, 2, 2, 2, 2];
 const BACK_AGAIN: &str = "Tap Back again to exit";
 
 /// Where the main-menu chibi stands (feet), matching `bouncing_chibi`'s base.
-const CHIBI_BASE: Vec2 = Vec2::new(240.0, 292.0);
+const CHIBI_BASE: Vec2 = Vec2::new(240.0, 292.0 + CHIBI_DY);
+/// How far the logo, the chibi and the buttons sit below their 800-canvas spots.
+const LOGO_DY: f32 = render::EXTRA_H / 6.0;
+const CHIBI_DY: f32 = render::EXTRA_H / 3.0;
+const BUTTONS_DY: f32 = render::EXTRA_H / 2.0;
 const CHIBI_SCALE: f32 = 2.0;
 /// Speech bubble lifetime and phase lengths (seconds).
 const BUBBLE_HOLD: f32 = 4.0;
@@ -77,9 +81,10 @@ const WARDROBE_KINDS: [content::ItemKind; 4] = [
 ];
 
 fn rects() -> [Rect; 9] {
-    let cell = |col: f32, row: f32| Rect::new(22.0 + col * 224.0, 418.0 + row * 66.0, 212.0, 56.0);
+    let top = 418.0 + BUTTONS_DY;
+    let cell = |col: f32, row: f32| Rect::new(22.0 + col * 224.0, top + row * 66.0, 212.0, 56.0);
     [
-        Rect::new(60.0, 340.0, 360.0, 58.0),
+        Rect::new(60.0, 340.0 + BUTTONS_DY, 360.0, 58.0),
         cell(0.0, 0.0),
         cell(1.0, 0.0),
         cell(0.0, 1.0),
@@ -234,12 +239,12 @@ impl MainMenu {
             Align::Left,
             None,
         );
-        logo::draw_logo(&f.bold, v2(240.0, 62.0), 0.78, cx.time);
+        logo::draw_logo(&f.bold, v2(240.0, 62.0 + LOGO_DY), 0.78, cx.time);
         render::draw_text(
             &f.regular,
             cx.subtitle,
             13.0,
-            v2(240.0, 112.0),
+            v2(240.0, 112.0 + LOGO_DY),
             pal::MUTED,
             Align::Center,
             widgets::ON_BACKDROP,
@@ -292,7 +297,7 @@ impl MainMenu {
             &f.bold,
             &best,
             13.0,
-            v2(18.0, 744.0),
+            v2(18.0, 744.0 + render::EXTRA_H),
             pal::INK,
             Align::Left,
             widgets::ON_BACKDROP,
@@ -302,7 +307,7 @@ impl MainMenu {
                 &f.bold,
                 "TAP, OR ARROWS AND ENTER",
                 11.0,
-                v2(462.0, 746.0),
+                v2(462.0, 746.0 + render::EXTRA_H),
                 pal::MUTED,
                 Align::Right,
                 widgets::ON_BACKDROP,
@@ -335,7 +340,7 @@ impl MainMenu {
         // Beside the chibi, not above it: the logo leaves no room overhead and the
         // jump would carry the head into the card.
         let rest_head_y = CHIBI_BASE.y - 28.0 * CHIBI_SCALE - 4.0;
-        let y = (rest_head_y - h / 2.0).clamp(150.0, 336.0 - h);
+        let y = (rest_head_y - h / 2.0).clamp(150.0 + LOGO_DY, 336.0 + BUTTONS_DY - h);
         let x = (CHIBI_BASE.x + 26.0 * CHIBI_SCALE).min(render::LOGICAL_W - 12.0 - w);
         let rr = Rect::new(x, y, w, h);
         render::rounded_rect(
@@ -401,8 +406,9 @@ mod tests {
     fn chibi_hit_rect_stays_on_screen_and_off_the_buttons() {
         let r = chibi_hit_rect();
         assert!(r.x >= 0.0 && r.x + r.w <= render::LOGICAL_W);
-        // PLAY starts at y 340; the tap target stays above it.
-        assert!(r.y + r.h <= 340.0, "hit rect bottom {}", r.y + r.h);
+        // The tap target stays above PLAY.
+        let play = rects()[0];
+        assert!(r.y + r.h <= play.y, "hit rect bottom {}", r.y + r.h);
     }
 
     #[test]

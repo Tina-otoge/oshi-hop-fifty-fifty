@@ -256,6 +256,7 @@ mod tests {
         g.cam_top = 0.0;
         assert_eq!(visible_band(&g), (0, 74));
         g.cam_top = FLOOR_Y - 1000.0 * PX_PER_M;
-        assert_eq!(visible_band(&g), (920, 1000));
+        // The screen shows LOGICAL_H px = 104 m below the top.
+        assert_eq!(visible_band(&g), (896, 1000));
     }
 }

@@ -11,7 +11,7 @@ fn window_conf() -> Conf {
     Conf {
         window_title: "OSHI HOP: 50/50".to_owned(),
         window_width: 480,
-        window_height: 800,
+        window_height: 1040,
         high_dpi: true,
         window_resizable: true,
         // miniquad's EGL setup asserts on a matching config, and not every Android

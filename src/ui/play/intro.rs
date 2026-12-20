@@ -65,10 +65,10 @@ const WORDS_FADE_S: f32 = 1.5;
 /// Share of the drop over which the character fades in.
 const FADE_IN_SHARE: f32 = 0.45;
 /// Screen y the character's feet start the drop from.
-pub const ENTER_Y: f32 = 400.0;
+pub const ENTER_Y: f32 = render::LOGICAL_H / 2.0;
 /// Center of the countdown viewfinder, and of the pause/play button under it.
-const VIEWFINDER: Vec2 = Vec2::new(240.0, 300.0);
-const BUTTON: Vec2 = Vec2::new(240.0, 520.0);
+const VIEWFINDER: Vec2 = Vec2::new(240.0, 300.0 + render::EXTRA_H / 2.0);
+const BUTTON: Vec2 = Vec2::new(240.0, 520.0 + render::EXTRA_H / 2.0);
 /// Alpha of the big foreground letters (the combo display's see-through look).
 const LETTER_ALPHA: f32 = 0.55;
 /// Raster sizes of the display text; pops zoom around them.
@@ -381,7 +381,7 @@ fn draw_words(fonts: &Fonts, word: &str, since: f32, fade: f32) {
     let a = LETTER_ALPHA * pop * fade;
     let small_h = SMALL_WORD_SIZE * zoom * 0.73;
     let big_h = BIG_WORD_SIZE * zoom * 0.73;
-    let top = 300.0;
+    let top = 300.0 + render::EXTRA_H / 2.0;
     render::draw_display(
         &fonts.bold,
         "we are",

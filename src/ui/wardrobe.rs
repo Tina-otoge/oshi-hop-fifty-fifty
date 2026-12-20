@@ -37,7 +37,7 @@ const VIEW: Rect = Rect {
     x: 0.0,
     y: 312.0,
     w: 480.0,
-    h: 458.0,
+    h: 458.0 + render::EXTRA_H,
 };
 const ROW_H: f32 = 56.0;
 const ROW_GAP: f32 = 8.0;

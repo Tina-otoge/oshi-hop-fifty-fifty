@@ -36,28 +36,28 @@ use player::{
 /// Camera keeps the player top this far below the screen top (upward-only tracking).
 /// World pixels per displayed meter.
 pub const PX_PER_M: f32 = 10.0;
-pub const CAMERA_LEAD: f32 = 340.0;
+pub const CAMERA_LEAD: f32 = 340.0 + render::EXTRA_H;
 /// Extra lead while a jetpack flight (Last Spurt, Student Halo) runs: the camera runs ahead of the player (player sits
 /// lower on screen) so oncoming enemies are visible before the flight ends.
 const JETPACK_CAMERA_EXTRA: f32 = 220.0;
 const JETPACK_CAMERA_RISE_SPEED: f32 = 500.0;
 const JETPACK_CAMERA_SETTLE_SPEED: f32 = 120.0;
 /// Run ends when the player top drops below `camera_top + FALL_LINE`.
-pub const FALL_LINE: f32 = 830.0;
+pub const FALL_LINE: f32 = 830.0 + render::EXTRA_H;
 /// Fall death (owner request, after the classic platformer pit death): a beat with the
 /// player out of sight, then a hop up from below the screen with flailing limbs.
 const DEATH_FALL_PAUSE_S: f32 = 0.35;
-const DEATH_POP_VY: f32 = -1150.0;
+const DEATH_POP_VY: f32 = -1350.0;
 /// Enemy death: frozen and gray for a beat, tipped over onto its side, then dropped.
 const DEATH_FREEZE_S: f32 = 0.5;
 const DEATH_TIP_S: f32 = 0.35;
 /// The death animation ends once the player's top is this far below the screen.
-const DEATH_OFFSCREEN: f32 = 860.0;
+const DEATH_OFFSCREEN: f32 = 860.0 + render::EXTRA_H;
 pub const LANDING_SLACK: f32 = 4.0;
-pub const CULL_BELOW: f32 = 900.0;
+pub const CULL_BELOW: f32 = 900.0 + render::EXTRA_H;
 pub const TOUCH_HINT_TIME: f32 = 3.0;
 /// A pad caught this low on screen counts as a near-death save for chat.
-const NEAR_DEATH_SCREEN_Y: f32 = 700.0;
+const NEAR_DEATH_SCREEN_Y: f32 = 700.0 + render::EXTRA_H;
 /// Fresh-pad combo starts showing mid-screen at this streak length (docs/chat-triggers.md).
 pub const COMBO_MIN_SHOW: u32 = 5;
 /// Fresh-pad combo of the rainbow tier. The combo keeps counting past it, but the tier
@@ -711,7 +711,8 @@ impl GameState {
             particles: Particles::default(),
             generator: Generator::new(seed),
             rng: Rng::new(seed ^ 0x5EED_F00D),
-            cam_top: 0.0,
+            // The floor sits as far above the bottom edge as on the original 800 canvas.
+            cam_top: -render::EXTRA_H,
             cam_extra: 0.0,
             time: 0.0,
             max_climb: 0.0,
@@ -4363,7 +4364,7 @@ mod tests {
             highest_screen_top = highest_screen_top.min(g.player.top() - g.cam_top);
         }
         assert!(
-            highest_screen_top < 600.0,
+            highest_screen_top < render::LOGICAL_H * 0.6,
             "back in view: {highest_screen_top}"
         );
         assert!(died && g.is_over());

@@ -39,7 +39,7 @@ Desktop supports full keyboard AND mouse click navigation (mouse clicks share th
 | Switch Tabs | `Q / E` | `Tab` | Tap tab pill | Used in Gacha/Shop & Wardrobe |
 
 ### 2.2 Physics Feel Targets (60 Hz Fixed Timestep)
-- **Logical Playfield**: `480 x 800 px`.
+- **Logical Playfield**: `480 x 1040 px` (was `480 x 800`; layout sketches below still use the 800 coordinates, see PLAN "Conventions" for how screens spread into the extra 240 px).
 - **Player Hitbox**: `30 x 40 px` (visual chibi ~`36 x 46 px`, feet aligned to bottom of hitbox).
 - **Gravity**: `1750 px/s^2` (terminal downward speed clamped at `950 px/s`).
 - **Auto-Jump on Landing**: Swept downward collision check (`vy > 0`, player feet cross platform top surface from `prev_bottom <= plat_top + 4` to `curr_bottom >= plat_top`).
@@ -440,7 +440,7 @@ A recorded song, not a MIDI arrangement: the owner supplies the audio file and `
 
 ## 5. Screens, UX Flows & Text Layouts
 
-All screens share the `480 x 800` vertical canvas.
+All screens share the `480 x 1040` vertical canvas (sketches below drawn for the original `480 x 800`).
 
 ### 5.1 Screen Flow Map
 ```

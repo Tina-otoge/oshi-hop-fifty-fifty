@@ -20,20 +20,25 @@ const GRID_COLS: usize = 3;
 const GRID_ROWS: usize = 4;
 pub const PAGE_SIZE: usize = GRID_COLS * GRID_ROWS;
 const GRID_X: f32 = 20.0;
-const GRID_Y: f32 = 162.0;
+/// The grid and pager sit a little lower on the taller canvas, the banner lines lower
+/// still, and the pull buttons near the bottom (in reach of the thumb).
+const GRID_DY: f32 = render::EXTRA_H / 3.0;
+const INFO_DY: f32 = render::EXTRA_H * 2.0 / 3.0;
+const PULL_DY: f32 = render::EXTRA_H;
+const GRID_Y: f32 = 162.0 + GRID_DY;
 const CARD_W: f32 = 140.0;
 const CARD_H: f32 = 74.0;
 const GAP_X: f32 = 10.0;
 const GAP_Y: f32 = 8.0;
 const PREV: Rect = Rect {
     x: 150.0,
-    y: 490.0,
+    y: 490.0 + GRID_DY,
     w: 52.0,
     h: 36.0,
 };
 const NEXT: Rect = Rect {
     x: 278.0,
-    y: 490.0,
+    y: 490.0 + GRID_DY,
     w: 52.0,
     h: 36.0,
 };
@@ -41,7 +46,7 @@ const NEXT: Rect = Rect {
 const PULL_ROW_X: f32 = 22.0;
 const PULL_ROW_W: f32 = 436.0;
 const PULL_GAP: f32 = 12.0;
-const PULL_Y: f32 = 598.0;
+const PULL_Y: f32 = 598.0 + PULL_DY;
 const PULL_H: f32 = 58.0;
 
 fn pull_rect(i: usize, n: usize) -> Rect {
@@ -405,7 +410,7 @@ impl Gacha {
         }
         if page_items.is_empty() {
             // Every oshi at the level cap: the pool is empty (DESIGN §3.2).
-            super::caption(&f, copy::gacha_line("all_owned"), 240.0, 300.0);
+            super::caption(&f, copy::gacha_line("all_owned"), 240.0, 300.0 + GRID_DY);
         }
 
         let prev_style = if self.page > 0 {
@@ -448,7 +453,7 @@ impl Gacha {
             &f.bold,
             &count,
             16.0,
-            v2(240.0, 514.0),
+            v2(240.0, 514.0 + GRID_DY),
             pal::INK,
             Align::Center,
             None,
@@ -492,7 +497,7 @@ impl Gacha {
         } else {
             "No duplicates: every pull is something new."
         };
-        super::caption(&f, dupes, 240.0, 676.0);
+        super::caption(&f, dupes, 240.0, 676.0 + PULL_DY);
         taps
     }
 
@@ -556,7 +561,7 @@ impl Gacha {
             &f.bold,
             &status,
             15.0,
-            v2(240.0, 560.0),
+            v2(240.0, 560.0 + INFO_DY),
             if guaranteed {
                 pal::ORIGIN_ORIGINAL
             } else {

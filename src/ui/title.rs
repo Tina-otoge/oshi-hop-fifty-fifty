@@ -3,7 +3,7 @@
 
 use super::{Ctx, Dest, Nav, widgets};
 use crate::content::copy;
-use crate::render::{self, Align, logo, palette as pal, v2};
+use crate::render::{self, Align, EXTRA_H, logo, palette as pal, v2};
 
 #[derive(Default)]
 pub struct Title;
@@ -27,12 +27,13 @@ impl Title {
         widgets::equipped_screen_bg(cx);
         let f = &cx.fonts;
         let bob = (cx.time * 2.0).sin() * 4.0;
-        logo::draw_logo(&f.bold, v2(240.0, 150.0 + bob), 1.0, cx.time);
+        let (top, mid, low) = (EXTRA_H * 0.25, EXTRA_H * 0.5, EXTRA_H * 0.7);
+        logo::draw_logo(&f.bold, v2(240.0, 150.0 + top + bob), 1.0, cx.time);
         render::draw_text(
             &f.regular,
             cx.subtitle,
             16.0,
-            v2(240.0, 226.0),
+            v2(240.0, 226.0 + top),
             pal::MUTED,
             Align::Center,
             widgets::ON_BACKDROP,
@@ -42,7 +43,7 @@ impl Title {
             &s.equipped_character,
             &s.equipped_hat,
             &s.equipped_platform,
-            v2(240.0, 470.0),
+            v2(240.0, 470.0 + mid),
             2.4,
             cx.time,
         );
@@ -53,7 +54,7 @@ impl Title {
             &f.bold,
             prompt,
             16.0,
-            v2(240.0, 590.0),
+            v2(240.0, 590.0 + low),
             pal::with_alpha(pal::INK, a),
             Align::Center,
             Some((pal::with_alpha(pal::PAPER, a), 1.5)),
@@ -63,7 +64,7 @@ impl Title {
                 &f.bold,
                 "TAP ANYWHERE",
                 11.0,
-                v2(240.0, 618.0),
+                v2(240.0, 618.0 + low),
                 pal::MUTED,
                 Align::Center,
                 widgets::ON_BACKDROP,

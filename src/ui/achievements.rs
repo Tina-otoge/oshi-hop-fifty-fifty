@@ -21,7 +21,7 @@ const VIEW: Rect = Rect {
     x: 0.0,
     y: 104.0,
     w: 480.0,
-    h: 668.0,
+    h: 668.0 + render::EXTRA_H,
 };
 const CARD_H: f32 = 72.0;
 const GAP: f32 = 10.0;

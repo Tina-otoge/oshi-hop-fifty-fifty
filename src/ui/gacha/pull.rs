@@ -18,9 +18,11 @@ const FLASH: f32 = 0.12;
 const STAGGER: f32 = 0.07;
 const FLIP: f32 = 0.22;
 const REVEAL: f32 = FADE + METEOR;
+/// The reveal stays centered on the taller canvas.
+const DY: f32 = render::EXTRA_H / 2.0;
 const CONTINUE: Rect = Rect {
     x: 130.0,
-    y: 700.0,
+    y: 700.0 + DY,
     w: 220.0,
     h: 50.0,
 };
@@ -109,15 +111,15 @@ impl PullAnim {
         render::fill_rect(full, pal::with_alpha(pal::GACHA_SKY, sky));
         for i in 0..30u32 {
             let x = ((i * 97 + 13) % 480) as f32;
-            let y = ((i * 211 + 41) % 800) as f32;
+            let y = ((i * 211 + 41) % render::LOGICAL_H as u32) as f32;
             let tw = 0.4 + 0.6 * (cx.time * 2.0 + i as f32).sin().abs();
             render::circle(v2(x, y), 1.3, pal::with_alpha(pal::WHITE, tw * sky), None);
         }
         if self.t < REVEAL {
             let (a, b, tail) = if self.drama.is_some() {
-                (v2(40.0, 80.0), v2(240.0, 380.0), 20)
+                (v2(40.0, 80.0 + DY), v2(240.0, 380.0 + DY), 20)
             } else {
-                (v2(40.0, 540.0), v2(240.0, 320.0), 9)
+                (v2(40.0, 540.0 + DY), v2(240.0, 320.0 + DY), 9)
             };
             let k = ((self.t - FADE) / METEOR).clamp(0.0, 1.0);
             let head = a + (b - a) * k;
@@ -144,11 +146,11 @@ impl PullAnim {
             render::fill_rect(full, pal::with_alpha(c, a));
         }
         if self.results.len() == 1 {
-            self.draw_card(cx, 0, Rect::new(110.0, 150.0, 260.0, 320.0), true);
+            self.draw_card(cx, 0, Rect::new(110.0, 150.0 + DY, 260.0, 320.0), true);
         } else {
             for i in 0..self.results.len() {
                 let (col, row) = ((i % 5) as f32, (i / 5) as f32);
-                let r = Rect::new(14.0 + col * 92.0, 160.0 + row * 140.0, 84.0, 132.0);
+                let r = Rect::new(14.0 + col * 92.0, 160.0 + DY + row * 140.0, 84.0, 132.0);
                 self.draw_card(cx, i, r, false);
             }
         }
@@ -282,11 +284,12 @@ impl PullAnim {
     fn draw_summary(&self, cx: &Ctx) {
         let f = &cx.fonts;
         let color = self.drama_color();
-        let y = if self.results.len() == 1 {
-            500.0
-        } else {
-            450.0
-        };
+        let y = DY
+            + if self.results.len() == 1 {
+                500.0
+            } else {
+                450.0
+            };
         let line = result_line(&self.results);
         for (i, l) in render::wrap_text(&f.bold, line, 16.0, 440.0)
             .iter()
@@ -351,7 +354,7 @@ impl PullAnim {
             &f.bold,
             cx.hint("TAP ANYWHERE OR PRESS ENTER", "TAP ANYWHERE"),
             11.0,
-            v2(240.0, 670.0),
+            v2(240.0, 670.0 + DY),
             pal::CARD_SHADOW,
             Align::Center,
             None,

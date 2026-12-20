@@ -484,6 +484,9 @@ impl Play {
     }
 }
 
+/// Pause and result panels stay centered on the taller canvas.
+const PANEL_DY: f32 = render::EXTRA_H / 2.0;
+
 fn overlay_button(i: usize, top: f32) -> Rect {
     Rect::new(110.0, top + i as f32 * 64.0, 260.0, 52.0)
 }
@@ -565,11 +568,11 @@ impl Play {
             choice = Some(0);
         }
         widgets::dim(0.55);
-        let card = Rect::new(70.0, 210.0, 340.0, 380.0);
+        let card = Rect::new(70.0, 210.0 + PANEL_DY, 340.0, 380.0);
         render::panel(card);
-        widgets::header(cx, copy::PAUSE_TITLE, 236.0);
+        widgets::header(cx, copy::PAUSE_TITLE, 236.0 + PANEL_DY);
         let h = format!("{}m", fmt_thousands(self.game.height_m()));
-        super::caption(&cx.fonts, &h, 240.0, 270.0);
+        super::caption(&cx.fonts, &h, 240.0, 270.0 + PANEL_DY);
         let cur = *focus;
         for (i, label) in copy::PAUSE_ITEMS.iter().enumerate() {
             let style = if i == 0 {
@@ -577,7 +580,13 @@ impl Play {
             } else {
                 Style::Normal
             };
-            if widgets::button(cx, overlay_button(i, 310.0), label, style, i == cur) {
+            if widgets::button(
+                cx,
+                overlay_button(i, 310.0 + PANEL_DY),
+                label,
+                style,
+                i == cur,
+            ) {
                 choice = Some(i);
             }
         }
@@ -623,7 +632,7 @@ impl Play {
         self.game.chat_update_after_death(cx.dt);
         let go = &**go;
         widgets::dim(0.5);
-        let card = Rect::new(50.0, 116.0, 380.0, 624.0);
+        let card = Rect::new(50.0, 116.0 + PANEL_DY, 380.0, 624.0);
         let border = if go.reward.new_best {
             pal::GOLD
         } else {
@@ -640,7 +649,7 @@ impl Play {
             &f.bold,
             title,
             22.0,
-            v2(240.0, 144.0),
+            v2(240.0, 144.0 + PANEL_DY),
             tc,
             Align::Center,
             None,
@@ -650,12 +659,13 @@ impl Play {
             &f.bold,
             &h,
             34.0,
-            v2(240.0, 186.0),
+            v2(240.0, 186.0 + PANEL_DY),
             pal::INK,
             Align::Center,
             None,
         );
         let row = |label: &str, value: String, y: f32, c| {
+            let y = y + PANEL_DY;
             render::draw_text(&f.bold, label, 16.0, v2(84.0, y), c, Align::Left, None);
             render::draw_text(&f.bold, &value, 16.0, v2(396.0, y), c, Align::Right, None);
         };
@@ -701,8 +711,11 @@ impl Play {
             go.stats.max_hype_train.to_string()
         };
         row("MAX HYPE TRAIN:", train, 420.0, pal::INK);
-        render::fill_rect(Rect::new(84.0, 440.0, 312.0, 2.0), pal::CARD_SHADOW);
-        let mut y = 452.0;
+        render::fill_rect(
+            Rect::new(84.0, 440.0 + PANEL_DY, 312.0, 2.0),
+            pal::CARD_SHADOW,
+        );
+        let mut y = 452.0 + PANEL_DY;
         for a in go.reward.achievements.iter().take(3) {
             let t = super::milestone_line(a);
             render::draw_text(
@@ -731,7 +744,7 @@ impl Play {
         }
         // Under the height, above the stats: the milestone list below can grow to the
         // buttons.
-        super::caption(&f, go.cause, 240.0, 236.0);
+        super::caption(&f, go.cause, 240.0, 236.0 + PANEL_DY);
 
         let money = cx.save.money();
         let pull_style = if money >= economy::SINGLE_PULL_PRICE {
@@ -756,7 +769,7 @@ impl Play {
         let height_m = go.stats.height_m;
         // Buttons under the milestone list, inside the card (bottom 740): four 48 px
         // rows; the screenshot buttons share one row, side by side.
-        let (top, step, bh) = (528.0, 54.0, 48.0);
+        let (top, step, bh) = (528.0 + PANEL_DY, 54.0, 48.0);
         for (i, (label, style)) in labels.iter().enumerate() {
             let shot = (2..2 + N_SHOT_BUTTONS).contains(&i);
             let r = if shot {

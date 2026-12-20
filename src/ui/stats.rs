@@ -14,7 +14,7 @@ const VIEW: Rect = Rect {
     x: 0.0,
     y: 72.0,
     w: 480.0,
-    h: 700.0,
+    h: 700.0 + render::EXTRA_H,
 };
 const CARD_X: f32 = 18.0;
 const CARD_W: f32 = 444.0;

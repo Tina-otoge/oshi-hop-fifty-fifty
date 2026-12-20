@@ -11,45 +11,47 @@ use crate::audio::{Sfx, spectrum};
 use crate::content::{self, ItemDef, ItemKind};
 use crate::render::{self, Align, PlatformLook, Pose, icons, palette as pal, v2};
 
+/// The preview card stays centered on the taller canvas.
+const DY: f32 = render::EXTRA_H / 2.0;
 const PANEL: Rect = Rect {
     x: 28.0,
-    y: 104.0,
+    y: 104.0 + DY,
     w: 424.0,
     h: 592.0,
 };
 const ART: Rect = Rect {
     x: 48.0,
-    y: 124.0,
+    y: 124.0 + DY,
     w: 384.0,
     h: 228.0,
 };
 const TOGGLE: Rect = Rect {
     x: 110.0,
-    y: 556.0,
+    y: 556.0 + DY,
     w: 260.0,
     h: 48.0,
 };
-const NAME_Y: f32 = 368.0;
-const BLURB_Y: f32 = 404.0;
-const HINT_Y: f32 = 626.0;
+const NAME_Y: f32 = 368.0 + DY;
+const BLURB_Y: f32 = 404.0 + DY;
+const HINT_Y: f32 = 626.0 + DY;
 const CLOSE_HINT: &str = "TAP OUTSIDE, BACK OR ESC TO CLOSE";
 const CLOSE_HINT_TOUCH: &str = "TAP OUTSIDE OR BACK TO CLOSE";
 /// Copy-count arrows inside the art, shown only for an oshi with a signature item.
 const LEFT_ARROW: Rect = Rect {
     x: 54.0,
-    y: 210.0,
+    y: 210.0 + DY,
     w: 40.0,
     h: 56.0,
 };
 const RIGHT_ARROW: Rect = Rect {
     x: 386.0,
-    y: 210.0,
+    y: 210.0 + DY,
     w: 40.0,
     h: 56.0,
 };
 /// Copy-count subtitle, between the name and the blurb (which shifts down by
 /// `VERSION_SHIFT` while it is shown).
-const VERSION_Y: f32 = 389.0;
+const VERSION_Y: f32 = 389.0 + DY;
 const VERSION_SHIFT: f32 = 18.0;
 
 /// Restore request left by `close`: `None` = the preview played no BGM, `Some(None)` =
