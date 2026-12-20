@@ -9,7 +9,7 @@ use macroquad::math::{Rect, Vec2};
 
 use super::nav::wrap;
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, fmt_thousands};
+use super::{Ctx, Dest, Nav, Steering, fmt_thousands};
 use crate::audio::Sfx;
 use crate::content::{self, BgmDef, copy};
 use crate::economy::{self, RunReward, RunStats};
@@ -141,6 +141,7 @@ impl Play {
         if self.is_running() {
             self.state = State::Paused { focus: 0 };
             self.touch.clear();
+            crate::tilt::stop();
         }
     }
 
@@ -349,8 +350,16 @@ impl Play {
         if kd(KeyCode::Right) || kd(KeyCode::D) {
             steer += 1.0;
         }
+        let tilt = if cx.steering() == Steering::Tilt {
+            crate::tilt::steer(cx.save.tilt_sensitivity)
+        } else {
+            None
+        };
         if steer != 0.0 {
             self.steer = steer;
+            self.drag_x = None;
+        } else if let Some(tilt) = tilt {
+            self.steer = tilt;
             self.drag_x = None;
         } else {
             self.steer = out.steer;
@@ -389,6 +398,7 @@ impl Play {
             focus: 0,
         }));
         self.touch.clear();
+        crate::tilt::stop();
         cx.input.pointer.consume();
     }
 }

@@ -169,7 +169,10 @@ UX in DESIGN §14.
 `System.loadLibrary` to name the packaged `lib<bin>.so`, not the last `package_name` segment) — JDK 17,
 SDK 36, NDK 27.2. Package `dev.tinaotoge.oshihop`, minSdk 26, arm64/armv7/x86_64, portrait. Config lives in
 `[package.metadata.android]` in `Cargo.toml`; `scripts/build-android.sh` is shared with CI, which caches the
-debug keystore (`.android-keystore`) so pipeline APKs keep a stable signature. Verified on a real device
+debug keystore (`.android-keystore`) so pipeline APKs keep a stable signature.
+TILT steering (`src/tilt.rs`) reads the NDK gravity sensor (raw accelerometer fallback) through
+miniquad's `ndk-sys`, polled from the game thread while a run is live and switched off on pause/game over;
+other targets report no sensor, so Settings shows TILT as unavailable there. Verified on a real device
 (A142P, Android 16, 16 KB pages): boots to the title/settings screens over wireless adb.
 
 ## Git and CI

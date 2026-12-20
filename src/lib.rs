@@ -11,6 +11,7 @@ pub mod rng;
 pub mod save;
 pub mod shot;
 pub mod stats;
+pub mod tilt;
 pub mod ui;
 #[cfg(target_arch = "wasm32")]
 pub mod web;

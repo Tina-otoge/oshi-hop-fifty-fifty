@@ -475,9 +475,9 @@ impl Steering {
     }
 }
 
-/// macroquad exposes no accelerometer, so TILT is shown as unavailable (DESIGN §12 Q1).
+/// TILT needs a tilt sensor: Android devices that report one (see `crate::tilt`).
 pub fn tilt_available() -> bool {
-    false
+    crate::tilt::available()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
