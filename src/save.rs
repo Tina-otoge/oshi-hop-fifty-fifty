@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::content::{self, ItemKind};
 
+pub mod transfer;
+
 pub const DEFAULT_CHARACTER: &str = "mochi_tan";
 pub const DEFAULT_BGM: &str = "sketchbook_debut";
 pub const DEFAULT_HAT: &str = "none";
@@ -603,6 +605,21 @@ impl SaveData {
         }
     }
 
+    /// Take this device's Settings-screen preferences (volumes, mute, steering, touch HUD,
+    /// chat amount) from `local`, so an imported save code only brings progress along.
+    pub fn keep_device_settings(&mut self, local: &SaveData) {
+        self.master_volume = local.master_volume;
+        self.bgm_volume = local.bgm_volume;
+        self.sfx_volume = local.sfx_volume;
+        self.muted = local.muted;
+        self.touch_control_mode
+            .clone_from(&local.touch_control_mode);
+        self.tilt_sensitivity = local.tilt_sensitivity;
+        self.touch_hud_mode.clone_from(&local.touch_hud_mode);
+        self.chat_frequency.clone_from(&local.chat_frequency);
+        self.force_unlock = local.force_unlock;
+    }
+
     /// Whether `id` is unlocked. Unknown ids and non-items are never unlocked.
     /// Under `--force-unlock` every real item counts as unlocked.
     pub fn is_unlocked(&self, id: &str) -> bool {
@@ -1000,6 +1017,29 @@ impl SaveData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_imported_save_keeps_this_devices_settings() {
+        let local = SaveData {
+            master_volume: 0.3,
+            muted: true,
+            touch_control_mode: "drag".into(),
+            chat_frequency: "few".into(),
+            money: 5,
+            ..SaveData::default()
+        };
+        let mut imported = SaveData {
+            money: 9_000,
+            best_height_m: 2_000,
+            ..SaveData::default()
+        };
+        imported.keep_device_settings(&local);
+        assert_eq!((imported.money, imported.best_height_m), (9_000, 2_000));
+        assert_eq!(imported.master_volume, 0.3);
+        assert!(imported.muted);
+        assert_eq!(imported.touch_control_mode, "drag");
+        assert_eq!(imported.chat_frequency, "few");
+    }
 
     fn temp_path(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

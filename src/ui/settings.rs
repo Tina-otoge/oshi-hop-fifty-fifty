@@ -1,14 +1,16 @@
-//! Settings (DESIGN §5.2, §13.5): volume steppers/bars, toggle rows, reset-save modal.
-//! Every change is saved (sliders save when released).
+//! Settings (DESIGN §5.2, §13.5): volume steppers/bars, toggle rows, save-code
+//! export/import and the reset-save modal. Every change is saved (sliders save when
+//! released).
 
 use macroquad::math::Rect;
 
 use super::nav::wrap;
 use super::widgets::{self, Style};
-use super::{Ctx, Dest, Nav, Steering, tilt_available};
+use super::{Ctx, Dest, Nav, Steering, fmt_thousands, tilt_available};
 use crate::audio::Sfx;
 use crate::render::{self, Align, palette as pal, v2};
-use crate::save::ChatFrequency;
+use crate::save::transfer::{self, ImportError};
+use crate::save::{ChatFrequency, SaveData};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Item {
@@ -17,7 +19,15 @@ enum Item {
     TiltSens,
     TouchHud,
     Chat,
+    Export,
+    Import,
     Reset,
+}
+
+enum Modal {
+    Wipe,
+    /// A decoded save code waiting for the player to confirm the overwrite.
+    Import(Box<SaveData>),
 }
 
 const VOL_LABELS: [&str; 3] = ["MASTER", "BGM", "SFX"];
@@ -25,8 +35,11 @@ const VOL_LABELS: [&str; 3] = ["MASTER", "BGM", "SFX"];
 pub struct Settings {
     from_pause: bool,
     focus: usize,
-    /// `Some(focus)` while the reset modal is open (0 = CANCEL, 1 = WIPE SAVE).
-    modal: Option<usize>,
+    modal: Option<Modal>,
+    /// Modal button focus: 0 = CANCEL, 1 = the confirm button.
+    modal_focus: usize,
+    /// IMPORT SAVE asked for the clipboard and waits for it (async on web).
+    reading_clipboard: bool,
 }
 
 /// Snap a volume to 10% steps in 0..=1.
@@ -46,6 +59,8 @@ impl Settings {
             from_pause,
             focus: 0,
             modal: None,
+            modal_focus: 0,
+            reading_clipboard: false,
         }
     }
 
@@ -57,7 +72,8 @@ impl Settings {
         }
     }
 
-    /// Reset is hidden from the pause menu so a run in progress never straddles a wipe.
+    /// Save codes and reset are hidden from the pause menu so a run in progress never
+    /// straddles a save swap.
     fn items(&self, cx: &Ctx) -> Vec<Item> {
         let mut v = vec![
             Item::Volume(0),
@@ -71,7 +87,7 @@ impl Settings {
         v.push(Item::TouchHud);
         v.push(Item::Chat);
         if !self.from_pause {
-            v.push(Item::Reset);
+            v.extend([Item::Export, Item::Import, Item::Reset]);
         }
         v
     }
@@ -131,11 +147,62 @@ impl Settings {
                 cx.sfx(Sfx::UiConfirm);
                 cx.persist();
             }
-            Item::Reset => {
+            Item::Export => {
                 if delta == 0 {
-                    self.modal = Some(0);
+                    self.export(cx);
+                }
+            }
+            Item::Import => {
+                if delta == 0 && !self.reading_clipboard {
+                    crate::clipboard::request_text();
+                    self.reading_clipboard = true;
                     cx.sfx(Sfx::UiConfirm);
                 }
+            }
+            Item::Reset => {
+                if delta == 0 {
+                    self.open_modal(Modal::Wipe);
+                    cx.sfx(Sfx::UiConfirm);
+                }
+            }
+        }
+    }
+
+    fn open_modal(&mut self, modal: Modal) {
+        self.modal = Some(modal);
+        self.modal_focus = 0;
+    }
+
+    fn export(&mut self, cx: &mut Ctx) {
+        match crate::clipboard::set_text(&transfer::export_code(&cx.save)) {
+            Ok(()) => {
+                cx.sfx(Sfx::UiConfirm);
+                cx.toasts.push("SAVE CODE COPIED", pal::MINT);
+            }
+            Err(e) => {
+                eprintln!("export save: {e}");
+                cx.toasts.push("COPY FAILED", pal::DANGER);
+            }
+        }
+    }
+
+    /// Finish an IMPORT SAVE once the clipboard text is in: confirm a valid code, toast
+    /// anything else.
+    fn poll_import(&mut self, cx: &mut Ctx) {
+        if !self.reading_clipboard {
+            return;
+        }
+        let Some(text) = crate::clipboard::take_text() else {
+            return;
+        };
+        self.reading_clipboard = false;
+        match text.as_deref().map(transfer::import_code) {
+            Some(Ok(data)) => self.open_modal(Modal::Import(Box::new(data))),
+            Some(Err(ImportError::Damaged)) => {
+                cx.toasts.push("SAVE CODE IS DAMAGED", pal::DANGER);
+            }
+            None | Some(Err(ImportError::NoCode)) => {
+                cx.toasts.push("NO SAVE CODE ON THE CLIPBOARD", pal::DANGER);
             }
         }
     }
@@ -154,16 +221,30 @@ fn bar_rect(i: usize) -> Rect {
 }
 
 impl Settings {
-    /// Rect of the focusable control for `item` at list position `pos`.
+    /// Rect of the focusable control for `item` at list position `pos`. Below the
+    /// volumes: one toggle per row, EXPORT and IMPORT side by side, then RESET.
     fn item_rect(items: &[Item], pos: usize) -> Rect {
+        let row = |r: usize| 290.0 + r as f32 * 72.0;
+        let toggles = items
+            .iter()
+            .filter(|i| {
+                matches!(
+                    i,
+                    Item::Steering | Item::TiltSens | Item::TouchHud | Item::Chat
+                )
+            })
+            .count();
         match items[pos] {
             Item::Volume(i) => Rect::new(14.0, vol_row_y(i), 452.0, 48.0),
-            Item::Reset => Rect::new(110.0, 310.0 + (pos as f32 - 3.0) * 72.0, 260.0, 50.0),
-            _ => Rect::new(18.0, 290.0 + (pos as f32 - 3.0) * 72.0, 444.0, 52.0),
+            Item::Export => Rect::new(18.0, row(toggles), 214.0, 52.0),
+            Item::Import => Rect::new(248.0, row(toggles), 214.0, 52.0),
+            Item::Reset => Rect::new(110.0, row(toggles + 1) + 10.0, 260.0, 50.0),
+            _ => Rect::new(18.0, row(pos - 3), 444.0, 52.0),
         }
     }
 
     pub fn frame(&mut self, cx: &mut Ctx) -> Nav {
+        self.poll_import(cx);
         if self.modal.is_some() {
             return self.modal_frame(cx);
         }
@@ -180,11 +261,14 @@ impl Settings {
         }
         if keys.left || keys.right {
             let d = if keys.left { -1 } else { 1 };
-            if matches!(
-                items[self.focus],
-                Item::Volume(_) | Item::TiltSens | Item::Chat
-            ) {
-                self.adjust(cx, items[self.focus], d);
+            match items[self.focus] {
+                Item::Volume(_) | Item::TiltSens | Item::Chat => {
+                    self.adjust(cx, items[self.focus], d);
+                }
+                // The two save-code buttons share a row.
+                Item::Export if d > 0 => self.focus += 1,
+                Item::Import if d < 0 => self.focus -= 1,
+                _ => {}
             }
         }
         if keys.confirm() {
@@ -200,6 +284,17 @@ impl Settings {
                 Item::Volume(i) => {
                     if let Some(d) = self.draw_volume(cx, i, focused) {
                         hit = Some((pos, d));
+                    }
+                }
+                Item::Export | Item::Import => {
+                    let r = Self::item_rect(&items, pos);
+                    let label = match item {
+                        Item::Export => "EXPORT SAVE",
+                        _ if self.reading_clipboard => "READING...",
+                        _ => "IMPORT SAVE",
+                    };
+                    if widgets::button(cx, r, label, Style::Normal, focused) {
+                        hit = Some((pos, 0));
                     }
                 }
                 Item::Reset => {
@@ -332,7 +427,7 @@ impl Settings {
 
     fn modal_frame(&mut self, cx: &mut Ctx) -> Nav {
         let keys = cx.input.keys;
-        let mut sel = self.modal.unwrap_or(0);
+        let mut sel = self.modal_focus;
         if keys.back {
             self.modal = None;
             return Nav::Stay;
@@ -346,38 +441,62 @@ impl Settings {
         widgets::dim(0.6);
         let card = Rect::new(40.0, 280.0, 400.0, 200.0);
         render::panel(card);
+        let (title, confirm, lines) = match &self.modal {
+            Some(Modal::Import(data)) => (
+                "REPLACE THIS SAVE?",
+                "IMPORT",
+                [
+                    "Your progress becomes the save code's.".to_string(),
+                    format!(
+                        "CODE: BEST {}m, {} MONEY",
+                        fmt_thousands(data.best_height_m),
+                        fmt_thousands(data.money)
+                    ),
+                ],
+            ),
+            _ => (
+                "WIPE ALL PROGRESS?",
+                "WIPE SAVE",
+                [
+                    "Money, unlocks and milestones will be lost.".to_string(),
+                    String::new(),
+                ],
+            ),
+        };
         let f = &cx.fonts;
         render::draw_text(
             &f.bold,
-            "WIPE ALL PROGRESS?",
+            title,
             22.0,
             v2(240.0, 310.0),
             pal::DANGER,
             Align::Center,
             None,
         );
-        super::caption(
-            f,
-            "Money, unlocks and milestones will be lost.",
-            240.0,
-            350.0,
-        );
+        super::caption(f, &lines[0], 240.0, 344.0);
+        super::caption(f, &lines[1], 240.0, 364.0);
         let cancel = Rect::new(82.0, 398.0, 140.0, 52.0);
-        let wipe = Rect::new(258.0, 398.0, 140.0, 52.0);
+        let ok = Rect::new(258.0, 398.0, 140.0, 52.0);
         if widgets::button(cx, cancel, "CANCEL", Style::Normal, sel == 0) {
             choice = Some(0);
         }
-        if widgets::button(cx, wipe, "WIPE SAVE", Style::Danger, sel == 1) {
+        if widgets::button(cx, ok, confirm, Style::Danger, sel == 1) {
             choice = Some(1);
         }
-        self.modal = Some(sel);
+        self.modal_focus = sel;
         match choice {
-            Some(1) => {
-                self.modal = None;
-                cx.wipe_save();
-                cx.sfx(Sfx::UiConfirm);
-                cx.toasts.push("SAVE WIPED. FRESH DEBUT!", pal::DANGER);
-            }
+            Some(1) => match self.modal.take() {
+                Some(Modal::Import(data)) => {
+                    cx.import_save(*data);
+                    cx.sfx(Sfx::UiConfirm);
+                    cx.toasts.push("SAVE IMPORTED", pal::MINT);
+                }
+                _ => {
+                    cx.wipe_save();
+                    cx.sfx(Sfx::UiConfirm);
+                    cx.toasts.push("SAVE WIPED. FRESH DEBUT!", pal::DANGER);
+                }
+            },
             Some(_) => {
                 self.modal = None;
                 cx.sfx(Sfx::UiMove);

@@ -7,6 +7,9 @@ unsafe extern "C" {
     fn oshi_storage_set(key: *const u8, key_len: u32, val: *const u8, val_len: u32) -> i32;
     fn oshi_download(data: *const u8, data_len: u32, name: *const u8, name_len: u32) -> i32;
     fn oshi_clipboard_copy(data: *const u8, data_len: u32) -> i32;
+    fn oshi_clipboard_write_text(text: *const u8, text_len: u32) -> i32;
+    fn oshi_clipboard_read_start();
+    fn oshi_clipboard_read_poll(out: *mut u8, out_cap: u32) -> i32;
     fn oshi_utc_offset_minutes(unix_secs: f64) -> i32;
 }
 
@@ -109,4 +112,46 @@ pub fn download(bytes: &[u8], name: &str) -> bool {
 pub fn clipboard_copy(png: &[u8]) -> bool {
     // SAFETY: same as `download`; JS copies the bytes synchronously.
     unsafe { oshi_clipboard_copy(png.as_ptr(), png.len() as u32) == 1 }
+}
+
+/// Put text on the system clipboard (web/oshi_clipboard.js); false when unavailable.
+pub fn clipboard_write_text(text: &str) -> bool {
+    // SAFETY: same as `download`; JS decodes the bytes synchronously.
+    unsafe { oshi_clipboard_write_text(text.as_ptr(), text.len() as u32) == 1 }
+}
+
+/// Start an async clipboard read; [`clipboard_read_poll`] reports it.
+pub fn clipboard_read_start() {
+    // SAFETY: no memory is shared.
+    unsafe { oshi_clipboard_read_start() }
+}
+
+pub enum ReadPoll {
+    Idle,
+    Pending,
+    Failed,
+    Text(String),
+}
+
+/// State of the read started by [`clipboard_read_start`]; `Text` and `Failed` are
+/// reported once.
+pub fn clipboard_read_poll() -> ReadPoll {
+    // Empty first: polled every frame while a read is pending, and JS returns the
+    // length without writing when the text does not fit.
+    let mut buf = Vec::new();
+    loop {
+        // SAFETY: `buf` is a live, writable buffer of `buf.len()` bytes; JS writes at most
+        // that many and only during this call.
+        let n = unsafe { oshi_clipboard_read_poll(buf.as_mut_ptr(), buf.len() as u32) };
+        match n {
+            -1 => return ReadPoll::Pending,
+            -2 => return ReadPoll::Failed,
+            n if n < 0 => return ReadPoll::Idle,
+            n if n as usize > buf.len() => buf.resize(n as usize, 0),
+            n => {
+                buf.truncate(n as usize);
+                return ReadPoll::Text(String::from_utf8_lossy(&buf).into_owned());
+            }
+        }
+    }
 }

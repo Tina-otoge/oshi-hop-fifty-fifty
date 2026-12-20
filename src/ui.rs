@@ -579,6 +579,23 @@ impl Ctx {
         self.play_menu_bgm();
     }
 
+    /// Replace the save with one from a save code (Settings > IMPORT SAVE), written
+    /// immediately. This device's own settings stay as they are.
+    pub fn import_save(&mut self, mut data: SaveData) {
+        data.keep_device_settings(&self.save);
+        data.last_launch_unix = crate::clock::now_unix_secs();
+        self.save = data;
+        economy::grant_registry_achievement_tracks(&mut self.save);
+        economy::grant_missing_achievement_items(&mut self.save);
+        if !self.save.force_unlock {
+            self.grant_met_milestones();
+        }
+        self.previous_launch_unix = 0;
+        self.persist();
+        self.audio.stop_bgm();
+        self.play_menu_bgm();
+    }
+
     /// Loadout for a new run from the equipped items.
     pub fn loadout(&self) -> crate::game::Loadout {
         let s = &self.save;

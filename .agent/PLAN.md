@@ -123,6 +123,12 @@ roster/char-select order). Edit the INI to change a character's copy, no code ch
   `$XDG_DATA_HOME/oshi-hop` or `~/.local/share/oshi-hop`. Android = `Context.getFilesDir()` via JNI
   (fallback `/data/data/dev.tinaotoge.oshihop/files`).
 - Custom MIDI: env `OSHI_HOP_MIDI_DIR`, else `data_dir()/midi/`.
+- Save codes (Settings > EXPORT / IMPORT SAVE, `src/save/transfer.rs`): `OSHIHOP1:` + unpadded standard base64
+  (not base64url: Discord italicizes `_..._`) of the deflated compact JSON; a full-unlock save is ~1,800 chars, and
+  a test keeps it under Discord's 2,000. Import finds the prefix anywhere in the pasted text, sanitizes like a load,
+  keeps this device's Settings-screen preferences (`SaveData::keep_device_settings`) and asks before overwriting.
+  Text clipboard: `src/clipboard.rs` (arboard on desktop, miniquad's activity clipboard on Android, async
+  `web/oshi_clipboard.js` read/write on web; reading is request + poll everywhere).
 
 ## BGM pipeline
 UX in DESIGN §14.
@@ -281,6 +287,8 @@ Goal: unzip `dist/oshi-hop-web-offline.zip`, double-click `index.html`, the game
   clipboard (arboard on desktop, `src/web.rs` `clipboard_copy()` + plugin `web/oshi_clipboard.js` on wasm — both plugins are copied
   into the offline zip); Android shares via `src/android_share.rs` (MediaStore insert + ACTION_SEND chooser, `WRITE_EXTERNAL_STORAGE`
   maxSdk 28). Timestamp: `SystemTime` natively, `miniquad::date::now()` on wasm.
+- `src/clipboard.rs` / `src/web.rs`: save-code text goes through `oshi_clipboard_write_text`, `oshi_clipboard_read_start`
+  and `oshi_clipboard_read_poll` (same `web/oshi_clipboard.js` plugin; `navigator.clipboard.readText` is async).
 
 
 ### Code naming (README names)
