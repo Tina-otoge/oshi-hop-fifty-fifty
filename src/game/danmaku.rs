@@ -1722,7 +1722,7 @@ impl Danmaku {
             let color = *rng.pick(&PREMIUM_COLORS);
             self.superchat_spawns.push((amount, y));
             self.last_superchat_t = self.time;
-            let suffix = format!(" +{amount}");
+            let suffix = format!(" +{}{amount}", render::COIN);
             (
                 Tint::Superchat { color, amount },
                 width + text_width(&suffix, size),
@@ -2131,6 +2131,9 @@ pub fn text_width(s: &str, size: f32) -> f32 {
 }
 
 fn glyph_units(c: char) -> u32 {
+    if c == render::COIN {
+        return 900;
+    }
     match c as u32 {
         // CJK, kana and fullwidth forms.
         0x3000..=0x30FF | 0x4E00..=0x9FFF | 0xFE30..=0xFE4F | 0xFF01..=0xFF60 => 1000,
@@ -2234,10 +2237,10 @@ pub fn draw(d: &Danmaku, fonts: &Fonts) {
                     Align::Left,
                     Some((outline, OUTLINE)),
                 );
-                // The amount suffix is ASCII digits, so it keeps the bold font.
+                // The amount suffix is a coin and ASCII digits, so it keeps the bold font.
                 render::draw_text(
                     &fonts.bold,
-                    &format!(" +{amount}"),
+                    &format!(" +{}{amount}", render::COIN),
                     c.size,
                     v2(c.x + text_width(c.text, c.size), c.y),
                     fill,

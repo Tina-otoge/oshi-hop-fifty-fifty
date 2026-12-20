@@ -189,6 +189,9 @@ and doubles itself on an edge off-by-one, which grew to 8192 px and stalled phon
 (`draw_text`, `draw_text_rot`, `draw_display`, `text_width`, `warm_text`). Raster sizes snap to a ladder
 (`glyph_raster_px`); animated text (pops, pulses) must animate `draw_display`'s `zoom`, never the size, and screens
 that will draw new glyphs mid-play warm them first (`danmaku::warm_glyphs`, `hud::warm_glyphs`, `intro::warm_glyphs`).
+Money is always shown with the drawn gold coin, never `$`: `render::money_icon` for a standalone icon, and the
+`render::COIN` character (Unicode private use) inside any text, e.g. `format!("+{COIN}{n}")`, which the glyph renderer
+lays out like a letter and draws as `icons::coin` (fading with the text).
 
 ## Death animation and music
 - `GameState::start_dying` replaces the instant game over: the world freezes (only chat, particles and hype keep

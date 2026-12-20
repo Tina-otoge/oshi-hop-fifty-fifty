@@ -356,7 +356,7 @@ pub fn milestone_line(a: &content::AchievementDef) -> String {
     if a.reward_money == 0 {
         format!("MILESTONE: {}", a.title)
     } else {
-        format!("MILESTONE: {} +${}", a.title, a.reward_money)
+        format!("MILESTONE: {} +{}{}", a.title, render::COIN, a.reward_money)
     }
 }
 

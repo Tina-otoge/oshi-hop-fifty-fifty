@@ -1475,7 +1475,8 @@ impl GameState {
     fn gain_money(&mut self, n: u32, at: Vec2, ev: &mut Vec<GameEvent>) {
         self.stats.superchat_money += n;
         ev.push(GameEvent::MoneyGained(n));
-        self.particles.popup(at, format!("+{n}"), rgb(0xDB2777));
+        self.particles
+            .popup(at, format!("+{}{n}", render::COIN), rgb(0xDB2777));
     }
 
     /// Pop enemy `j` (stomp): rewards + particles; removed by `cull`.

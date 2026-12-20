@@ -17,7 +17,7 @@ use crate::economy::{self, RunReward, RunStats};
 use crate::game::danmaku::{ChatMemory, Pool};
 use crate::game::platforms::{Platform, PlatformKind};
 use crate::game::{GameEvent, GameInput, GameState};
-use crate::render::{self, Align, icons, palette as pal, v2};
+use crate::render::{self, Align, COIN, icons, palette as pal, v2};
 use crate::rng::Rng;
 use crate::save::ChatFrequency;
 pub use intro::RunIntro;
@@ -661,7 +661,7 @@ impl Play {
         };
         row(
             "MONEY GAINED:",
-            format!("+${}", go.stats.superchat_money),
+            format!("+{COIN}{}", go.stats.superchat_money),
             264.0,
             pal::MONEY,
         );
@@ -673,7 +673,7 @@ impl Play {
         );
         row(
             "TOP SUPERCHAT:",
-            format!("+${}", go.stats.top_superchat),
+            format!("+{COIN}{}", go.stats.top_superchat),
             316.0,
             pal::INK,
         );
@@ -742,7 +742,10 @@ impl Play {
         let shot_buttons = shot_buttons();
         let mut labels: Vec<(String, Style)> = vec![
             ("RUN IT BACK".to_string(), Style::Primary),
-            (format!("PULL GACHA ({})", fmt_thousands(money)), pull_style),
+            (
+                format!("PULL GACHA ({COIN}{})", fmt_thousands(money)),
+                pull_style,
+            ),
         ];
         labels.extend(
             shot_buttons

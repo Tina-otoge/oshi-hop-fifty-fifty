@@ -31,7 +31,7 @@ pub use characters::{Pose, draw_character, draw_character_outfit};
 pub use cosmetics::{
     SkinColors, TrailPoint, TrailStyle, draw_trail_particle, skin_colors, trail_spec,
 };
-pub use glyphs::Font;
+pub use glyphs::{COIN, Font};
 pub use platforms::{PlatformLook, draw_platform};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,
@@ -247,18 +247,9 @@ pub fn draw_display(
     );
 }
 
-/// `$` money glyph centered on `c` (cap-height centered), with a stamped ink outline.
-pub fn money_icon(font: &Font, c: Vec2, size: f32, color: Color) {
-    let y = c.y - size * CAP_HEIGHT / 2.0;
-    draw_text(
-        font,
-        "$",
-        size,
-        v2(c.x, y),
-        color,
-        Align::Center,
-        Some((palette::INK, 1.5)),
-    );
+/// Money icon: a gold coin centered on `c`, sized for text `size` px tall.
+pub fn money_icon(c: Vec2, size: f32) {
+    icons::coin(c, size * 1.1, palette::GOLD);
 }
 
 /// Center `s` inside `rect` both horizontally and vertically (cap-height based).

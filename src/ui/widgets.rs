@@ -215,7 +215,7 @@ pub fn currency(cx: &Ctx, right_x: f32, y: f32) {
         Align::Right,
         None,
     );
-    render::money_icon(f, v2(r2.x - 12.0, y + 6.0), 16.0, pal::MONEY);
+    render::money_icon(v2(r2.x - 12.0, y + 6.0), 16.0);
 }
 
 /// Graph-paper backdrop slowly drifting (menus).

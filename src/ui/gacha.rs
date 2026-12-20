@@ -473,7 +473,7 @@ impl Gacha {
             let Some(price) = economy::pull_price(banner, count) else {
                 continue;
             };
-            let label = format!("{count}x{word}: {}", fmt_thousands(price));
+            let label = format!("{count}x{word}: {}{}", render::COIN, fmt_thousands(price));
             let focused = self.focus == Some(Focus::Pull(i));
             if widgets::button_ex(
                 cx,

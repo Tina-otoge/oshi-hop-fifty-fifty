@@ -183,7 +183,8 @@ fn draw_card(cx: &Ctx, a: &AchievementDef, r: Rect) {
         Align::Left,
         None,
     );
-    let money = (a.reward_money > 0).then(|| format!("+${}", fmt_thousands(a.reward_money)));
+    let money =
+        (a.reward_money > 0).then(|| format!("+{}{}", render::COIN, fmt_thousands(a.reward_money)));
     let items = a
         .reward_items
         .iter()

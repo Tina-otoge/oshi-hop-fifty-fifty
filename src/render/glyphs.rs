@@ -12,6 +12,13 @@ use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
 use macroquad::texture::{DrawTextureParams, FilterMode, Image, Texture2D, draw_texture_ex};
 
+/// Stands for a drawn gold coin inside any text: money amounts write it where `$` used
+/// to be (`format!("+{COIN}{n}")`). Unicode private use, so no font has a glyph for it.
+pub const COIN: char = '\u{E000}';
+/// Room the coin takes in a line, and its diameter, in ems.
+const COIN_ADVANCE: f32 = 0.9;
+const COIN_DIAMETER: f32 = 0.74;
+
 /// Side of the atlas texture, in pixels.
 const ATLAS: u16 = 2048;
 /// Empty pixels kept around each glyph so linear filtering never bleeds neighbours in.
@@ -50,6 +57,8 @@ struct Cache {
     next_y: u16,
     /// Reused per-draw glyph placements: (corner, size, atlas rect).
     layout: Vec<(Vec2, Vec2, Rect)>,
+    /// Reused per-draw coin centers (relative to the origin).
+    coins: Vec<Vec2>,
 }
 
 thread_local! {
@@ -61,6 +70,7 @@ thread_local! {
         shelves: Vec::new(),
         next_y: 0,
         layout: Vec::new(),
+        coins: Vec::new(),
     });
 }
 
@@ -129,6 +139,14 @@ impl Cache {
         if let Some(g) = self.glyphs.get(&(font, ch, px)) {
             return *g;
         }
+        if ch == COIN {
+            return Glyph {
+                uv: Rect::new(0.0, 0.0, 0.0, 0.0),
+                xmin: 0.0,
+                ymin: 0.0,
+                advance: COIN_ADVANCE * f32::from(px),
+            };
+        }
         let (m, coverage) = self.faces[font.0 as usize].rasterize(ch, f32::from(px));
         let (w, h) = (m.width as u16, m.height as u16);
         let mut uv = Rect::new(0.0, 0.0, 0.0, 0.0);
@@ -168,6 +186,9 @@ impl Cache {
     }
 
     fn kern(&self, font: Font, a: char, b: char, px: u16) -> f32 {
+        if a == COIN || b == COIN {
+            return 0.0;
+        }
         self.faces[font.0 as usize]
             .horizontal_kern(a, b, f32::from(px))
             .unwrap_or(0.0)
@@ -218,7 +239,10 @@ pub fn draw(
         let mut c = c.borrow_mut();
         let (sin, cos) = rot.sin_cos();
         let mut layout = std::mem::take(&mut c.layout);
+        let mut coins = std::mem::take(&mut c.coins);
         layout.clear();
+        coins.clear();
+        let em = f32::from(px);
         let mut pen = 0.0;
         let mut prev = None;
         for ch in s.chars() {
@@ -226,6 +250,13 @@ pub fn draw(
                 pen += c.kern(font, p, ch, px);
             }
             prev = Some(ch);
+            if ch == COIN {
+                // Centered in its slot, on the middle of the capitals.
+                let (lx, ly) = ((pen + COIN_ADVANCE * em / 2.0) * scale, -0.365 * em * scale);
+                coins.push(Vec2::new(lx * cos - ly * sin, lx * sin + ly * cos));
+                pen += COIN_ADVANCE * em;
+                continue;
+            }
             let g = c.glyph(font, ch, px);
             let left = pen + g.xmin;
             pen += g.advance;
@@ -257,7 +288,16 @@ pub fn draw(
                 );
             }
         }
+        if !coins.is_empty() {
+            let alpha = stamps.last().map_or(1.0, |s| s.1.a);
+            let size = COIN_DIAMETER * em * scale / 0.88;
+            let face = super::palette::with_alpha(super::palette::GOLD, alpha);
+            for &center in &coins {
+                super::icons::coin(origin + center, size, face);
+            }
+        }
         c.layout = layout;
+        c.coins = coins;
     });
 }
 
@@ -279,6 +319,7 @@ mod tests {
             shelves: Vec::new(),
             next_y: 0,
             layout: Vec::new(),
+            coins: Vec::new(),
         }
     }
 

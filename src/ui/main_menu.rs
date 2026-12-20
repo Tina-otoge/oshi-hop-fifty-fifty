@@ -223,7 +223,7 @@ impl MainMenu {
         render::fill_rect(bar, pal::with_alpha(pal::PAPER, 0.9));
         render::fill_rect(Rect::new(0.0, 36.0, 480.0, 2.0), pal::CARD_SHADOW);
         let s = &cx.save;
-        render::money_icon(&f.bold, v2(22.0, 18.0), 16.0, pal::MONEY);
+        render::money_icon(v2(22.0, 18.0), 16.0);
         let money = format!("MONEY: {}", fmt_thousands(s.money()));
         render::draw_text(
             &f.bold,

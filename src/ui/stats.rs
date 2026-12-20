@@ -7,7 +7,7 @@ use super::{Ctx, Dest, Nav, Scroll, character_collection, fmt_thousands, owned_o
 use crate::clock;
 use crate::content;
 use crate::game::events::EVENT_KINDS;
-use crate::render::{self, Align, palette as pal, v2};
+use crate::render::{self, Align, COIN, palette as pal, v2};
 use crate::save::SaveData;
 
 const VIEW: Rect = Rect {
@@ -46,7 +46,7 @@ fn meters(m: u32) -> String {
 }
 
 fn money(n: u32) -> String {
-    format!("${}", fmt_thousands(n))
+    format!("{COIN}{}", fmt_thousands(n))
 }
 
 fn duration(seconds: u32) -> String {
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(row(&s, "Last launch"), "This one");
         assert_eq!(row(&s, "Highest climb"), "12,345m");
         assert_eq!(row(&s, "Longest stream"), "2:05");
-        assert_eq!(row(&s, "Biggest superchat"), "$1,500");
+        assert_eq!(row(&s, "Biggest superchat"), format!("{COIN}1,500"));
         assert_eq!(row(&s, "Streams"), "42");
         assert_eq!(row(&s, "MONEY RUSH"), "3 / 5");
         assert_eq!(row(&s, "STREAM RAID"), "0 / 0");

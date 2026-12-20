@@ -71,7 +71,7 @@ pub fn draw_hud(g: &GameState, fonts: &Fonts) {
         None,
     );
 
-    render::money_icon(&fonts.bold, v2(316.0, 22.0), 18.0, pal::MONEY);
+    render::money_icon(v2(316.0, 22.0), 18.0);
     let money = format!("+{}", g.money());
     let r = render::draw_text(
         &fonts.bold,
@@ -256,12 +256,7 @@ pub fn draw_hype(g: &GameState, fonts: &Fonts) {
             );
             render::fill_rect(drained, pal::with_alpha(pal::INK, 0.30 * fade));
         }
-        render::money_icon(
-            &fonts.bold,
-            v2(r.x + 8.0 + 6.5, r.y + CHIP_H / 2.0),
-            13.0,
-            a(pal::WHITE),
-        );
+        render::money_icon(v2(r.x + 8.0 + 6.5, r.y + CHIP_H / 2.0), 13.0);
         render::draw_text(
             &fonts.bold,
             &c.label,

@@ -405,15 +405,18 @@ impl TrackIcon {
     }
 }
 
-/// Gold coin with an inset rim and a stamped bar; `color` is the face.
+/// Gold coin with an inset rim and a stamped bar; `color` is the face, and its alpha
+/// fades the whole coin.
 pub fn coin(c: Vec2, s: f32, color: Color) {
     let circle = |r: f32| arc_pts(c, r * s, r * s, 0.0, 2.0 * PI, 28);
+    let a = color.a;
     let mut m = Mesh::new();
-    m.poly(&circle(0.44), pal::INK);
+    m.poly(&circle(0.44), with_alpha(pal::INK, a));
     m.poly(&circle(0.44 - ink_width(s) / s), color);
-    m.stroke(&circle(0.3), 1.5, pal::lerp(color, pal::INK, 0.35), true);
+    let rim = with_alpha(pal::lerp(color, pal::INK, 0.35), a);
+    m.stroke(&circle(0.3), 1.5_f32.min(0.08 * s), rim, true);
     let bar = pts(c, s, &[(0.0, -0.16), (0.0, 0.16)]);
-    m.stroke(&bar, 0.1 * s, pal::lerp(color, pal::INK, 0.35), false);
+    m.stroke(&bar, 0.1 * s, rim, false);
     let glint = arc_pts(
         c,
         0.36 * s,
@@ -422,7 +425,12 @@ pub fn coin(c: Vec2, s: f32, color: Color) {
         250f32.to_radians(),
         8,
     );
-    m.stroke(&glint, 2.0, pal::WHITE, false);
+    m.stroke(
+        &glint,
+        2.0_f32.min(0.1 * s),
+        with_alpha(pal::WHITE, a),
+        false,
+    );
     m.draw();
 }
 
