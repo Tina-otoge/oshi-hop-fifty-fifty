@@ -578,7 +578,7 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
             cx.toggle_mute();
             cx.input.pointer.consume();
         }
-        // Result-screen SAVE/COPY (SHARE on Android): capture once the whole frame
+        // Result-screen SAVE/COPY (SHARE/COPY on Android): capture once the whole frame
         // (toasts and the now-playing chip included) is in the framebuffer.
         if let Some(play) = &mut app.play
             && let Some(req) = play.take_shot_request()

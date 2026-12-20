@@ -1,7 +1,8 @@
 //! Android half of the result-screen screenshot (see src/shot.rs): hand the JPEG to
 //! `MainActivity.oshiShareJpeg` (android/main_activity_inject.java), which writes it to
-//! MediaStore and opens the share chooser on the UI thread. Java does the work so any
-//! failure there is caught and toasted instead of taking the game down.
+//! MediaStore and, on the UI thread, opens the share chooser (SHARE) or puts its content
+//! URI on the clipboard (COPY). Java does the work so any failure there is caught and
+//! toasted instead of taking the game down.
 
 use std::ffi::CStr;
 
@@ -27,8 +28,30 @@ fn take_exception(env: Env) -> bool {
 
 /// Queue the share of `jpeg` named `name`. Ok carries the toast line.
 pub fn share_jpeg(jpeg: &[u8], name: &str) -> Result<String, String> {
+    hand_over(jpeg, name, false).map(|asked| {
+        if asked {
+            "GRANT STORAGE, THEN TAP SHARE AGAIN".to_string()
+        } else {
+            format!("SHARING {name}")
+        }
+    })
+}
+
+/// Save `jpeg` named `name` and put it on the clipboard. Ok carries the toast line.
+pub fn copy_jpeg(jpeg: &[u8], name: &str) -> Result<String, String> {
+    hand_over(jpeg, name, true).map(|asked| {
+        if asked {
+            "GRANT STORAGE, THEN TAP COPY AGAIN".to_string()
+        } else {
+            format!("COPIED {name}")
+        }
+    })
+}
+
+/// Call `oshiShareJpeg`; Ok(true) when it asked for the storage permission instead.
+fn hand_over(jpeg: &[u8], name: &str, copy: bool) -> Result<bool, String> {
     const METHOD: &CStr = c"oshiShareJpeg";
-    const SIG: &CStr = c"([BLjava/lang/String;)I";
+    const SIG: &CStr = c"([BLjava/lang/String;Z)I";
     let c_name = std::ffi::CString::new(name).map_err(|_| "share: bad file name".to_string())?;
     let len = i32::try_from(jpeg.len()).map_err(|_| "share: image too big".to_string())?;
     // SAFETY: miniquad sets ACTIVITY (a global ref) before user code runs; every call
@@ -52,15 +75,17 @@ pub fn share_jpeg(jpeg: &[u8], name: &str) -> Result<String, String> {
         }
         (**env).SetByteArrayRegion.unwrap()(env, bytes, 0, len, jpeg.as_ptr().cast());
         let jname = (**env).NewStringUTF.unwrap()(env, c_name.as_ptr());
-        let result = (**env).CallIntMethod.unwrap()(env, activity, method, bytes, jname);
+        // Varargs promote a jboolean to int.
+        let copy = std::ffi::c_uint::from(copy);
+        let result = (**env).CallIntMethod.unwrap()(env, activity, method, bytes, jname, copy);
         (**env).DeleteLocalRef.unwrap()(env, bytes);
         (**env).DeleteLocalRef.unwrap()(env, jname);
         if take_exception(env) {
             return Err("share: could not start".to_string());
         }
         match result {
-            STARTED => Ok(format!("SHARING {name}")),
-            ASKED_PERMISSION => Ok("GRANT STORAGE, THEN TAP SHARE AGAIN".to_string()),
+            STARTED => Ok(false),
+            ASKED_PERMISSION => Ok(true),
             _ => Err("share: could not start".to_string()),
         }
     }

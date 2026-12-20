@@ -290,10 +290,11 @@ Goal: unzip `dist/oshi-hop-web-offline.zip`, double-click `index.html`, the game
   including the `--volume` master override); `update()` drives lazy BGM rendering on wasm only. The lazy job renders synth songs through
   `build_bgm` and recorded tracks through `build_recorded_bgm`, the same split `load_with` uses.
 - `src/ui/play.rs`: touch positions divided by the DPI scale on wasm (W4).
-- `src/shot.rs`: result-screen screenshot buttons (SAVE + COPY on PC/web, SHARE on Android), file `oshihop-{m}-{UTC timestamp}.jpg`.
+- `src/shot.rs`: result-screen screenshot buttons (SAVE + COPY on PC/web, SHARE + COPY on Android), file `oshihop-{m}-{UTC timestamp}.jpg`.
   Desktop writes to the CWD; wasm downloads through `src/web.rs` `download()` (plugin `web/oshi_download.js`); COPY puts a PNG on the
   clipboard (arboard on desktop, `src/web.rs` `clipboard_copy()` + plugin `web/oshi_clipboard.js` on wasm — both plugins are copied
-  into the offline zip); Android shares via `src/android_share.rs` (MediaStore insert + ACTION_SEND chooser, `WRITE_EXTERNAL_STORAGE`
+  into the offline zip); Android goes through `src/android_share.rs` -> `oshiShareJpeg` in `android/main_activity_inject.java`
+  (MediaStore insert, then the ACTION_SEND chooser or, for COPY, `ClipData.newUri` on the clipboard; `WRITE_EXTERNAL_STORAGE`
   maxSdk 28). Timestamp: `SystemTime` natively, `miniquad::date::now()` on wasm.
 - `src/clipboard.rs` / `src/web.rs`: save-code text goes through `oshi_clipboard_write_text`, `oshi_clipboard_read_start`
   and `oshi_clipboard_read_poll` (same `web/oshi_clipboard.js` plugin; `navigator.clipboard.readText` is async).

@@ -408,16 +408,16 @@ fn overlay_button(i: usize, top: f32) -> Rect {
 }
 
 /// Screenshot buttons between PULL GACHA and MAIN MENU on the result screen:
-/// SAVE + COPY on PC/web, only SHARE on Android.
-#[cfg(target_os = "android")]
-const N_SHOT_BUTTONS: usize = 1;
-#[cfg(not(target_os = "android"))]
+/// SAVE + COPY on PC/web, SHARE + COPY on Android.
 const N_SHOT_BUTTONS: usize = 2;
 
 /// The result screen's screenshot buttons as (label, icon) pairs, in order.
 #[cfg(target_os = "android")]
 fn shot_buttons() -> [(&'static str, widgets::IconFn<'static>); N_SHOT_BUTTONS] {
-    [("SHARE", &|c, s, col| icons::share(c, s, col))]
+    [
+        ("SHARE", &|c, s, col| icons::share(c, s, col)),
+        ("COPY", &|c, s, col| icons::clipboard(c, s, col)),
+    ]
 }
 
 /// The result screen's screenshot buttons as (label, icon) pairs, in order.
@@ -517,7 +517,7 @@ impl Play {
             return Nav::Stay;
         };
         let keys = cx.input.keys;
-        // PC/web get SAVE + COPY, Android only SHARE (plus RUN IT BACK, PULL GACHA,
+        // PC/web get SAVE + COPY, Android SHARE + COPY (plus RUN IT BACK, PULL GACHA,
         // MAIN MENU around them).
         let n = 3 + N_SHOT_BUTTONS;
         if keys.up || keys.down {
@@ -709,7 +709,7 @@ impl Play {
             1 => Nav::To(Dest::Gacha),
             c if (2..2 + N_SHOT_BUTTONS).contains(&c) => {
                 // Captured by the app after the full frame is drawn. Index 2 is SAVE
-                // (SHARE on Android); COPY only exists on PC/web.
+                // (SHARE on Android), 3 is COPY.
                 let kind = if c == 2 {
                     crate::shot::ShotKind::Save
                 } else {

@@ -28,10 +28,11 @@ import java.io.OutputStream;
         }
     }
 
-    // Result-screen SHARE (src/android_share.rs). Returns 1 once the share is queued on
-    // the UI thread, 2 when the storage permission was requested first (API < 29).
-    // Failures are logged and toasted, never thrown back into the game thread.
-    public int oshiShareJpeg(final byte[] jpeg, final String name) {
+    // Result-screen SHARE and COPY (src/android_share.rs): the JPEG goes to MediaStore,
+    // then the share chooser opens, or with `copy` its content URI goes on the clipboard.
+    // Returns 1 once queued on the UI thread, 2 when the storage permission was requested
+    // first (API < 29). Failures are logged and toasted, never thrown into the game thread.
+    public int oshiShareJpeg(final byte[] jpeg, final String name, final boolean copy) {
         if (Build.VERSION.SDK_INT < 29
                 && checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE")
                         != PackageManager.PERMISSION_GRANTED) {
@@ -42,17 +43,18 @@ import java.io.OutputStream;
             @Override
             public void run() {
                 try {
-                    oshiShareJpegNow(jpeg, name);
+                    oshiShareJpegNow(jpeg, name, copy);
                 } catch (Throwable e) {
                     Log.e("OSHIHOP", "share failed", e);
-                    Toast.makeText(MainActivity.this, "Share failed", Toast.LENGTH_SHORT).show();
+                    String what = copy ? "Copy failed" : "Share failed";
+                    Toast.makeText(MainActivity.this, what, Toast.LENGTH_SHORT).show();
                 }
             }
         });
         return 1;
     }
 
-    private void oshiShareJpegNow(byte[] jpeg, String name) throws Exception {
+    private void oshiShareJpegNow(byte[] jpeg, String name, boolean copy) throws Exception {
         ContentResolver resolver = getContentResolver();
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
@@ -78,6 +80,11 @@ import java.io.OutputStream;
             ContentValues done = new ContentValues();
             done.put(MediaStore.MediaColumns.IS_PENDING, 0);
             resolver.update(uri, done, null, null);
+        }
+        if (copy) {
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newUri(resolver, "OSHI HOP screenshot", uri));
+            return;
         }
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("image/jpeg");

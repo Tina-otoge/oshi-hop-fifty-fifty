@@ -1,7 +1,7 @@
-//! Result-screen screenshots: the game-over panel's SAVE/COPY buttons (SHARE on Android)
-//! capture the framebuffer and hand it to the platform — saved into the current directory
-//! on desktop, a browser download on the web build, the system share sheet on Android, and
-//! the system clipboard for COPY. Filename: `oshihop-{height}m-{YYYY-MM-DD_HH-mm-ss}.jpg`
+//! Result-screen screenshots: the game-over panel's SAVE/COPY buttons (SHARE/COPY on
+//! Android) capture the framebuffer and hand it to the platform — saved into the current
+//! directory on desktop, a browser download on the web build, the system share sheet on
+//! Android, and the system clipboard for COPY (on Android a MediaStore content URI). Filename: `oshihop-{height}m-{YYYY-MM-DD_HH-mm-ss}.jpg`
 //! (timestamp in UTC).
 
 use macroquad::texture::get_screen_data;
@@ -14,7 +14,7 @@ const JPEG_QUALITY: u8 = 90;
 pub enum ShotKind {
     /// Save the file (desktop/web) or open the share sheet (Android).
     Save,
-    /// Copy the image to the clipboard (PC/web only).
+    /// Copy the image to the clipboard.
     Copy,
 }
 
@@ -143,10 +143,12 @@ fn copy_image(w: u16, h: u16, rgba: &[u8], name: &str) -> Result<String, String>
     }
 }
 
-/// Android has no COPY button; unreachable, kept so the match in app.rs is total.
+/// Android clipboard: the JPEG goes to MediaStore and its content URI onto the clipboard
+/// (Android clips carry images as URIs, not bytes).
 #[cfg(target_os = "android")]
-fn copy_image(_w: u16, _h: u16, _rgba: &[u8], _name: &str) -> Result<String, String> {
-    Err("copy is not available on this platform".to_string())
+fn copy_image(w: u16, h: u16, rgba: &[u8], name: &str) -> Result<String, String> {
+    let jpeg = encode_jpeg(w, h, rgba).ok_or_else(|| "JPEG encode failed".to_string())?;
+    crate::android_share::copy_jpeg(&jpeg, name)
 }
 
 #[cfg(test)]
