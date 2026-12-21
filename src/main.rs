@@ -10,8 +10,8 @@ use slop_doodlejump::render;
 fn window_conf() -> Conf {
     Conf {
         window_title: "OSHI HOP: 50/50".to_owned(),
-        window_width: render::LOGICAL_W as i32,
-        window_height: render::LOGICAL_H as i32,
+        window_width: slop_doodlejump::render::LOGICAL_W as i32,
+        window_height: slop_doodlejump::render::LOGICAL_H as i32,
         high_dpi: true,
         window_resizable: true,
         // miniquad's EGL setup asserts on a matching config, and not every Android
