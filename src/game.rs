@@ -561,6 +561,10 @@ pub enum GameEvent {
     /// The death animation started; the run ends (`Died`) when it finishes.
     DeathStarted,
     Died,
+    /// A stage transition started: the music stops until `MusicResume`.
+    MusicHold,
+    /// Control is back after a stage transition: the music starts over.
+    MusicResume,
 }
 
 /// Which death animation plays between the fatal moment and the result screen.
@@ -1069,6 +1073,9 @@ impl GameState {
                 self.chat.update(DT, self.height_m(), self.best_m);
                 self.step_shift(&mut ev);
                 return ev;
+            }
+            if shift.t - DT < stages::END_S {
+                ev.push(GameEvent::MusicResume);
             }
             if !shift.visible() {
                 self.shift = None;
@@ -2367,6 +2374,8 @@ impl GameState {
         }
         self.shift = Some(stages::Shift::new(self.stage, next));
         self.player.vel = Vec2::ZERO;
+        // Flights end here, so the player drops onto the safe pad afterwards.
+        self.player.power = None;
         // A themed event never straddles a stage: it simply stops here.
         if self.event.take().is_some() {
             self.generator.set_event(None);
@@ -2375,7 +2384,8 @@ impl GameState {
         self.event_marks.clear();
         self.event_roll_m = (self.height_m() / SCREEN_M + 1) * SCREEN_M;
         self.chat.new_stage(next);
-        ev.push(GameEvent::Sfx(Sfx::Superstar));
+        ev.push(GameEvent::MusicHold);
+        ev.push(GameEvent::Sfx(Sfx::StageBoom));
         ev.push(GameEvent::Shake(5.0, 0.3));
     }
 
@@ -2397,6 +2407,10 @@ impl GameState {
                 }
                 !gone
             });
+            // One crumble per frame that loses pads: pads gone in the same frame share it.
+            if !poofs.is_empty() {
+                ev.push(GameEvent::Sfx(Sfx::BrickBreak));
+            }
             self.power_ups.retain(|p| {
                 let gone = p.pos.y > line;
                 if gone {
@@ -2430,7 +2444,24 @@ impl GameState {
             self.power_ups.clear();
             self.enemies.clear();
             self.place_safe_pad(self.player.pos.x, self.player.pos.y + SAFE_PAD_DROP);
-            ev.push(GameEvent::Sfx(Sfx::PowerupStart));
+        }
+        if shift.regenerated() {
+            // A click for each frame the top-down reveal uncovers new pads.
+            let before = stages::Shift {
+                t: shift.t - DT,
+                ..shift
+            };
+            let (from, to) = (
+                before.revealed() * render::LOGICAL_H,
+                shift.revealed() * render::LOGICAL_H,
+            );
+            let placed = self.platforms.iter().any(|p| {
+                let y = p.y - self.cam_top;
+                y > from && y <= to
+            });
+            if placed {
+                ev.push(GameEvent::Sfx(Sfx::PadClick));
+            }
         }
     }
 
@@ -3078,6 +3109,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_stage_shift_holds_the_music_ends_flights_and_plays_its_sounds() {
+        let mut g = with_char("mochi_tan");
+        g.start_at_height(2499);
+        g.player.power = Some(Power {
+            kind: Flight::LastSpurt,
+            left: 3.0,
+            total: 3.0,
+        });
+        let mut ev = Vec::new();
+        while g.shift().is_none() {
+            ev = g.update(&GameInput::default());
+        }
+        assert!(ev.contains(&GameEvent::MusicHold));
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::StageBoom)));
+        assert!(g.player.power.is_none(), "the flight is over");
+        let mut during = Vec::new();
+        while g.shift().is_some_and(|s| s.holds()) {
+            during.extend(g.update(&GameInput::default()));
+        }
+        let count = |s: Sfx| during.iter().filter(|e| **e == GameEvent::Sfx(s)).count();
+        assert!(count(Sfx::BrickBreak) >= 3, "{}", count(Sfx::BrickBreak));
+        assert!(count(Sfx::PadClick) >= 3, "{}", count(Sfx::PadClick));
+        // The step that ends the hold brings the music back, once.
+        let resumes = during
+            .iter()
+            .filter(|e| **e == GameEvent::MusicResume)
+            .count();
+        assert_eq!(resumes, 1);
+        assert!(
+            !g.update(&GameInput::default())
+                .contains(&GameEvent::MusicResume)
+        );
+        let mut fell = false;
+        for _ in 0..60 {
+            g.update(&GameInput::default());
+            fell |= g.player.vel.y > 0.0;
+        }
+        assert!(fell, "drops onto the safe pad instead of flying on");
+        assert!(g.dying.is_none());
     }
 
     #[test]

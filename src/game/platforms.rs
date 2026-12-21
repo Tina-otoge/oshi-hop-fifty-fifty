@@ -61,8 +61,8 @@ const VERTICAL_SWEEP_STEP: f32 = 60.0;
 pub const SPIKE_W: f32 = 32.0;
 pub const SPIKE_H: f32 = 15.0;
 /// Stage 2+: chance a path pad without a bunny carries spikes, and a glass decoy does.
-const SPIKE_CHANCE: f32 = 0.10;
-const GLASS_SPIKE_CHANCE: f32 = 0.30;
+const SPIKE_CHANCE: f32 = 0.05;
+const GLASS_SPIKE_CHANCE: f32 = 0.15;
 /// Stage 2+: share of moving pads that travel up and down instead of sideways.
 const VERTICAL_MOVER_CHANCE: f32 = 0.35;
 /// World's End: chance any pad is a ghost pad that fades out once on screen.
@@ -1056,7 +1056,7 @@ mod tests {
             assert!(enemies.iter().all(|e| e.kind != EnemyKind::WingedSlime));
         }
         assert!(
-            spikes > 50 && glass_spikes > 5,
+            spikes > 25 && glass_spikes > 2,
             "{spikes} spikes, {glass_spikes} on glass"
         );
         assert!(lifts > 20, "{lifts} up/down pads");
@@ -1146,7 +1146,7 @@ mod tests {
         assert!(ghosts > 100, "{ghosts} ghost pads");
         assert!(winged > 10, "{winged} winged slimes");
         assert!(halos > 4, "{halos} goddess halos");
-        assert!(spikes > 30, "stage 2 mechanics stay: {spikes} spikes");
+        assert!(spikes > 15, "stage 2 mechanics stay: {spikes} spikes");
     }
 
     #[test]

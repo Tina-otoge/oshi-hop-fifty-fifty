@@ -658,6 +658,16 @@ impl AudioSystem {
         }
     }
 
+    /// Silence the BGM for a while (stage transition); [`Self::resume_bgm`] restarts it.
+    pub fn hold_bgm(&mut self) {
+        self.silence_bgm();
+    }
+
+    /// Restart the held BGM from its top.
+    pub fn resume_bgm(&mut self) {
+        self.start_current_bgm();
+    }
+
     /// Stop the BGM's sounds but keep `current`, so it can restart from the top.
     fn silence_bgm(&mut self) {
         if let Some(bgm) = self.playing_bgm() {

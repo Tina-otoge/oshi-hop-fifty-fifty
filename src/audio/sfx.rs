@@ -22,6 +22,9 @@ pub enum Sfx {
     GachaB,
     GachaA,
     GachaS,
+    StageBoom,
+    BrickBreak,
+    PadClick,
 }
 
 pub const ALL: &[Sfx] = &[
@@ -43,6 +46,9 @@ pub const ALL: &[Sfx] = &[
     Sfx::GachaB,
     Sfx::GachaA,
     Sfx::GachaS,
+    Sfx::StageBoom,
+    Sfx::BrickBreak,
+    Sfx::PadClick,
 ];
 
 impl Sfx {
@@ -67,6 +73,9 @@ impl Sfx {
             Sfx::GachaB => "gacha_b",
             Sfx::GachaA => "gacha_a",
             Sfx::GachaS => "gacha_s",
+            Sfx::StageBoom => "stage_boom",
+            Sfx::BrickBreak => "brick_break",
+            Sfx::PadClick => "pad_click",
         }
     }
 
@@ -375,6 +384,52 @@ fn recipe_gacha(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
             v.push((0.0, bass));
             0.85
         }
+        _ => return recipe_stage(sfx),
+    };
+    (v, level)
+}
+
+fn recipe_stage(sfx: Sfx) -> (Vec<(f32, Voice)>, f32) {
+    let mut v: Vec<(f32, Voice)> = Vec::new();
+    let level = match sfx {
+        // An explosion played back slow: a dark, swelling noise roar, a sub-bass drop
+        // that wobbles like a dragged tape, and a muffled rumble tail.
+        Sfx::StageBoom => {
+            let env = Adsr::new(0.08, 0.5, 0.45, 0.6);
+            let roar = Voice::new(Wave::Noise, 1.0, 0.75, env, 1.0);
+            v.push((0.0, roar.filter(Filter::Low(380.0)).seed(71)));
+            let env = Adsr::new(0.05, 0.4, 0.5, 0.55);
+            let sub = Voice::new(Wave::Sine, 95.0, 0.8, env, 1.3);
+            v.push((0.0, sub.sweep(28.0, 1.3).vibrato(3.0, 0.8)));
+            let env = Adsr::new(0.02, 0.3, 0.0, 0.1);
+            let crack = Voice::new(Wave::Noise, 1.0, 0.3, env, 0.5);
+            v.push((0.0, crack.filter(Filter::Low(1200.0)).seed(73)));
+            let env = Adsr::new(0.3, 0.4, 0.3, 0.4);
+            let tail = Voice::new(Wave::Triangle, 55.0, 0.7, env, 0.6);
+            v.push((0.35, tail.sweep(35.0, 1.0).vibrato(2.0, 0.5)));
+            0.9
+        }
+        // A brick crumbling: a gritty crack, a few falling chips, a dull thud.
+        Sfx::BrickBreak => {
+            let crack = Voice::new(Wave::Noise, 1.0, 0.05, pluck(0.01), 0.9);
+            v.push((0.0, decaying(crack.filter(Filter::Low(2600.0)).seed(81))));
+            for (i, at) in [0.03, 0.055, 0.08].iter().enumerate() {
+                let chip = Voice::new(Wave::Noise, 1.0, 0.025, pluck(0.005), 0.45);
+                let chip = chip.filter(Filter::High(1800.0)).seed(83 + i as u32);
+                v.push((*at, decaying(chip)));
+            }
+            let thud = square(0.5, 110.0, 0.07, pluck(0.01)).sweep(55.0, 0.08);
+            v.push((0.0, decaying(thud.filter(Filter::Low(900.0)))));
+            0.6
+        }
+        // A short dry click, like a piece snapping into place.
+        Sfx::PadClick => {
+            let tick = square(0.5, 1900.0, 0.012, pluck(0.003));
+            v.push((0.0, decaying(tick)));
+            let knock = Voice::new(Wave::Triangle, 420.0, 0.025, pluck(0.005), 0.8);
+            v.push((0.0, decaying(knock.sweep(260.0, 0.03))));
+            0.45
+        }
         _ => 0.0,
     };
     (v, level)
@@ -437,7 +492,7 @@ mod tests {
 
     #[test]
     fn all_sfx_render() {
-        assert_eq!(ALL.len(), 18);
+        assert_eq!(ALL.len(), 21);
         for &s in ALL {
             let pcm = render_sfx(s, SAMPLE_RATE);
             assert!(!pcm.is_empty(), "{s:?} empty");

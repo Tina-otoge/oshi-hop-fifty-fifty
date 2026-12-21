@@ -181,13 +181,16 @@ the stage title pops in mid-screen, every pad, pickup and enemy poofs away from 
 the background crossfades to the stage's look, then the new layout is revealed from the top down. Control comes back
 on a plain safe pad 70 px under the player: no full-width floor; nothing on it; no pad, pickup or horizontal mover in
 the 230 px above it; no up/down mover's sweep in its column; no enemy band within 600 px. Bouncing on it forever is
-safe. Any running special event stops at the line. Chat: 6-line `New Stage` burst.
+safe. Any running special event stops at the line, and any flight power-up ends at it, so the player drops onto the
+safe pad. Chat: 6-line `New Stage` burst. Sound: the BGM stops for the whole transition and starts over from its top
+when control returns; `stage_boom` plays with the bubble, `brick_break` as pads are cleared, `pad_click` as new ones
+are revealed.
 
 **Background looks follow the stage**, not the height: look 1 for all of Stage 1, look 2 for Stage 2, look 3 for
 World's End, look 4 from 7,500 m (`stages::background_height`).
 
 **Stage 2 mechanics** (stay in World's End):
-- **Spikes**: a 32 px row of spikes on a pad top, on 10% of path pads without a bunny or pickup and 30% of glass decoys.
+- **Spikes**: a 32 px row of spikes on a pad top, on 5% of path pads without a bunny or pickup and 15% of glass decoys.
   Only *landing* on the spikes kills (jumping up through is safe; the rest of the pad is a normal landing). Death plays
   the enemy animation (gray, tip over, drop), cause `spike`, but it is not an enemy: no kill or miss is counted. With
   a Shield the spikes and the whole shield are spent (any hits left included) and the bounce goes on; with Superstar
@@ -1013,7 +1016,7 @@ Clear first, tone second. Copy lives in `copy.rs`; icons from §15.
 
 ---
 
-## 8. Synthesized SFX List (18 Effects)
+## 8. Synthesized SFX List (21 Effects)
 
 All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at startup.
 
@@ -1036,6 +1039,9 @@ All SFX generated procedurally at `44100 Hz` mono into `sf::SoundBuffer`s at sta
 | `gacha_b` | Normal card reveal | Single clean cyan ping `E5 + B5`, `180 ms`. |
 | `gacha_a` | Lost 50/50 reveal | Sparkling purple triad `F5 -> A5 -> C6`, `320 ms`. |
 | `gacha_s` | Won/guaranteed 50/50 reveal | Triumphant gold arpeggio + sustained chord `C5 -> E5 -> G5 -> B5 -> C6 -> E6`, `650 ms`. |
+| `stage_boom` | Stage transition bubble | A slowed-down explosion: swelling low-passed noise roar (`380 Hz`), sub sine drop `95 -> 28 Hz` with tape wobble, muffled crack, triangle rumble tail, `~1.45 s`. |
+| `brick_break` | A pad removed by the stage clear (once per frame that removes any) | Gritty noise crack + three high noise chips + square thud `110 -> 55 Hz`, `~110 ms`. |
+| `pad_click` | New pads uncovered by the stage reveal (once per frame that shows any) | Dry `1900 Hz` square tick + small triangle knock, `~30 ms`. |
 
 ---
 

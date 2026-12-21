@@ -469,6 +469,8 @@ impl Play {
                 }
                 GameEvent::Shake(amp, secs) => cx.shake.trigger(amp, secs),
                 GameEvent::DeathStarted => cx.audio.start_death_slowdown(),
+                GameEvent::MusicHold => cx.audio.hold_bgm(),
+                GameEvent::MusicResume => cx.audio.resume_bgm(),
                 GameEvent::MoneyGained(_) | GameEvent::Died => {}
             }
         }
