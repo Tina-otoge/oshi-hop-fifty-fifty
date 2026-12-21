@@ -195,13 +195,13 @@ fn copy_image(w: u16, h: u16, rgba: &[u8], name: &str) -> Result<String, String>
 mod tests {
     #[test]
     fn game_crop_drops_the_letterbox_bars() {
-        // Wide window: bars left and right of the 480x1040 view.
-        assert_eq!(game_crop(1600, 1040), (560, 0, 480, 1040));
+        // Wide window: bars left and right of the 480x960 view.
+        assert_eq!(game_crop(1600, 960), (560, 0, 480, 960));
         // Exact fit and a 2x window.
-        assert_eq!(game_crop(480, 1040), (0, 0, 480, 1040));
-        assert_eq!(game_crop(960, 2080), (0, 0, 960, 2080));
+        assert_eq!(game_crop(480, 960), (0, 0, 480, 960));
+        assert_eq!(game_crop(960, 1920), (0, 0, 960, 1920));
         // Tall window: bars above and below.
-        assert_eq!(game_crop(480, 1240), (0, 100, 480, 1040));
+        assert_eq!(game_crop(480, 1160), (0, 100, 480, 960));
     }
 
     use super::*;

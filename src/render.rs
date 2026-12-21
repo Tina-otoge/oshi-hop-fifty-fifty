@@ -40,8 +40,9 @@ pub use shapes::{
 };
 
 pub const LOGICAL_W: f32 = 480.0;
-/// The fixed canvas (19.5:9, close to modern phones), letterboxed on other screens.
-pub const LOGICAL_H: f32 = 1040.0;
+/// The fixed canvas (2:1, close to modern phones and short enough for a 1080p desktop
+/// window), letterboxed on other screens.
+pub const LOGICAL_H: f32 = 960.0;
 /// Height the layouts were first drawn for; `EXTRA_H` is what each screen spreads into
 /// (bottom bars move down by it, centered blocks by half of it).
 pub const BASE_H: f32 = 800.0;
@@ -504,30 +505,30 @@ mod tests {
 
     #[test]
     fn letterbox_exact_ratio_fills_window() {
-        let vp = letterbox_viewport(v2(480.0, 1040.0));
-        assert_eq!((vp.x, vp.y, vp.w, vp.h), (0.0, 0.0, 480.0, 1040.0));
+        let vp = letterbox_viewport(v2(480.0, 960.0));
+        assert_eq!((vp.x, vp.y, vp.w, vp.h), (0.0, 0.0, 480.0, 960.0));
     }
 
     #[test]
     fn letterbox_wide_window_pillarboxes() {
-        let vp = letterbox_viewport(v2(1600.0, 1040.0));
-        assert_eq!((vp.x, vp.y, vp.w, vp.h), (560.0, 0.0, 480.0, 1040.0));
+        let vp = letterbox_viewport(v2(1600.0, 960.0));
+        assert_eq!((vp.x, vp.y, vp.w, vp.h), (560.0, 0.0, 480.0, 960.0));
     }
 
     #[test]
     fn letterbox_tall_window_bars_top_bottom() {
-        let vp = letterbox_viewport(v2(480.0, 1640.0));
-        assert_eq!((vp.x, vp.y, vp.w, vp.h), (0.0, 300.0, 480.0, 1040.0));
+        let vp = letterbox_viewport(v2(480.0, 1560.0));
+        assert_eq!((vp.x, vp.y, vp.w, vp.h), (0.0, 300.0, 480.0, 960.0));
     }
 
     #[test]
     fn window_to_logical_maps_center_corner_and_bars() {
-        let win = v2(1600.0, 1040.0);
-        assert_eq!(window_to_logical(v2(800.0, 520.0), win), v2(240.0, 520.0));
+        let win = v2(1600.0, 960.0);
+        assert_eq!(window_to_logical(v2(800.0, 480.0), win), v2(240.0, 480.0));
         assert_eq!(window_to_logical(v2(560.0, 0.0), win), v2(0.0, 0.0));
         assert!(!in_logical_bounds(window_to_logical(v2(10.0, 400.0), win)));
-        let big = v2(960.0, 2080.0);
-        assert_eq!(window_to_logical(v2(960.0, 2080.0), big), v2(480.0, 1040.0));
+        let big = v2(960.0, 1920.0);
+        assert_eq!(window_to_logical(v2(960.0, 1920.0), big), v2(480.0, 960.0));
     }
 
     #[test]

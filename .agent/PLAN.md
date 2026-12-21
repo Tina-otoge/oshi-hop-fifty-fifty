@@ -79,8 +79,9 @@ Module roots use `foo.rs` + `foo/sub.rs`, never `foo/mod.rs`. `src/lib.rs` decla
 | `ui.rs`, `ui/` | Screens (title, main menu, char select, gacha, wardrobe, jukebox, achievements, settings, play) and widgets |
 
 ## Conventions
-- Logical resolution 480x1040 (19.5:9, owner's phone), letterboxed through `Camera2D` on resize; desktop window 443x960 (the canvas scaled to fit a 1080p screen); captures render at native 480x1040.
-  Layouts were first drawn for 480x800: `render::BASE_H` is that height and `render::EXTRA_H` (240) what each screen
+- Logical resolution 480x960 (2:1, owner's choice: fills most of a phone and fits a 1080p desktop), letterboxed through
+  `Camera2D` on resize; the desktop window and captures are 480x960.
+  Layouts were first drawn for 480x800: `render::BASE_H` is that height and `render::EXTRA_H` (160) what each screen
   spreads into (bottom bars `+ EXTRA_H`, centered blocks and modals `+ EXTRA_H / 2`, scroll views `h + EXTRA_H`). The run
   view is taller upward: the camera starts at `-EXTRA_H` and `CAMERA_LEAD`, `FALL_LINE`, `CULL_BELOW` add `EXTRA_H`, so
   the player sits as far above the bottom edge as before and more of the stage ahead shows.
