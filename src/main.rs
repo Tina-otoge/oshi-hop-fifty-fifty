@@ -7,11 +7,16 @@ use slop_doodlejump::content;
 #[cfg(not(target_os = "android"))]
 use slop_doodlejump::render;
 
+/// Desktop window: the 480x1040 canvas scaled to 960 px tall, so it fits a 1080p
+/// screen with its taskbar and title bar.
+const WINDOW_W: i32 = 443;
+const WINDOW_H: i32 = 960;
+
 fn window_conf() -> Conf {
     Conf {
         window_title: "OSHI HOP: 50/50".to_owned(),
-        window_width: 480,
-        window_height: 1040,
+        window_width: WINDOW_W,
+        window_height: WINDOW_H,
         high_dpi: true,
         window_resizable: true,
         // miniquad's EGL setup asserts on a matching config, and not every Android
@@ -19,6 +24,16 @@ fn window_conf() -> Conf {
         sample_count: if cfg!(target_os = "android") { 1 } else { 4 },
         fullscreen: cfg!(target_os = "android"),
         ..Default::default()
+    }
+}
+
+/// Captures render the canvas at its native 480x1040.
+#[cfg(not(target_os = "android"))]
+fn capture_conf() -> Conf {
+    Conf {
+        window_width: render::LOGICAL_W as i32,
+        window_height: render::LOGICAL_H as i32,
+        ..window_conf()
     }
 }
 
@@ -82,7 +97,7 @@ fn main() {
             .and_then(|id| content::backgrounds::def(&id).map(|d| d.id.to_string()));
         let height = arg_value(&args, "--height");
         Window::from_config(
-            window_conf(),
+            capture_conf(),
             app::run_shot(screen.clone(), png.clone(), skin, background, height),
         );
         return;
@@ -120,7 +135,7 @@ fn main() {
             1.0
         };
         Window::from_config(
-            window_conf(),
+            capture_conf(),
             render::gallery::run(Some(path), height, facing, skin, shatter, page),
         );
         return;
@@ -130,7 +145,7 @@ fn main() {
             eprintln!("usage: --logo <file.png>");
             std::process::exit(2);
         };
-        Window::from_config(window_conf(), render::logo::run_shot(path));
+        Window::from_config(capture_conf(), render::logo::run_shot(path));
         return;
     }
     if let Some(i) = args.iter().position(|a| a == "--characters") {
@@ -139,7 +154,7 @@ fn main() {
             std::process::exit(2);
         };
         // The grid grows one row per 4 characters, so the window matches the sheet.
-        let mut conf = window_conf();
+        let mut conf = capture_conf();
         conf.window_height = render::roster_shot::shot_height();
         Window::from_config(conf, render::roster_shot::run_shot(path));
         return;
