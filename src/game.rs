@@ -129,7 +129,7 @@ pub const ENERGY_S: f32 = SUPERSTAR_S;
 /// Share of the screen height, from the top, a ghost pad scrolls past before it fades.
 const GHOST_WAKE_FROM: f32 = 1.0 / 3.0;
 /// Spike landing hitbox trim on each side (px), so a toe on the edge survives.
-const SPIKE_FORGIVE: f32 = 4.0;
+const SPIKE_FORGIVE: f32 = 2.0;
 /// Last seconds of a Superstar that flicker as a warning.
 pub const SUPERSTAR_WARN_S: f32 = 2.0;
 /// Superstar star-particle emission cadence.

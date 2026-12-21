@@ -342,7 +342,7 @@ fn draw_rail(p: &Platform, cam_top: f32) {
 /// red danger strip.
 fn draw_spikes(base: Vec2, alpha: f32) {
     let mut m = Mesh::new();
-    let n = 4;
+    let n = 3;
     let w = platforms::SPIKE_W / n as f32;
     let left = base.x - platforms::SPIKE_W / 2.0;
     let ink = pal::with_alpha(pal::INK, alpha);
@@ -353,17 +353,17 @@ fn draw_spikes(base: Vec2, alpha: f32) {
         let tip = v2(x0 + w / 2.0, base.y - platforms::SPIKE_H);
         m.poly(
             &[
-                v2(x0 - 1.5, base.y + 1.0),
+                v2(x0 - 1.0, base.y + 1.0),
                 tip + v2(0.0, -2.5),
-                v2(x0 + w + 1.5, base.y + 1.0),
+                v2(x0 + w + 1.0, base.y + 1.0),
             ],
             ink,
         );
         let mid = v2(tip.x, base.y - 0.5);
-        m.poly(&[v2(x0 + 1.0, base.y - 0.5), tip, mid], light);
-        m.poly(&[mid, tip, v2(x0 + w - 1.0, base.y - 0.5)], dark);
+        m.poly(&[v2(x0 + 0.6, base.y - 0.5), tip, mid], light);
+        m.poly(&[mid, tip, v2(x0 + w - 0.6, base.y - 0.5)], dark);
     }
-    let strip = Rect::new(left - 2.0, base.y - 2.0, platforms::SPIKE_W + 4.0, 4.0);
+    let strip = Rect::new(left - 1.5, base.y - 1.5, platforms::SPIKE_W + 3.0, 3.0);
     m.rect(strip, ink);
     m.rect(
         Rect::new(strip.x + 1.0, strip.y + 1.0, strip.w - 2.0, strip.h - 2.0),

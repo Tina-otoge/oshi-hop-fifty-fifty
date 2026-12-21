@@ -58,7 +58,7 @@ const RECENT_CAP: usize = 64;
 /// Spacing of the points an up/down mover's sweep leaves in the generator's memory.
 const VERTICAL_SWEEP_STEP: f32 = 60.0;
 /// Spike row on a pad top: width and point height (px).
-pub const SPIKE_W: f32 = 32.0;
+pub const SPIKE_W: f32 = 16.0;
 pub const SPIKE_H: f32 = 15.0;
 /// Stage 2+: chance a path pad without a bunny carries spikes, and a glass decoy does.
 const SPIKE_CHANCE: f32 = 0.05;

@@ -190,7 +190,7 @@ are revealed.
 World's End, look 4 from 7,500 m (`stages::background_height`).
 
 **Stage 2 mechanics** (stay in World's End):
-- **Spikes**: a 32 px row of spikes on a pad top, on 5% of path pads without a bunny or pickup and 15% of glass decoys.
+- **Spikes**: a 16 px wide row of three spikes on a pad top, on 5% of path pads without a bunny or pickup and 15% of glass decoys.
   Only *landing* on the spikes kills (jumping up through is safe; the rest of the pad is a normal landing). Death plays
   the enemy animation (gray, tip over, drop), cause `spike`, but it is not an enemy: no kill or miss is counted. With
   a Shield the spikes and the whole shield are spent (any hits left included) and the bounce goes on; with Superstar
