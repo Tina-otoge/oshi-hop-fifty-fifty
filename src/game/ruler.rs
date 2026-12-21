@@ -249,7 +249,11 @@ fn draw_stage_line(g: &GameState, fonts: &Fonts, m: u32, stage: Stage) {
         &fonts.bold,
         stage.title(),
         22.0,
-        Vec2::new(w / 2.0, ribbon.y + 25.0),
+        // `draw_text` takes the cap top: center the capitals in the ribbon.
+        Vec2::new(
+            w / 2.0,
+            ribbon.y + (ribbon.h - 22.0 * render::CAP_HEIGHT) / 2.0,
+        ),
         pal::with_alpha(pal::WHITE, alpha),
         Align::Center,
         Some((pal::with_alpha(pal::INK, alpha), 3.0)),
@@ -258,7 +262,7 @@ fn draw_stage_line(g: &GameState, fonts: &Fonts, m: u32, stage: Stage) {
         &fonts.bold,
         &format!("{} M", super::hud::fmt_thousands(m)),
         13.0,
-        Vec2::new(16.0, top - 8.0),
+        Vec2::new(16.0, top - 6.0 - 13.0 * render::CAP_HEIGHT),
         pal::with_alpha(pal::INK, alpha),
         Align::Left,
         Some((pal::with_alpha(pal::WHITE, 0.9 * alpha), 2.0)),

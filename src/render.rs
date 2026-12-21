@@ -81,7 +81,7 @@ pub enum Align {
 }
 
 /// Liberation Sans cap height as a fraction of the font size.
-const CAP_HEIGHT: f32 = 0.73;
+pub const CAP_HEIGHT: f32 = 0.73;
 
 /// Screen pixels per logical pixel, updated by `begin_logical` (keeps text crisp).
 static PIXEL_SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000);
