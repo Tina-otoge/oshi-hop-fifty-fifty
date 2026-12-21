@@ -105,6 +105,8 @@ const SOFT_LOCK_X_SLACK: f32 = 20.0;
 /// spans ~1,500 px of generation over the minimum 46 px gap, so a few dozen pads, their
 /// springs and the enemy bands fit well under this.
 const MAX_LANDABLES: usize = 256;
+/// Spacing of an up/down mover's bounce-graph nodes along its sweep (px).
+const LIFT_NODE_STEP: f32 = 50.0;
 /// Doomed checks step the BFS once every this many fixed steps: surfaces barely move
 /// between checks, and the per-step fall test still runs every frame.
 const SOFT_LOCK_CHECK_STEPS: u32 = 6;
@@ -124,6 +126,8 @@ const SOFT_LOCK_RISE_SPEED: f32 = 50.0;
 pub const SUPERSTAR_S: f32 = 10.0;
 /// Seconds an Energy Drink boosts jumps: the Superstar launch, no invincibility.
 pub const ENERGY_S: f32 = SUPERSTAR_S;
+/// Share of the screen height, from the top, a ghost pad scrolls past before it fades.
+const GHOST_WAKE_FROM: f32 = 1.0 / 3.0;
 /// Spike landing hitbox trim on each side (px), so a toe on the edge survives.
 const SPIKE_FORGIVE: f32 = 4.0;
 /// Last seconds of a Superstar that flicker as a warning.
@@ -1588,13 +1592,15 @@ impl GameState {
         false
     }
 
-    /// Ghost pads start fading once their top is on screen.
+    /// Ghost pads start fading once they are a third of the way down the screen, so
+    /// they are seen solid for a while first.
     fn wake_ghosts(&mut self) {
+        let from = self.cam_top + render::LOGICAL_H * GHOST_WAKE_FROM;
         let bottom = self.cam_top + render::LOGICAL_H;
         for p in &mut self.platforms {
             if let Some(g) = &mut p.ghost
                 && g.t.is_none()
-                && p.y > self.cam_top
+                && p.y > from
                 && p.y < bottom
             {
                 g.t = Some(0.0);
@@ -2121,8 +2127,6 @@ impl GameState {
                 _ => self.tune.jump_vy,
             };
             let moving = p.kind == PlatformKind::Moving && !p.vertical;
-            // An up/down mover counts at its highest point: it gets there on its own.
-            let p_top = p.sweep_top();
             let (x_lo, x_hi) = if moving {
                 (
                     platforms::MOVE_MIN_X - pad_half,
@@ -2131,13 +2135,29 @@ impl GameState {
             } else {
                 (p.x - pad_half, p.x + pad_half)
             };
-            push(Landable {
-                top: p_top,
-                x_lo,
-                x_hi,
-                launch_vy,
-                on_path: p.guaranteed,
-            });
+            if p.vertical {
+                // An up/down mover can be caught anywhere along its sweep, and bounces on
+                // it ride it up: a node every `LIFT_NODE_STEP` px from its base to its top.
+                let mut top = p.base_y;
+                while top > p.sweep_top() - 0.5 {
+                    push(Landable {
+                        top,
+                        x_lo,
+                        x_hi,
+                        launch_vy,
+                        on_path: p.guaranteed,
+                    });
+                    top -= LIFT_NODE_STEP;
+                }
+            } else {
+                push(Landable {
+                    top: p.y,
+                    x_lo,
+                    x_hi,
+                    launch_vy,
+                    on_path: p.guaranteed,
+                });
+            }
             if let Some(sx) = p.spring_x() {
                 let (lo, hi) = if moving {
                     (
@@ -3064,16 +3084,22 @@ mod tests {
             t: None,
             fade: platforms::GHOST_FADE_S,
         });
-        let far = Platform {
-            ghost: g.platforms[0].ghost,
-            ..Platform::new(PlatformKind::Regular, 100.0, g.cam_top - 300.0)
-        };
-        g.platforms.push(far);
+        let ghost = g.platforms[0].ghost;
+        for y in [g.cam_top - 300.0, g.cam_top + render::LOGICAL_H * 0.3] {
+            g.platforms.push(Platform {
+                ghost,
+                ..Platform::new(PlatformKind::Regular, 100.0, y)
+            });
+        }
         g.update(&GameInput::default());
         assert!(g.platforms[0].ghost.unwrap().t.is_some());
         assert!(
             g.platforms[1].ghost.unwrap().t.is_none(),
-            "off screen: still solid looking"
+            "off screen: solid looking"
+        );
+        assert!(
+            g.platforms[2].ghost.unwrap().t.is_none(),
+            "top third: solid looking"
         );
         run_steps(&mut g, 60);
         let ghost = g.platforms[0].ghost.unwrap();

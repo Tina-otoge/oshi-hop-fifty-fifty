@@ -491,9 +491,10 @@ impl Generator {
         }
     }
 
-    fn pick_x(&mut self, gap: f32, event: Option<EventKind>) -> f32 {
+    fn pick_x(&mut self, gap: f32, y: f32, event: Option<EventKind>) -> f32 {
         let Some(px) = self.prev_x else {
-            return self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
+            let x = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
+            return self.out_of_sweeps(x, y, None);
         };
         let reach = max_reach_dx(gap);
         if event == Some(EventKind::LoopGauntlet) {
@@ -512,11 +513,30 @@ impl Generator {
         for _ in 0..12 {
             let x = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
             if wrap_dist(x, px) <= reach {
-                return x;
+                return self.out_of_sweeps(x, y, Some((px, reach)));
             }
         }
         let dx = self.rng.range_f32(-reach, reach).clamp(-160.0, 160.0);
-        (px + dx).clamp(STATIC_MIN_X, STATIC_MAX_X)
+        let x = (px + dx).clamp(STATIC_MIN_X, STATIC_MAX_X);
+        self.out_of_sweeps(x, y, Some((px, reach)))
+    }
+
+    /// `x`, or the nearest spot beside it that keeps a pad at `y` out of every up/down
+    /// mover's sweep while staying within `reach` of the last pad (`(x, reach)`); `x`
+    /// itself when there is none. No-op without movers, so Stage 1 layouts never change.
+    fn out_of_sweeps(&self, x: f32, y: f32, from: Option<(f32, f32)>) -> f32 {
+        if self.clear_of_sweeps(x, y) {
+            return x;
+        }
+        let ok = |c: f32| {
+            (STATIC_MIN_X..=STATIC_MAX_X).contains(&c)
+                && from.is_none_or(|(px, reach)| wrap_dist(c, px) <= reach)
+                && self.clear_of_sweeps(c, y)
+        };
+        (1..=24)
+            .flat_map(|k| [x + k as f32 * 12.0, x - k as f32 * 12.0])
+            .find(|&c| ok(c))
+            .unwrap_or(x)
     }
 
     fn step(&mut self, out: &mut Spawns) {
@@ -558,8 +578,9 @@ impl Generator {
             let mut p = Platform::new(kind, x, y);
             p.vertical = true;
             p.speed = band.speed * 0.8;
-            p.base_y = y + VERTICAL_TRAVEL;
-            p.y = y + self.rng.range_f32(0.0, VERTICAL_TRAVEL);
+            // The layout spot is the middle of the sweep: half the travel each way.
+            p.base_y = y + VERTICAL_TRAVEL / 2.0;
+            p.y = p.sweep_top() + self.rng.range_f32(0.0, VERTICAL_TRAVEL);
             p.prev_y = p.y;
             p.dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             p
@@ -570,14 +591,14 @@ impl Generator {
             p.dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             p
         } else {
-            let x = self.pick_x(gap, event);
+            let x = self.pick_x(gap, y, event);
             Platform::new(kind, x, y)
         };
         if kind == PlatformKind::BreakAfterUse {
             p.bounces_left = roll_break_hits(&mut self.rng);
         }
         if p.vertical {
-            self.sweeps.push_back((p.x, y, p.base_y));
+            self.sweeps.push_back((p.x, p.sweep_top(), p.base_y));
             if self.sweeps.len() > 8 {
                 self.sweeps.pop_front();
             }
@@ -687,7 +708,7 @@ impl Generator {
         self.prev_y = y;
         if p.vertical {
             // The whole sweep is taken: enemies keep out of it.
-            let mut sy = y;
+            let mut sy = p.sweep_top();
             while sy < p.base_y {
                 self.remember(Vec2::new(p.x, sy + PAD_H / 2.0));
                 sy += VERTICAL_SWEEP_STEP;
@@ -713,9 +734,9 @@ impl Generator {
         }
     }
 
-    /// An x for an up/down mover whose top is at `y`: in jump reach of the last static
-    /// pad and clear of every recent pad its sweep down to `y + VERTICAL_TRAVEL` passes,
-    /// and of the bounce space over them, so it never scoops up a player bouncing in place.
+    /// An x for an up/down mover centered on `y`: in jump reach of the last static pad
+    /// and clear of every recent pad its sweep (half the travel each way) passes, and of
+    /// the bounce space over them, so it never scoops up a player bouncing in place.
     fn vertical_x(&mut self, gap: f32, y: f32) -> Option<f32> {
         let reach = max_reach_dx(gap);
         for _ in 0..16 {
@@ -725,8 +746,8 @@ impl Generator {
             }
             let clear = self.recent.iter().chain(&self.decoys).all(|r| {
                 wrap_dist(r.x, x) >= PAD_W + SWEEP_SIDE_CLEARANCE
-                    || r.y < y - PAD_H
-                    || r.y > y + VERTICAL_TRAVEL + SWEEP_BOUNCE_CLEARANCE
+                    || r.y < y - VERTICAL_TRAVEL / 2.0 - PAD_H
+                    || r.y > y + VERTICAL_TRAVEL / 2.0 + SWEEP_BOUNCE_CLEARANCE
             });
             if clear {
                 return Some(x);
@@ -1008,10 +1029,10 @@ mod tests {
         (platforms, power_ups, enemies)
     }
 
-    /// Where a pad's path position is: the top of an up/down mover's sweep.
+    /// Where a pad's path position is: the middle of an up/down mover's sweep.
     fn layout_y(p: &Platform) -> f32 {
         if p.vertical {
-            p.base_y - VERTICAL_TRAVEL
+            p.base_y - VERTICAL_TRAVEL / 2.0
         } else {
             p.y
         }
@@ -1097,8 +1118,10 @@ mod tests {
                     let in_way = wrap_dist(o.x, v.x) < PAD_W
                         && layout_y(o) > top + PAD_H
                         && layout_y(o) < v.base_y - PAD_H;
+                    // Sideways movers sweep the whole width and cross every column.
+                    let sideways = o.kind == PlatformKind::Moving && !o.vertical;
                     assert!(
-                        !in_way || o.vertical,
+                        !in_way || o.vertical || sideways,
                         "seed {seed}: {:?} at ({}, {}) sits in the sweep at x {} {}..{}",
                         o.kind,
                         o.x,

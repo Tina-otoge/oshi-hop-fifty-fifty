@@ -198,13 +198,15 @@ World's End, look 4 from 7,500 m (`stages::background_height`).
 - **Energy Drink** (pickup, ~22% of power-up rolls): 10 s of the Superstar jump boost (bumper launch on every bounce),
   no salto and no invincibility. Lime timer bar.
 - **Up/down movers**: 35% of moving pads (outside events) travel 400 px vertically instead of sideways (speed 0.8x the
-  band's), riding a dashed rail. The path position is the top of the sweep. The sweep keeps a pad width + 30 px clear of
-  every other pad, and its lowest point stays 200 px above any pad in its column (no scooping a bouncing player).
+  band's), riding a dashed rail. The path position (the jump-gap check against the pads below and above) is the middle
+  of the sweep, 200 px each way. The sweep keeps a pad width + 30 px clear of the pads below it (and their bounce space:
+  its lowest point stays 200 px above any pad in its column, so it never scoops a bouncing player); later pads are
+  nudged sideways out of it. A mover stays in the world until the top of its sweep scrolls away.
 
 **World's End mechanics**:
 - **Winged slime** (35% of enemies): a violet slime with wings flying 90 px up and down around its spawn point. Counts
   as a slime in the stats.
-- **Ghost pads** (22% of pads): fade to invisible over 3 s once on screen, still solid; a bounce flashes them back and
+- **Ghost pads** (22% of pads): fade to invisible over 3 s once they are a third of the way down the screen, still solid; a bounce flashes them back and
   they fade again over 0.5 s.
 - **Goddess Halo** (flight power-up, ~20% of power-up rolls): gold halo and white wings, flies up at 1,300 px/s for
   10 s.
