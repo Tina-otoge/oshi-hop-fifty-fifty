@@ -1911,7 +1911,10 @@ impl GameState {
 
     fn cull(&mut self) {
         let limit = self.cam_top + CULL_BELOW;
-        self.platforms.retain(|p| p.y < limit && !p.finished());
+        // An up/down mover stays while the top of its sweep is above the line: it comes
+        // back up for a player who jumped off it there.
+        self.platforms
+            .retain(|p| p.sweep_top() < limit && !p.finished());
         self.power_ups.retain(|p| p.pos.y < limit);
         let alive = !self.over && self.player.tumble.is_none();
         let mut missed = 0;
@@ -2119,11 +2122,7 @@ impl GameState {
             };
             let moving = p.kind == PlatformKind::Moving && !p.vertical;
             // An up/down mover counts at its highest point: it gets there on its own.
-            let p_top = if p.vertical {
-                p.base_y - platforms::VERTICAL_TRAVEL
-            } else {
-                p.y
-            };
+            let p_top = p.sweep_top();
             let (x_lo, x_hi) = if moving {
                 (
                     platforms::MOVE_MIN_X - pad_half,
@@ -3032,6 +3031,29 @@ mod tests {
         let ev = run_steps(&mut g, 3);
         assert!(g.player.vel.y < 0.0, "bounced");
         assert!(ev.contains(&GameEvent::Sfx(Sfx::Jump)));
+    }
+
+    #[test]
+    fn an_up_down_pad_is_kept_while_the_top_of_its_sweep_is_on_screen() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        let top = g.cam_top + CULL_BELOW - 100.0;
+        let mut lift = Platform::new(PlatformKind::Moving, 400.0, top + 300.0);
+        lift.vertical = true;
+        lift.speed = 100.0;
+        lift.base_y = top + platforms::VERTICAL_TRAVEL;
+        g.platforms.push(lift);
+        g.cull();
+        assert!(
+            g.platforms.iter().any(|p| p.vertical),
+            "below the line but coming back"
+        );
+        g.platforms.last_mut().unwrap().base_y = g.cam_top + CULL_BELOW + 500.0;
+        g.cull();
+        assert!(
+            !g.platforms.iter().any(|p| p.vertical),
+            "its whole sweep is gone"
+        );
     }
 
     #[test]

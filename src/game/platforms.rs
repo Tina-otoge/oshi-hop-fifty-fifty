@@ -231,6 +231,15 @@ impl Platform {
         self.spike.map(|s| self.x + s.offset)
     }
 
+    /// Highest point the pad reaches: the top of an up/down mover's sweep, else `y`.
+    pub fn sweep_top(&self) -> f32 {
+        if self.vertical {
+            self.base_y - VERTICAL_TRAVEL
+        } else {
+            self.y
+        }
+    }
+
     /// Draw opacity: ghost pads fade, everything else is opaque.
     pub fn alpha(&self) -> f32 {
         self.ghost.map_or(1.0, |g| g.alpha())
