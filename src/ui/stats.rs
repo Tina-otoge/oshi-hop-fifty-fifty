@@ -130,6 +130,7 @@ fn sections(s: &SaveData, previous_launch: u64) -> Vec<Section> {
                 ("Bunny springs in a row", n(s.best_spring_chain)),
                 ("Biggest superchat", money(s.best_superchat)),
                 ("Climb before a kill", meters(s.best_height_before_kill)),
+                ("Climb before a reuse", meters(s.best_height_before_reuse)),
                 ("Climb before an escape", meters(s.best_height_before_miss)),
             ],
         },

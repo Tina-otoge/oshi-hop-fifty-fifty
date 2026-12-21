@@ -133,6 +133,9 @@ pub struct RunStats {
     /// Height (m) reached before the first enemy scrolled off alive; the full
     /// run height when none escaped.
     pub height_before_first_miss: u32,
+    /// Height (m) reached before the first landing on a pad already landed on; the full
+    /// run height when none was reused.
+    pub height_before_first_reuse: u32,
     pub peak_viewers: u32,
     pub shields: u32,
     pub superstars: u32,
@@ -439,6 +442,9 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     save.best_height_before_miss = save
         .best_height_before_miss
         .max(stats.height_before_first_miss);
+    save.best_height_before_reuse = save
+        .best_height_before_reuse
+        .max(stats.height_before_first_reuse);
     for kind in EVENT_KINDS {
         let i = kind.index();
         for (tally, n) in [
@@ -515,6 +521,7 @@ pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Opti
         Stat::RunMissed => stats?.enemies_missed,
         Stat::RunSpringChain => stats?.max_spring_chain,
         Stat::RunOpeningCombo => stats?.opening_combo,
+        Stat::RunHeightBeforeReuse => stats?.height_before_first_reuse,
     })
 }
 
@@ -1370,12 +1377,13 @@ mod tests {
     }
 
     #[test]
-    fn combo_milestones_read_the_best_and_the_opening_combo() {
+    fn combo_milestones_read_the_best_and_mfc_the_climb_before_a_reuse() {
         let mut save = SaveData::default();
         let s = RunStats {
             max_combo: 600,
-            opening_combo: 572,
-            ..stats(100)
+            opening_combo: 600,
+            height_before_first_reuse: 2499,
+            ..stats(3000)
         };
         let ids: Vec<&str> = finish_run(&mut save, &s)
             .achievements
@@ -1386,9 +1394,10 @@ mod tests {
             assert!(ids.contains(&id), "missing {id}");
         }
         assert!(!ids.contains(&"combo_full_573"));
+        assert_eq!(save.best_height_before_reuse, 2499);
         let s = RunStats {
-            opening_combo: 573,
-            ..stats(100)
+            height_before_first_reuse: 2500,
+            ..stats(4000)
         };
         let got = check_achievements(&mut save, Some(&s));
         assert!(got.iter().any(|a| a.id == "combo_full_573"));

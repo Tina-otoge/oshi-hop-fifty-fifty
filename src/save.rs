@@ -122,6 +122,9 @@ pub struct SaveData {
     /// Most meters reached in a run before the first enemy escape (full height if none).
     #[serde(default)]
     pub best_height_before_miss: u32,
+    /// Most meters reached in a run before reusing a pad (full height if none).
+    #[serde(default)]
+    pub best_height_before_reuse: u32,
     /// Peak live viewers over all runs.
     pub best_viewers: u32,
     pub total_runs: u32,
@@ -266,6 +269,7 @@ impl Default for SaveData {
             best_opening_combo: 0,
             best_spring_chain: 0,
             best_height_before_kill: 0,
+            best_height_before_reuse: 0,
             best_height_before_miss: 0,
             best_viewers: 0,
             total_runs: 0,

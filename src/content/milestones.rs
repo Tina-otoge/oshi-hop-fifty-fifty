@@ -84,10 +84,13 @@ pub enum Stat {
     RunSpringChain,
     /// `run_opening_combo`: the combo built from the first jump before it first broke.
     RunOpeningCombo,
+    /// `run_height_before_reuse`: height reached this run before the first landing on a
+    /// pad already landed on (the full run height when none was reused).
+    RunHeightBeforeReuse,
 }
 
 impl Stat {
-    const NAMES: [(&'static str, Stat); 29] = [
+    const NAMES: [(&'static str, Stat); 30] = [
         ("best_height", Self::BestHeight),
         ("best_combo", Self::BestCombo),
         ("best_viewers", Self::BestViewers),
@@ -117,6 +120,7 @@ impl Stat {
         ("run_missed", Self::RunMissed),
         ("run_spring_chain", Self::RunSpringChain),
         ("run_opening_combo", Self::RunOpeningCombo),
+        ("run_height_before_reuse", Self::RunHeightBeforeReuse),
     ];
 
     fn parse(name: &str) -> Option<Self> {
@@ -146,6 +150,7 @@ impl Stat {
                 | Self::RunMissed
                 | Self::RunSpringChain
                 | Self::RunOpeningCombo
+                | Self::RunHeightBeforeReuse
         )
     }
 }

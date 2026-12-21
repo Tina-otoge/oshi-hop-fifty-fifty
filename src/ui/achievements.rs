@@ -43,7 +43,8 @@ fn none_of(a: &AchievementDef, stat: Stat) -> bool {
 }
 
 /// `(current, target)` for a per-run milestone the save can still track as a
-/// best-ever: the opening combo behind MFC, the bunny-spring streak behind
+/// best-ever: the opening combo, the climb before a reuse behind MFC, the bunny-spring
+/// streak behind
 /// the bnuy milestones, and the challenge runs' meters before the first kill or
 /// escape. `None` when there is no such best, so the bar stays at 0/1.
 fn best_progress(a: &AchievementDef, save: &SaveData) -> Option<(u32, u32)> {
@@ -55,6 +56,8 @@ fn best_progress(a: &AchievementDef, save: &SaveData) -> Option<(u32, u32)> {
     };
     if let Some(t) = target_of(Stat::RunOpeningCombo) {
         Some((save.best_opening_combo, t))
+    } else if let Some(t) = target_of(Stat::RunHeightBeforeReuse) {
+        Some((save.best_height_before_reuse, t))
     } else if let Some(t) = target_of(Stat::RunSpringChain) {
         Some((save.best_spring_chain, t))
     } else if none_of(a, Stat::RunKills) {
@@ -267,6 +270,7 @@ mod tests {
     fn per_run_milestones_count_the_save_bests() {
         let s = SaveData {
             best_opening_combo: 120,
+            best_height_before_reuse: 1300,
             best_spring_chain: 5,
             best_height_before_kill: 2400,
             best_height_before_miss: 1800,
@@ -275,8 +279,8 @@ mod tests {
         let get = |id: &str| progress(content::achievement(id).unwrap(), &s);
         assert_eq!(
             get("combo_full_573"),
-            (120, 573),
-            "MFC counts the best opening combo"
+            (1300, 2500),
+            "MFC counts the best climb before a reuse"
         );
         assert_eq!(get("spring_chain_3"), (3, 3));
         assert_eq!(get("spring_chain_5"), (5, 5), "the biggest bunny streak");

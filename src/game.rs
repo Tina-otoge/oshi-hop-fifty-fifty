@@ -649,6 +649,8 @@ pub struct GameState {
     last_bounce: Option<(PlatformKind, bool)>,
     enemy_death: bool,
     spike_death: bool,
+    /// A pad already landed on was landed on again this run.
+    reused: bool,
     /// The enemy that ended the run, for the game over cause line.
     killer: Option<EnemyKind>,
     death: Option<DeathContext>,
@@ -765,6 +767,7 @@ impl GameState {
             last_bounce: None,
             enemy_death: false,
             spike_death: false,
+            reused: false,
             killer: None,
             death: None,
             dying: None,
@@ -997,6 +1000,9 @@ impl GameState {
         }
         if s.enemies_missed == 0 {
             s.height_before_first_miss = s.height_m;
+        }
+        if !self.reused {
+            s.height_before_first_reuse = s.height_m;
         }
         s
     }
@@ -1512,6 +1518,10 @@ impl GameState {
     /// Uncapped. Spring (bunny) bounces bypass this and always extend.
     fn count_fresh_landing(&mut self, i: usize) {
         if self.platforms[i].used {
+            if !self.reused {
+                self.reused = true;
+                self.stats.height_before_first_reuse = self.height_m();
+            }
             if self.combo_cracks < combo_crack_allowance(self.fresh_streak) {
                 self.combo_cracks += 1;
             } else {
@@ -2488,9 +2498,9 @@ impl GameState {
     /// generated from there for the current stage (stage transitions, debug runs).
     fn place_safe_pad(&mut self, x: f32, y: f32) {
         let x = x.clamp(platforms::STATIC_MIN_X, platforms::STATIC_MAX_X);
-        let mut pad = Platform::new(PlatformKind::Regular, x, y);
-        pad.used = true;
-        self.platforms.push(pad);
+        // Fresh, so its first landing neither cracks the combo nor counts as a reuse.
+        self.platforms
+            .push(Platform::new(PlatformKind::Regular, x, y));
         self.generator.restart_at(x, y, self.stage);
         self.generate();
         // Nothing may sit right above the pad: bouncing on it forever stays safe.
@@ -3199,6 +3209,23 @@ mod tests {
         }
         assert!(fell, "drops onto the safe pad instead of flying on");
         assert!(g.dying.is_none());
+    }
+
+    #[test]
+    fn the_climb_before_a_reuse_stops_at_the_first_second_landing() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        g.shot_height(1234);
+        run_steps(&mut g, 30);
+        assert_eq!(g.stats().height_before_first_reuse, 1234, "no reuse yet");
+        run_steps(&mut g, 80);
+        assert_eq!(g.stats().height_before_first_reuse, 1234);
+        g.shot_height(2000);
+        assert_eq!(
+            g.stats().height_before_first_reuse,
+            1234,
+            "frozen at the reuse"
+        );
     }
 
     #[test]
