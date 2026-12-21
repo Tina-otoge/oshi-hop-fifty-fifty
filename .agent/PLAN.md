@@ -32,6 +32,9 @@ Chat triggers and volume: `docs/chat-triggers.md`.
   - `--gallery-shot <png>` with `--page n`, `--height h`, `--skin n`, `--shatter t`, `--flip`.
   - `--gallery` opens the gallery interactively. `--force-unlock` unlocks everything for the session only.
   - `--height <m>` without a capture flag boots a debug run at that height (stage included), unlocked, never saved.
+  - In-game debug menu (phones too): tap the SETTINGS title 5 times (each within 1.5 s). START AT 2,450 M / 4,950 M
+    switch the session to debug mode like `--height` (`Ctx::enter_debug`: pending changes are saved first, then
+    everything reads unlocked and nothing is saved until the app restarts). Capture: `settings_debug`.
   - Stage captures: `play_stage_line` (the 2,500 m line ahead), `play_stage_bubble|clear|reveal` (the transition
     at 0.3 s, 1.45 s, 2.75 s), `play_stage_2` (3,000 m), `play_worlds_end` (5,600 m).
   - View at most ~10 screenshots per task: agents have died from reading too many images.

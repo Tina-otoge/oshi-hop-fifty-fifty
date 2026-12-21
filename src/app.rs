@@ -37,7 +37,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--screen-shot <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 34] = [
+pub const SHOT_SCREENS: [&str; 35] = [
     "title",
     "main_menu",
     "char_select",
@@ -54,6 +54,7 @@ pub const SHOT_SCREENS: [&str; 34] = [
     "achievements",
     "stats",
     "settings",
+    "settings_debug",
     "play",
     "play_demo",
     "play_superchat",
@@ -325,6 +326,12 @@ impl App {
                 self.go(cx, Dest::Stats);
             }
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
+            "settings_debug" => {
+                self.go(cx, Dest::Settings { from_pause: false });
+                if let Screen::Settings(s) = &mut self.screen {
+                    s.shot_debug();
+                }
+            }
             "icons" => self.shot_icons = true,
             "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_death_fall"
             | "play_death_enemy" | "play_superstar" | "game_over" | "game_over_pb"

@@ -26,11 +26,20 @@ enum Item {
 
 enum Modal {
     Wipe,
+    /// Hidden debug menu: five taps on the SETTINGS title.
+    Debug,
     /// A decoded save code waiting for the player to confirm the overwrite.
     Import(Box<SaveData>),
 }
 
 const VOL_LABELS: [&str; 3] = ["MASTER", "BGM", "SFX"];
+
+/// Taps on the SETTINGS title that open the debug menu, each within this many seconds
+/// of the last.
+const DEBUG_TAPS: u32 = 5;
+const DEBUG_TAP_GAP_S: f32 = 1.5;
+/// Debug menu runs: just below the Stage 2 line and the World's End line.
+const DEBUG_STARTS: [u32; 2] = [2450, 4950];
 
 pub struct Settings {
     from_pause: bool,
@@ -40,6 +49,9 @@ pub struct Settings {
     modal_focus: usize,
     /// IMPORT SAVE asked for the clipboard and waits for it (async on web).
     reading_clipboard: bool,
+    /// Taps on the title so far, and when the last one came.
+    title_taps: u32,
+    last_title_tap: f32,
 }
 
 /// Snap a volume to 10% steps in 0..=1.
@@ -61,6 +73,8 @@ impl Settings {
             modal: None,
             modal_focus: 0,
             reading_clipboard: false,
+            title_taps: 0,
+            last_title_tap: 0.0,
         }
     }
 
@@ -277,6 +291,9 @@ impl Settings {
 
         widgets::screen_bg(cx);
         widgets::header(cx, "SETTINGS", 22.0);
+        if cx.input.pointer.tapped(Rect::new(170.0, 0.0, 140.0, 44.0)) {
+            self.note_title_tap(cx);
+        }
         let mut hit: Option<(usize, i32)> = None;
         for (pos, &item) in items.iter().enumerate() {
             let focused = pos == self.focus;
@@ -425,7 +442,88 @@ impl Settings {
         out
     }
 
+    /// Debug capture (`--screen-shot settings_debug`): the debug menu open.
+    pub fn shot_debug(&mut self) {
+        self.open_modal(Modal::Debug);
+    }
+
+    fn note_title_tap(&mut self, cx: &mut Ctx) {
+        if cx.time - self.last_title_tap > DEBUG_TAP_GAP_S {
+            self.title_taps = 0;
+        }
+        self.title_taps += 1;
+        self.last_title_tap = cx.time;
+        if self.title_taps >= DEBUG_TAPS {
+            self.title_taps = 0;
+            self.open_modal(Modal::Debug);
+            cx.sfx(Sfx::UiConfirm);
+        }
+    }
+
+    /// The debug menu: start a debug run below a stage line, or close.
+    fn debug_frame(&mut self, cx: &mut Ctx) -> Nav {
+        let keys = cx.input.keys;
+        let count = DEBUG_STARTS.len() + 1;
+        if keys.back {
+            self.modal = None;
+            return Nav::Stay;
+        }
+        if keys.up || keys.down {
+            self.modal_focus = wrap(self.modal_focus, count, if keys.up { -1 } else { 1 });
+            cx.sfx(Sfx::UiMove);
+        }
+        let mut choice = keys.confirm().then_some(self.modal_focus);
+        widgets::screen_bg(cx);
+        widgets::dim(0.6);
+        let dy = render::EXTRA_H / 2.0;
+        let card = Rect::new(60.0, 240.0 + dy, 360.0, 300.0);
+        render::panel(card);
+        let f = &cx.fonts;
+        render::draw_text(
+            &f.bold,
+            "DEBUG",
+            22.0,
+            v2(240.0, 272.0 + dy),
+            pal::INK,
+            Align::Center,
+            None,
+        );
+        super::caption(
+            f,
+            "Debug runs never save; restart to leave.",
+            240.0,
+            300.0 + dy,
+        );
+        for i in 0..count {
+            let r = Rect::new(100.0, 330.0 + dy + i as f32 * 66.0, 280.0, 52.0);
+            let (label, style) = match DEBUG_STARTS.get(i) {
+                Some(m) => (format!("START AT {} M", fmt_thousands(*m)), Style::Normal),
+                None => ("CLOSE".to_string(), Style::Normal),
+            };
+            if widgets::button(cx, r, &label, style, self.modal_focus == i) {
+                choice = Some(i);
+            }
+        }
+        match choice.map(|i| DEBUG_STARTS.get(i)) {
+            Some(Some(&m)) => {
+                self.modal = None;
+                cx.enter_debug(m);
+                cx.sfx(Sfx::UiConfirm);
+                Nav::To(Dest::NewRun(super::play::RunIntro::None))
+            }
+            Some(None) => {
+                self.modal = None;
+                cx.sfx(Sfx::UiMove);
+                Nav::Stay
+            }
+            None => Nav::Stay,
+        }
+    }
+
     fn modal_frame(&mut self, cx: &mut Ctx) -> Nav {
+        if matches!(self.modal, Some(Modal::Debug)) {
+            return self.debug_frame(cx);
+        }
         let keys = cx.input.keys;
         let mut sel = self.modal_focus;
         if keys.back {

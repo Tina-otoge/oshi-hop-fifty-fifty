@@ -150,18 +150,33 @@ impl Ctx {
     }
 
     /// Write the save now if anything changed. Errors are logged, never fatal.
-    /// `--event` and `--height` debug sessions never save progress.
+    /// Debug sessions (`--event`, `--height`, the settings debug menu) never save progress.
     pub fn flush(&mut self) {
         if !self.dirty {
             return;
         }
         self.dirty = false;
-        if self.debug_event.is_some() || self.debug_height.is_some() {
+        if self.debug_mode() {
             return;
         }
         if let Err(e) = self.save.save(&self.save_path) {
             eprintln!("save: could not write {}: {e}", self.save_path.display());
         }
+    }
+
+    /// Switch this session to debug mode (the settings debug menu), as `--height <m>`
+    /// does: every run starts at `height_m`, everything reads unlocked and nothing is
+    /// saved from here on. Pending changes are written first, so the save stays as the
+    /// player left it.
+    pub fn enter_debug(&mut self, height_m: u32) {
+        self.flush();
+        self.debug_height = Some(height_m);
+        self.save.force_unlock = true;
+    }
+
+    /// True in an `--event` / `--height` / debug-menu session.
+    pub fn debug_mode(&self) -> bool {
+        self.debug_event.is_some() || self.debug_height.is_some()
     }
 
     /// Mark dirty and write immediately (pulls, purchases, equips, run end).
