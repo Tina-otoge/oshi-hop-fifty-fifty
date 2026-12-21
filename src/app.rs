@@ -37,7 +37,7 @@ pub const MAX_STEPS: u32 = 5;
 const SUSPEND_GAP: f32 = 0.5;
 
 /// Screens `--screen-shot <name> <png>` can capture.
-pub const SHOT_SCREENS: [&str; 28] = [
+pub const SHOT_SCREENS: [&str; 34] = [
     "title",
     "main_menu",
     "char_select",
@@ -61,6 +61,12 @@ pub const SHOT_SCREENS: [&str; 28] = [
     "play_death_fall",
     "play_death_enemy",
     "play_superstar",
+    "play_stage_line",
+    "play_stage_bubble",
+    "play_stage_clear",
+    "play_stage_reveal",
+    "play_stage_2",
+    "play_worlds_end",
     "game_over",
     "icons",
     "game_over_pb",
@@ -321,7 +327,9 @@ impl App {
             "settings" => self.go(cx, Dest::Settings { from_pause: false }),
             "icons" => self.shot_icons = true,
             "play" | "play_demo" | "play_superchat" | "play_doomed" | "play_death_fall"
-            | "play_death_enemy" | "play_superstar" | "game_over" | "game_over_pb" => {
+            | "play_death_enemy" | "play_superstar" | "game_over" | "game_over_pb"
+            | "play_stage_line" | "play_stage_bubble" | "play_stage_clear"
+            | "play_stage_reveal" | "play_stage_2" | "play_worlds_end" => {
                 self.go(cx, Dest::NewRun(RunIntro::None));
                 if let Some(play) = &mut self.play {
                     // Captures (and the banner, which boots this run) keep the RGB hype
@@ -336,6 +344,16 @@ impl App {
                         play.shot_glass_row();
                         play.shot_chat();
                         play.shot_superchats();
+                    } else if let Some((m, shift_t)) = match name {
+                        "play_stage_line" => Some((2455, None)),
+                        "play_stage_bubble" => Some((2499, Some(0.3))),
+                        "play_stage_clear" => Some((2499, Some(1.45))),
+                        "play_stage_reveal" => Some((2499, Some(2.75))),
+                        "play_stage_2" => Some((3000, None)),
+                        "play_worlds_end" => Some((5600, None)),
+                        _ => None,
+                    } {
+                        play.shot_stage(m, shift_t);
                     } else if let Some(anim) = match name {
                         "play_death_fall" => Some(crate::game::DeathAnim::Fall),
                         "play_death_enemy" => Some(crate::game::DeathAnim::Enemy),
@@ -405,9 +423,10 @@ fn draw_loading(fonts: &Fonts, t: f32, progress: Option<LoadProgress>) {
 /// `force_unlock` is the `--force-unlock` flag: every item reads as unlocked and
 /// money reads as a pinned amount for this session only; nothing is persisted.
 /// `debug_event` is the `--event <kind>` debug flag: the run forces the event cycle,
-/// implies force-unlock and never saves.
-pub async fn run(force_unlock: bool, debug_event: Option<DebugEvent>) {
-    run_app(None, force_unlock, debug_event).await;
+/// implies force-unlock and never saves. `debug_height` is the `--height <m>` debug
+/// flag: every run starts at that height, with the same debug rules.
+pub async fn run(force_unlock: bool, debug_event: Option<DebugEvent>, debug_height: Option<u32>) {
+    run_app(None, force_unlock, debug_event, debug_height).await;
 }
 
 /// Debug capture: boot with a throwaway save (`OSHI_HOP_SAVE` if set, else a fresh
@@ -432,6 +451,7 @@ pub async fn run_shot(
         }),
         false,
         None,
+        None,
     )
     .await;
 }
@@ -451,6 +471,7 @@ pub async fn run_banner_shot(png: String, skin: Option<String>, background: Opti
         }),
         false,
         None,
+        None,
     )
     .await;
 }
@@ -466,7 +487,12 @@ struct ShotRequest {
     banner: bool,
 }
 
-async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Option<DebugEvent>) {
+async fn run_app(
+    shot: Option<ShotRequest>,
+    force_unlock: bool,
+    debug_event: Option<DebugEvent>,
+    debug_height: Option<u32>,
+) {
     prevent_quit();
     let fonts = match Fonts::load() {
         Ok(f) => f,
@@ -501,9 +527,11 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
     // `--force-unlock` overlays the session only; the flag is serde-skipped and all
     // unlock/money writes no-op, so the flushed save stays exactly as loaded.
     // `--event` implies it and additionally never saves (see `Ctx::flush`).
-    data.force_unlock = force_unlock || debug_event.is_some();
+    let debug = debug_event.is_some() || debug_height.is_some();
+    data.force_unlock = force_unlock || debug;
     let mut cx = Ctx::new(fonts, audio, data, path);
     cx.debug_event = debug_event;
+    cx.debug_height = debug_height;
     if shot.is_none() {
         // `--force-unlock` would record the milestone while its rewards no-op.
         if !cx.save.force_unlock {
@@ -537,8 +565,8 @@ async fn run_app(shot: Option<ShotRequest>, force_unlock: bool, debug_event: Opt
         } else {
             SHOT_FRAMES
         };
-    } else if debug_event.is_some() {
-        // `--event <kind>` boots straight into gameplay, skipping title and menu.
+    } else if debug {
+        // `--event` / `--height` boot straight into gameplay, skipping title and menu.
         app.go(&mut cx, Dest::NewRun(RunIntro::None));
     }
 

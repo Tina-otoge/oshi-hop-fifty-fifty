@@ -19,6 +19,9 @@ pub enum PlatformLook {
     SketchPad,
     /// Moving pad; `dir` is the current horizontal direction (-1/1) for the chevrons.
     Conveyor { dir: f32 },
+    /// Up/down mover (Stage 2+): the conveyor's colors, chevrons pointing the way it
+    /// travels (`up`).
+    Lift { up: bool },
     /// Breakable decoy; `shatter` 0 = intact, 0..1 = shards falling/fading after touch.
     CopiumGlass { shatter: f32 },
     /// Break-after-use pad; `bounces_left` (1 or 2, rolled 50/50 on spawn) shows as
@@ -62,6 +65,20 @@ pub fn draw_platform(look: PlatformLook, skin_id: &str, center: Vec2, width: f32
     platform_mesh(look, skin_id, center, width, time).draw();
 }
 
+/// Same pad drawn at `alpha` opacity (World's End ghost pads).
+pub fn draw_platform_faded(
+    look: PlatformLook,
+    skin_id: &str,
+    center: Vec2,
+    width: f32,
+    time: f32,
+    alpha: f32,
+) {
+    let mut m = platform_mesh(look, skin_id, center, width, time);
+    m.fade(alpha);
+    m.draw();
+}
+
 /// Same pad rotated `tilt_deg` around its center (logo underline).
 pub fn draw_platform_tilted(
     look: PlatformLook,
@@ -93,6 +110,10 @@ fn platform_mesh(look: PlatformLook, skin_id: &str, center: Vec2, width: f32, ti
         PlatformLook::Conveyor { dir } => {
             pad(&mut m, r, sk.moving, sk.moving_lip, sk.moving_edge, sk.neon);
             conveyor_trim(&mut m, r, skin_id, &sk, dir, time);
+        }
+        PlatformLook::Lift { up } => {
+            pad(&mut m, r, sk.moving, sk.moving_lip, sk.moving_edge, sk.neon);
+            lift_trim(&mut m, r, &sk, up, time);
         }
         PlatformLook::CopiumGlass { shatter } => copium(&mut m, r, &sk, shatter),
         PlatformLook::GhostPing {
@@ -335,6 +356,27 @@ fn conveyor_trim(m: &mut Mesh, r: Rect, skin_id: &str, sk: &SkinColors, dir: f32
     }
     if skin_id == "blue_envelope_stack" {
         m.disc(v2(r.x + 6.0, cy), 1.8, sk.accent);
+    }
+}
+
+/// Lift trim: a row of chevrons pointing the way the pad travels, nudging along it.
+fn lift_trim(m: &mut Mesh, r: Rect, sk: &SkinColors, up: bool, time: f32) {
+    let chevron = if luminance(sk.moving) > 0.72 {
+        pal::INK
+    } else {
+        pal::WHITE
+    };
+    let d = if up { -1.0 } else { 1.0 };
+    let nudge = (time * 6.0).rem_euclid(1.0) * 1.5 * d;
+    let cy = r.y + 5.0 + nudge;
+    for i in -2..=2 {
+        let x = r.x + r.w / 2.0 + i as f32 * 11.0;
+        let pts = [
+            v2(x - 3.5, cy - d * 1.5),
+            v2(x, cy + d * 1.5),
+            v2(x + 3.5, cy - d * 1.5),
+        ];
+        m.stroke(&pts, 1.6, chevron, false);
     }
 }
 
@@ -751,6 +793,7 @@ mod tests {
         for look in [
             PlatformLook::SketchPad,
             PlatformLook::Conveyor { dir: 1.0 },
+            PlatformLook::Lift { up: true },
             PlatformLook::Zipline,
             PlatformLook::HopBoo { stretch: 0.0 },
         ] {

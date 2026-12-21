@@ -20,6 +20,10 @@ pub enum PowerUpKind {
     LastSpurt,
     StudentHalo,
     Shield,
+    /// Stage 2: Superstar-height jumps for a while, without the invincibility.
+    EnergyDrink,
+    /// World's End: a long, fast flight.
+    GoddessHalo,
 }
 
 #[derive(Clone, Debug)]
@@ -45,16 +49,22 @@ impl PowerUp {
 pub enum EnemyKind {
     Slime,
     Cloud,
+    /// World's End: a slime with wings flying up and down.
+    WingedSlime,
 }
 
 impl EnemyKind {
     pub fn size(self) -> Vec2 {
         match self {
-            EnemyKind::Slime => Vec2::new(38.0, 28.0),
+            EnemyKind::Slime | EnemyKind::WingedSlime => Vec2::new(38.0, 28.0),
             EnemyKind::Cloud => Vec2::new(48.0, 30.0),
         }
     }
 }
+
+/// Winged slime flight: up and down this far either side of its spawn point.
+pub const WING_SPAN_Y: f32 = 90.0;
+pub const WING_HZ: f32 = 0.35;
 
 #[derive(Clone, Debug)]
 pub struct Enemy {
@@ -86,6 +96,10 @@ impl Enemy {
             EnemyKind::Slime if self.knock.is_none() => {
                 let bob = (self.t * std::f32::consts::TAU * 0.9).sin() * SLIME_BOB;
                 Vec2::new(self.pos.x, self.pos.y + bob)
+            }
+            EnemyKind::WingedSlime if self.knock.is_none() => {
+                let fly = (self.t * std::f32::consts::TAU * WING_HZ).sin() * WING_SPAN_Y;
+                Vec2::new(self.pos.x, self.pos.y + fly)
             }
             _ => self.pos,
         }

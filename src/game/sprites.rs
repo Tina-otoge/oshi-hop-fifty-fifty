@@ -8,31 +8,38 @@ use macroquad::math::{Rect, Vec2};
 use super::GameState;
 use super::entities::{Enemy, EnemyKind, PowerUp, PowerUpKind};
 use super::events::EventKind;
-use super::platforms::{PAD_W, Platform, PlatformKind, SHATTER_TIME, VANISH_TIME};
+use super::platforms::{self, PAD_H, PAD_W, Platform, PlatformKind, SHATTER_TIME, VANISH_TIME};
 use super::player::Flight;
 use crate::render::palette::{self as pal, rgb};
-use crate::render::shapes::{Affine, Mesh, arc_pts, ellipse_pts, v2};
+use crate::render::shapes::{Affine, Mesh, arc_pts, ellipse_pts, rounded_rect_pts, v2};
 use crate::render::{self, Align, Fonts, PlatformLook, Pose};
 
 const ON_SCREEN_MARGIN: f32 = 60.0;
 
 fn visible(screen_y: f32) -> bool {
-    (-ON_SCREEN_MARGIN..800.0 + ON_SCREEN_MARGIN).contains(&screen_y)
+    (-ON_SCREEN_MARGIN..render::LOGICAL_H + ON_SCREEN_MARGIN).contains(&screen_y)
 }
 
 pub fn draw_world(g: &GameState, fonts: &Fonts) {
-    render::draw_background_id(g.cam_top, g.height_m() as f32, g.time, g.loadout.background);
+    render::draw_background_id(
+        g.cam_top,
+        g.background_height(),
+        g.time,
+        g.loadout.background,
+    );
     // Background layer: pads and the player draw on top of the combo.
     super::ruler::draw(g, fonts);
     super::hud::draw_combo(g, fonts);
     super::danmaku::draw(&g.chat, fonts);
-    for p in &g.platforms {
-        draw_platform(p, g.loadout.skin, g.cam_top, g.time);
+    // During a stage transition the new layout appears top to bottom.
+    let reveal = g.reveal_line().unwrap_or(f32::MAX);
+    for p in g.platforms.iter().filter(|p| p.y - g.cam_top < reveal) {
+        draw_platform(p, g, g.time);
     }
-    for p in &g.power_ups {
+    for p in g.power_ups.iter().filter(|p| p.pos.y - g.cam_top < reveal) {
         draw_power_up(p, g.cam_top, g.time);
     }
-    for e in &g.enemies {
+    for e in g.enemies.iter().filter(|e| e.pos.y - g.cam_top < reveal) {
         draw_enemy(e, g.cam_top);
     }
     g.particles.draw_trail(g.cam_top, g.loadout.trail, g.time);
@@ -226,9 +233,14 @@ fn draw_power_timer(g: &GameState, fonts: &Fonts) {
         let col = match power.kind {
             Flight::LastSpurt => pal::GOLD,
             Flight::StudentHalo => pal::CYAN,
+            Flight::GoddessHalo => pal::GOLD_LIGHT,
         };
         let frac = power.left / power.total;
         draw_timer_bar(fonts, feet, frac, col, Some(power.left));
+    } else if g.energy > 0.0 {
+        let feet = v2(g.player.pos.x, g.player.pos.y - g.cam_top);
+        let frac = g.energy / super::ENERGY_S;
+        draw_timer_bar(fonts, feet, frac, pal::LIME, Some(g.energy));
     }
 }
 
@@ -268,6 +280,7 @@ fn draw_timer_bar(fonts: &Fonts, feet: Vec2, frac: f32, col: Color, left: Option
 pub fn platform_look(p: &Platform) -> PlatformLook {
     match p.kind {
         PlatformKind::Regular => PlatformLook::SketchPad,
+        PlatformKind::Moving if p.vertical => PlatformLook::Lift { up: p.dir < 0.0 },
         PlatformKind::Moving => PlatformLook::Conveyor { dir: p.dir },
         PlatformKind::BreakImmediately => PlatformLook::CopiumGlass {
             shatter: p
@@ -282,18 +295,81 @@ pub fn platform_look(p: &Platform) -> PlatformLook {
     }
 }
 
-fn draw_platform(p: &Platform, skin: &str, cam_top: f32, time: f32) {
+fn draw_platform(p: &Platform, g: &GameState, time: f32) {
+    let (skin, cam_top) = (g.loadout.skin, g.cam_top);
     let c = p.center() - v2(0.0, cam_top);
     if !visible(c.y) {
         return;
     }
-    render::draw_platform(platform_look(p), skin, c, PAD_W, time);
+    if p.vertical {
+        draw_rail(p, cam_top);
+    }
+    let alpha = p.alpha();
+    if alpha <= 0.0 {
+        return;
+    }
+    render::draw_platform_faded(platform_look(p), skin, c, PAD_W, time, alpha);
     if let (Some(s), Some(sx)) = (p.spring, p.spring_x()) {
         let look = PlatformLook::HopBoo {
             stretch: s.stretch(),
         };
-        render::draw_platform(look, skin, v2(sx, p.y - cam_top), PAD_W, time);
+        render::draw_platform_faded(look, skin, v2(sx, p.y - cam_top), PAD_W, time, alpha);
     }
+    if let Some(kx) = p.spike_x() {
+        draw_spikes(v2(kx, p.y - cam_top), alpha);
+    }
+}
+
+/// Dashed track an up/down mover rides, from the top of its sweep to its base.
+fn draw_rail(p: &Platform, cam_top: f32) {
+    let top = p.base_y - platforms::VERTICAL_TRAVEL - cam_top + PAD_H / 2.0;
+    let bottom = p.base_y - cam_top + PAD_H / 2.0;
+    let mut m = Mesh::new();
+    let col = pal::with_alpha(pal::MUTED, 0.5);
+    let mut y = top;
+    while y < bottom {
+        let end = (y + 10.0).min(bottom);
+        m.rect(Rect::new(p.x - 1.5, y, 3.0, end - y), col);
+        y += 18.0;
+    }
+    for ey in [top, bottom] {
+        m.disc(v2(p.x, ey), 4.0, col);
+    }
+    m.draw();
+}
+
+/// A row of steel spikes standing on a pad top at `base` (center x, pad top y), on a
+/// red danger strip.
+fn draw_spikes(base: Vec2, alpha: f32) {
+    let mut m = Mesh::new();
+    let n = 4;
+    let w = platforms::SPIKE_W / n as f32;
+    let left = base.x - platforms::SPIKE_W / 2.0;
+    let ink = pal::with_alpha(pal::INK, alpha);
+    let light = pal::with_alpha(rgb(0xE2E8F0), alpha);
+    let dark = pal::with_alpha(rgb(0x64748B), alpha);
+    for i in 0..n {
+        let x0 = left + i as f32 * w;
+        let tip = v2(x0 + w / 2.0, base.y - platforms::SPIKE_H);
+        m.poly(
+            &[
+                v2(x0 - 1.5, base.y + 1.0),
+                tip + v2(0.0, -2.5),
+                v2(x0 + w + 1.5, base.y + 1.0),
+            ],
+            ink,
+        );
+        let mid = v2(tip.x, base.y - 0.5);
+        m.poly(&[v2(x0 + 1.0, base.y - 0.5), tip, mid], light);
+        m.poly(&[mid, tip, v2(x0 + w - 1.0, base.y - 0.5)], dark);
+    }
+    let strip = Rect::new(left - 2.0, base.y - 2.0, platforms::SPIKE_W + 4.0, 4.0);
+    m.rect(strip, ink);
+    m.rect(
+        Rect::new(strip.x + 1.0, strip.y + 1.0, strip.w - 2.0, strip.h - 2.0),
+        pal::with_alpha(pal::DANGER, alpha),
+    );
+    m.draw();
 }
 
 fn outlined(m: &mut Mesh, pts: &[Vec2], fill: Color) {
@@ -345,6 +421,68 @@ fn draw_power_up(p: &PowerUp, cam_top: f32, time: f32) {
             render::circle(c, 13.0, pal::with_alpha(pal::SILVER_LIGHT, 0.5), None);
             render::icons::shield(c, 26.0, pal::SILVER);
         }
+        PowerUpKind::EnergyDrink => {
+            let mut m = Mesh::new();
+            let can = Rect::new(c.x - 7.0, c.y - 12.0, 14.0, 24.0);
+            m.poly(&rounded_rect_pts(can, 3.0), pal::LIME);
+            m.stroke(&rounded_rect_pts(can, 3.0), 2.0, pal::INK, true);
+            m.rect(
+                Rect::new(can.x + 1.0, can.y + 2.0, can.w - 2.0, 3.0),
+                pal::SILVER,
+            );
+            m.rect(
+                Rect::new(can.x + 1.0, can.y + can.h - 5.0, can.w - 2.0, 3.0),
+                pal::SILVER,
+            );
+            let bolt = [
+                c + v2(1.5, -7.0),
+                c + v2(-4.0, 1.0),
+                c + v2(0.0, 1.0),
+                c + v2(-1.5, 7.0),
+                c + v2(4.0, -1.0),
+                c + v2(0.0, -1.0),
+            ];
+            m.poly(&bolt[..3], pal::INK);
+            m.poly(&[bolt[3], bolt[4], bolt[5]], pal::INK);
+            m.poly(&[bolt[0], bolt[2], bolt[5]], pal::INK);
+            m.draw();
+        }
+        PowerUpKind::GoddessHalo => {
+            let mut m = Mesh::new();
+            wings(&mut m, c + v2(0.0, 4.0), 0.8, time);
+            let spin = time * 160.0;
+            for (r, col, w) in [(13.0, pal::GOLD, 3.0), (8.0, pal::GOLD_LIGHT, 2.0)] {
+                let pts = ellipse_pts(c, r, r * 0.45, spin, 24);
+                m.stroke(&pts, w + 2.0, pal::INK, true);
+                m.stroke(&pts, w, col, true);
+            }
+            m.draw();
+        }
+    }
+}
+
+/// Two white feathered wings spread from `c`, flapping with `time`.
+fn wings(m: &mut Mesh, c: Vec2, scale: f32, time: f32) {
+    let flap = (time * 9.0).sin() * 0.25;
+    for side in [-1.0_f32, 1.0] {
+        let p = |x: f32, y: f32| c + v2(side * x * scale, (y + flap * x) * scale);
+        let wing = [
+            p(4.0, -2.0),
+            p(16.0, -12.0),
+            p(24.0, -10.0),
+            p(20.0, -4.0),
+            p(23.0, 0.0),
+            p(15.0, 3.0),
+            p(6.0, 3.0),
+        ];
+        m.poly(&[wing[0], wing[1], wing[2], wing[3]], pal::INK);
+        m.poly(&[wing[0], wing[3], wing[4], wing[5], wing[6]], pal::INK);
+        let inner: Vec<Vec2> = wing.iter().map(|q| c + (*q - c) * 0.86).collect();
+        m.poly(&[inner[0], inner[1], inner[2], inner[3]], pal::WHITE);
+        m.poly(
+            &[inner[0], inner[3], inner[4], inner[5], inner[6]],
+            pal::WHITE,
+        );
     }
 }
 
@@ -356,10 +494,19 @@ fn draw_enemy(e: &Enemy, cam_top: f32) {
     let mut m = Mesh::new();
     match e.kind {
         // nod: Tensura (Rimuru's slime form)
-        EnemyKind::Slime => {
+        EnemyKind::Slime | EnemyKind::WingedSlime => {
+            let winged = e.kind == EnemyKind::WingedSlime;
+            if winged {
+                wings(&mut m, c + v2(0.0, -2.0), 0.95, e.t);
+            }
+            let (fill, base) = if winged {
+                (rgb(0xC084FC), rgb(0x9333EA))
+            } else {
+                (rgb(0xF87171), rgb(0xDC2626))
+            };
             let body = slime_drop(c);
-            m.fan(&body, rgb(0xF87171));
-            m.ellipse(c + v2(0.0, 10.0), 14.0, 3.0, rgb(0xDC2626));
+            m.fan(&body, fill);
+            m.ellipse(c + v2(0.0, 10.0), 14.0, 3.0, base);
             m.stroke(&body, 2.0, pal::INK, true);
             m.ellipse(
                 c + v2(-13.0, 2.0),
@@ -526,6 +673,15 @@ fn draw_player(g: &GameState, dx: f32) {
                 fx.stroke(&pts, 2.5, col, true);
             }
         }
+        Flight::GoddessHalo => {
+            wings(&mut fx, feet + v2(0.0, -24.0), 1.3, g.time);
+            let c = feet + v2(0.0, -56.0);
+            for (r, col) in [(15.0, pal::GOLD), (9.0, pal::GOLD_LIGHT)] {
+                let pts = ellipse_pts(c, r, r * 0.35, (g.time * 5.0).sin() * 10.0, 24);
+                fx.stroke(&pts, 4.5, pal::INK, true);
+                fx.stroke(&pts, 3.0, col, true);
+            }
+        }
         Flight::LastSpurt => {
             for s in [-1.0_f32, 1.0] {
                 let f = feet + v2(s * 6.0, 0.0);
@@ -543,6 +699,73 @@ fn draw_player(g: &GameState, dx: f32) {
         }
     }
     fx.draw();
+}
+
+/// Stage transition overlay: the negative bubble out of the player and back, then the
+/// stage title in the middle of the screen.
+pub fn draw_shift(g: &GameState, fonts: &Fonts) {
+    let Some(shift) = g.shift() else {
+        return;
+    };
+    let screen = Rect::new(0.0, 0.0, render::LOGICAL_W, render::LOGICAL_H);
+    let c = g.player.center() - v2(0.0, g.cam_top);
+    let far = [
+        v2(0.0, 0.0),
+        v2(screen.w, 0.0),
+        v2(0.0, screen.h),
+        v2(screen.w, screen.h),
+    ]
+    .iter()
+    .map(|q| (*q - c).length())
+    .fold(0.0, f32::max);
+    let r = shift.bubble() * (far + 20.0);
+    if shift.holds() && r > 0.5 {
+        render::invert::draw_inverted_disc(c, r, screen);
+    }
+    let a = shift.title_alpha();
+    if a <= 0.0 {
+        return;
+    }
+    let since = shift.t - super::stages::TITLE_AT_S;
+    let pop = (since * 4.0).clamp(0.0, 1.0);
+    let zoom = 1.4 - 0.4 * (1.0 - (1.0 - pop).powi(3));
+    let mid = v2(screen.w / 2.0, screen.h * 0.42);
+    let title = shift.to.title();
+    let size = if title.len() > 8 { 58.0 } else { 72.0 };
+    for (off, col) in [
+        (v2(4.0, 5.0), pal::with_alpha(pal::INK, 0.85 * a)),
+        (v2(0.0, 0.0), pal::with_alpha(rainbow_hue(g.time), a)),
+    ] {
+        render::draw_display(&fonts.bold, title, size, zoom, mid + off, col, -3.0);
+    }
+    if let Some(sub) = shift.to.subtitle() {
+        let at = mid + v2(0.0, size * 0.85);
+        render::draw_display(
+            &fonts.bold,
+            sub,
+            30.0,
+            zoom,
+            at + v2(2.0, 3.0),
+            pal::with_alpha(pal::INK, 0.85 * a),
+            -3.0,
+        );
+        render::draw_display(
+            &fonts.bold,
+            sub,
+            30.0,
+            zoom,
+            at,
+            pal::with_alpha(pal::WHITE, a),
+            -3.0,
+        );
+    }
+}
+
+fn rainbow_hue(t: f32) -> Color {
+    const HUES: [u32; 4] = [0xFF2D55, 0xFACC15, 0x30D158, 0x0A84FF];
+    let x = t * 1.2;
+    let i = x.floor().rem_euclid(HUES.len() as f32) as usize;
+    pal::lerp(rgb(HUES[i]), rgb(HUES[(i + 1) % HUES.len()]), x - x.floor())
 }
 
 #[cfg(test)]

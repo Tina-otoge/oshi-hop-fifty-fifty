@@ -138,6 +138,10 @@ pub struct RunStats {
     pub superstars: u32,
     pub student_halos: u32,
     pub last_spurts: u32,
+    pub energy_drinks: u32,
+    pub goddess_halos: u32,
+    /// Landings on a pad above a spiked pad (Stage 2+).
+    pub spikes_dodged: u32,
     /// Special events started, indexed by `EventKind::index`.
     pub events_seen: [u32; EVENT_KINDS.len()],
     /// Special events climbed to the end, indexed by `EventKind::index`.
@@ -419,6 +423,9 @@ pub fn finish_run(save: &mut SaveData, stats: &RunStats) -> RunReward {
     save.total_superstars += stats.superstars;
     save.total_student_halos += stats.student_halos;
     save.total_last_spurts += stats.last_spurts;
+    save.total_energy_drinks += stats.energy_drinks;
+    save.total_goddess_halos += stats.goddess_halos;
+    save.total_spikes_dodged += stats.spikes_dodged;
     save.total_superchat_money += stats.superchat_money;
     save.total_chat_messages += stats.chat_messages;
     save.best_viewers = save.best_viewers.max(stats.peak_viewers);
@@ -493,6 +500,9 @@ pub fn stat_value(stat: Stat, save: &SaveData, stats: Option<&RunStats>) -> Opti
         Stat::TotalSuperstars => save.total_superstars,
         Stat::TotalStudentHalos => save.total_student_halos,
         Stat::TotalLastSpurts => save.total_last_spurts,
+        Stat::TotalEnergyDrinks => save.total_energy_drinks,
+        Stat::TotalGoddessHalos => save.total_goddess_halos,
+        Stat::TotalSpikesDodged => save.total_spikes_dodged,
         Stat::TotalSuperchatMoney => save.total_superchat_money,
         Stat::TotalChatMessages => save.total_chat_messages,
         Stat::MilestonesPercent => milestones_percent(save),

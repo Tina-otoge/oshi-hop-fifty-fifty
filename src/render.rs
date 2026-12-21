@@ -11,6 +11,7 @@ pub mod gallery;
 pub mod glyphs;
 pub mod hats;
 pub mod icons;
+pub mod invert;
 pub mod logo;
 pub mod palette;
 pub mod platforms;
@@ -32,7 +33,7 @@ pub use cosmetics::{
     SkinColors, TrailPoint, TrailStyle, draw_trail_particle, skin_colors, trail_spec,
 };
 pub use glyphs::{COIN, Font};
-pub use platforms::{PlatformLook, draw_platform};
+pub use platforms::{PlatformLook, draw_platform, draw_platform_faded};
 pub use shapes::{
     Affine, Mesh, circle, fill_rect, fill_rounded_rect, line, panel, panel_colored, pill, polygon,
     rounded_rect, v2,

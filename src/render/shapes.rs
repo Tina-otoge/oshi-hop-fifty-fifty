@@ -221,6 +221,13 @@ impl Mesh {
     }
 
     /// Transform every vertex in place.
+    /// Scale every vertex's alpha by `a`.
+    pub fn fade(&mut self, a: f32) {
+        for (_, c) in &mut self.verts {
+            c.a *= a;
+        }
+    }
+
     pub fn transform(&mut self, xf: &Affine) {
         for (p, _) in &mut self.verts {
             *p = xf.apply(*p);

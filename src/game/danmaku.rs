@@ -16,6 +16,7 @@ use macroquad::math::Rect;
 use super::DeathContext;
 use super::entities::EnemyKind;
 use super::events::{EVENT_KINDS, EventKind};
+use super::stages::Stage;
 use crate::content::copy;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::{self, Align, Fonts, v2};
@@ -212,9 +213,21 @@ pub enum Pool {
     Superstar,
     /// A jump that wrapped through a screen border ended on a pad.
     WrapJump,
+    /// A stage transition started (`{stage}` = the new stage's name).
+    NewStage,
+    /// The run ended on a spike; mixed with `CauseEnemy`-style cause lines.
+    CauseSpike,
+    /// The killing enemy was a winged slime; mixed with `CauseEnemy`.
+    CauseWingedSlime,
+    /// A spike smashed by a Shield or Superstar.
+    SpikeSmash,
+    /// Energy drink picked up.
+    EnergyDrink,
+    /// Goddess Halo picked up.
+    GoddessHalo,
 }
 
-const POOL_COUNT: usize = Pool::WrapJump as usize + 1;
+const POOL_COUNT: usize = Pool::GoddessHalo as usize + 1;
 
 /// Height milestones (meters) in climbing order.
 pub const MILESTONES: [(u32, Pool); 8] = [
@@ -270,6 +283,12 @@ impl Pool {
             Pool::ComboBreak => copy::combo_break(),
             Pool::Superstar => copy::superstar(),
             Pool::WrapJump => copy::wrap_jump(),
+            Pool::NewStage => copy::new_stage(),
+            Pool::CauseSpike => copy::cause_spike(),
+            Pool::CauseWingedSlime => copy::cause_winged_slime(),
+            Pool::SpikeSmash => copy::spike_smash(),
+            Pool::EnergyDrink => copy::energy_drink(),
+            Pool::GoddessHalo => copy::goddess_halo(),
         }
     }
 
@@ -288,7 +307,10 @@ impl Pool {
             Pool::ComboHot => COMBO_HOT_STEP_BURST_LATER,
             Pool::NearMilestone => NEAR_MILESTONE_BURST,
             Pool::ShieldLost | Pool::ShieldQuickLoss => 3,
-            Pool::Superstar => 3,
+            Pool::Superstar | Pool::EnergyDrink => 3,
+            Pool::NewStage => 6,
+            Pool::GoddessHalo => 4,
+            Pool::SpikeSmash => 2,
             _ => 1,
         }
     }
@@ -569,6 +591,8 @@ pub struct Danmaku {
     doomed_fired: bool,
     /// The special event under way, for `{k}` in event lines.
     event: EventKind,
+    /// The stage just entered, for `{stage}` in new-stage lines.
+    stage: Stage,
     /// Comments shown in-run, superchats included (result screen stat).
     messages: u32,
     /// Set once the run ends: the screen keeps scrolling with after-death pacing.
@@ -639,6 +663,7 @@ impl Danmaku {
             last_superchat_t: 0.0,
             doomed_fired: false,
             event: EVENT_KINDS[0],
+            stage: Stage::One,
             messages: 0,
             death: None,
             bg_ambient: Vec::new(),
@@ -691,6 +716,14 @@ impl Danmaku {
     /// teleporting to the demo height does not fire them all in one step.
     pub fn shot_skip_milestones(&mut self) {
         self.next_milestone = MILESTONES.len();
+    }
+
+    /// Debug runs starting high (`--height`): milestones below `height_m` are behind.
+    pub fn skip_milestones_below(&mut self, height_m: u32) {
+        self.next_milestone = MILESTONES
+            .iter()
+            .position(|&(m, _)| m > height_m)
+            .unwrap_or(MILESTONES.len());
     }
 
     /// Share of ambient lines that come from `NearMilestone` inside an anticipation
@@ -1090,6 +1123,7 @@ impl Danmaku {
                         near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
                     }
                     Pool::Event => event_line(self.event, i),
+                    Pool::NewStage => stage_line(self.stage, i),
                     _ => p.lines()[i],
                 };
                 picks.push((*p, text, roll));
@@ -1145,6 +1179,25 @@ impl Danmaku {
             picks.push((pool, lines[i], roll));
         }
         self.enqueue(picks, false, 0);
+    }
+
+    /// A stage transition started (docs/chat-triggers.md "New stage"): a loud burst
+    /// naming the stage, outside the quiet budget.
+    pub fn new_stage(&mut self, stage: Stage) {
+        if self.death.is_some() {
+            return;
+        }
+        self.stage = stage;
+        let n = Pool::NewStage.burst_size();
+        self.burst_mixed(Pool::NewStage, n, &[]);
+    }
+
+    /// A one-off loud burst from `pool` (new pickups, a smashed spike).
+    pub fn loud(&mut self, pool: Pool) {
+        if self.death.is_some() {
+            return;
+        }
+        self.burst_mixed(pool, pool.burst_size(), &[]);
     }
 
     /// Superstar started (docs/chat-triggers.md "Superstar"): a loud burst, once per
@@ -1307,6 +1360,7 @@ impl Danmaku {
                     near_line(self.near_window.unwrap_or(NEAR_MILESTONES[0].1), i)
                 }
                 Pool::Event => event_line(self.event, i),
+                Pool::NewStage => stage_line(self.stage, i),
                 _ => pool.lines()[i],
             };
             let (text, _) = copy::split_attrs(text);
@@ -1500,6 +1554,7 @@ impl Danmaku {
             super::DeathCause::Enemy => Pool::CauseEnemy,
             super::DeathCause::Doomed => Pool::CauseDoomed,
             super::DeathCause::Fell => Pool::CauseFell,
+            super::DeathCause::Spike => Pool::CauseSpike,
         };
         let n_cause = n.div_ceil(2);
         let n_other = n - n_cause;
@@ -1756,6 +1811,7 @@ fn cause_specific_pool(kind: EnemyKind) -> Pool {
     match kind {
         EnemyKind::Slime => Pool::CauseSlime,
         EnemyKind::Cloud => Pool::CauseCloud,
+        EnemyKind::WingedSlime => Pool::CauseWingedSlime,
     }
 }
 
@@ -1883,6 +1939,32 @@ fn near_line(at: u32, i: usize) -> &'static str {
         .position(|&(_, milestone)| milestone == at)
         .unwrap_or(0);
     table[m][i]
+}
+
+/// `new_stage()[i]` with `{stage}` filled in for `stage`'s name, built once per stage
+/// and leaked like `event_line`.
+fn stage_line(stage: Stage, i: usize) -> &'static str {
+    static TABLE: OnceLock<[Vec<&'static str>; 3]> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        [Stage::One, Stage::Two, Stage::WorldsEnd].map(|s| {
+            copy::new_stage()
+                .iter()
+                .map(|line| {
+                    if line.contains("{stage}") {
+                        Box::leak(line.replace("{stage}", s.chat_name()).into_boxed_str())
+                    } else {
+                        *line
+                    }
+                })
+                .collect()
+        })
+    });
+    let s = match stage {
+        Stage::One => 0,
+        Stage::Two => 1,
+        Stage::WorldsEnd => 2,
+    };
+    table[s][i]
 }
 
 /// `event()[i]` with `{k}` filled in for `kind`'s name, built once per event kind and

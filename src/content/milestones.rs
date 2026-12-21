@@ -52,6 +52,12 @@ pub enum Stat {
     TotalStudentHalos,
     /// `total_last_spurts`: Last Spurt boot pickups.
     TotalLastSpurts,
+    /// `total_energy_drinks`: Energy Drink pickups.
+    TotalEnergyDrinks,
+    /// `total_goddess_halos`: Goddess Halo pickups.
+    TotalGoddessHalos,
+    /// `total_spikes_dodged`: landings on a pad above a spiked pad.
+    TotalSpikesDodged,
     /// `total_superchat_money`: money superchats paid across every run.
     TotalSuperchatMoney,
     /// `total_chat_messages`: chat comments shown across every run.
@@ -81,7 +87,7 @@ pub enum Stat {
 }
 
 impl Stat {
-    const NAMES: [(&'static str, Stat); 26] = [
+    const NAMES: [(&'static str, Stat); 29] = [
         ("best_height", Self::BestHeight),
         ("best_combo", Self::BestCombo),
         ("best_viewers", Self::BestViewers),
@@ -99,6 +105,9 @@ impl Stat {
         ("total_superstars", Self::TotalSuperstars),
         ("total_student_halos", Self::TotalStudentHalos),
         ("total_last_spurts", Self::TotalLastSpurts),
+        ("total_energy_drinks", Self::TotalEnergyDrinks),
+        ("total_goddess_halos", Self::TotalGoddessHalos),
+        ("total_spikes_dodged", Self::TotalSpikesDodged),
         ("total_superchat_money", Self::TotalSuperchatMoney),
         ("total_chat_messages", Self::TotalChatMessages),
         ("milestones_percent", Self::MilestonesPercent),

@@ -136,6 +136,12 @@ pub struct SaveData {
     pub total_superstars: u32,
     pub total_student_halos: u32,
     pub total_last_spurts: u32,
+    #[serde(default)]
+    pub total_energy_drinks: u32,
+    #[serde(default)]
+    pub total_goddess_halos: u32,
+    #[serde(default)]
+    pub total_spikes_dodged: u32,
     pub total_superchat_money: u32,
     pub total_chat_messages: u32,
     /// Biggest single superchat payout over all runs.
@@ -273,6 +279,9 @@ impl Default for SaveData {
             total_superstars: 0,
             total_student_halos: 0,
             total_last_spurts: 0,
+            total_energy_drinks: 0,
+            total_goddess_halos: 0,
+            total_spikes_dodged: 0,
             total_superchat_money: 0,
             total_chat_messages: 0,
             best_superchat: 0,

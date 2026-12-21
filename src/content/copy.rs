@@ -250,6 +250,18 @@ chat_pools! {
     superstar => "assets/chat/superstar.md",
     /// A jump that wrapped through a screen border ended on a pad.
     wrap_jump => "assets/chat/wrap_jump.md",
+    /// A stage transition started; `{stage}` is the new stage's name.
+    new_stage => "assets/chat/new_stage.md",
+    /// Death by spike.
+    cause_spike => "assets/chat/cause_spike.md",
+    /// Death by a winged slime; mixed with cause_enemy.md.
+    cause_winged_slime => "assets/chat/cause_winged_slime.md",
+    /// A spike smashed by a Shield or Superstar.
+    spike_smash => "assets/chat/spike_smash.md",
+    /// Energy drink picked up.
+    energy_drink => "assets/chat/energy_drink.md",
+    /// Goddess Halo picked up.
+    goddess_halo => "assets/chat/goddess_halo.md",
 
     // Extra ambient lines per equipped background (DESIGN-BACKGROUNDS §6).
     /// Extra ambient lines for `shrine_stairs`.
@@ -397,6 +409,8 @@ mod tests {
             "glass",
             "enemy_slime",
             "enemy_cloud",
+            "enemy_winged_slime",
+            "spike",
         ] {
             assert!(!death_cause(key).is_empty(), "missing death cause {key}");
         }
@@ -413,6 +427,8 @@ mod tests {
             let unique = !std::ptr::eq(pool, combo_67());
             for (i, line) in pool.iter().enumerate() {
                 let (display, _) = split_attrs(line);
+                // `{stage}` becomes the stage's chat name, "world's end" at the longest.
+                let display = display.replace("{stage}", "world's end");
                 // The owner-approved combo-hot line is one character over the 28 cap.
                 assert!(
                     display.chars().count() <= 28 || display == "chat we're witnessing history",
@@ -442,10 +458,11 @@ mod tests {
                 let Some(open) = inner.rfind('{') else {
                     panic!("unmatched marker: {line}");
                 };
-                // A bare `{k}` is the milestone label placeholder, not an attribute marker.
+                // A bare `{k}` (milestone label) or `{stage}` (stage name) is a
+                // placeholder, not an attribute marker.
                 if !inner[open + 1..].contains(':') {
                     let marker = &inner[open + 1..];
-                    assert_eq!(marker, "k", "bare marker: {line}");
+                    assert!(marker == "k" || marker == "stage", "bare marker: {line}");
                     let (display, attrs) = split_attrs(line);
                     assert_eq!(&display, line, "placeholder stripped: {line}");
                     assert_eq!(attrs, NO_ATTRS, "{}", *line);

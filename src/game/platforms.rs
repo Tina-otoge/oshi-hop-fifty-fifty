@@ -7,6 +7,7 @@ use macroquad::math::Vec2;
 use super::entities::{Enemy, EnemyKind, PowerUp, PowerUpKind};
 use super::events::EventKind;
 use super::player::{DT, GRAVITY};
+use super::stages::Stage;
 use crate::rng::Rng;
 
 pub const FLOOR_Y: f32 = 740.0;
@@ -44,6 +45,33 @@ pub const SHATTER_TIME: f32 = 0.6;
 /// so with a smaller GEN_AHEAD the band would land inside the visible screen and
 /// enemies would pop in mid-screen instead of scrolling in from the top like pads.
 pub const GEN_AHEAD: f32 = 620.0;
+/// How far an up/down mover travels above its base.
+pub const VERTICAL_TRAVEL: f32 = 400.0;
+/// An up/down mover's column keeps this far (px, beyond a pad width) from other pads'
+/// centers, so a player standing on a pad's edge is clear of it too.
+const SWEEP_SIDE_CLEARANCE: f32 = 30.0;
+/// And its lowest point stays this far above any pad in its column: a normal bounce
+/// (152 px apex) plus the player's height.
+const SWEEP_BOUNCE_CLEARANCE: f32 = 200.0;
+/// Pad centers the generator remembers for clearance checks.
+const RECENT_CAP: usize = 64;
+/// Spacing of the points an up/down mover's sweep leaves in the generator's memory.
+const VERTICAL_SWEEP_STEP: f32 = 60.0;
+/// Spike row on a pad top: width and point height (px).
+pub const SPIKE_W: f32 = 32.0;
+pub const SPIKE_H: f32 = 15.0;
+/// Stage 2+: chance a path pad without a bunny carries spikes, and a glass decoy does.
+const SPIKE_CHANCE: f32 = 0.10;
+const GLASS_SPIKE_CHANCE: f32 = 0.30;
+/// Stage 2+: share of moving pads that travel up and down instead of sideways.
+const VERTICAL_MOVER_CHANCE: f32 = 0.35;
+/// World's End: chance any pad is a ghost pad that fades out once on screen.
+const GHOST_CHANCE: f32 = 0.22;
+/// Seconds a ghost pad takes to fade out after entering the screen, and after a bounce.
+pub const GHOST_FADE_S: f32 = 3.0;
+pub const GHOST_REFADE_S: f32 = 0.5;
+/// After a restart, no enemy band starts closer than this above the safe pad.
+pub const SAFE_ENEMY_CLEARANCE: f32 = 600.0;
 pub const ENEMY_MIN_M: f32 = 350.0;
 pub const ENEMY_BAND: f32 = 420.0;
 /// Horizontal span of one full wrap (player wraps -16 <-> 496).
@@ -73,6 +101,33 @@ pub enum PlatformKind {
     BreakImmediately,
     BreakAfterUse,
     Bumper,
+}
+
+/// A row of spikes on a pad top (Stage 2+): landing on it kills.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spike {
+    /// x offset from the pad center.
+    pub offset: f32,
+    /// Already counted in the spikes-dodged stat.
+    pub dodged: bool,
+}
+
+/// World's End ghost pad: still solid, but fades out once on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ghost {
+    /// Seconds since it entered the screen or was last bounced on (`None` before).
+    pub t: Option<f32>,
+    /// Fade duration from the last reset: `GHOST_FADE_S`, then `GHOST_REFADE_S`.
+    pub fade: f32,
+}
+
+impl Ghost {
+    pub fn alpha(&self) -> f32 {
+        match self.t {
+            None => 1.0,
+            Some(t) => (1.0 - t / self.fade).clamp(0.0, 1.0),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,11 +163,19 @@ pub struct Platform {
     /// Part of the guaranteed-reachable path (never a break-immediately pad).
     pub guaranteed: bool,
     pub spring: Option<BunnySpring>,
+    pub spike: Option<Spike>,
+    pub ghost: Option<Ghost>,
     pub bounces_left: u8,
     pub vanish: Option<f32>,
     pub shatter: Option<f32>,
     /// Landed on at least once this run (fresh-pad streak, docs/chat-triggers.md).
     pub used: bool,
+    /// Stage 2 up/down mover (a `Moving` pad): travels between `base_y` (its lowest
+    /// point, where the layout placed it) and `VERTICAL_TRAVEL` px above.
+    pub vertical: bool,
+    pub base_y: f32,
+    /// `y` before this step's move, so a landing is checked against the swept surface.
+    pub prev_y: f32,
 }
 
 impl Platform {
@@ -125,10 +188,15 @@ impl Platform {
             dir: 1.0,
             guaranteed: kind != PlatformKind::BreakImmediately,
             spring: None,
+            spike: None,
+            ghost: None,
             bounces_left: 1,
             vanish: None,
             shatter: None,
             used: false,
+            vertical: false,
+            base_y: y,
+            prev_y: y,
         }
     }
 
@@ -159,8 +227,28 @@ impl Platform {
         self.spring.map(|s| self.x + s.offset)
     }
 
+    pub fn spike_x(&self) -> Option<f32> {
+        self.spike.map(|s| self.x + s.offset)
+    }
+
+    /// Draw opacity: ghost pads fade, everything else is opaque.
+    pub fn alpha(&self) -> f32 {
+        self.ghost.map_or(1.0, |g| g.alpha())
+    }
+
     pub fn update(&mut self) {
-        if self.kind == PlatformKind::Moving {
+        self.prev_y = self.y;
+        if self.kind == PlatformKind::Moving && self.vertical {
+            // `dir` -1 rises, 1 sinks back to the base.
+            self.y += self.dir * self.speed * DT;
+            if self.y < self.base_y - VERTICAL_TRAVEL {
+                self.y = self.base_y - VERTICAL_TRAVEL;
+                self.dir = 1.0;
+            } else if self.y > self.base_y {
+                self.y = self.base_y;
+                self.dir = -1.0;
+            }
+        } else if self.kind == PlatformKind::Moving {
             self.x += self.dir * self.speed * DT;
             if self.x < MOVE_MIN_X {
                 self.x = MOVE_MIN_X;
@@ -172,6 +260,9 @@ impl Platform {
         }
         if let Some(s) = &mut self.spring {
             s.anim = (s.anim + DT).min(SPRING_ANIM);
+        }
+        if let Some(Ghost { t: Some(t), .. }) = &mut self.ghost {
+            *t += DT;
         }
         if let Some(t) = &mut self.vanish {
             *t += DT;
@@ -265,6 +356,12 @@ pub struct Generator {
     chain_pending: VecDeque<f32>,
     chain_x: f32,
     bunny_ys: VecDeque<f32>,
+    /// Recent up/down movers as `(x, top y, base y)`: no extra pad goes in their way.
+    sweeps: VecDeque<(f32, f32, f32)>,
+    /// Recent glass decoys, which an up/down mover's sweep must miss too.
+    decoys: VecDeque<Vec2>,
+    /// Which stage's mechanics the new pads, pickups and enemies may use.
+    stage: Stage,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -296,7 +393,28 @@ impl Generator {
             chain_pending: VecDeque::new(),
             chain_x: 240.0,
             bunny_ys: VecDeque::new(),
+            sweeps: VecDeque::new(),
+            decoys: VecDeque::new(),
+            stage: Stage::One,
         }
+    }
+
+    /// Start generating afresh above a safe pad at `(x, y)` (stage transitions, debug
+    /// runs at a height): no teaching pads, no pending chains, and no enemy band within
+    /// `SAFE_ENEMY_CLEARANCE` above the pad.
+    pub fn restart_at(&mut self, x: f32, y: f32, stage: Stage) {
+        self.prev_y = y;
+        self.prev_x = Some(x);
+        self.recent.clear();
+        self.recent.push_back(Vec2::new(x, y + PAD_H / 2.0));
+        self.next_band_bottom = y - SAFE_ENEMY_CLEARANCE;
+        self.intro = IntroPads::Done;
+        self.event = None;
+        self.chain_pending.clear();
+        self.bunny_ys.clear();
+        self.sweeps.clear();
+        self.decoys.clear();
+        self.stage = stage;
     }
 
     /// Force (or clear) the special-event layout theme. `finish_y` is the world y of
@@ -421,7 +539,22 @@ impl Generator {
             }
             _ => {}
         }
-        let mut p = if kind == PlatformKind::Moving {
+        let vertical_x = (kind == PlatformKind::Moving
+            && event.is_none()
+            && self.stage.has_stage_2()
+            && self.rng.chance(VERTICAL_MOVER_CHANCE))
+        .then(|| self.vertical_x(gap, y))
+        .flatten();
+        let mut p = if let Some(x) = vertical_x {
+            let mut p = Platform::new(kind, x, y);
+            p.vertical = true;
+            p.speed = band.speed * 0.8;
+            p.base_y = y + VERTICAL_TRAVEL;
+            p.y = y + self.rng.range_f32(0.0, VERTICAL_TRAVEL);
+            p.prev_y = p.y;
+            p.dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+            p
+        } else if kind == PlatformKind::Moving {
             let x = self.rng.range_f32(MOVE_MIN_X, MOVE_MAX_X);
             let mut p = Platform::new(kind, x, y);
             p.speed = band.speed;
@@ -434,7 +567,13 @@ impl Generator {
         if kind == PlatformKind::BreakAfterUse {
             p.bounces_left = roll_break_hits(&mut self.rng);
         }
-        let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving);
+        if p.vertical {
+            self.sweeps.push_back((p.x, y, p.base_y));
+            if self.sweeps.len() > 8 {
+                self.sweeps.pop_front();
+            }
+        }
+        let springy = matches!(kind, PlatformKind::Regular | PlatformKind::Moving) && !p.vertical;
         let bunny_everywhere = event == Some(EventKind::BunnyParadise);
         let mut chain_len = 0;
         if springy && (bunny_everywhere || (self.bunny_clear(y) && self.rng.chance(band.spring))) {
@@ -459,29 +598,17 @@ impl Generator {
         } else {
             band.power
         };
+        let mut powered = false;
         if kind == PlatformKind::Regular && p.spring.is_none() && self.rng.chance(power_chance) {
-            let r = self.rng.next_f32();
-            let pk = if r < 0.30 {
-                PowerUpKind::LastSpurt
-            } else if r < 0.65 {
-                PowerUpKind::StudentHalo
-            } else {
-                PowerUpKind::Shield
-            };
+            powered = true;
+            let pk = self.pick_power();
             out.power_ups.push(PowerUp {
                 pos: Vec2::new(p.x, y - PICKUP_LIFT_CENTER),
                 kind: pk,
                 phase: self.rng.range_f32(0.0, std::f32::consts::TAU),
             });
             if event == Some(EventKind::PowerShower) {
-                let r = self.rng.next_f32();
-                let pk = if r < 0.30 {
-                    PowerUpKind::LastSpurt
-                } else if r < 0.65 {
-                    PowerUpKind::StudentHalo
-                } else {
-                    PowerUpKind::Shield
-                };
+                let pk = self.pick_power();
                 out.power_ups.push(PowerUp {
                     pos: Vec2::new(
                         self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X),
@@ -492,6 +619,25 @@ impl Generator {
                 });
             }
         }
+        let spikeable = matches!(
+            kind,
+            PlatformKind::Regular | PlatformKind::Moving | PlatformKind::BreakAfterUse
+        );
+        if self.stage.has_stage_2()
+            && event.is_none()
+            && spikeable
+            && !powered
+            && p.spring.is_none()
+            && self.rng.chance(SPIKE_CHANCE)
+        {
+            p.spike = Some(self.roll_spike());
+        }
+        if self.stage.has_worlds_end() && event.is_none() && self.rng.chance(GHOST_CHANCE) {
+            p.ghost = Some(Ghost {
+                t: None,
+                fade: GHOST_FADE_S,
+            });
+        }
         // While an event is active its themed layout reads clean: no glass decoys.
         let decoys_allowed = event.is_none();
         let dy = y + gap * self.rng.range_f32(0.35, 0.65);
@@ -500,7 +646,11 @@ impl Generator {
             && self.rng.chance(band.break_immediately)
             && !self.under_bunny(dy)
         {
-            let dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
+            let mut dx = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
+            if !self.clear_of_sweeps(dx, dy) {
+                let away = if dx < 240.0 { 200.0 } else { -200.0 };
+                dx = (dx + away).clamp(STATIC_MIN_X, STATIC_MAX_X);
+            }
             let mut glass = Platform::new(PlatformKind::BreakImmediately, dx, dy);
             if dy - y >= BUNNY_HEADROOM
                 && self.bunny_clear(dy)
@@ -512,16 +662,29 @@ impl Generator {
                     anim: SPRING_ANIM,
                     endless: false,
                 });
+            } else if self.stage.has_stage_2() && self.rng.chance(GLASS_SPIKE_CHANCE) {
+                glass.spike = Some(self.roll_spike());
             }
-            out.platforms.push(glass);
+            if self.clear_of_sweeps(glass.x, dy) {
+                self.decoys.push_back(glass.center());
+                if self.decoys.len() > 16 {
+                    self.decoys.pop_front();
+                }
+                out.platforms.push(glass);
+            }
         }
         self.intro_pad(&p, out);
-        self.prev_x = (kind != PlatformKind::Moving).then_some(p.x);
+        self.prev_x = (kind != PlatformKind::Moving || p.vertical).then_some(p.x);
         self.prev_y = y;
-        self.recent.push_back(p.center());
-        if self.recent.len() > 48 {
-            self.recent.pop_front();
+        if p.vertical {
+            // The whole sweep is taken: enemies keep out of it.
+            let mut sy = y;
+            while sy < p.base_y {
+                self.remember(Vec2::new(p.x, sy + PAD_H / 2.0));
+                sy += VERTICAL_SWEEP_STEP;
+            }
         }
+        self.remember(Vec2::new(p.x, y + PAD_H / 2.0));
         if chain_len > 0 {
             let mut chain_y = y;
             for _ in 0..chain_len {
@@ -532,6 +695,69 @@ impl Generator {
         }
         out.platforms.push(p);
         self.emit_chain(out);
+    }
+
+    fn remember(&mut self, c: Vec2) {
+        self.recent.push_back(c);
+        if self.recent.len() > RECENT_CAP {
+            self.recent.pop_front();
+        }
+    }
+
+    /// An x for an up/down mover whose top is at `y`: in jump reach of the last static
+    /// pad and clear of every recent pad its sweep down to `y + VERTICAL_TRAVEL` passes,
+    /// and of the bounce space over them, so it never scoops up a player bouncing in place.
+    fn vertical_x(&mut self, gap: f32, y: f32) -> Option<f32> {
+        let reach = max_reach_dx(gap);
+        for _ in 0..16 {
+            let x = self.rng.range_f32(STATIC_MIN_X, STATIC_MAX_X);
+            if self.prev_x.is_some_and(|px| wrap_dist(x, px) > reach) {
+                continue;
+            }
+            let clear = self.recent.iter().chain(&self.decoys).all(|r| {
+                wrap_dist(r.x, x) >= PAD_W + SWEEP_SIDE_CLEARANCE
+                    || r.y < y - PAD_H
+                    || r.y > y + VERTICAL_TRAVEL + SWEEP_BOUNCE_CLEARANCE
+            });
+            if clear {
+                return Some(x);
+            }
+        }
+        None
+    }
+
+    /// Is a pad at `(x, y)` out of every recent up/down mover's way?
+    fn clear_of_sweeps(&self, x: f32, y: f32) -> bool {
+        self.sweeps.iter().all(|&(sx, top, base)| {
+            wrap_dist(sx, x) >= PAD_W + 8.0 || y < top - PAD_H * 2.0 || y > base + PAD_H * 2.0
+        })
+    }
+
+    fn roll_spike(&mut self) -> Spike {
+        let room = PAD_W / 2.0 - SPIKE_W / 2.0 - 4.0;
+        Spike {
+            offset: self.rng.range_f32(-room, room),
+            dodged: false,
+        }
+    }
+
+    /// Pickup mix: Stage 2 adds the Energy Drink, World's End the Goddess Halo.
+    fn pick_power(&mut self) -> PowerUpKind {
+        let r = self.rng.next_f32();
+        if self.stage.has_worlds_end() && r < 0.2 {
+            return PowerUpKind::GoddessHalo;
+        }
+        if self.stage.has_stage_2() && r > 0.78 {
+            return PowerUpKind::EnergyDrink;
+        }
+        let r = self.rng.next_f32();
+        if r < 0.30 {
+            PowerUpKind::LastSpurt
+        } else if r < 0.65 {
+            PowerUpKind::StudentHalo
+        } else {
+            PowerUpKind::Shield
+        }
     }
 
     /// No bunny may sit within `BUNNY_MIN_SPACING` of another, chain pads still to come
@@ -601,10 +827,11 @@ impl Generator {
                     .range_f32(self.chain_x - CHAIN_MAX_DX, self.chain_x + CHAIN_MAX_DX)
                     .clamp(STATIC_MIN_X, STATIC_MAX_X);
                 let c = Vec2::new(x, y + PAD_H / 2.0);
-                let clear =
-                    self.recent.iter().all(|r| {
+                let clear = self.clear_of_sweeps(x, y)
+                    && self.recent.iter().all(|r| {
                         (c.x - r.x).abs() >= PAD_W + 8.0 || (c.y - r.y).abs() >= PAD_H + 6.0
-                    }) && out
+                    })
+                    && out
                         .enemies
                         .iter()
                         .all(|e| (e.pos - c).length() >= CHAIN_ENEMY_CLEARANCE);
@@ -628,7 +855,7 @@ impl Generator {
                 endless: false,
             });
             self.recent.push_back(pad.center());
-            if self.recent.len() > 48 {
+            if self.recent.len() > RECENT_CAP {
                 self.recent.pop_front();
             }
             out.platforms.push(pad);
@@ -683,7 +910,10 @@ impl Generator {
         };
         for _ in 0..count {
             let kind = self.pick_enemy(m);
-            let half = kind.size() / 2.0;
+            let mut half = kind.size() / 2.0;
+            if kind == EnemyKind::WingedSlime {
+                half.y += super::entities::WING_SPAN_Y;
+            }
             for _ in 0..10 {
                 let pos = Vec2::new(
                     self.rng.range_f32(50.0, 430.0),
@@ -700,6 +930,9 @@ impl Generator {
     }
 
     fn pick_enemy(&mut self, m: f32) -> EnemyKind {
+        if self.stage.has_worlds_end() && self.rng.chance(0.35) {
+            return EnemyKind::WingedSlime;
+        }
         if m < 800.0 {
             return EnemyKind::Slime;
         }
@@ -743,6 +976,243 @@ mod tests {
     fn generate_to(seed: u64, top_m: f32) -> (Vec<Platform>, Vec<Enemy>) {
         let (platforms, _, enemies) = generate_full_to(seed, top_m);
         (platforms, enemies)
+    }
+
+    /// Layout of `stage` generated from a safe pad at `from_m` up to `top_m`.
+    fn generate_stage(
+        seed: u64,
+        stage: Stage,
+        from_m: f32,
+        top_m: f32,
+    ) -> (Vec<Platform>, Vec<PowerUp>, Vec<Enemy>) {
+        let y = FLOOR_Y - from_m * 10.0;
+        let mut platforms = vec![Platform::new(PlatformKind::Regular, 240.0, y)];
+        let (mut power_ups, mut enemies) = (Vec::new(), Vec::new());
+        let mut g = Generator::new(seed);
+        g.restart_at(240.0, y, stage);
+        let mut out = Spawns {
+            platforms: &mut platforms,
+            power_ups: &mut power_ups,
+            enemies: &mut enemies,
+        };
+        g.fill(FLOOR_Y - top_m * 10.0, false, &mut out);
+        (platforms, power_ups, enemies)
+    }
+
+    /// Where a pad's path position is: the top of an up/down mover's sweep.
+    fn layout_y(p: &Platform) -> f32 {
+        if p.vertical {
+            p.base_y - VERTICAL_TRAVEL
+        } else {
+            p.y
+        }
+    }
+
+    #[test]
+    fn stage_1_has_none_of_the_later_mechanics() {
+        let (platforms, power_ups, enemies) = generate_full_to(5, 9000.0);
+        assert!(
+            platforms
+                .iter()
+                .all(|p| p.spike.is_none() && !p.vertical && p.ghost.is_none())
+        );
+        assert!(
+            power_ups
+                .iter()
+                .all(|p| !matches!(p.kind, PowerUpKind::EnergyDrink | PowerUpKind::GoddessHalo))
+        );
+        assert!(enemies.iter().all(|e| e.kind != EnemyKind::WingedSlime));
+    }
+
+    #[test]
+    fn stage_2_brings_spikes_up_down_pads_and_energy_drinks_only() {
+        let (mut spikes, mut glass_spikes, mut lifts, mut drinks) = (0, 0, 0, 0);
+        for seed in 0..20 {
+            let (platforms, power_ups, enemies) = generate_stage(seed, Stage::Two, 2500.0, 5000.0);
+            for p in &platforms {
+                if p.spike.is_some() {
+                    spikes += 1;
+                    assert!(
+                        p.spring.is_none(),
+                        "seed {seed}: spike and bunny on one pad"
+                    );
+                    assert!(p.kind != PlatformKind::Bumper);
+                    if p.kind == PlatformKind::BreakImmediately {
+                        glass_spikes += 1;
+                    }
+                }
+                if p.vertical {
+                    lifts += 1;
+                    assert!(p.kind == PlatformKind::Moving && p.spring.is_none());
+                    assert!(p.y >= p.base_y - VERTICAL_TRAVEL && p.y <= p.base_y);
+                }
+                assert!(p.ghost.is_none());
+            }
+            drinks += power_ups
+                .iter()
+                .filter(|p| p.kind == PowerUpKind::EnergyDrink)
+                .count();
+            assert!(power_ups.iter().all(|p| p.kind != PowerUpKind::GoddessHalo));
+            assert!(enemies.iter().all(|e| e.kind != EnemyKind::WingedSlime));
+        }
+        assert!(
+            spikes > 50 && glass_spikes > 5,
+            "{spikes} spikes, {glass_spikes} on glass"
+        );
+        assert!(lifts > 20, "{lifts} up/down pads");
+        assert!(drinks > 3, "{drinks} energy drinks");
+    }
+
+    #[test]
+    fn spikes_always_leave_room_to_land_beside_them() {
+        let (platforms, _, _) = generate_stage(3, Stage::Two, 2500.0, 6000.0);
+        for p in platforms.iter().filter(|p| p.spike.is_some()) {
+            let off = p.spike.unwrap().offset.abs();
+            assert!(
+                off + SPIKE_W / 2.0 <= PAD_W / 2.0 - 4.0,
+                "spike hangs off the pad"
+            );
+        }
+    }
+
+    #[test]
+    fn up_down_pads_sweep_clear_of_every_other_pad() {
+        for seed in 0..20 {
+            let (platforms, _, _) = generate_stage(seed, Stage::Two, 2500.0, 6000.0);
+            for v in platforms.iter().filter(|p| p.vertical) {
+                let top = v.base_y - VERTICAL_TRAVEL;
+                for o in &platforms {
+                    if std::ptr::eq(o, v) {
+                        continue;
+                    }
+                    let in_way = wrap_dist(o.x, v.x) < PAD_W
+                        && layout_y(o) > top + PAD_H
+                        && layout_y(o) < v.base_y - PAD_H;
+                    assert!(
+                        !in_way || o.vertical,
+                        "seed {seed}: {:?} at ({}, {}) sits in the sweep at x {} {}..{}",
+                        o.kind,
+                        o.x,
+                        o.y,
+                        v.x,
+                        top,
+                        v.base_y
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stage_path_stays_within_jump_reach() {
+        for stage in [Stage::Two, Stage::WorldsEnd] {
+            for seed in 0..10 {
+                let (platforms, _, _) = generate_stage(seed, stage, 2500.0, 9000.0);
+                let mut path: Vec<&Platform> = platforms.iter().filter(|p| p.guaranteed).collect();
+                path.sort_by(|a, b| layout_y(b).total_cmp(&layout_y(a)));
+                for w in path.windows(2) {
+                    let gap = layout_y(w[0]) - layout_y(w[1]);
+                    assert!(gap <= MAX_GAP, "{stage:?} seed {seed}: gap {gap}");
+                    let horizontal = |p: &Platform| p.kind == PlatformKind::Moving && !p.vertical;
+                    if !horizontal(w[0]) && !horizontal(w[1]) && gap > 1.0 {
+                        assert!(
+                            wrap_dist(w[0].x, w[1].x) <= max_reach_dx(gap) + 0.01,
+                            "{stage:?} seed {seed}: out of reach at y {}",
+                            w[1].y
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn worlds_end_adds_ghost_pads_winged_slimes_and_the_goddess_halo() {
+        let (mut ghosts, mut winged, mut halos, mut spikes) = (0, 0, 0, 0);
+        for seed in 0..40 {
+            let (platforms, power_ups, enemies) =
+                generate_stage(seed, Stage::WorldsEnd, 5000.0, 9000.0);
+            ghosts += platforms.iter().filter(|p| p.ghost.is_some()).count();
+            spikes += platforms.iter().filter(|p| p.spike.is_some()).count();
+            winged += enemies
+                .iter()
+                .filter(|e| e.kind == EnemyKind::WingedSlime)
+                .count();
+            halos += power_ups
+                .iter()
+                .filter(|p| p.kind == PowerUpKind::GoddessHalo)
+                .count();
+        }
+        assert!(ghosts > 100, "{ghosts} ghost pads");
+        assert!(winged > 10, "{winged} winged slimes");
+        assert!(halos > 4, "{halos} goddess halos");
+        assert!(spikes > 30, "stage 2 mechanics stay: {spikes} spikes");
+    }
+
+    #[test]
+    fn restart_keeps_enemies_away_from_the_safe_pad() {
+        for seed in 0..30 {
+            let (_, _, enemies) = generate_stage(seed, Stage::WorldsEnd, 5000.0, 6000.0);
+            let pad_y = FLOOR_Y - 5000.0 * 10.0;
+            for e in &enemies {
+                assert!(
+                    e.pos.y < pad_y - SAFE_ENEMY_CLEARANCE + ENEMY_BAND,
+                    "seed {seed}"
+                );
+                assert!(
+                    e.pos.y < pad_y - 300.0,
+                    "seed {seed}: enemy {} above the pad",
+                    pad_y - e.pos.y
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ghost_pads_fade_then_flash_back_on_a_bounce() {
+        let mut p = Platform::new(PlatformKind::Regular, 100.0, 100.0);
+        p.ghost = Some(Ghost {
+            t: None,
+            fade: GHOST_FADE_S,
+        });
+        assert_eq!(p.alpha(), 1.0);
+        p.update();
+        assert_eq!(p.alpha(), 1.0, "no fade before entering the screen");
+        p.ghost.as_mut().unwrap().t = Some(0.0);
+        for _ in 0..(GHOST_FADE_S / DT) as usize / 2 {
+            p.update();
+        }
+        assert!((p.alpha() - 0.5).abs() < 0.02, "{}", p.alpha());
+        for _ in 0..(GHOST_FADE_S / DT) as usize {
+            p.update();
+        }
+        assert_eq!(p.alpha(), 0.0);
+        assert!(p.solid(), "an invisible ghost pad still works");
+        let g = p.ghost.as_mut().unwrap();
+        g.t = Some(0.0);
+        g.fade = GHOST_REFADE_S;
+        assert_eq!(p.alpha(), 1.0);
+        for _ in 0..(GHOST_REFADE_S / DT) as usize + 1 {
+            p.update();
+        }
+        assert_eq!(p.alpha(), 0.0);
+    }
+
+    #[test]
+    fn up_down_pads_travel_400_px() {
+        let mut p = Platform::new(PlatformKind::Moving, 100.0, 1000.0);
+        p.vertical = true;
+        p.speed = 100.0;
+        p.dir = -1.0;
+        let (mut lo, mut hi) = (p.y, p.y);
+        for _ in 0..(12.0 / DT) as usize {
+            p.update();
+            lo = lo.min(p.y);
+            hi = hi.max(p.y);
+            assert_eq!(p.x, 100.0);
+        }
+        assert_eq!(hi, 1000.0);
+        assert!((hi - lo - VERTICAL_TRAVEL).abs() < 0.01, "{}", hi - lo);
     }
 
     #[test]

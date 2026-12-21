@@ -102,6 +102,9 @@ impl Play {
         let seed = (u64::from(cx.rng.next_u32()) << 32) | u64::from(cx.rng.next_u32());
         let mut game = GameState::new(cx.loadout(), seed);
         game.set_debug_event(cx.debug_event);
+        if let Some(m) = cx.debug_height {
+            game.start_at_height(m);
+        }
         game.set_best_m(cx.save.best_height_m);
         game.set_chat(std::mem::take(&mut cx.chat_memory));
         game.set_chat_frequency(ChatFrequency::from_id(&cx.save.chat_frequency).multiplier());
@@ -268,6 +271,13 @@ impl Play {
         self.state = State::Running;
         self.game.shot_demo(1200);
         self.game.shot_death(anim);
+    }
+
+    /// Debug capture (`--screen-shot play_stage_*`, `play_worlds_end`): a run at `m`
+    /// meters, or the stage transition from there `shift_t` seconds in at capture time.
+    pub fn shot_stage(&mut self, m: u32, shift_t: Option<f32>) {
+        self.state = State::Running;
+        self.game.shot_stage(m, shift_t);
     }
 
     pub fn shot_chat(&mut self) {

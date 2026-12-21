@@ -101,6 +101,8 @@ pub struct Ctx {
     /// `--event <kind>` debug mode: the run forces the event cycle, implies
     /// `--force-unlock`, and never writes the save (see `flush`).
     pub debug_event: Option<DebugEvent>,
+    /// `--height <m>`: every run starts this high.
+    pub debug_height: Option<u32>,
     /// `last_launch_unix` as loaded, before this session overwrote it; 0 = none.
     pub previous_launch_unix: u64,
     /// Sub-second remainders not yet moved into `seconds_in_game` / `seconds_in_menu`.
@@ -128,6 +130,7 @@ impl Ctx {
             chat_memory: ChatMemory::default(),
             subtitle,
             debug_event: None,
+            debug_height: None,
             previous_launch_unix: 0,
             game_time_acc: 0.0,
             menu_time_acc: 0.0,
@@ -147,13 +150,13 @@ impl Ctx {
     }
 
     /// Write the save now if anything changed. Errors are logged, never fatal.
-    /// `--event` debug sessions never save progress.
+    /// `--event` and `--height` debug sessions never save progress.
     pub fn flush(&mut self) {
         if !self.dirty {
             return;
         }
         self.dirty = false;
-        if self.debug_event.is_some() {
+        if self.debug_event.is_some() || self.debug_height.is_some() {
             return;
         }
         if let Err(e) = self.save.save(&self.save_path) {

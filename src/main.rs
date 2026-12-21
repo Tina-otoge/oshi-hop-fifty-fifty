@@ -25,7 +25,7 @@ fn window_conf() -> Conf {
 #[cfg(target_os = "android")]
 #[macroquad::main(window_conf)]
 async fn main() {
-    app::run(false, None).await;
+    app::run(false, None, None).await;
 }
 
 #[cfg(not(target_os = "android"))]
@@ -187,10 +187,21 @@ fn main() {
         },
         None => None,
     };
-    // `--event` debug sessions always run force-unlocked and never save.
+    let debug_height = match arg_string(&args, "--height") {
+        Some(value) => match value.parse::<u32>() {
+            Ok(m) => Some(m),
+            Err(_) => {
+                eprintln!("usage: --height <meters>");
+                std::process::exit(2);
+            }
+        },
+        None => None,
+    };
+    // `--event` and `--height` debug sessions always run force-unlocked and never save.
+    let debug = debug_event.is_some() || debug_height.is_some();
     Window::from_config(
         window_conf(),
-        app::run(force_unlock || debug_event.is_some(), debug_event),
+        app::run(force_unlock || debug, debug_event, debug_height),
     );
 }
 
@@ -198,7 +209,7 @@ fn main() {
 fn print_help() {
     let screens = app::SHOT_SCREENS.join(", ");
     // Flag order mirrors the Debug section of README.md.
-    let rows: [(&str, &str, &[&str]); 14] = [
+    let rows: [(&str, &str, &[&str]); 15] = [
         ("--help", "show this help and exit", &[]),
         (
             "--volume <0..1>",
@@ -214,6 +225,11 @@ fn print_help() {
             "--event <kind>",
             "debug: boot straight into a run with forced events (100 m normal, event, 100 m normal, ...), unlocked, never saved",
             &["kinds: all, break, moving, wrap, money, enemy, power, raid, bunny"],
+        ),
+        (
+            "--height <m>",
+            "debug: boot straight into a run starting at that height (its stage included), unlocked, never saved",
+            &[],
         ),
         ("--gallery", "interactive sprites gallery", &[]),
         (

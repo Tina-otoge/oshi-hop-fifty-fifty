@@ -11,6 +11,7 @@ pub mod platforms;
 pub mod player;
 pub mod ruler;
 pub mod sprites;
+pub mod stages;
 
 use macroquad::color::Color;
 use macroquad::math::{Rect, Vec2};
@@ -21,7 +22,7 @@ use crate::economy::RunStats;
 use crate::render::palette::{self as pal, rgb};
 use crate::render::{self, Fonts};
 use crate::rng::Rng;
-use danmaku::{ChatEvent, ChatMemory, Danmaku};
+use danmaku::{ChatEvent, ChatMemory, Danmaku, Pool};
 use entities::{Enemy, EnemyKind, PowerUp, PowerUpKind, SHIELD_INVULN};
 use events::{
     ActiveEvent, DebugEvent, EVENT_COOLDOWN_M, EVENT_MIN_M, EVENT_ROLL_CHANCE, EVENT_SURGE_LINES,
@@ -32,6 +33,7 @@ use platforms::{FLOOR_Y, Generator, Platform, PlatformKind, SPRING_H, SPRING_HAL
 use player::{
     DT, FLIP_TIME, Flight, GRAVITY, HITBOX_H, HITBOX_W, Player, Power, TERMINAL_VY, Tuning,
 };
+use stages::Stage;
 
 /// Camera keeps the player top this far below the screen top (upward-only tracking).
 /// World pixels per displayed meter.
@@ -44,6 +46,10 @@ const JETPACK_CAMERA_RISE_SPEED: f32 = 500.0;
 const JETPACK_CAMERA_SETTLE_SPEED: f32 = 120.0;
 /// Run ends when the player top drops below `camera_top + FALL_LINE`.
 pub const FALL_LINE: f32 = 830.0 + render::EXTRA_H;
+/// Stage transitions: the safe pad lands this far under the frozen player, and nothing
+/// may sit within `SAFE_PAD_HEADROOM` above it.
+const SAFE_PAD_DROP: f32 = 70.0;
+const SAFE_PAD_HEADROOM: f32 = 230.0;
 /// Fall death (owner request, after the classic platformer pit death): a beat with the
 /// player out of sight, then a hop up from below the screen with flailing limbs.
 const DEATH_FALL_PAUSE_S: f32 = 0.35;
@@ -116,6 +122,10 @@ const SOFT_LOCK_RISE_SPEED: f32 = 50.0;
 
 /// Seconds a Superstar lasts (DESIGN §2.4); another shield refreshes it to full.
 pub const SUPERSTAR_S: f32 = 10.0;
+/// Seconds an Energy Drink boosts jumps: the Superstar launch, no invincibility.
+pub const ENERGY_S: f32 = SUPERSTAR_S;
+/// Spike landing hitbox trim on each side (px), so a toe on the edge survives.
+const SPIKE_FORGIVE: f32 = 4.0;
 /// Last seconds of a Superstar that flicker as a warning.
 pub const SUPERSTAR_WARN_S: f32 = 2.0;
 /// Superstar star-particle emission cadence.
@@ -275,6 +285,8 @@ pub enum DeathCause {
     /// "Doomed rules"): no rescue was left, so the run could no longer be saved.
     Doomed,
     Fell,
+    /// Landed on a spike (Stage 2+).
+    Spike,
 }
 
 impl DeathCause {
@@ -284,6 +296,7 @@ impl DeathCause {
             DeathCause::Enemy => danmaku::Pool::CauseEnemy,
             DeathCause::Doomed => danmaku::Pool::CauseDoomed,
             DeathCause::Fell => danmaku::Pool::CauseFell,
+            DeathCause::Spike => danmaku::Pool::CauseSpike,
         }
     }
 }
@@ -611,6 +624,8 @@ pub struct GameState {
     shield_equipped_t: Option<f32>,
     /// Seconds of Superstar left (DESIGN §2.4); 0 while inactive.
     pub superstar: f32,
+    /// Seconds of Energy Drink left; 0 while inactive.
+    pub energy: f32,
     best_m: u32,
     trail_t: f32,
     trail_n: u32,
@@ -625,10 +640,14 @@ pub struct GameState {
     /// right after); feeds the Doomed chat's vanished-pad lines (docs/chat-triggers.md).
     last_bounce: Option<(PlatformKind, bool)>,
     enemy_death: bool,
+    spike_death: bool,
     /// The enemy that ended the run, for the game over cause line.
     killer: Option<EnemyKind>,
     death: Option<DeathContext>,
     dying: Option<Dying>,
+    /// Current stage and the transition into it while it plays (`stages`).
+    stage: Stage,
+    shift: Option<stages::Shift>,
     /// How far above its spot the player is drawn, and its opacity (the run intro's
     /// entrance).
     entrance_offset: f32,
@@ -726,6 +745,7 @@ impl GameState {
             shield_hits: 0,
             shield_equipped_t: None,
             superstar: 0.0,
+            energy: 0.0,
             best_m: 0,
             trail_t: 0.0,
             trail_n: 0,
@@ -736,9 +756,12 @@ impl GameState {
             baited: false,
             last_bounce: None,
             enemy_death: false,
+            spike_death: false,
             killer: None,
             death: None,
             dying: None,
+            stage: Stage::One,
+            shift: None,
             entrance_offset: 0.0,
             entrance_alpha: 1.0,
             viewers_f: viewer_target(0),
@@ -1040,7 +1063,19 @@ impl GameState {
             self.step_dying(&mut ev);
             return ev;
         }
+        if let Some(shift) = &mut self.shift {
+            shift.t += DT;
+            if shift.holds() {
+                self.chat.update(DT, self.height_m(), self.best_m);
+                self.step_shift(&mut ev);
+                return ev;
+            }
+            if !shift.visible() {
+                self.shift = None;
+            }
+        }
         self.superstar = (self.superstar - DT).max(0.0);
+        self.energy = (self.energy - DT).max(0.0);
         self.hint_t += DT;
         if input.steer.abs() > 0.05 || input.drag_target_x.is_some() {
             self.steered = true;
@@ -1069,6 +1104,7 @@ impl GameState {
         self.power_fx();
         self.superstar_fx();
         self.update_camera();
+        self.wake_ghosts();
         self.update_viewers();
         self.chat.set_viewers(self.viewers());
         self.chat.set_combo(self.fresh_streak);
@@ -1093,6 +1129,7 @@ impl GameState {
         self.cull();
         self.update_doomed();
         self.check_death(&mut ev);
+        self.check_stage(&mut ev);
         ev
     }
 
@@ -1265,8 +1302,16 @@ impl GameState {
     }
 }
 
-fn crosses(prev_feet: f32, feet: f32, top: f32) -> bool {
-    prev_feet <= top + LANDING_SLACK && feet >= top
+/// Feet crossed a surface that moved from `prev_top` to `top` this step (up/down movers).
+fn crosses_moving(prev_feet: f32, feet: f32, prev_top: f32, top: f32) -> bool {
+    prev_feet <= prev_top + LANDING_SLACK && feet >= top
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hit {
+    Pad,
+    Spring,
+    Spike,
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
@@ -1290,36 +1335,53 @@ impl GameState {
     /// Superstar (DESIGN §2.4): every jump after a bounce gets the bumper launch
     /// and salto, never weaker than the pad's own launch.
     fn superstar_launch(&mut self, base_vy: f32) -> f32 {
-        if self.superstar <= 0.0 {
+        if self.superstar > 0.0 {
+            self.player.flip = FLIP_TIME;
+        } else if self.energy <= 0.0 {
             return base_vy;
         }
-        self.player.flip = FLIP_TIME;
         base_vy.min(self.tune.bumper_vy)
     }
 
     fn land(&mut self, prev_feet: f32, ev: &mut Vec<GameEvent>) {
         let feet = self.player.pos.y;
-        let mut hits: Vec<(f32, usize, bool)> = Vec::new();
+        let mut hits: Vec<(f32, usize, Hit)> = Vec::new();
         for (i, p) in self.platforms.iter().enumerate() {
             if !p.solid() {
                 continue;
             }
+            let rise = p.prev_y - p.y;
             if let Some(sx) = p.spring_x() {
                 let top = p.y - SPRING_H;
-                if crosses(prev_feet, feet, top)
+                if crosses_moving(prev_feet, feet, top + rise, top)
                     && self.overlaps_x(sx - SPRING_HALF_W, sx + SPRING_HALF_W)
                 {
-                    hits.push((top, i, true));
+                    hits.push((top, i, Hit::Spring));
+                }
+            }
+            if let Some(kx) = p.spike_x() {
+                let top = p.y - platforms::SPIKE_H;
+                let half = platforms::SPIKE_W / 2.0 - SPIKE_FORGIVE;
+                if crosses_moving(prev_feet, feet, top + rise, top)
+                    && self.overlaps_x(kx - half, kx + half)
+                {
+                    hits.push((top, i, Hit::Spike));
                 }
             }
             let half = platforms::PAD_W / 2.0;
-            if crosses(prev_feet, feet, p.y) && self.overlaps_x(p.x - half, p.x + half) {
-                hits.push((p.y, i, false));
+            if crosses_moving(prev_feet, feet, p.prev_y, p.y)
+                && self.overlaps_x(p.x - half, p.x + half)
+            {
+                hits.push((p.y, i, Hit::Pad));
             }
         }
         hits.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (top, i, spring) in hits {
+        for (top, i, hit) in hits {
             let kind = self.platforms[i].kind;
+            if hit == Hit::Spike && !self.spike_contact(i, ev) {
+                return;
+            }
+            let spring = hit == Hit::Spring;
             if !spring && kind == PlatformKind::BreakImmediately {
                 self.shatter_glass(i);
                 self.baited = true;
@@ -1353,6 +1415,11 @@ impl GameState {
             } else {
                 self.spring_chain = 0;
                 self.count_fresh_landing(i);
+            }
+            self.count_spikes_dodged(top);
+            if let Some(g) = &mut self.platforms[i].ghost {
+                g.t = Some(0.0);
+                g.fade = platforms::GHOST_REFADE_S;
             }
             if top < FLOOR_Y && top - self.cam_top > NEAR_DEATH_SCREEN_Y {
                 self.chat.event(ChatEvent::NearDeath);
@@ -1467,6 +1534,80 @@ impl GameState {
         }
     }
 
+    /// Landing on spike `i`'s points: a Superstar smashes them, a shield is spent on them
+    /// (whatever hits it had left), otherwise the run ends like an enemy hit. Returns
+    /// whether the landing goes on as a normal bounce off the pad.
+    fn spike_contact(&mut self, i: usize, ev: &mut Vec<GameEvent>) -> bool {
+        let at = Vec2::new(
+            self.platforms[i].spike_x().unwrap_or(self.platforms[i].x),
+            self.platforms[i].y - platforms::SPIKE_H / 2.0,
+        );
+        let seed = self.seed();
+        if self.superstar > 0.0 || self.player.shield || self.player.invulnerable() {
+            self.platforms[i].spike = None;
+            if self.superstar > 0.0 {
+                self.chat.loud(Pool::SpikeSmash);
+                ev.push(GameEvent::Sfx(Sfx::EnemyPop));
+            } else if self.player.shield {
+                self.player.shield = false;
+                self.shield_hits = 0;
+                self.player.invuln = SHIELD_INVULN;
+                self.chat.event(ChatEvent::ShieldLost);
+                self.chat.loud(Pool::SpikeSmash);
+                ev.push(GameEvent::Sfx(Sfx::ShieldBreak));
+                self.particles
+                    .popup(at - Vec2::new(0.0, 40.0), "SHIELD!", rgb(0xCA8A04));
+            }
+            ev.push(GameEvent::Shake(3.0, 0.12));
+            self.particles.burst(
+                at,
+                10,
+                220.0,
+                6.0,
+                rgb(0xCBD5E1),
+                Shape::Diamond,
+                0.45,
+                seed,
+            );
+            return true;
+        }
+        self.player.pos.y = self.platforms[i].y - platforms::SPIKE_H;
+        self.player.start_tumble();
+        self.spike_death = true;
+        self.start_dying(DeathAnim::Enemy, ev);
+        ev.push(GameEvent::Shake(4.0, 0.14));
+        self.particles
+            .burst(at, 8, 200.0, 6.0, rgb(0xF87171), Shape::Square, 0.4, seed);
+        false
+    }
+
+    /// Ghost pads start fading once their top is on screen.
+    fn wake_ghosts(&mut self) {
+        let bottom = self.cam_top + render::LOGICAL_H;
+        for p in &mut self.platforms {
+            if let Some(g) = &mut p.ghost
+                && g.t.is_none()
+                && p.y > self.cam_top
+                && p.y < bottom
+            {
+                g.t = Some(0.0);
+            }
+        }
+    }
+
+    /// Spikes dodged: every spiked pad below a landing counts once.
+    fn count_spikes_dodged(&mut self, top: f32) {
+        for p in &mut self.platforms {
+            if let Some(s) = &mut p.spike
+                && !s.dodged
+                && p.y > top + 1.0
+            {
+                s.dodged = true;
+                self.stats.spikes_dodged += 1;
+            }
+        }
+    }
+
     /// Start the shatter animation. Chat only reacts to glass if the run dies on it.
     fn shatter_glass(&mut self, i: usize) {
         self.platforms[i].shatter = Some(0.0);
@@ -1491,6 +1632,7 @@ impl GameState {
         let color = match kind {
             EnemyKind::Slime => rgb(0xF87171),
             EnemyKind::Cloud => rgb(0x94A3B8),
+            EnemyKind::WingedSlime => rgb(0xA78BFA),
         };
         let seed = self.seed();
         self.particles
@@ -1503,7 +1645,7 @@ impl GameState {
         }
         self.stats.enemies_defeated += 1;
         match kind {
-            EnemyKind::Slime => self.stats.slimes_defeated += 1,
+            EnemyKind::Slime | EnemyKind::WingedSlime => self.stats.slimes_defeated += 1,
             EnemyKind::Cloud => self.stats.clouds_defeated += 1,
         }
     }
@@ -1622,6 +1764,28 @@ impl GameState {
                     self.particles
                         .popup(at - Vec2::new(0.0, 20.0), label, rgb(0x0E7490));
                 }
+                PowerUpKind::EnergyDrink => {
+                    self.stats.energy_drinks += 1;
+                    self.energy = ENERGY_S;
+                    self.chat.loud(Pool::EnergyDrink);
+                    ev.push(GameEvent::Sfx(Sfx::PowerupStart));
+                    self.particles
+                        .popup(at - Vec2::new(0.0, 20.0), "ENERGY DRINK!", rgb(0x4D7C0F));
+                }
+                PowerUpKind::GoddessHalo => {
+                    self.stats.goddess_halos += 1;
+                    let total = self.tune.goddess_halo_time;
+                    self.player.power = Some(Power {
+                        kind: Flight::GoddessHalo,
+                        left: total,
+                        total,
+                    });
+                    self.chat.loud(Pool::GoddessHalo);
+                    ev.push(GameEvent::Sfx(Sfx::Superstar));
+                    ev.push(GameEvent::Shake(3.0, 0.15));
+                    self.particles
+                        .popup(at - Vec2::new(0.0, 20.0), "GODDESS HALO!", rgb(0xB45309));
+                }
             }
         }
     }
@@ -1658,6 +1822,17 @@ impl GameState {
                 if k != ((self.time - DT) / 0.15).floor() {
                     self.particles
                         .ring(c, 34.0, pal::with_alpha(pal::CYAN, 0.9), 0.45);
+                }
+            }
+            Flight::GoddessHalo => {
+                let x = c.x + (particles::hash01(seed, 1) - 0.5) * 70.0;
+                let y = c.y + (particles::hash01(seed, 2) - 0.2) * 50.0;
+                self.particles
+                    .streak(Vec2::new(x, y), Vec2::new(0.0, 900.0), pal::GOLD_LIGHT);
+                let k = (self.time / 0.2).floor();
+                if k != ((self.time - DT) / 0.2).floor() {
+                    self.particles
+                        .ring(c, 40.0, pal::with_alpha(pal::GOLD, 0.8), 0.4);
                 }
             }
         }
@@ -1935,7 +2110,13 @@ impl GameState {
                 PlatformKind::BreakAfterUse if p.bounces_left == 0 => continue,
                 _ => self.tune.jump_vy,
             };
-            let moving = p.kind == PlatformKind::Moving;
+            let moving = p.kind == PlatformKind::Moving && !p.vertical;
+            // An up/down mover counts at its highest point: it gets there on its own.
+            let p_top = if p.vertical {
+                p.base_y - platforms::VERTICAL_TRAVEL
+            } else {
+                p.y
+            };
             let (x_lo, x_hi) = if moving {
                 (
                     platforms::MOVE_MIN_X - pad_half,
@@ -1945,7 +2126,7 @@ impl GameState {
                 (p.x - pad_half, p.x + pad_half)
             };
             push(Landable {
-                top: p.y,
+                top: p_top,
                 x_lo,
                 x_hi,
                 launch_vy,
@@ -2092,6 +2273,7 @@ impl GameState {
             run_time: self.time,
         });
         self.superstar = 0.0;
+        self.energy = 0.0;
         self.player.power = None;
         self.player.vel = Vec2::ZERO;
         ev.push(GameEvent::Sfx(Sfx::GameOver));
@@ -2142,6 +2324,183 @@ impl GameState {
 
     pub fn entrance(&self) -> (f32, f32) {
         (self.entrance_offset, self.entrance_alpha)
+    }
+
+    pub fn stage(&self) -> Stage {
+        self.stage
+    }
+
+    /// The stage transition while it plays or its title fades (`None` otherwise).
+    pub fn shift(&self) -> Option<&stages::Shift> {
+        self.shift.as_ref()
+    }
+
+    /// Height the background is drawn at: its look follows the stage.
+    pub fn background_height(&self) -> f32 {
+        let h = self.height_m() as f32;
+        match &self.shift {
+            Some(s) if s.holds() => s.background_height(h),
+            _ => stages::background_height(self.stage, h),
+        }
+    }
+
+    /// Screen y above which the new layout is already revealed during a transition
+    /// (pads, pickups and enemies below it are not drawn yet); `None` when all show.
+    pub fn reveal_line(&self) -> Option<f32> {
+        let s = self
+            .shift
+            .as_ref()
+            .filter(|s| s.holds() && s.regenerated())?;
+        Some(s.revealed() * render::LOGICAL_H)
+    }
+
+    /// Crossing a stage line starts the transition into the next stage.
+    fn check_stage(&mut self, ev: &mut Vec<GameEvent>) {
+        if self.over || self.dying.is_some() || self.shift.is_some() {
+            return;
+        }
+        let Some((next, at_m)) = self.stage.next() else {
+            return;
+        };
+        if self.height_m() < at_m {
+            return;
+        }
+        self.shift = Some(stages::Shift::new(self.stage, next));
+        self.player.vel = Vec2::ZERO;
+        // A themed event never straddles a stage: it simply stops here.
+        if self.event.take().is_some() {
+            self.generator.set_event(None);
+            self.chat.set_raid(false);
+        }
+        self.event_marks.clear();
+        self.event_roll_m = (self.height_m() / SCREEN_M + 1) * SCREEN_M;
+        self.chat.new_stage(next);
+        ev.push(GameEvent::Sfx(Sfx::Superstar));
+        ev.push(GameEvent::Shake(5.0, 0.3));
+    }
+
+    /// One frozen step of the transition: clear the world bottom to top, then rebuild
+    /// it for the new stage (`stages` timeline).
+    fn step_shift(&mut self, ev: &mut Vec<GameEvent>) {
+        let Some(shift) = self.shift else {
+            return;
+        };
+        let cleared = shift.cleared();
+        if cleared > 0.0 && !shift.regenerated() {
+            let line = self.cam_top + render::LOGICAL_H * (1.0 - cleared);
+            let seed = self.seed();
+            let mut poofs = Vec::new();
+            self.platforms.retain(|p| {
+                let gone = p.y > line;
+                if gone {
+                    poofs.push(p.center());
+                }
+                !gone
+            });
+            self.power_ups.retain(|p| {
+                let gone = p.pos.y > line;
+                if gone {
+                    poofs.push(p.pos);
+                }
+                !gone
+            });
+            self.enemies.retain(|e| {
+                let gone = e.pos.y > line;
+                if gone {
+                    poofs.push(e.pos);
+                }
+                !gone
+            });
+            for (i, at) in poofs.into_iter().enumerate() {
+                self.particles.burst(
+                    at,
+                    5,
+                    160.0,
+                    6.0,
+                    pal::WHITE,
+                    Shape::Diamond,
+                    0.4,
+                    seed.wrapping_add(i as u32 * 7),
+                );
+            }
+        }
+        if shift.regenerated() && self.stage != shift.to {
+            self.stage = shift.to;
+            self.platforms.clear();
+            self.power_ups.clear();
+            self.enemies.clear();
+            self.place_safe_pad(self.player.pos.x, self.player.pos.y + SAFE_PAD_DROP);
+            ev.push(GameEvent::Sfx(Sfx::PowerupStart));
+        }
+    }
+
+    /// A plain pad at `(x, y)` with nothing on or right above it, then a fresh layout
+    /// generated from there for the current stage (stage transitions, debug runs).
+    fn place_safe_pad(&mut self, x: f32, y: f32) {
+        let x = x.clamp(platforms::STATIC_MIN_X, platforms::STATIC_MAX_X);
+        let mut pad = Platform::new(PlatformKind::Regular, x, y);
+        pad.used = true;
+        self.platforms.push(pad);
+        self.generator.restart_at(x, y, self.stage);
+        self.generate();
+        // Nothing may sit right above the pad: bouncing on it forever stays safe.
+        let side = if x < 240.0 { 1.0 } else { -1.0 };
+        let aside = (x + side * (platforms::PAD_W + 30.0))
+            .clamp(platforms::STATIC_MIN_X, platforms::STATIC_MAX_X);
+        for p in self.platforms.iter_mut().skip(1) {
+            let over = p.y < y && p.y > y - SAFE_PAD_HEADROOM;
+            let moving_across = p.kind == PlatformKind::Moving && !p.vertical;
+            if over && (moving_across || (p.x - x).abs() < platforms::PAD_W + 12.0) {
+                if moving_across {
+                    p.kind = PlatformKind::Regular;
+                    p.speed = 0.0;
+                }
+                // A pickup hovering on the pad moves with it.
+                for pu in &mut self.power_ups {
+                    if (pu.pos.x - p.x).abs() < 1.0 && pu.pos.y < p.y && pu.pos.y > p.y - 80.0 {
+                        pu.pos.x = aside;
+                    }
+                }
+                p.x = aside;
+            }
+        }
+        self.power_ups.retain(|pu| {
+            let over = pu.pos.y < y && pu.pos.y > y - SAFE_PAD_HEADROOM - 40.0;
+            !(over && (pu.pos.x - x).abs() < platforms::PAD_W)
+        });
+    }
+
+    /// Debug run (`--height <m>`): start on a safe pad at `m` meters, already in the
+    /// stage of that height, with the layout generated around it.
+    pub fn start_at_height(&mut self, m: u32) {
+        let pad_y = FLOOR_Y - m as f32 * PX_PER_M;
+        self.max_climb = m as f32 * PX_PER_M;
+        self.stage = Stage::at(m);
+        self.platforms.clear();
+        self.power_ups.clear();
+        self.enemies.clear();
+        self.player.pos = Vec2::new(240.0, pad_y);
+        self.player.vel = Vec2::ZERO;
+        self.cam_top = self.player.top() - CAMERA_LEAD;
+        self.event_roll_m = (m / SCREEN_M + 1) * SCREEN_M;
+        self.chat.skip_milestones_below(m);
+        self.place_safe_pad(240.0, pad_y);
+    }
+
+    /// `--screen-shot` stage captures: a debug-height run at `m`, and with `shift_t` the
+    /// transition into the next stage already running, `shift_t` seconds in once the
+    /// capture's one second of frames has played.
+    pub fn shot_stage(&mut self, m: u32, shift_t: Option<f32>) {
+        self.start_at_height(m);
+        let (Some(t), Some((_, at_m))) = (shift_t, self.stage.next()) else {
+            return;
+        };
+        self.max_climb = at_m as f32 * PX_PER_M;
+        let mut ev = Vec::new();
+        self.check_stage(&mut ev);
+        if let Some(shift) = &mut self.shift {
+            shift.t = t - 1.0;
+        }
     }
 
     /// The death animation's look, while it plays (`None` before and after).
@@ -2258,8 +2617,10 @@ impl GameState {
         match self.context().cause {
             DeathCause::Enemy => match self.killer {
                 Some(EnemyKind::Cloud) => "enemy_cloud",
+                Some(EnemyKind::WingedSlime) => "enemy_winged_slime",
                 _ => "enemy_slime",
             },
+            DeathCause::Spike => "spike",
             DeathCause::Doomed => "doomed",
             _ if self.soft_locked => "soft_lock",
             DeathCause::Glass => "glass",
@@ -2273,6 +2634,8 @@ impl GameState {
         let pb = self.best_m >= 100 && height_m > self.best_m;
         let cause = if self.enemy_death {
             DeathCause::Enemy
+        } else if self.spike_death {
+            DeathCause::Spike
         } else if self.doomed {
             DeathCause::Doomed
         } else if self.baited {
@@ -2321,6 +2684,7 @@ impl GameState {
         if show_touch_hud {
             hud::draw_touch_hud(self);
         }
+        sprites::draw_shift(self, fonts);
     }
 }
 
@@ -2488,6 +2852,249 @@ mod tests {
             min = min.min(g.player.pos.y);
         }
         start - min
+    }
+
+    fn spike_pad(g: &mut GameState) {
+        single_pad(g, PlatformKind::Regular, false);
+        g.platforms[0].spike = Some(platforms::Spike {
+            offset: 0.0,
+            dodged: false,
+        });
+    }
+
+    fn run_steps(g: &mut GameState, n: usize) -> Vec<GameEvent> {
+        let mut out = Vec::new();
+        for _ in 0..n {
+            out.extend(g.update(&GameInput::default()));
+        }
+        out
+    }
+
+    #[test]
+    fn landing_on_a_spike_kills_like_an_enemy_but_is_not_one() {
+        let mut g = with_char("mochi_tan");
+        spike_pad(&mut g);
+        let ev = run_steps(&mut g, 60);
+        assert!(ev.contains(&GameEvent::DeathStarted));
+        assert!(g.death_pose().unwrap().gray);
+        assert_eq!(g.context().cause, DeathCause::Spike);
+        assert_eq!(g.death_cause_key(), "spike");
+        assert_eq!(g.stats.enemies_defeated, 0);
+        assert_eq!(g.killer, None);
+    }
+
+    #[test]
+    fn landing_beside_a_spike_or_jumping_up_through_it_is_safe() {
+        let mut g = with_char("mochi_tan");
+        spike_pad(&mut g);
+        g.player.pos.x = 240.0 + 42.0;
+        let ev = run_steps(&mut g, 60);
+        assert!(!ev.contains(&GameEvent::DeathStarted));
+        assert!(g.platforms[0].spike.is_some());
+
+        let mut g = with_char("mochi_tan");
+        spike_pad(&mut g);
+        g.player.pos = Vec2::new(240.0, FLOOR_Y + 40.0);
+        g.player.vel = Vec2::new(0.0, -700.0);
+        let ev = run_steps(&mut g, 10);
+        assert!(
+            !ev.contains(&GameEvent::DeathStarted),
+            "rising through is safe"
+        );
+    }
+
+    #[test]
+    fn a_shield_is_spent_on_a_spike_and_both_are_gone() {
+        let mut g = with_char("mochi_tan");
+        spike_pad(&mut g);
+        g.player.shield = true;
+        g.shield_hits = 2;
+        let ev = run_steps(&mut g, 60);
+        assert!(!ev.contains(&GameEvent::DeathStarted));
+        assert!(
+            !g.player.shield,
+            "the whole shield goes, whatever hits it had left"
+        );
+        assert!(g.platforms[0].spike.is_none());
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::ShieldBreak)));
+    }
+
+    #[test]
+    fn superstar_smashes_a_spike_and_keeps_the_shield() {
+        let mut g = with_char("mochi_tan");
+        spike_pad(&mut g);
+        g.superstar = SUPERSTAR_S;
+        g.player.shield = true;
+        let ev = run_steps(&mut g, 60);
+        assert!(!ev.contains(&GameEvent::DeathStarted));
+        assert!(g.platforms[0].spike.is_none());
+        assert!(g.player.shield);
+        assert_eq!(g.stats.enemies_defeated, 0, "a spike is not an enemy");
+    }
+
+    #[test]
+    fn a_landing_above_a_spiked_pad_counts_it_dodged_once() {
+        let mut g = with_char("mochi_tan");
+        spike_pad(&mut g);
+        g.platforms
+            .push(Platform::new(PlatformKind::Regular, 240.0, FLOOR_Y - 120.0));
+        g.platforms[0].x = 60.0;
+        g.player.pos = Vec2::new(240.0, FLOOR_Y - 160.0);
+        run_steps(&mut g, 200);
+        assert!(g.dying.is_none());
+        assert_eq!(g.stats.spikes_dodged, 1, "several landings, one spike");
+    }
+
+    #[test]
+    fn energy_drink_boosts_jumps_without_salto_or_invincibility() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        let normal = apex_after_bounce(&mut g);
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        g.power_ups.push(PowerUp {
+            pos: g.player.center(),
+            kind: PowerUpKind::EnergyDrink,
+            phase: 0.0,
+        });
+        g.update(&GameInput::default());
+        assert!((g.energy - ENERGY_S).abs() < 0.05);
+        assert_eq!(g.stats.energy_drinks, 1);
+        let boosted = apex_after_bounce(&mut g);
+        assert!(boosted > normal * 1.5, "{boosted} vs {normal}");
+        assert_eq!(g.superstar, 0.0);
+        assert_eq!(g.player.flip, 0.0, "no salto");
+        run_steps(&mut g, (ENERGY_S / DT) as usize);
+        assert_eq!(g.energy, 0.0);
+    }
+
+    #[test]
+    fn goddess_halo_flies_up_fast_for_ten_seconds() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        g.power_ups.push(PowerUp {
+            pos: g.player.center(),
+            kind: PowerUpKind::GoddessHalo,
+            phase: 0.0,
+        });
+        g.update(&GameInput::default());
+        let power = g.player.power.expect("flying");
+        assert_eq!(power.kind, Flight::GoddessHalo);
+        assert!((power.left - 10.0).abs() < 0.05);
+        assert_eq!(g.stats.goddess_halos, 1);
+        let y0 = g.player.pos.y;
+        run_steps(&mut g, 60);
+        assert!(y0 - g.player.pos.y > 1000.0, "{}", y0 - g.player.pos.y);
+    }
+
+    #[test]
+    fn a_rising_up_down_pad_catches_a_falling_player() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Moving, false);
+        let p = &mut g.platforms[0];
+        p.vertical = true;
+        p.speed = 400.0;
+        p.dir = -1.0;
+        p.base_y = FLOOR_Y + 200.0;
+        g.player.pos = Vec2::new(240.0, FLOOR_Y - 2.0);
+        g.player.vel = Vec2::new(0.0, 10.0);
+        let ev = run_steps(&mut g, 3);
+        assert!(g.player.vel.y < 0.0, "bounced");
+        assert!(ev.contains(&GameEvent::Sfx(Sfx::Jump)));
+    }
+
+    #[test]
+    fn ghost_pads_fade_once_on_screen_and_flash_back_when_bounced_on() {
+        let mut g = with_char("mochi_tan");
+        single_pad(&mut g, PlatformKind::Regular, false);
+        g.platforms[0].ghost = Some(platforms::Ghost {
+            t: None,
+            fade: platforms::GHOST_FADE_S,
+        });
+        let far = Platform {
+            ghost: g.platforms[0].ghost,
+            ..Platform::new(PlatformKind::Regular, 100.0, g.cam_top - 300.0)
+        };
+        g.platforms.push(far);
+        g.update(&GameInput::default());
+        assert!(g.platforms[0].ghost.unwrap().t.is_some());
+        assert!(
+            g.platforms[1].ghost.unwrap().t.is_none(),
+            "off screen: still solid looking"
+        );
+        run_steps(&mut g, 60);
+        let ghost = g.platforms[0].ghost.unwrap();
+        assert_eq!(
+            ghost.fade,
+            platforms::GHOST_REFADE_S,
+            "the bounce flashes it back"
+        );
+    }
+
+    fn safe_pad_under(g: &GameState) -> &Platform {
+        g.platforms
+            .iter()
+            .filter(|p| p.y >= g.player.pos.y - 1.0 && (p.x - g.player.pos.x).abs() < 30.0)
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .expect("a pad under the player")
+    }
+
+    #[test]
+    fn stage_lines_play_the_shift_then_bouncing_in_place_is_safe_forever() {
+        for (start, to) in [(2496, Stage::Two), (4996, Stage::WorldsEnd)] {
+            for seed in 0..100 {
+                let mut g = GameState::new(LOADOUT, seed);
+                g.start_at_height(start);
+                assert!(g.stage() < to);
+                let mut n = 0;
+                while g.shift().is_none() {
+                    g.update(&GameInput::default());
+                    n += 1;
+                    assert!(n < 600, "seed {seed}: never reached the line");
+                }
+                assert_eq!(g.player.vel, Vec2::ZERO);
+                let frozen = g.player.pos;
+                run_steps(&mut g, (stages::LOOK_TO_S / DT) as usize - 4);
+                assert_eq!(g.player.pos, frozen, "seed {seed}: frozen");
+                run_steps(&mut g, 10);
+                assert_eq!(g.stage(), to);
+                let pad = safe_pad_under(&g);
+                assert_eq!(pad.kind, PlatformKind::Regular);
+                assert!(pad.spike.is_none() && pad.spring.is_none() && pad.ghost.is_none());
+                let pad_y = pad.y;
+                run_steps(&mut g, ((stages::END_S + 1.0) / DT) as usize);
+                assert!(g.shift().is_none());
+                for _ in 0..(40.0 / DT) as usize {
+                    g.update(&GameInput::default());
+                    assert!(
+                        g.dying.is_none() && !g.over,
+                        "{to:?} seed {seed}: died idling on the safe pad: {:?}",
+                        g.context().cause
+                    );
+                }
+                assert!(
+                    (g.player.pos.y - pad_y).abs() < 250.0,
+                    "{to:?} seed {seed}: carried away from the safe pad"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_debug_height_run_starts_in_that_stage_without_a_shift() {
+        let mut g = with_char("mochi_tan");
+        g.start_at_height(3000);
+        assert_eq!(g.stage(), Stage::Two);
+        assert!(g.height_m() >= 3000);
+        assert!(g.shift().is_none());
+        assert_eq!(
+            g.background_height(),
+            stages::background_height(Stage::Two, 3000.0)
+        );
+        run_steps(&mut g, 60);
+        assert!(g.shift().is_none() && g.dying.is_none());
+        let pad = safe_pad_under(&g);
+        assert_eq!(pad.kind, PlatformKind::Regular);
     }
 
     #[test]
@@ -4511,6 +5118,8 @@ mod tests {
             "glass",
             "enemy_slime",
             "enemy_cloud",
+            "enemy_winged_slime",
+            "spike",
         ] {
             assert!(!crate::content::copy::death_cause(key).is_empty(), "{key}");
         }

@@ -30,6 +30,9 @@ pub const HALO_EXIT_VY: f32 = -300.0;
 pub const HALO_EXIT_BLEND: f32 = 0.9;
 pub const LAST_SPURT_VY: f32 = -1020.0;
 pub const STUDENT_HALO_VY: f32 = -760.0;
+pub const GODDESS_HALO_VY: f32 = -1300.0;
+pub const GODDESS_EXIT_VY: f32 = -450.0;
+pub const GODDESS_EXIT_BLEND: f32 = 1.2;
 
 /// Player motion numbers, shared by every character.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +44,7 @@ pub struct Tuning {
     pub accel: f32,
     pub last_spurt_time: f32,
     pub student_halo_time: f32,
+    pub goddess_halo_time: f32,
     /// Hits a Shield absorbs before it breaks.
     pub shield_hits: u8,
 }
@@ -55,6 +59,7 @@ impl Default for Tuning {
             accel: 2600.0,
             last_spurt_time: 2.6,
             student_halo_time: 1.6,
+            goddess_halo_time: 10.0,
             shield_hits: 1,
         }
     }
@@ -64,6 +69,7 @@ impl Default for Tuning {
 pub enum Flight {
     LastSpurt,
     StudentHalo,
+    GoddessHalo,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,6 +84,7 @@ impl Power {
         match self.kind {
             Flight::LastSpurt => SPURT_EXIT_VY,
             Flight::StudentHalo => HALO_EXIT_VY,
+            Flight::GoddessHalo => GODDESS_EXIT_VY,
         }
     }
 
@@ -85,6 +92,7 @@ impl Power {
         match self.kind {
             Flight::LastSpurt => SPURT_EXIT_BLEND,
             Flight::StudentHalo => HALO_EXIT_BLEND,
+            Flight::GoddessHalo => GODDESS_EXIT_BLEND,
         }
     }
 
@@ -92,6 +100,7 @@ impl Power {
         match self.kind {
             Flight::LastSpurt => LAST_SPURT_VY,
             Flight::StudentHalo => STUDENT_HALO_VY,
+            Flight::GoddessHalo => GODDESS_HALO_VY,
         }
     }
 }

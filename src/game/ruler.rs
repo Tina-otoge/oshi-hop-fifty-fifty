@@ -10,6 +10,7 @@ use super::danmaku::MILESTONES;
 use super::events::ActiveEvent;
 use super::particles::{Particles, Shape, hash01};
 use super::platforms::FLOOR_Y;
+use super::stages::{self, Stage};
 use super::{GameState, PX_PER_M};
 use crate::render::palette::{self as pal, rgb};
 use crate::render::shapes::Mesh;
@@ -26,6 +27,19 @@ const DASH_GAP: f32 = 8.0;
 const FINISH_CELL_W: f32 = 10.0;
 const FINISH_ROW_H: f32 = 4.0;
 const FINISH_ROWS: usize = 2;
+
+/// Stage finish line: bigger checker cells, more rows, and the next stage's name.
+const STAGE_CELL_W: f32 = 16.0;
+const STAGE_ROW_H: f32 = 8.0;
+const STAGE_ROWS: usize = 3;
+const STAGE_LINES: [(u32, Stage); 2] = [
+    (stages::STAGE_2_M, Stage::Two),
+    (stages::WORLDS_END_M, Stage::WorldsEnd),
+];
+
+fn stage_at_line(m: u32) -> Option<Stage> {
+    STAGE_LINES.iter().find(|(at, _)| *at == m).map(|&(_, s)| s)
+}
 
 fn rainbow(x: f32) -> Color {
     let i = x.floor().rem_euclid(CONFETTI_COLORS.len() as f32) as usize;
@@ -91,8 +105,14 @@ pub fn draw(g: &GameState, fonts: &Fonts) {
         );
     }
     for &(m, _) in &MILESTONES {
-        if m >= lo && m <= hi {
+        if m >= lo && m <= hi && stage_at_line(m).is_none() {
             draw_milestone_line(g, fonts, m);
+        }
+    }
+    for (m, stage) in STAGE_LINES {
+        // The banner rides above the line, so start drawing a little before it shows.
+        if m + 6 >= lo && m <= hi + 2 {
+            draw_stage_line(g, fonts, m, stage);
         }
     }
     for mark in g.event_marks() {
@@ -157,6 +177,92 @@ fn draw_finish_line(g: &GameState, end_m: u32) {
         }
     }
     mesh.draw();
+}
+
+/// The line into the next stage: a thick checkered band framed in ink, posts at both
+/// screen edges and the stage's name on a ribbon above it.
+fn draw_stage_line(g: &GameState, fonts: &Fonts, m: u32, stage: Stage) {
+    let y = screen_y(g, m);
+    let passed = g.stage() >= stage;
+    let alpha = if passed { 0.5 } else { 1.0 };
+    let band_h = STAGE_ROWS as f32 * STAGE_ROW_H;
+    let top = y - band_h / 2.0;
+    let w = render::LOGICAL_W;
+    let mut mesh = Mesh::new();
+    mesh.rect(
+        Rect::new(0.0, top - 3.0, w, band_h + 6.0),
+        pal::with_alpha(pal::INK, alpha),
+    );
+    let cols = (w / STAGE_CELL_W).ceil() as usize + 1;
+    for row in 0..STAGE_ROWS {
+        for i in 0..cols {
+            if (i + row) % 2 == 0 {
+                continue;
+            }
+            mesh.rect(
+                Rect::new(
+                    i as f32 * STAGE_CELL_W,
+                    top + row as f32 * STAGE_ROW_H,
+                    STAGE_CELL_W,
+                    STAGE_ROW_H,
+                ),
+                pal::with_alpha(pal::WHITE, alpha),
+            );
+        }
+    }
+    let gold = pal::with_alpha(pal::GOLD, alpha);
+    for x in [6.0, w - 6.0] {
+        mesh.rect(
+            Rect::new(x - 4.0, top - 70.0, 8.0, band_h + 76.0),
+            pal::with_alpha(pal::INK, alpha),
+        );
+        mesh.rect(Rect::new(x - 2.0, top - 68.0, 4.0, band_h + 72.0), gold);
+        mesh.disc(
+            Vec2::new(x, top - 72.0),
+            6.0,
+            pal::with_alpha(pal::INK, alpha),
+        );
+        mesh.disc(Vec2::new(x, top - 72.0), 4.0, gold);
+    }
+    let ribbon = Rect::new(w / 2.0 - 110.0, top - 46.0, 220.0, 34.0);
+    mesh.rect(
+        Rect::new(
+            ribbon.x - 2.0,
+            ribbon.y - 2.0,
+            ribbon.w + 4.0,
+            ribbon.h + 4.0,
+        ),
+        pal::with_alpha(pal::INK, alpha),
+    );
+    let n = (ribbon.w / SEGMENT_W).ceil() as usize;
+    for i in 0..n {
+        let x = ribbon.x + i as f32 * SEGMENT_W;
+        let seg_w = SEGMENT_W.min(ribbon.x + ribbon.w - x);
+        let col = rainbow(i as f32 * 0.18 + g.time * 1.5);
+        mesh.rect(
+            Rect::new(x, ribbon.y, seg_w, ribbon.h),
+            pal::with_alpha(col, alpha),
+        );
+    }
+    mesh.draw();
+    render::draw_text(
+        &fonts.bold,
+        stage.title(),
+        22.0,
+        Vec2::new(w / 2.0, ribbon.y + 25.0),
+        pal::with_alpha(pal::WHITE, alpha),
+        Align::Center,
+        Some((pal::with_alpha(pal::INK, alpha), 3.0)),
+    );
+    render::draw_text(
+        &fonts.bold,
+        &format!("{} M", super::hud::fmt_thousands(m)),
+        13.0,
+        Vec2::new(16.0, top - 8.0),
+        pal::with_alpha(pal::INK, alpha),
+        Align::Left,
+        Some((pal::with_alpha(pal::WHITE, 0.9 * alpha), 2.0)),
+    );
 }
 
 fn draw_milestone_line(g: &GameState, fonts: &Fonts, m: u32) {
