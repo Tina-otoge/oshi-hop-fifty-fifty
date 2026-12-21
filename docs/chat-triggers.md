@@ -63,7 +63,11 @@ run, pooled at random with the regular ambient lines; a track without a file add
 | `Lament` / `Encourage` | `lament.md`, `encourage.md` | After-death burst and trickle |
 | `PbDeath` / `ShortRun` / `HighRun` | `pb_death.md`, `short_run.md`, `high_run.md` | After-death context |
 | `CauseFell` / `CauseEnemy` / `CauseGlass` / `CauseDoomed` | `cause_fell.md`, `cause_enemy.md`, `cause_glass.md`, `cause_doomed.md` | Cause of death |
-| `CauseSlime` / `CauseCloud` | `cause_slime.md`, `cause_cloud.md` | Enemy death, mixed with `CauseEnemy` lines (burst and trickle) |
+| `CauseSlime` / `CauseCloud` / `CauseWingedSlime` | `cause_slime.md`, `cause_cloud.md`, `cause_winged_slime.md` | Enemy death, mixed with `CauseEnemy` lines (burst and trickle) |
+| `CauseSpike` | `cause_spike.md` | Cause of death: landed on spikes |
+| `NewStage` | `new_stage.md` | Stage transition (2,500 m, 5,000 m); `{stage}` becomes the stage name |
+| `SpikeSmash` | `spike_smash.md` | A spike broken by Superstar or a Shield |
+| `EnergyDrink` / `GoddessHalo` | `energy_drink.md`, `goddess_halo.md` | Those power-ups picked up |
 | `Waiting` | `waiting.md` | Lurking after 20 s on the game over screen |
 | `Stuck` | `stuck.md` | Height not going up for 5 s mid-run |
 | Per-background ambient | `background/<bg_id>.md` | Equipped background |
@@ -168,6 +172,10 @@ treatment (off at levels 0-1, full at 9).
 | **Special event clear** (loud) | Any special event's duration is reached | 8 forced superchats from the `Event` pool (every line pays out, `superchat` SFX each) | live |
 | **Superstar** (loud) | A Shield is picked up while one is already active (DESIGN §2.4), starting or refreshing the 10 s Superstar | 3 lines, `Superstar`; ignores the quiet budget | live |
 | **Shield lost** (loud) | Shield breaks on an enemy hit; 6 s cooldown | Up to 3 lines, `Shield Lost` | live |
+| **New stage** (loud) | The climb crosses a stage line (Stage 2 at 2,500 m, WORLD'S END at 5,000 m) and the transition starts. Lines with `{stage}` read `stage 2` / `world's end` | 6 lines, `New Stage` | live |
+| **Spike smash** (loud) | Landing on spikes with Superstar (the spikes break) or a Shield (spikes and shield both go; Shield lost fires too) | 2 lines, `Spike Smash` | live |
+| **Energy drink** (loud) | Energy Drink picked up (Stage 2+) | 3 lines, `Energy Drink` | live |
+| **Goddess Halo** (loud) | Goddess Halo picked up (World's End) | 4 lines, `Goddess Halo` | live |
 | **Shield quick loss** (loud) | Shield breaks less than 10 s after being equipped (start, pickup, or regen); 6 s cooldown; replaces Shield lost for that break | Up to 3 lines, `Shield Quick Loss` | live |
 
 ### Fresh-pad streak rules
@@ -297,7 +305,8 @@ Chat keeps scrolling over the game over panel (DESIGN §7.3.4); it takes no inpu
 | Context | Condition | Pools |
 |---|---|---|
 | Cause: glass | The last pad touched before the fall was a glass decoy (it shattered) | `Glass` |
-| Cause: enemy | The run ended on an enemy hit | `Enemy` |
+| Cause: enemy | The run ended on an enemy hit | `Enemy`, mixed with the killer's own pool |
+| Cause: spike | The run ended landing on spikes (not an enemy: no kill or miss counted) | `Spike` |
 | Cause: fell | Otherwise | `Fell` |
 | New PB | New best this run, prior best at least 100 m | `PB In Death` |
 | Short run | Final height under 150 m | `Short Run` |

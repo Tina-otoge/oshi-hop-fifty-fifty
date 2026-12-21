@@ -31,6 +31,9 @@ Chat triggers and volume: `docs/chat-triggers.md`.
     `--background <id>`, `--height <m>`.
   - `--gallery-shot <png>` with `--page n`, `--height h`, `--skin n`, `--shatter t`, `--flip`.
   - `--gallery` opens the gallery interactively. `--force-unlock` unlocks everything for the session only.
+  - `--height <m>` without a capture flag boots a debug run at that height (stage included), unlocked, never saved.
+  - Stage captures: `play_stage_line` (the 2,500 m line ahead), `play_stage_bubble|clear|reveal` (the transition
+    at 0.3 s, 1.45 s, 2.75 s), `play_stage_2` (3,000 m), `play_worlds_end` (5,600 m).
   - View at most ~10 screenshots per task: agents have died from reading too many images.
 
 ## Handoff notes (2026-12-16)
@@ -209,6 +212,15 @@ lays out like a letter and draws as `icons::coin` (fading with the text).
   BGM for `fx::tape_stop` from the current playhead; `Play::finish` schedules the lullaby: it starts `LULLABY_SILENCE_S`
   after the slowdown ends and fades in over `LULLABY_FADE_IN_S` (the lullaby WAV is encoded on the worker and loaded only then,
   so no upload happens mid-run); the next `play_bgm` stops both. Effects are skipped until the worker is done, and on wasm (no threads).
+
+## Stages
+DESIGN §2.8. `src/game/stages.rs` holds `Stage` (lines, titles, which mechanics apply), `background_height` and the
+`Shift` transition timeline. `GameState::check_stage` starts a shift on crossing a line; `step_shift` clears and
+regenerates; `place_safe_pad` + `Generator::restart_at` rebuild the layout around a safe pad (also used by
+`start_at_height` for `--height`). The generator reads its `stage` for spikes (`Platform::spike`), up/down movers
+(`Platform::vertical`/`base_y`/`prev_y`; landings use the swept surface, `crosses_moving`), ghost pads
+(`Platform::ghost`), winged slimes and the stage pickups. The bubble is `render::invert` (a blend-mode material); the
+title and bubble draw in `sprites::draw_shift`, the big line in `ruler::draw_stage_line`.
 
 ## Android
 `cargo-quad-apk` (patched in `Containerfile.android` for edition 2024 `#[unsafe(no_mangle)]` and for

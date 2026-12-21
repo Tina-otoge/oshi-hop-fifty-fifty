@@ -170,6 +170,45 @@ Above **1,000 m** only, the game rolls once per screen (80 m) with a **4%** chan
 
 Event reveal (start line reached; immediately for Money Rush) also fires a 3-line `Event` chat burst and a floating label popup at the player. The five height-bound kinds roll uniformly on the per-screen roll; Money Rush rolls on its own random timer instead. Code: `src/game/events.rs`, generator override in `src/game/platforms.rs`, lifecycle in `src/game.rs` (`update_event`).
 
+### 2.8 Stages (owner request)
+The climb is split into **Stage 1** (floor to 2,500 m), **Stage 2** (2,500 m) and **WORLD'S END** (5,000 m, subtitle
+"infinite", no end). Each stage line is a big checkered finish line on the ruler (3 rows of 16 px cells, gold posts at
+both edges, the stage name on a rainbow ribbon) that replaces the milestone rainbow line at that height.
+
+**Transition** (`src/game/stages.rs` timeline, 3.4 s, world frozen, chat keeps running): a negative-color bubble grows
+out of the player and shrinks back into it (0.9 s, a white mesh drawn with a `1 - destination` blend, no read-back),
+the stage title pops in mid-screen, every pad, pickup and enemy poofs away from the bottom of the screen to the top,
+the background crossfades to the stage's look, then the new layout is revealed from the top down. Control comes back
+on a plain safe pad 70 px under the player: no full-width floor; nothing on it; no pad, pickup or horizontal mover in
+the 230 px above it; no up/down mover's sweep in its column; no enemy band within 600 px. Bouncing on it forever is
+safe. Any running special event stops at the line. Chat: 6-line `New Stage` burst.
+
+**Background looks follow the stage**, not the height: look 1 for all of Stage 1, look 2 for Stage 2, look 3 for
+World's End, look 4 from 7,500 m (`stages::background_height`).
+
+**Stage 2 mechanics** (stay in World's End):
+- **Spikes**: a 32 px row of spikes on a pad top, on 10% of path pads without a bunny or pickup and 30% of glass decoys.
+  Only *landing* on the spikes kills (jumping up through is safe; the rest of the pad is a normal landing). Death plays
+  the enemy animation (gray, tip over, drop), cause `spike`, but it is not an enemy: no kill or miss is counted. With
+  a Shield the spikes and the whole shield are spent (any hits left included) and the bounce goes on; with Superstar
+  the spikes break. Stat **spikes dodged**: each spiked pad counts once when the player lands on any pad above it.
+- **Energy Drink** (pickup, ~22% of power-up rolls): 10 s of the Superstar jump boost (bumper launch on every bounce),
+  no salto and no invincibility. Lime timer bar.
+- **Up/down movers**: 35% of moving pads (outside events) travel 400 px vertically instead of sideways (speed 0.8x the
+  band's), riding a dashed rail. The path position is the top of the sweep. The sweep keeps a pad width + 30 px clear of
+  every other pad, and its lowest point stays 200 px above any pad in its column (no scooping a bouncing player).
+
+**World's End mechanics**:
+- **Winged slime** (35% of enemies): a violet slime with wings flying 90 px up and down around its spawn point. Counts
+  as a slime in the stats.
+- **Ghost pads** (22% of pads): fade to invisible over 3 s once on screen, still solid; a bounce flashes them back and
+  they fade again over 0.5 s.
+- **Goddess Halo** (flight power-up, ~20% of power-up rolls): gold halo and white wings, flies up at 1,300 px/s for
+  10 s.
+
+`--height <m>` boots a debug run (force-unlocked, never saved) on a safe pad at that height, already in its stage
+(no transition plays).
+
 ---
 
 ## 3. Currency, Gacha & Unlock Economy
