@@ -1,4 +1,6 @@
 #[cfg(target_os = "android")]
+pub mod android_quit;
+#[cfg(target_os = "android")]
 pub mod android_share;
 pub mod app;
 pub mod audio;

@@ -654,6 +654,8 @@ async fn run_app(
             Nav::Stay => {}
             Nav::Quit => {
                 cx.flush();
+                #[cfg(target_os = "android")]
+                crate::android_quit::finish_activity();
                 break;
             }
             Nav::To(dest) => app.go(&mut cx, dest),

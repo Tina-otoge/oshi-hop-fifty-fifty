@@ -92,6 +92,17 @@ import java.io.OutputStream;
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivity(Intent.createChooser(send, "Share screenshot"));
     }
+
+    // Main menu QUIT (src/android_quit.rs): the game loop has ended, so close the
+    // activity and drop it from recents instead of leaving its black window up.
+    public void oshiQuit() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                finishAndRemoveTask();
+            }
+        });
+    }
 //% END
 
 //% MAIN_ACTIVITY_ON_CREATE
