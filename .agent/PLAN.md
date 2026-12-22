@@ -235,7 +235,8 @@ debug keystore (`.android-keystore`) so pipeline APKs keep a stable signature.
 Java additions to miniquad's MainActivity go through cargo-quad-apk's inject mechanism: `quad.toml` (crate root)
 points at `android/main_activity_inject.java`, whose `//% IMPORTS`, `//% MAIN_ACTIVITY_BODY`, `//% MAIN_ACTIVITY_ON_CREATE`
 sections are pasted into the generated activity. It hands the hardware volume keys back to the window (miniquad's
-view swallowed them) and holds `oshiShareJpeg`, the result-screen SHARE (MediaStore insert + chooser on the UI thread,
+view swallowed them), forwards Android 16's back callback as `KeyCode::Back` (older versions send the key itself)
+and holds `oshiShareJpeg`, the result-screen SHARE (MediaStore insert + chooser on the UI thread,
 failures caught and toasted); `src/android_share.rs` only passes the JPEG over JNI.
 Launcher icon: adaptive icon in `android/res` (`res`/`icon` in `[package.metadata.android]`), regenerated with
 `./target/release/slop-doodlejump --volume 0 --icon-android android/res`; `--icon <png> [--size <px>]` renders a preview

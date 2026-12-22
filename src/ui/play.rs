@@ -5,9 +5,10 @@
 pub mod intro;
 pub mod touch;
 
-use macroquad::input::{self as mq, KeyCode, MouseButton, TouchPhase};
+use macroquad::input::{self as mq, KeyCode, TouchPhase};
 use macroquad::math::{Rect, Vec2};
 
+use super::input::Pointer;
 use super::nav::wrap;
 use super::widgets::{self, Style};
 use super::{Ctx, Dest, Nav, Steering, fmt_thousands};
@@ -371,7 +372,7 @@ impl Play {
     }
 
     /// Collect this frame's fingers: real touches, or the mouse when no touch is active.
-    fn finger_events(&mut self) -> Vec<FingerEvent> {
+    fn finger_events(&mut self, pointer: Pointer) -> Vec<FingerEvent> {
         let touches = mq::touches();
         let mut out = Vec::new();
         if !touches.is_empty() {
@@ -392,9 +393,7 @@ impl Play {
             self.mouse_was_down = false;
             return out;
         }
-        let down = mq::is_mouse_button_down(MouseButton::Left);
-        let (mx, my) = mq::mouse_position();
-        let pos = render::screen_to_logical(Vec2::new(mx, my));
+        let Pointer { down, pos, .. } = pointer;
         let phase = match (self.mouse_was_down, down) {
             (false, true) => Some(Phase::Began),
             (true, true) => Some(Phase::Moved),
@@ -424,7 +423,7 @@ impl Play {
             cx.input.keys.p = false;
             return;
         }
-        let events = self.finger_events();
+        let events = self.finger_events(cx.input.pointer);
         let out = self.touch.update(&events, cx.steering());
         if out.pause {
             cx.sfx(Sfx::UiMove);
@@ -613,7 +612,7 @@ impl Play {
         match c {
             0 => {
                 self.state = State::Running;
-                self.mouse_was_down = mq::is_mouse_button_down(MouseButton::Left);
+                self.mouse_was_down = cx.input.pointer.down;
                 Nav::Stay
             }
             1 => Nav::To(Dest::NewRun(RunIntro::Short)),

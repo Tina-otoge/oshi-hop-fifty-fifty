@@ -10,6 +10,8 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.io.OutputStream;
 //% END
 
@@ -23,9 +25,30 @@ import java.io.OutputStream;
             case KeyEvent.KEYCODE_VOLUME_DOWN:
             case KeyEvent.KEYCODE_VOLUME_MUTE:
                 return false;
+            case KeyEvent.KEYCODE_BACK:
+                // miniquad drops the repeat flag: a held button would press Back over and over.
+                return event.getRepeatCount() > 0 || super.dispatchKeyEvent(event);
             default:
                 return super.dispatchKeyEvent(event);
         }
+    }
+
+    // Android 16 (targetSdk 36) no longer sends KEYCODE_BACK for the Back button or edge
+    // swipe and closes the activity unless a callback takes it. Older versions ignore the
+    // callback and keep sending the key, so the game never sees both.
+    private void oshiRegisterBack() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                new OnBackInvokedCallback() {
+                    @Override
+                    public void onBackInvoked() {
+                        QuadNative.surfaceOnKeyDown(KeyEvent.KEYCODE_BACK);
+                        QuadNative.surfaceOnKeyUp(KeyEvent.KEYCODE_BACK);
+                    }
+                });
     }
 
     // Result-screen SHARE and COPY (src/android_share.rs): the JPEG goes to MediaStore,
@@ -107,4 +130,5 @@ import java.io.OutputStream;
 
 //% MAIN_ACTIVITY_ON_CREATE
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        oshiRegisterBack();
 //% END

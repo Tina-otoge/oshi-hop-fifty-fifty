@@ -1,7 +1,7 @@
 //! Unified menu pointer (mouse + primary touch, which macroquad mirrors as the mouse) and a
 //! keyboard snapshot (DESIGN §13.1, §13.5). Positions are logical 480x800 coordinates.
 
-use macroquad::input::{self as mq, KeyCode, MouseButton};
+use macroquad::input::{self as mq, KeyCode, MouseButton, TouchPhase};
 use macroquad::math::{Rect, Vec2};
 
 use super::nav::Dir;
@@ -86,7 +86,7 @@ impl Pointer {
     }
 }
 
-/// Edge-triggered keys for this frame (WASD mirrors arrows; Escape = Android Back).
+/// Edge-triggered keys for this frame (WASD mirrors arrows; `back` is Escape or Android Back).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Keys {
     pub up: bool,
@@ -114,7 +114,7 @@ impl Keys {
             right: p(KeyCode::Right) || p(KeyCode::D),
             enter: p(KeyCode::Enter) || p(KeyCode::KpEnter),
             space: p(KeyCode::Space),
-            back: p(KeyCode::Escape),
+            back: p(KeyCode::Escape) || p(KeyCode::Back),
             tab_prev: p(KeyCode::Q),
             tab_next: p(KeyCode::E) || p(KeyCode::Tab),
             s: p(KeyCode::S),
@@ -155,6 +155,27 @@ pub struct Input {
     pub wheel: f32,
     /// Also folded into `keys.back`; screens where BACK quits the game check it to opt out.
     pub right_click: bool,
+    touch_cancel: TouchCancel,
+}
+
+/// macroquad never releases its simulated mouse button when the system cancels a touch
+/// (Android does so on every edge-swipe Back), so the button reads as held until the next
+/// touch ends. This masks it meanwhile.
+#[derive(Clone, Copy, Debug, Default)]
+struct TouchCancel {
+    active: bool,
+}
+
+impl TouchCancel {
+    /// The real button state, from macroquad's and this frame's touch phases.
+    fn filter(&mut self, down: bool, started: bool, cancelled: bool) -> bool {
+        if cancelled {
+            self.active = true;
+        } else if started || !down {
+            self.active = false;
+        }
+        down && !self.active
+    }
 }
 
 impl Input {
@@ -162,8 +183,18 @@ impl Input {
     pub fn poll(&mut self, now: f32) -> bool {
         let (mx, my) = mq::mouse_position();
         let pos = render::screen_to_logical(Vec2::new(mx, my));
-        let down = mq::is_mouse_button_down(MouseButton::Left);
+        let touches = mq::touches();
+        let any = |phase| touches.iter().any(|t| t.phase == phase);
+        let cancelled = any(TouchPhase::Cancelled);
+        let down = self.touch_cancel.filter(
+            mq::is_mouse_button_down(MouseButton::Left),
+            any(TouchPhase::Started),
+            cancelled,
+        );
         self.pointer.update(down, pos, now);
+        if cancelled {
+            self.pointer.consume();
+        }
         self.keys = Keys::poll();
         self.right_click = mq::is_mouse_button_pressed(MouseButton::Right);
         self.keys.back |= self.right_click;
@@ -173,7 +204,7 @@ impl Input {
         } else {
             wy.signum() * WHEEL_STEP
         };
-        !mq::touches().is_empty()
+        !touches.is_empty()
     }
 }
 
@@ -208,6 +239,17 @@ mod tests {
         assert!(p.tapped(r));
         assert!(!p.tapped_still(r));
         assert!(!p.tapped_anywhere());
+    }
+
+    #[test]
+    fn cancelled_touch_releases_until_the_next_touch() {
+        let mut c = TouchCancel::default();
+        assert!(c.filter(true, true, false));
+        assert!(!c.filter(true, false, true));
+        assert!(!c.filter(true, false, false), "still stuck in macroquad");
+        assert!(c.filter(true, true, false), "a new touch is a fresh press");
+        assert!(c.filter(true, false, false));
+        assert!(!c.filter(false, false, false));
     }
 
     #[test]

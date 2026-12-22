@@ -1,3 +1,3 @@
 # cargo-quad-apk reads this from every crate in the build: our MainActivity additions
-# (hardware volume keys, result-screen share) live in the inject file.
+# (hardware volume keys, Back, result-screen share) live in the inject file.
 main_activity_inject = "android/main_activity_inject.java"
