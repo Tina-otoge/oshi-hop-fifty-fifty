@@ -323,7 +323,7 @@ impl Play {
         // One "just passed 1k" burst, as if the run crossed 1,000 m a moment ago.
         self.game.chat_burst(Pool::M1000);
         self.simulate(cx, 75, false);
-        self.shot_superchats();
+        self.game.shot_demo_superchats();
     }
 
     /// Debug capture (`--screen-shot play_superstar`): the demo run with the Superstar

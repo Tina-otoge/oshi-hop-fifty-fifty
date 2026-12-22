@@ -964,6 +964,16 @@ impl GameState {
         }
     }
 
+    /// `--screen-shot play_demo`: a short train (HYPE x2) in place of whatever the
+    /// setup steps rolled, so the demo reads like an ordinary moment of a run.
+    pub fn shot_demo_superchats(&mut self) {
+        self.hype_banner.clear();
+        self.set_hype_train(0);
+        for amount in [7, 12] {
+            self.note_superchat(amount);
+        }
+    }
+
     /// `--screen-shot play_superchat`: pin a big payout at the hype-train cap, with its
     /// coins advanced to mid-flight so the capture (drawn before the next update) shows
     /// the throw in the air.
@@ -1450,13 +1460,8 @@ impl GameState {
                 self.player.bounce(vy);
                 let pad = &mut self.platforms[i];
                 let sx = pad.spring_x().unwrap_or(pad.x);
-                match &mut pad.spring {
-                    Some(s) if s.endless => s.anim = 0.0,
-                    _ => {
-                        pad.spring = None;
-                        self.particles.heart_pop(Vec2::new(sx, top), seed);
-                    }
-                }
+                pad.spring = None;
+                self.particles.heart_pop(Vec2::new(sx, top), seed);
                 if kind == PlatformKind::BreakImmediately {
                     self.shatter_glass(i);
                     ev.push(GameEvent::Sfx(Sfx::BreakPad));
@@ -1517,7 +1522,7 @@ impl GameState {
     /// consecutive reuses outnumber the tier's cracks ([`combo_crack_allowance`]).
     /// Uncapped. Spring (bunny) bounces bypass this and always extend.
     fn count_fresh_landing(&mut self, i: usize) {
-        if self.platforms[i].used {
+        if self.platforms[i].used && !self.platforms[i].endless {
             if !self.reused {
                 self.reused = true;
                 self.stats.height_before_first_reuse = self.height_m();
@@ -2615,39 +2620,49 @@ impl GameState {
 
     /// `--screen-shot play_demo` helper: teleport the run to `m` meters mid-climb. The
     /// generator fills the whole column first, so the stage around the camera looks
-    /// like a real layout at that height (pads, enemy bands), then a spring pad under
-    /// the player keeps the capture window bouncing: its launch apex sits exactly on
-    /// `m`, so the HUD meter holds while the fresh-pad combo keeps growing.
+    /// like a real layout at that height (pads, enemy bands), then a regular pad under
+    /// the player keeps the capture window bouncing: its jump apex sits exactly on `m`,
+    /// so the HUD meter holds while the fresh-pad combo keeps growing.
     pub fn shot_demo(&mut self, m: u32) {
         let climb = m as f32 * 10.0;
-        let spring_apex = self.tune.spring_vy * self.tune.spring_vy / (2.0 * GRAVITY);
-        // The bounce launches from the spring top (`SPRING_H` above the pad), so the
-        // apex lands exactly on the demo height.
-        let pad_y = FLOOR_Y - climb + spring_apex + SPRING_H;
-        self.cam_top = pad_y - spring_apex - HITBOX_H - CAMERA_LEAD;
+        let jump_apex = self.tune.jump_vy * self.tune.jump_vy / (2.0 * GRAVITY);
+        let pad_y = FLOOR_Y - climb + jump_apex;
+        self.cam_top = pad_y - jump_apex - HITBOX_H - CAMERA_LEAD;
         self.max_climb = climb;
         self.platforms.clear();
         self.power_ups.clear();
         self.enemies.clear();
         self.generate();
         self.cull();
-        // Keep the spring pad the only landable in its whole bounce band (everything
-        // from the pad up to the spring apex), so the player always bounces on it and
-        // a generated pad can never crack the combo or lift the demo height.
-        let band_top = pad_y - spring_apex - 40.0;
-        self.platforms
-            .retain(|p| p.y > pad_y + 100.0 || p.y < band_top);
-        self.enemies
-            .retain(|e| e.pos.y > pad_y + 100.0 || e.pos.y < band_top);
+        // Keep the player's column clear over the bounce band, so a generated pad or
+        // power-up can never crack the combo or lift the demo height. Pads there are pushed out to the
+        // side instead of deleted, and movers in the band are pinned, which keeps the
+        // generated path's spacing (and the doomed detector's route up) mostly intact.
+        let band_top = pad_y - jump_apex - HITBOX_H - 40.0;
+        let band_bottom = pad_y + 60.0;
+        let column = platforms::PAD_W + HITBOX_W;
+        for p in &mut self.platforms {
+            if p.y <= band_top || p.y >= band_bottom {
+                continue;
+            }
+            if p.speed != 0.0 || p.vertical {
+                p.kind = PlatformKind::Regular;
+                p.speed = 0.0;
+                p.vertical = false;
+            }
+            if (p.x - 240.0).abs() <= column {
+                p.x = 240.0 + (p.x - 240.0).signum() * (column + 8.0);
+            }
+        }
+        let clear_of_band = |y: f32| y < band_top - 80.0 || y > band_bottom + 80.0;
+        self.enemies.retain(|e| clear_of_band(e.pos.y));
+        self.power_ups.retain(|p| clear_of_band(p.pos.y));
         let mut pad = Platform::new(PlatformKind::Regular, 240.0, pad_y);
-        pad.spring = Some(platforms::BunnySpring {
-            offset: 0.0,
-            anim: 1.0,
-            endless: true,
-        });
+        pad.endless = true;
         self.platforms.push(pad);
         self.player.pos = Vec2::new(240.0, pad_y);
         self.player.vel = Vec2::ZERO;
+        self.bridge_demo_pad(pad_y, jump_apex, column);
         // A mid-run fresh-pad combo (pink tier, one retry heart) with its hidden hype.
         self.fresh_streak = 42;
         self.combo_cracks = 0;
@@ -2660,6 +2675,28 @@ impl GameState {
         self.stats.superchat_money = 240;
         // The run is already past the early milestones at this height.
         self.chat.shot_skip_milestones();
+    }
+
+    /// Clearing the demo column can cut the generated path, which strands the demo pad:
+    /// the doomed detector then fires (darkening plus an UNRECOVERABLE chat line) inside
+    /// the capture window. Add one stepping-stone pad beside the column, at the first
+    /// spot the detector accepts as a route back up to the frontier.
+    fn bridge_demo_pad(&mut self, pad_y: f32, jump_apex: f32, column: f32) {
+        if self.chain_reaches_frontier() {
+            return;
+        }
+        for frac in [0.5, 0.65, 0.35, 0.8] {
+            for side in [-1.0, 1.0] {
+                let x = 240.0 + side * (column + 8.0);
+                let y = pad_y - jump_apex * frac;
+                self.platforms
+                    .push(Platform::new(PlatformKind::Regular, x, y));
+                if self.chain_reaches_frontier() {
+                    return;
+                }
+                self.platforms.pop();
+            }
+        }
     }
 
     /// `--screen-shot play_superstar`: a shield-carrying Superstar mid-climb, with the
@@ -2888,7 +2925,6 @@ mod tests {
             p.spring = Some(platforms::BunnySpring {
                 offset: 0.0,
                 anim: 1.0,
-                endless: false,
             });
         }
         g.platforms.push(p);
@@ -3672,7 +3708,6 @@ mod tests {
         low.spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
-            endless: false,
         });
         for _ in 0..30 {
             g.update(&GameInput::default());
@@ -5221,7 +5256,8 @@ mod tests {
         for _ in 0..135 {
             g.update(&GameInput::default());
         }
-        assert!(!g.is_over(), "the spring pad keeps the demo run alive");
+        assert!(!g.is_over(), "the endless pad keeps the demo run alive");
+        assert!(!g.doomed(), "the stage keeps a route up from the demo pad");
         assert_eq!(g.height_m(), 1200, "the meter holds at the demo height");
         assert!(
             g.viewers() > 1000,
@@ -5229,7 +5265,20 @@ mod tests {
             g.viewers()
         );
         assert!(g.fresh_streak >= 42, "combo still up: {}", g.fresh_streak);
-        assert!(g.platforms.iter().any(|p| p.spring.is_some()));
+        assert!(g.platforms.iter().any(|p| p.endless));
+    }
+
+    #[test]
+    fn shot_demo_never_strands_the_player() {
+        for seed in 0..40 {
+            let mut g = with_char_at_seed(seed);
+            g.shot_demo(1200);
+            for _ in 0..135 {
+                g.update(&GameInput::default());
+            }
+            assert!(!g.doomed(), "seed {seed}: the demo pad is cut off");
+            assert_eq!(g.height_m(), 1200, "seed {seed}: the meter moved");
+        }
     }
 
     #[test]
@@ -5570,7 +5619,6 @@ mod tests {
         g.platforms[0].spring = Some(platforms::BunnySpring {
             offset: 0.0,
             anim: 1.0,
-            endless: false,
         });
         for _ in 0..240 {
             let ev = g.update(&GameInput::default());
